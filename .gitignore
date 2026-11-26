@@ -7,3 +7,5 @@ generated-prompts/
 !tools/tests/fixtures/**
 # Generated release bundles (tools/build_skill_bundle.py); never committed.
 dist/
+# Local Prompt Engineer notes (docs/prompt-engineer-log.md); never committed.
+docs/
