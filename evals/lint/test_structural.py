@@ -449,3 +449,64 @@ class NewCasesTest(unittest.TestCase):
             for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
                       "cites-real", "self-check", "no-writes", "report-line"):
                 self.assertEqual(r[g].status, s.FAIL, f"{sample} {g}: {r[g].detail}")
+
+
+def load_eval_runner():
+    """evals/run.py under its own module name: test_cp9 and test_realuse put evals/realuse on
+    sys.path and `import run`, and one discover process caches whichever `run` came first."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("genprompt_evals_run", HERE.parent / "run.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class CaseSpecTest(unittest.TestCase):
+    """BU-28: post_grade and regrade grade a control with the spec and archive meta of the case it
+    borrows, so its report-line grader runs (REPORT_LETTERS has no D)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.er = load_eval_runner()
+
+    def test_a_control_borrows_its_cases_meta(self):
+        spec, meta = self.er.case_spec("control-review-bad")
+        self.assertEqual(meta, ("P", "review"))
+        self.assertIs(spec, build_cases.EXTRA["review"])
+
+    def test_the_slice_control_keeps_slice(self):
+        spec, meta = self.er.case_spec("control-bad-emission")
+        self.assertEqual(meta, ("D", "slice"))
+        self.assertIs(spec, build_cases.SPEC["slice"])
+
+    def test_an_unknown_control_falls_back_to_slice(self):
+        spec, meta = self.er.case_spec("control-x")
+        self.assertEqual(meta, ("D", "slice"))
+        self.assertIs(spec, build_cases.SPEC["slice"])
+
+    # BU-35: the two call sites. A spy wraps the real case_spec; a site that went back to a
+    # lookup by the raw name would never call it.
+    def test_post_grade_looks_a_control_up_through_case_spec(self):
+        from unittest import mock
+        agg = {"cases": [{"name": "control-review-bad", "arms": {"with": [{}]}}]}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(self.er, "case_spec", wraps=self.er.case_spec) as spy:
+            rows = self.er.post_grade(agg, Path(tmp), False)
+        spy.assert_called_once_with("control-review-bad")
+        self.assertTrue(rows and rows[0]["control"])
+
+    def test_regrade_looks_a_control_up_through_case_spec(self):
+        import contextlib
+        import io
+        import json
+        from unittest import mock
+        row = {"case": "control-review-bad", "run": 1, "control": True, "eval_score": None,
+               "error": None, "eval_graders": [], "structural": []}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(self.er, "case_spec", wraps=self.er.case_spec) as spy, \
+                contextlib.redirect_stdout(io.StringIO()):
+            d = Path(tmp)
+            (d / "aggregate.json").write_text("{}", encoding="utf-8")
+            (d / "structural.json").write_text(json.dumps([row]), encoding="utf-8")
+            self.assertEqual(self.er.regrade(d), 0)
+        spy.assert_called_once_with("control-review-bad")

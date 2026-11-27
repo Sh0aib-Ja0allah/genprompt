@@ -174,6 +174,16 @@ class BundleCurrency(unittest.TestCase):
         for rel in ("evals/run.py", "tools/tests/test_doctor.py", "dist/agensi/x.zip"):
             self.assertTrue(any(f"bundle: {rel} would be shipped" in e for e in errs), errs)
 
+    def test_walk_leaves_out_local_notes_and_hooks(self):
+        # The tree walk (doctor's path) must never ship local notes, a local prompt archive or the
+        # hooks: the git path cannot catch these in a clean checkout, where none of them exist.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("docs/x.md", "generated-prompts/x.md", "hooks/x.json", "guide/x.md"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("x\n", encoding="utf-8")
+            self.assertEqual(BUNDLE.bundle_files(root, use_git=False), ["guide/x.md"])
+
 
 if __name__ == "__main__":
     unittest.main()
