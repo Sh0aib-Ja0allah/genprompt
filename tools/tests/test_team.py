@@ -27,6 +27,8 @@ NONCE = "7f3c9a0e51b2"
 CLOCK = "1796025600,+02:00"          # 2026-11-30T08:00:00Z, a made-up Monday morning
 PE = "Orchard : Prompt Engineer"
 WA, WB = "Orchard : Worker A", "Orchard : Worker B"
+# BU-53 A4: init's refusal names the takeover that runs here (BU-47), not one "there".
+TAKEOVER = "take it over here with handover --resume --pe-nonce <this session's nonce>, or stop it first"
 
 
 def load_team(name: str = "team_under_test"):
@@ -142,8 +144,9 @@ class TeamInit(TeamCase):
         self.assertEqual(self.init()[0], 0)
         self.register("aaaaaaaaaaaa")
         code, out = self.init(nonce="aaaaaaaaaaaa")
-        self.assertEqual(code, 3, out)
         self.assertIn("is led by another Prompt Engineer session", out)
+        self.assertEqual(code, 3, out)
+        self.assertIn(TAKEOVER, out)                                    # BU-53 A4
         self.assertEqual(len(self.events()), 2)
 
     def test_init_warns_when_mode_is_not_bypass(self):
@@ -1152,6 +1155,7 @@ class TeamHandover(Scenario):
         code, out = self.init(nonce="bbbbbbbbbbbb")
         self.assertEqual(code, 3, out)
         self.assertIn("is led by another Prompt Engineer session", out)
+        self.assertIn(TAKEOVER, out)                                    # BU-53 A4
         self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)
         code, out = self.t("handover", "--resume", "--pe-nonce", "bbbbbbbbbbbb")
         self.assertEqual(code, 0, out)
@@ -1164,6 +1168,21 @@ class TeamHandover(Scenario):
         g = self.guard()
         self.assertEqual(g["pe_nonce"], "bbbbbbbbbbbb")
         self.assertEqual({r["state"] for r in g["roster"]}, {"confirm_again"})
+
+
+class TeamStopCheckIn(Scenario):
+    """BU-53 A6: no re-create of the check-in job after pause or stop (BU-49), so a stopped or
+    paused team's tick never tells the PE to re-create it."""
+
+    def test_a_stopped_or_paused_teams_tick_has_no_check_in_line(self):
+        self.t("stop", "--reason", "pause")
+        code, out = self.t("status", "--tick")
+        self.assertNotIn("CHECK-IN", out)
+        self.t("handover", "--resume")
+        self.assertIn("CHECK-IN  run CronList", self.t("status", "--tick")[1])   # running again
+        self.t("stop", "--reason", "owner")
+        code, out = self.t("status", "--tick")
+        self.assertNotIn("CHECK-IN", out)
 
 
 class TeamStop(Scenario):
@@ -1835,7 +1854,11 @@ class TeamReviewFixes(TeamCase):
                 opened.append(mode)
             return real_open(path, mode, *a, **k)
 
-        with mock.patch.object(team.os, "replace", flaky), mock.patch.object(Path, "open", spy_open):
+        # BU-51: the retry is what is pinned here, not the 50 ms window: under load one retry pause
+        # outlasted it (2 of 24 runs at 8 copies), so the window is widened for this test only.
+        # Running out of the window is test_guard_write_failure_fails_closed's case.
+        with mock.patch.object(team.os, "replace", flaky), mock.patch.object(Path, "open", spy_open), \
+                mock.patch.object(team, "REPLACE_RETRY_S", 30.0):
             code, out = self.run_main(team, "roster", "add", "--team", "Orchard", "--repo", str(self.repo),
                                       "--name", "Orchard : Worker C", "--ref", "c0c0c0")
         self.assertEqual(code, 0, out)

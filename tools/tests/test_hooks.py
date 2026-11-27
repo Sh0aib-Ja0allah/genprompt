@@ -128,6 +128,8 @@ class Hooks(unittest.TestCase):
         self.assertRegex(reg["nonce"], r"^[0-9a-f]{12}$")
         self.assertIn(f"nonce={reg['nonce']}", hso["additionalContext"])
         self.assertIn("guard: active", hso["additionalContext"])
+        self.assertIn("(give it to team.py init, or to handover --resume if init refuses).",
+                      hso["additionalContext"])                   # BU-53
         self.assertEqual(hso["sessionTitle"], "Orchard : Prompt Engineer")
         self.assertEqual(reg["mode"], "bypassPermissions")
         self.assertEqual(list(reg), list(self.registry))          # the fixture's keys, in order
@@ -301,6 +303,7 @@ class Hooks(unittest.TestCase):
         rc, out, err = self.send("hello", sid="s-other", GENPROMPT_HOOK_PYTHON="no-such-python")
         self.assertEqual((rc, out), (2, ""))
         self.assertIn("no working Python", err)
+        self.assertIn("is blocked: tell the user.", err)           # BU-53
 
     def test_guard_refuses_when_guard_seq_behind_events(self):
         self.register()
@@ -466,6 +469,7 @@ class Hooks(unittest.TestCase):
         rc, out, err = self.send("anything", GENPROMPT_HOOK_PYTHON="no-such-python")
         self.assertEqual(rc, 2, out)
         self.assertIn("no working Python", err)
+        self.assertIn("is blocked: tell the user.", err)           # BU-53
 
     def test_python_crash_blocks_a_send_whose_session_id_is_spelled_differently(self):
         # BU-36 B-1: run.sh's raw-text match misses this spelling, so the crash branch must block
@@ -544,6 +548,7 @@ class Hooks(unittest.TestCase):
         self.assertIn(self.guard["pe_name"], text)
         self.assertIn("archived genprompt prompt", text)
         self.assertIn("utilities/prompt-engineer.md", text)
+        self.assertTrue(text.endswith("First, run `team.py status`."), text)   # BU-53 B2, §10.9 item 7
         rc, out, _ = self.run_hook("SessionStart", {"session_id": "s-pe", "source": "resume"})
         self.assertEqual(out, "")
 

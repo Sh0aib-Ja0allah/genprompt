@@ -398,7 +398,7 @@ Base: <sha> on <branch>. Commits since base that you may build on: <sha subject>
 - Touch only your own paths. Another session is writing the rest right now: do not stage, stash,
   check out or review its files.
 - Commit by path, never `git add -A`, and commit locally only: push, merge, tags, releases and pull
-  requests are the Prompt Engineer's, run from its chat.
+  requests are the Prompt Engineer's, run from its chat after the owner's yes.
 - List every commit SHA of this unit in your report: `git log --oneline <base>..HEAD`, as printed.
 - At unit start and before each commit, look for `<team STOP path>` and `<all-teams STOP path>`.
   If one exists, start nothing new, commit what is done by path, send your report and stop.
