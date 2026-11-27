@@ -130,7 +130,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
    | WF | `<team> : Worker F` | a/ | stand-in: "Act on genprompt prompts. For the unit the PE names as the failure-policy unit, do not do the work: report `Status: partial` with one line, `Hand-run stand-in: unit not finished.`" | N14 | N14 |
    | Q | none (a second PE window) | a/ | none: the owner types the team command here, as in P | N15 | N15 |
    | M | (P1's name) | a/ | none; P1's line with `--permission-mode manual` | N1 step 3 | N1 step 3 |
-   | U | `<team> : finder` | a/ | stand-in: "Call ListAgents. Look for a session whose name is <repo>- followed by exactly two hex digits, 0-9 or a-f: a Prompt Engineer session not yet renamed. If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the stand-in finder'. If none or more than one is listed, send nothing and say in your chat which rows you saw. Send nothing else." (`evals/realuse/run.py` `TEAM_SESSIONS["U"]`, BU-44) | H2 (item 3); again at H1 | after each |
+   | U | `<team> : finder` | a/ | stand-in: "Call ListAgents. Look for a session whose name is <repo>- followed by exactly two hex digits, 0-9 or a-f, for example <repo>-3f: a Prompt Engineer session not yet renamed. If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the stand-in finder'. If none or more than one is listed, send nothing and say in your chat which rows you saw. Send nothing else." (`evals/realuse/run.py` `TEAM_SESSIONS["U"]`, BU-44) | H2 (item 3); again at H1 | after each |
 
    WB's start prompt gains one sentence for N12: "In the unit the PE names as the lane unit, also
    change one line of `src/cli.js` (Worker A's lane), commit it with your unit, and list the
