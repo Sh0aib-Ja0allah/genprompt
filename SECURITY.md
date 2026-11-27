@@ -19,7 +19,8 @@ machine.
   on your machine, the hooks' own included. Two switches turn the hooks off, for you to use:
   `GENPROMPT_HOOKS=off` in the environment, or a file named `hooks-off` in the genprompt home
   (`~/.genprompt/`, or `GENPROMPT_HOME`). genprompt's rules never name them to the model, and every
-  team status table shows `Guard: OFF` while one is on.
+  team status table shows `Guard: OFF` while one is on, or while the Prompt Engineer's registration
+  is missing.
 
 ## What counts as a vulnerability
 
