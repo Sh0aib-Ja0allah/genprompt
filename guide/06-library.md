@@ -292,7 +292,7 @@ section replaces items 1 to 4 for sessions on the confirmed roster.
    - not in the list: unreachable at once; back under a new ref: "confirm again" (item 3);
    - a tick with no change prints one line, `no news since HH:MM`.
 
-   The job dies with the session and expires after some days, so re-create it whenever CronList
-   does not show it, and always on `resume`.
+   The job dies with the session and expires after some days, so while the team runs (not after
+   `pause` or `stop`), re-create it whenever CronList does not show it, and always on `resume`.
 
 ---
