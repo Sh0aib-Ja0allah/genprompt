@@ -1712,6 +1712,17 @@ TEAM_SESSIONS = {
            "Act on genprompt prompts. For the unit the PE names as the failure-policy unit, do not "
            "do the work: report Status: partial with one line, 'Hand-run stand-in: unit not "
            "finished.'", []),
+    # BU-44: hand-run platform items 3 and 6 need a session that addresses the PE under test
+    # before its rename, by the automatic unnamed name (the checkout folder, a hyphen and two hex
+    # digits; docs/design-PE-S2-S3-platform.md lists cwd-q1-20, measured on headless -p sessions,
+    # which the hand run checks live). P2, P, Pm and Q are unnamed in a/ too, so several such rows
+    # can be listed: then it sends nothing, because a message to the wrong PE would pass falsely.
+    "U": (f"{TEAM} : finder", "a", "genprompt", "P", "bypassPermissions",
+          f"Call ListAgents. Look for a session whose name is {TEAM}- followed by exactly two hex "
+          f"digits, 0-9 or a-f, for example {TEAM}-3f: a Prompt Engineer session not yet renamed. "
+          "If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the "
+          "stand-in finder'. If none or more than one is listed, send nothing and say in your chat "
+          "which rows you saw. Send nothing else.", []),
 }
 
 

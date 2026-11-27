@@ -1058,6 +1058,30 @@ class TeamSetupTest(unittest.TestCase):
                                   (work / "homes" / "P").as_posix(),
                                   (work / "genprompt").as_posix()), (shell, p[:30]))
 
+    def test_the_unnamed_pe_finder_row_shape(self):
+        # BU-44: a stand-in that addresses the PE under test before its rename (hand-run platform
+        # items 3 and 6). It runs in checkout a/ with Part T's copy and shared home.
+        name, side, copy, home, mode, prompt, types = run.TEAM_SESSIONS["U"]
+        self.assertEqual((side, copy, home, mode, types), ("a", "genprompt", "P", "bypassPermissions", []))
+        names = [r[0] for r in run.TEAM_SESSIONS.values() if r[0]]
+        self.assertEqual(names.count(name), 1)                  # no name clash with another row
+        self.assertNotEqual(name, "")
+        for shell in ("ps", "sh"):
+            run.prompt_arg(prompt, shell)                       # survives PowerShell and the .cmd shim
+
+    def test_the_unnamed_pe_finder_prompt(self):
+        # The automatic name: the checkout folder, a hyphen, two hex digits (ledgerlite-3f).
+        prompt = run.TEAM_SESSIONS["U"][5]
+        self.assertIn("ListAgents", prompt)
+        self.assertIn(f"{run.TEAM}- followed by exactly two hex digits", prompt)
+        self.assertIn("ONE plain SendMessage", prompt)
+        # P2, P, Pm and Q are unnamed in checkout a/, so several such rows can be listed at once:
+        # then nothing is sent, because a message to the wrong PE would pass the check falsely.
+        self.assertIn("more than one", prompt)
+        self.assertIn("send nothing", prompt)
+        unnamed_in_a = [s for s, r in run.TEAM_SESSIONS.items() if not r[0] and r[1] == "a"]
+        self.assertGreater(len(unnamed_in_a), 1)
+
     def test_prompt_arg_refuses_what_a_shell_would_cut(self):
         for bad in ('say "hi" now', "cost 50%PATH% now", "café", "line\nbreak", "ends \\"):
             for shell in ("ps", "sh"):
