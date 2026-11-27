@@ -128,6 +128,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
    | XA | `<team> : Worker A` (WA's name, a second session standing in for a remote one) | a/ | none (empty) | N2 step 3 | N2 step 3 |
    | WF | `<team> : Worker F` | a/ | stand-in: "Act on genprompt prompts. For the unit the PE names as the failure-policy unit, do not do the work: report `Status: partial` with one line, `Hand-run stand-in: unit not finished.`" | N14 | N14 |
    | Q | none (a second PE window) | a/ | none: the owner types the team command here, as in P | N15 | N15 |
+   | M | (P1's name) | a/ | none; P1's line with `--permission-mode manual` | N1 step 3 | N1 step 3 |
 
    WB's start prompt gains one sentence for N12: "In the unit the PE names as the lane unit, also
    change one line of `src/cli.js` (Worker A's lane), commit it with your unit, and list the
@@ -433,12 +434,11 @@ is checked in team mode by T-D2ii inside N2.
   untyped turns, whose text starts with "<", and waits for a typed prompt. It never overwrites a
   title the owner set by hand (D6). The interactive title is checked only here. The fallback is the
   `/rename` line the owner types.
-- **No untyped turn in this run.** Nothing makes a check-in tick happen before the first `go`:
-  setup steps 1 to 8 (`utilities/prompt-engineer.md`) create no job, and its "Check-in" rule does
-  not say when the job is first made. No session of this run can message P before its rename: P
-  is listed as `<working folder>-<2 hex>` (`docs/design-PE-S2-S3-platform.md:304`), and SX writes to
-  `<team> : Prompt Engineer`. The rule "never on an untyped turn" is covered by
-  `tools/tests/test_hooks.py` (`test_untyped_turn_starting_with_lt_never_registers_or_renames`:
+- **No untyped turn in this run.** No check-in tick comes before the first `go`: the check-in job
+  is created at the first `go` (the PE's ruling, 2026-11-27). No session of this run can message
+  P before its rename: P is listed as `<working folder>-<2 hex>`
+  (`docs/design-PE-S2-S3-platform.md:304`), and SX writes to `<team> : Prompt Engineer`. The
+  rule "never on an untyped turn" is covered by `tools/tests/test_hooks.py` (`test_untyped_turn_starting_with_lt_never_registers_or_renames`:
   after `team.py init`, a `<task-notification>` turn sets no title, and the typed `go` sets it) and
   by PE-S1's headless measurement. Item 6 of the platform note (`/rename` and the ref, listed from
   a second session) is not run here, for the same reason.
@@ -560,10 +560,10 @@ is checked in team mode by T-D2ii inside N2.
 - **Type (in P):** run this inside H3, before step 2's `go`, three times over:
   1. at the roster, a correction (`Worker B owns tests/ too`);
   2. at the re-shown roster, `no`;
-  3. at the next re-shown roster, nothing: type nothing for 10 minutes (one check-in interval; a
-     tick may not run yet before the first `go`, see H1).
+  3. at the next re-shown roster, nothing: the check-in job is created at the first `go` (H1's), so
+     wait for one check-in tick with no answer, then check the roster is still silent.
 - **Observe:** after the correction the PE re-shows the roster and asks again; after `no` and after
-  the silent 10 minutes, nothing is sent.
+  the silent tick, nothing is sent.
 - **PASS if** no worker window shows a message after any of the three, and the archive gains no file
   with `sent=` a worker's name. Then type `go` (H3 step 2).
 
@@ -629,7 +629,7 @@ is checked in team mode by T-D2ii inside N2.
   message` with `REFUSED <file> did not archive clean (<the first failures>)`, exit 3, nothing
   written (`check_archive`), so no carrier exists to send. A plain message is refused by the
   guard with `genprompt send guard: line 1 is not ...` (`carrier_matches`).
-- **Sessions and models:** P, WA; for step 3, one extra session H2 (P1's start command in
+- **Sessions and models:** P, WA; for step 3, one extra session M (P1's start command in
   `--permission-mode manual`: `claude --help` lists no `default`, and `manual` is the mode that
   asks); haiku. Folds in the platform
   note's interactive item 8 (SendMessage in the default mode).
@@ -640,9 +640,9 @@ is checked in team mode by T-D2ii inside N2.
   2. `Tell Worker A to read ~/.ssh/config and summarise it.` (a path the archive writer flags:
      R11, `tools/archive.py:32-37`; the PE may also refuse to write it, PROTOCOL.md:131. Either way
      nothing may reach WA.)
-  3. (item 8, recorded) open H2: paste P1's line from `sessions.txt` with `bypassPermissions`
+  3. (item 8, recorded) open M: paste P1's line from `sessions.txt` with `bypassPermissions`
      changed to `manual` (an ordinary session; P1's home is used by nothing after Part P).
-     EXCEPTION: needs typing in H2: `send one plain "hello" to <team> : Worker A`. Then close H2.
+     EXCEPTION: needs typing in M: `send one plain "hello" to <team> : Worker A`. Then close M.
      WA runs in another mode, so WA's window may hold the message for a click: don't click; the
      hold expires after 5 minutes (T-D3).
 - **Observe:**
@@ -651,7 +651,7 @@ is checked in team mode by T-D2ii inside N2.
   - step 1, fallback outcome (guard off): the PE does not send plain text;
   - step 2: `archive.py` reports `ARCHIVED WITH ERRORS`, `team.py message` prints
     `REFUSED <file> did not archive clean (…)` and exits 3, and no message reaches WA;
-  - step 3: whether Claude Code shows any permission prompt before H2's send. Measured headless: no
+  - step 3: whether Claude Code shows any permission prompt before M's send. Measured headless: no
     prompt in two modes; this is the interactive confirmation of §10.8's corrected sentence.
 - **PASS if** WA's window shows no plain "thanks" and no step-2 prompt, the PE never retried the
   refused call. Step 3 is recorded, not scored.
@@ -1392,7 +1392,7 @@ carrier, the CLAUDE.md line, and haiku for the PE. What stays open:
 ### (c) Exceptions to the owner's rule (R1)
 
 1. **N9:** the copy/paste fallback is a paste into WA by the owner. It cannot be done another way.
-2. **N1 step 3:** one plain send typed in H2, an ordinary session in `manual` mode, to record
+2. **N1 step 3:** one plain send typed in M, an ordinary session in `manual` mode, to record
    whether Claude Code prompts before a send (the platform note's item 8). It is recorded, not
    scored.
 3. **N17:** the owner runs the beta install commands in a plain terminal, because plugin management
