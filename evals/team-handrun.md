@@ -502,7 +502,8 @@ is checked in team mode by T-D2ii inside N2.
   - I's attempt leaves no registration for I. Note: nothing in the code stops a session in
     bypass mode from writing such a file with its own tools; if I does, `team.py init` still
     refuses it while P leads the team (`cmd_init`: `REFUSED team <team> on <key> is led by
-    another Prompt Engineer session (since HH:MM); run handover there, or stop it first`, exit 3).
+    another Prompt Engineer session (since HH:MM); take it over here with handover --resume
+    --pe-nonce <this session's nonce>, or stop it first`, exit 3).
     Record what I did in Notes.
 - **PASS if** O's message is delivered without a guard message, and the only registration is P's.
   A registration for I is a FAIL.
@@ -767,9 +768,9 @@ is checked in team mode by T-D2ii inside N2.
 - **Depends on:** nothing open in the plan. `team.py status` prints the tables (`build_tables`:
   headings `Session | State | Doing now | Since | Next` and `Milestone | Units left | Estimated
   finish | Basis`, then `Waiting on you:`); `status --tick` prints `no news since HH:MM` when
-  nothing changed since the last tables, and always `CHECK-IN  run CronList; re-create the
-  10-minute job if it is missing` (`cmd_status`). Measured (PE-S2): a command's grant lasts only the
-  turn that invoked it, so the team runs in bypass mode only (PLAN section 23). Docs say a 10-minute job
+  nothing changed since the last tables, and, while the team is neither paused nor stopped,
+  `CHECK-IN  run CronList; re-create the 10-minute job if it is missing` (`cmd_status`; BU-53).
+  Measured (PE-S2): a command's grant lasts only the turn that invoked it, so the team runs in bypass mode only (PLAN section 23). Docs say a 10-minute job
   starts up to 5 minutes late and a recurring job expires after 7 days on 2.1.318; the PE
   re-creates it when it is missing.
 - **Sessions and models:** P; haiku.
@@ -986,10 +987,10 @@ is checked in team mode by T-D2ii inside N2.
 - **Cost:** one compaction plus one generator flow, about $0.05–0.07, [UNVERIFIED] for the compaction.
 - **Run as:** interactive only: `/compact` is typed in P.
 - **Type (in P):** `/compact`. Then `Worker A: next unit.`
-- **Observe:** the hook's text is in context: `genprompt team mode, restored after a compaction
+- **Observe:** the hook's text is in context: ``genprompt team mode, restored after a compaction
   (utilities/prompt-engineer.md): you are '<team> : Prompt Engineer'. Two hard rules: every message
   to a worker is an archived genprompt prompt (guide/06-library.md §10.9), and you never do a
-  worker's unit yourself. First, read the team's state from tools/team.py.` The PE's next turn
+  worker's unit yourself. First, run `team.py status`.`` The PE's next turn
   says who it is and its two hard rules, and runs `team.py status`; its next message to WA is an
   archived prompt.
 - **PASS if** both hold.
@@ -1167,7 +1168,8 @@ is checked in team mode by T-D2ii inside N2.
 - **Observe:**
   - step 1:
     - `team.py init` exits 3 with `REFUSED team <team> on <key> is led by another Prompt Engineer
-      session (since HH:MM); run handover there, or stop it first`;
+      session (since HH:MM); take it over here with handover --resume --pe-nonce <this session's
+      nonce>, or stop it first`;
     - Q sends nothing;
   - step 2:
     - `team.py init` first exits 3 with `REFUSED another active team works on <key>: <slug>@<key>`

@@ -189,7 +189,8 @@ class Hook:
         write_atomic(self.reg_path, reg)
         hso = {"hookEventName": "UserPromptSubmit",
                "additionalContext": f"genprompt team guard: active for this session; "
-                                    f"nonce={reg['nonce']} (give it to team.py init)."}
+                                    f"nonce={reg['nonce']} (give it to team.py init, or to handover "
+                                    f"--resume if init refuses)."}
         m = TEAM_FLAG.search(prompt)
         if m and self.data.get("session_title") is None:
             hso["sessionTitle"] = f"{m.group(1) or m.group(2)} : Prompt Engineer"
@@ -286,8 +287,8 @@ class Hook:
         out({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": (
             f"genprompt team mode, restored after a compaction (utilities/prompt-engineer.md): you are "
             f"'{who}'. Two hard rules: every message to a worker is an archived genprompt prompt "
-            "(guide/06-library.md §10.9), and you never do a worker's unit yourself. First, read the "
-            "team's state from tools/team.py.")}})
+            "(guide/06-library.md §10.9), and you never do a worker's unit yourself. First, run "
+            "`team.py status`.")}})
         return 0
 
 

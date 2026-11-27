@@ -71,13 +71,13 @@ for p in ${GENPROMPT_HOOK_PYTHON:-$CANDS}; do
 done
 if [ -z "$PY" ]; then
   if [ -n "$ME" ] && [ "$EV" = PreToolUse ]; then
-    echo "genprompt send guard: no working Python, so this send from a registered Prompt Engineer session is blocked." >&2
+    echo "genprompt send guard: no working Python, so this send from a registered Prompt Engineer session is blocked: tell the user." >&2
     exit 2
   fi
   # Without Python a registered session whose id is spelled differently cannot be told from an
   # unregistered one, so while any registration exists every send is blocked.
   if [ -n "$ANY" ] && [ "$EV" = PreToolUse ]; then
-    echo "genprompt send guard: no working Python, and a Prompt Engineer registration exists that this session may hold, so this send is blocked." >&2
+    echo "genprompt send guard: no working Python, and a Prompt Engineer registration exists that this session may hold, so this send is blocked: tell the user." >&2
     exit 2
   fi
   exit 0

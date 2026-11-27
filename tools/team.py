@@ -665,7 +665,8 @@ def cmd_init(c: Ctx) -> int:
         if (init and init.get("pe_nonce") != a.pe_nonce and not st["stopped"] and last
                 and now()[0] - epoch(last["ts"]) < REGISTRATION_LIFE_S):
             return (f"team {c.team} on {key} is led by another Prompt Engineer session (since "
-                    f"{local_hhmm(init['ts'], init['tz'])}); run handover there, or stop it first")
+                    f"{local_hhmm(init['ts'], init['tz'])}); take it over here with "
+                    "handover --resume --pe-nonce <this session's nonce>, or stop it first")
         return None
 
     why = refusal(c.st)
@@ -1476,7 +1477,8 @@ def cmd_status(c: Ctx) -> int:
         else:
             for ln in lines:
                 say(ln)
-        say("CHECK-IN  run CronList; re-create the 10-minute job if it is missing")
+        if not (c.st["stopped"] or c.st["paused"]):     # no re-create after pause or stop (BU-49)
+            say("CHECK-IN  run CronList; re-create the 10-minute job if it is missing")
         until = yes_until(c.st)
         if until and not new:
             say(f"EXPIRY    the yes for {c.team} ends at {local_hhmm(until, tz, today_of(t_now, tz))} with no activity")
@@ -1992,7 +1994,7 @@ def cmd_handover(c: Ctx) -> int:
         if q["open"]:
             say(f"OPEN      {q['qid']}" + (" never decided for the owner" if never_decided(q) else
                                           f" decides itself at {q.get('due', '-')}"))
-    say("CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: the check-in line of utilities/prompt-engineer.md")
+    say("CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: §10.9 item 8's steps, copied in full")
     say("NEXT      1. ListAgents roll call  2. roster seen for each  3. the owner's yes for confirm_again rows")
     if not a.resume:
         return EXIT_OK

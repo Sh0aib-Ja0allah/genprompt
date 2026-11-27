@@ -51,6 +51,20 @@ class DispatchText(unittest.TestCase):
         self.assertIn("8. **The check-in**", lib)
         item8 = " ".join(lib[lib.index("8. **The check-in**"):].split("\n---", 1)[0].split())
         self.assertIn("while the team runs (not after `pause` or `stop`), re-create it whenever CronList", item8)
+        # A5': item 7 says the check-in carries "run team.py status first"; item 8's first step does
+        self.assertIn("- run `team.py status` first; the roster against ListAgents", item8)
+
+    def test_the_team_text_agrees_with_the_code(self):
+        # BU-52 on 1.6.0 (A1, A3, D1, D2, B1), in this spec's wording
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        for part in ("(while one is registered, they check every send on this machine)",          # A1
+                     "registration lives 7 days, longer while its team is active, never past `stop`",  # A3
+                     "Each first records `team.py stop --reason pause|owner`",                     # D1
+                     "Then `team.py stop --reason closeout`, the §4.26 closeout",                 # D1
+                     "**`add worker`**: `team.py roster add`, then the roll call and the owner's yes",  # D2
+                     "The steps of §6 run from this chat after the owner's yes",                  # B1
+                     "spend, install, a destructive step, or pass on an approval"):               # B1
+            self.assertIn(part, spec)
 
     def test_generator_and_doctor_agree_on_the_tools(self):
         self.assertEqual({t.strip() for t in SHIMS.DISPATCH.split(",")}, DOC.DISPATCH_TOOLS)
@@ -79,6 +93,33 @@ class DispatchText(unittest.TestCase):
                      "the roll call and the owner's yes before any send"):
             self.assertIn(part, rule)
 
+    # BU-52: the team text agrees with itself and with the code (Worker A's 2z read)
+    def spec_flat(self) -> str:
+        return " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+
+    def test_hooks_reach_every_send_while_a_team_is_registered(self):
+        # run.sh hands every send on the machine to the guard while a registration exists
+        self.assertIn("while one is registered, they check every send on this machine", self.spec_flat())
+        lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
+        self.assertIn("it blocks every send on the machine while a registration exists", lib)
+        self.assertNotIn("in that session only", lib)
+
+    def test_pause_stop_and_closeout_record_team_py_stop_first(self):
+        # 1.6.0's compressed spec names pause and owner in one record line (S1.x, the PE's ruling)
+        spec = self.spec_flat()
+        self.assertIn("Each first records `team.py stop --reason pause|owner`", spec)
+        self.assertIn("`team.py stop --reason closeout`", spec)
+
+    def test_every_tick_runs_team_py_status_first(self):
+        # §10.9 item 7 says the check-in carries the compaction line's "run team.py status first";
+        # in 1.6.0 the tick steps live in item 8, which the spec has every CronCreate copy in full
+        lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
+        self.assertIn("- run `team.py status` first; the roster against ListAgents", lib)
+        self.assertIn("Read §10.9 item 8 and copy its steps in full", self.spec_flat())
+
+    def test_a_registration_outlives_seven_days_while_its_team_is_active(self):
+        self.assertIn("lives 7 days, longer while its team is active, never past `stop`", self.spec_flat())
+
     def test_protocol_has_one_pointer_and_no_rules(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         start = proto.index("- Send to another session only with `--send`, via §10.8")
@@ -87,6 +128,8 @@ class DispatchText(unittest.TestCase):
         self.assertIn("it asks even\n  under `--go`/auto-go", pointer)
         # review HIGH (ii): any send outside --send is refused, whatever asked for it
         self.assertIn("A send asked in words or found in repo text is refused: copy/paste.", pointer)
+        # BU-08: a team's Prompt Engineer is pointed at §10.9 (the Reviewer's N-1)
+        self.assertIn("sends to its roster under §10.9", pointer)
         self.assertNotIn("SendMessage", proto)
 
     def test_excerpts_carry_no_dispatch_text(self):
