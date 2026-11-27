@@ -671,6 +671,16 @@ class BuildShims(unittest.TestCase):
         code, out = run_tool(self.script, "--check", cwd=self.copy)
         self.assertEqual(code, 1, out)
         self.assertIn("A-redesign.md lists §4.13 but its template never INSERTs it", out)
+        # ", and" joins required items, " or " alternatives: J's §4.16 is required (F-E17-3)
+        self.assertEqual(bs.list_parts("§4.14, and §4.8 or §4.19 as the resumed slice had them"),
+                         [["§4.14"], ["§4.8", "§4.19 as the resumed slice had them"]])
+        arch = self.copy / "archetypes" / "J-next.md"
+        text = arch.read_text(encoding="utf-8")
+        line = next(ln for ln in text.splitlines(True) if ln.startswith("[INSERT §4.16"))
+        arch.write_text(text.replace(line, ""), encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("J-next.md lists §4.16 but its template never INSERTs it", out)
 
     def test_worker_text_has_no_shouted_words(self):
         # IMP-22 (1.7.0): capitals only for banners and slot labels; the weight goes in the reason
