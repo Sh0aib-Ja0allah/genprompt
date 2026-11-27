@@ -298,7 +298,10 @@ class Budgets(unittest.TestCase):
     def test_the_tables_cover_exactly_the_shipped_commands(self):
         names = {p.stem for p in (ROOT / "commands").glob("*.md")}
         self.assertEqual(set(self.doc.COMMAND_BUDGETS), names)
-        self.assertEqual(set(self.doc.FLOOR_BASE), names)
+        # A command added after FLOOR_BASE_REF has no floor until the next tag (BU-07, assumed):
+        # only its budget guards it until then.
+        added_after_floor = {"prompt-engineer"}
+        self.assertEqual(set(self.doc.FLOOR_BASE), names - added_after_floor)
 
     def test_this_repo_is_within_every_budget(self):
         self.doc.findings.clear()
@@ -326,6 +329,90 @@ class Suite(unittest.TestCase):
     def test_unknown_argument_exits_2(self):
         code, _out = run_tool(DOCTOR, "--nope")
         self.assertEqual(code, 2)
+
+
+class TeamKind(unittest.TestCase):
+    """BU-07: doctor's checks for the team kind, on temp copies of commands/ where they edit."""
+
+    def setUp(self):
+        self.doc = load_doctor()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.cmds = Path(self._tmp.name) / "commands"
+        shutil.copytree(ROOT / "commands", self.cmds)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def errors(self) -> list[str]:
+        self.doc.findings.clear()
+        self.doc.check_write_grants([], commands=self.cmds)
+        return [m for sev, _a, m in self.doc.findings if sev == "ERROR"]
+
+    def edit(self, cmd: str, old: str, new: str) -> None:
+        p = self.cmds / f"{cmd}.md"
+        text = p.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_team_budget_row_present(self):
+        load, missing = self.doc.static_bytes(ROOT / "commands" / "prompt-engineer.md", ROOT)
+        self.assertEqual(missing, [])
+        budget = self.doc.COMMAND_BUDGETS["prompt-engineer"]
+        self.assertLessEqual(load, budget)
+        self.assertEqual(budget, -(-(load + 2000) // 500) * 500)        # the R5 formula, re-derived
+        self.assertNotIn("prompt-engineer", self.doc.FLOOR_BASE)           # pinned at the 1.5.0 tag
+
+    def test_team_command_counts_as_emitter(self):
+        # The team kind gets the emitters' write boundary and ListAgents even when the caller's
+        # emitter list leaves it out; drop its archive grant and doctor says so.
+        self.assertEqual([e for e in self.errors() if "prompt-engineer" in e], [])
+        self.edit("prompt-engineer", "Write(~/.genprompt/tmp/**), ", "")
+        self.edit("prompt-engineer", ", ListAgents", "")
+        errs = self.errors()
+        self.assertTrue(any("write grant Write(~/.genprompt/tmp/**) is missing for :prompt-engineer" in e
+                            for e in errs), errs)
+        self.assertTrue(any("dispatch grant ListAgents is missing for :prompt-engineer" in e for e in errs), errs)
+
+    def test_team_py_grant_only_on_team_command(self):
+        grant = "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/tools/team.py:*), "
+        self.edit("prompt-engineer", grant, "")
+        self.edit("prompt-engineer", grant.replace("python3 ", "python "), "")
+        self.edit("prompt-engineer", grant.replace("python3 ${CLAUDE_PLUGIN_ROOT}/tools/team.py",
+                                                   'python3 "${CLAUDE_PLUGIN_ROOT}/tools/team.py"'), "")
+        self.edit("prompt-engineer", grant.replace("python3 ${CLAUDE_PLUGIN_ROOT}/tools/team.py",
+                                                   'python "${CLAUDE_PLUGIN_ROOT}/tools/team.py"'), "")
+        self.edit("slice", ", ListAgents", ", " + grant + "ListAgents")
+        errs = self.errors()
+        self.assertTrue(any("tools/team.py grant is missing for the team command :prompt-engineer" in e
+                            for e in errs), errs)
+        self.assertTrue(any(":slice is not a team command, so it must not carry the tools/team.py grant" in e
+                            for e in errs), errs)
+        self.edit("slice", "ListAgents", "ListAgents, CronCreate")
+        self.assertTrue(any("CronCreate must never be pre-approved" in e for e in self.errors()))
+
+    def test_sent_accepts_several_recipients(self):
+        names = ", ".join(f"shop : Worker {c}" for c in "ABCDE")         # 5 names, 94 characters
+        meta = {"flags": "--send --team", "via": "argument", "lock": "go", "sent": names}
+        self.assertEqual(self.doc.vocab_problems(meta), [])
+        long_names = ", ".join(f"shop-api-service : Worker {c} of the night shift" for c in "ABC")
+        self.assertGreater(len(long_names), 100)
+        self.assertEqual(self.doc.vocab_problems(dict(meta, sent=long_names)), [])
+        for bad in ("shop : Worker A [a1b2c3], shop : Worker B", "shop : Worker A, "):
+            self.assertTrue(self.doc.vocab_problems(dict(meta, sent=bad)), bad)
+
+    def test_hooks_folder_is_scanned_for_personal_paths(self):
+        # T-18: hooks/ holds code, which runtime_md() never reads; a user's home in it is an ERROR.
+        root = Path(self._tmp.name) / "plugin"
+        (root / "hooks").mkdir(parents=True)
+        made_up = "C:" + "/Users/" + "someone-else/project"
+        (root / "hooks" / "gp_hook.py").write_text(f'HOME = "{made_up}"\n', encoding="utf-8")
+        (root / "hooks" / "run.sh").write_text('exec python3 "$HOME/x"\n', encoding="utf-8")
+        self.doc.HOME = root
+        self.doc.findings.clear()
+        self.doc.check_hooks()
+        errs = [m for sev, _a, m in self.doc.findings if sev == "ERROR"]
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("hooks/gp_hook.py:1: banned string (a user-specific absolute path", errs[0])
 
 
 if __name__ == "__main__":
