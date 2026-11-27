@@ -362,12 +362,12 @@ class Suite(unittest.TestCase):
 
     def test_suite_has_no_warning_and_the_protocol_check_is_retired(self):
         # 1.4.1: PROTOCOL_MAX_BYTES and its WARN are retired; the R5 budgets and the +5% growth
-        # WARN against the release floors (re-pinned at v1.5.0 in BU6-10) govern every command's
+        # WARN against the release floors (re-pinned at v1.6.0 in R7-01) govern every command's
         # load, PROTOCOL.md included.
         doc = load_doctor()
         self.assertFalse(hasattr(doc, "PROTOCOL_MAX_BYTES"))
         self.assertFalse(hasattr(doc, "check_protocol_size"))
-        self.assertEqual(doc.FLOOR_BASE_REF, "v1.5.0")
+        self.assertEqual(doc.FLOOR_BASE_REF, "v1.6.0")
         _code, out = run_tool(DOCTOR, "--suite")
         self.assertIn("Summary: 0 ERROR, 0 WARN", out)
 
@@ -405,10 +405,10 @@ class TeamKind(unittest.TestCase):
         budget = self.doc.COMMAND_BUDGETS["prompt-engineer"]
         self.assertLessEqual(load, budget)
         self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.5.0 tag
-        # The R5 formula, re-derived from the load the row was set on (now its floor), not today's:
-        # a later release's growth is what the budget is there to catch, so no row moves with it.
-        floor = self.doc.FLOOR_BASE["prompt-engineer"]
-        self.assertEqual(budget, -(-(floor + 2000) // 500) * 500)
+        # The R5 formula, re-derived from the load the row was set on (BU-07 measured the built shim
+        # at 37,655 B), never today's load or a later floor: a later release's growth is what the
+        # budget is there to catch, so the row moves only by a recorded ruling (Q-4).
+        self.assertEqual(budget, -(-(37655 + 2000) // 500) * 500)
 
     def test_team_command_counts_as_emitter(self):
         # The team kind gets the emitters' write boundary and ListAgents even when the caller's

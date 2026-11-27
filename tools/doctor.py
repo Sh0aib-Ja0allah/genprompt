@@ -392,17 +392,17 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
-# v1.5.0 with static_bytes on a `git archive` of the tag (BU6-10, 1.6.0); the team command
-# (prompt-engineer, added in 1.5.0) gets its first floor here. No budget row moved.
-FLOOR_BASE_REF = "v1.5.0"
+# v1.6.0 with static_bytes on a `git archive` of the tag (R7-01, 1.7.0). No budget row moved here;
+# a raise is the PE's recorded ruling (Q-4).
+FLOOR_BASE_REF = "v1.6.0"
 FLOOR_BASE = {
-    "approve": 30874, "audit": 31966, "auto": 22979, "cleanup": 31957, "commit": 30536,
-    "design": 32540, "docs": 30299, "doctor": 5165, "fix": 34094, "greenfield": 30588,
-    "help": 20736, "history": 18387, "hotfix": 32449, "investigate": 36149, "kickoff": 30428,
-    "learn": 22705, "next": 31085, "onboard": 32600, "perf": 31555, "plan": 30661,
-    "profile": 52323, "prompt-engineer": 37902, "redesign": 32752, "release": 32742,
-    "resume": 29196, "review": 39561, "roadmap": 33458, "security": 34173, "slice": 33311,
-    "test": 32592, "upgrade": 33534,
+    "approve": 31532, "audit": 32372, "auto": 23168, "cleanup": 32683, "commit": 30757,
+    "design": 32761, "docs": 30520, "doctor": 5289, "fix": 35124, "greenfield": 31300,
+    "help": 20841, "history": 18823, "hotfix": 33479, "investigate": 36674, "kickoff": 31140,
+    "learn": 22956, "next": 31955, "onboard": 32821, "perf": 32281, "plan": 31042,
+    "profile": 52574, "prompt-engineer": 38707, "redesign": 33478, "release": 32977,
+    "resume": 29922, "review": 39782, "roadmap": 34184, "security": 35203, "slice": 34037,
+    "test": 33622, "upgrade": 34260,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
