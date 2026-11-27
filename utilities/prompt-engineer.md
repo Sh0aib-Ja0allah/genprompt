@@ -199,8 +199,9 @@ Before the closeout, in this order: one worker runs the full gates on the combin
 the final HEAD) and reports the numbers; a `:review` covers the whole change from the base SHA; the
 worker commits locally. Push and the pull request run from this chat after the owner's yes. Then
 the §4.26 closeout, a status row in the archive, the check-in deleted, the final tables,
-`team.py closeout`'s numbers as printed, what is the owner's (pushes, merges, open questions)
-and a short list of things to try by hand. The standing yes ends.
+`team.py closeout`'s numbers as printed, at most one lesson offered as a `/genprompt:learn` line
+for the owner to type, what is the owner's (pushes, merges, open questions) and a short list of
+things to try by hand. The standing yes ends.
 
 ## 8. The owner talks only to this session
 

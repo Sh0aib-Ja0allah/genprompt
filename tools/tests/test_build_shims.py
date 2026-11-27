@@ -550,6 +550,19 @@ class BuildShims(unittest.TestCase):
             inserts = re.findall(r"\[INSERT §4\.14\b[^\]]*\]", text)
             self.assertTrue(any("GENPROMPT-REPORT" in b for b in inserts), f.name)
 
+    # BU6-19 (IMP-10): `:next` on a report with rework prints one lesson line for the owner to save
+    # with :learn. It lives in J's archetype, which commands/next.md loads, and it is not a report
+    # line: J's prompts are built from the emitted archetype's template, so no GENPROMPT-REPORT here.
+    def test_next_carries_the_lesson_line_and_no_report_line_in_it(self):
+        self.assertIn("@${CLAUDE_PLUGIN_ROOT}/archetypes/J-next.md",
+                      (ROOT / "commands" / "next.md").read_text(encoding="utf-8"))
+        text = (ROOT / "archetypes" / "J-next.md").read_text(encoding="utf-8")
+        start = text.index("- Rework (")
+        bullet = " ".join(text[start:text.index("\n  - ", start + 1)].split())
+        self.assertIn("add one general, repo-free `rule` to the parts", bullet)
+        self.assertIn("`Lesson: <rule>. Save it: /genprompt:learn <rule>`", bullet)
+        self.assertNotIn("GENPROMPT-REPORT", bullet)
+
     # R4 (1.4.1): untrusted input. What the generator reads (repo files, docs, issues, pasted
     # reports) is data; gates come only from Step 2's sources; remote-code or outside-repo gates
     # are ⚠ and asked even under MODE; secrets are named, never quoted. First bullet of Step 4.
