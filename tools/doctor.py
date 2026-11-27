@@ -315,16 +315,16 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
-# v1.4.0 (b10f927) with static_bytes; every value equals aa96986's, because no command file or
-# included rule file changed between them (1.4.0 added archive.py's guard, evals, docs, version).
-FLOOR_BASE_REF = "v1.4.0"
+# v1.4.1 (883ef2f) with static_bytes on a `git archive` of that commit (BU-01, 1.5.0): 1.4.1's
+# rule texts and Step-0 sentence raised every command but doctor (unchanged), by 468 to 1,576 B.
+FLOOR_BASE_REF = "v1.4.1"
 FLOOR_BASE = {
-    "approve": 29823, "audit": 30915, "auto": 21911, "cleanup": 31014, "commit": 29284,
-    "design": 31597, "docs": 29356, "doctor": 5165, "fix": 33151, "greenfield": 29645,
-    "help": 20068, "history": 17543, "hotfix": 31506, "investigate": 35206, "kickoff": 29485,
-    "learn": 21861, "next": 30142, "onboard": 31657, "perf": 30612, "plan": 29610,
-    "profile": 50747, "redesign": 31809, "release": 31799, "resume": 28253, "review": 38618,
-    "roadmap": 32515, "security": 33230, "slice": 32368, "test": 31649, "upgrade": 32591,
+    "approve": 30874, "audit": 31966, "auto": 22979, "cleanup": 31957, "commit": 30536,
+    "design": 32540, "docs": 30299, "doctor": 5165, "fix": 34094, "greenfield": 30588,
+    "help": 20536, "history": 18387, "hotfix": 32449, "investigate": 36149, "kickoff": 30428,
+    "learn": 22705, "next": 31085, "onboard": 32600, "perf": 31555, "plan": 30661,
+    "profile": 52323, "redesign": 32752, "release": 32742, "resume": 29196, "review": 39561,
+    "roadmap": 33458, "security": 34173, "slice": 33311, "test": 32592, "upgrade": 33534,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
