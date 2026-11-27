@@ -283,6 +283,64 @@ class ArchiveWriter(unittest.TestCase):
         self.assertTrue(self.file.exists())
 
 
+def _load_archive():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("archive_tool_rows", ARCHIVE_PY)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def full_table(verdict: str = "PASS", rows=range(1, 24)) -> str:
+    return "| # | Item | Verdict | Reason |\n|---|---|---|---|\n" + "".join(
+        f"| {n} | item {n} | {verdict} | model reason {n} |\n" for n in rows)
+
+
+class ToolRows(unittest.TestCase):
+    """IMP-03 (1.6.0): archive.py decides rows 15, 16, 21 and 22 and writes them into the table."""
+    HEAD = BODY.split("| # | Item |")[0]
+    setUp, tearDown, run_archive = ArchiveWriter.setUp, ArchiveWriter.tearDown, ArchiveWriter.run_archive
+
+    def test_tool_rows_replace_the_model_verdicts(self):
+        code, out = self.run_archive(parts(body=self.HEAD + full_table("FAIL")))
+        self.assertEqual(code, 0, out)
+        stored = self.file.read_text(encoding="utf-8")
+        for n in (15, 16, 21, 22):
+            self.assertRegex(stored, rf"\| {n} \| item {n} \| PASS \| tool: ", n)
+            self.assertIn(f"NOTE  row {n}: model FAIL -> tool PASS", out)
+        self.assertIn("| 14 | item 14 | FAIL | model reason 14 |", stored)    # the model's rows stay
+        self.assertIn("SELF-CHECK  tool rows  15 PASS · 16 PASS · 21 PASS · 22 PASS", out)
+
+    def test_dry_run_prints_the_tool_rows(self):
+        code, out = self.run_archive(parts(body=self.HEAD + full_table()), "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("SELF-CHECK  tool rows  15 PASS · 16 PASS · 21 PASS · 22 N/A", out)
+        self.assertNotIn("NOTE  row 15", out)
+
+    def test_row21_warn_passes_only_with_a_why(self):
+        arc = _load_archive()
+        results = [("terminal-imperative", "PASS", "ok"), ("one-fence", "PASS", "ok"),
+                   ("placeholders", "PASS", "ok"), ("length", "WARN", "300 counted lines, cap 260"),
+                   ("line-width", "PASS", "ok")]
+        bare = arc.tool_verdicts(results, {21: ("PASS", "")}, dry=False)
+        self.assertEqual(bare[21][0], "FAIL")
+        why = arc.tool_verdicts(results, {21: ("PASS", "measured-large: three lanes")}, dry=False)
+        self.assertEqual(why[21][0], "PASS")
+        self.assertIn("why it ships: measured-large: three lanes", why[21][1])
+        imperative = arc.tool_verdicts([("terminal-imperative", "WARN", "no verb")], {}, dry=True)
+        self.assertEqual(imperative[15][0], "FAIL")           # a WARN on 15 or 16 is a FAIL
+
+    def test_short_s_table_is_left_alone(self):
+        s_table = ("| # | Item | Verdict | Reason |\n|---|---|---|---|\n"
+                   + "".join(f"| S{n} | short {n} | PASS | r |\n" for n in range(1, 8)))
+        arc = _load_archive()
+        text = self.HEAD + s_table
+        self.assertEqual(arc.apply_tool_rows(text, [], dry=False), (text, {}, []))
+        code, out = self.run_archive(parts(body=self.HEAD + full_table("FAIL"), flags="--short"),
+                                     "--dry-run")
+        self.assertNotIn("SELF-CHECK  tool rows", out)
+
+
 BASE_REF = "aa96986"          # the archive.py before the dry-run guard
 
 

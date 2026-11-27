@@ -256,6 +256,17 @@ class BuildShims(unittest.TestCase):
         root = (ROOT / "commands" / f"{bs.ENTRY}.md").read_text(encoding="utf-8")
         self.assertNotIn("--split", root)
 
+    def test_compact_tool_rows_say_tool(self):
+        # IMP-03 (1.6.0): rows 15, 16, 21 and 22 are graded by archive.py; the compact table says
+        # so, and the full table keeps its 23 rows (doctor's checklist_rows(), the eval lint).
+        bs = load_build_shims()
+        for n in (15, 16, 21, 22):
+            self.assertTrue(bs.CHECK_COMPACT[n].startswith("Tool row: copy archive.py's verdict"), n)
+        self.assertEqual(bs.checklist_ids(), list(range(1, 24)))
+        self.assertEqual(bs.checklist_errors(), [])
+        self.assertIn("archive.py grades rows 15, 16, 21 and 22 itself",
+                      (ROOT / "PROTOCOL.md").read_text(encoding="utf-8"))
+
     def test_wait_flag_on_every_archetype_hint(self):
         # IMP-07 (1.6.0): every archetype (read-only ones too: they lock) and :auto offer --wait,
         # PROTOCOL Step 3 says when a lock is `seen`, and the grammar's modifier table names it.
@@ -620,7 +631,7 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         step6 = proto[proto.index("## Step 6"):]
         bullet = " ".join(step6[step6.index("   - Under a `--dry-run`"):
-                                step6.index("   - archive.py builds")].split())
+                                step6.index("   - archive.py grades")].split())   # IMP-03's bullet next
         self.assertTrue(bullet.startswith("- Under a `--dry-run` request the dry run is the only run. Run "
                                           "`sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive\""),
                         bullet[:80])                                    # IMP-05: the launcher
