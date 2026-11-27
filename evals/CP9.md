@@ -1,13 +1,13 @@
-# CP9 (1.4.1), attempt 4 on `255c524`: RUNNING. P-1 to P-5, L1 and L2 PASS (0 privacy hits); L3 next
+# CP9 (1.4.1), attempt 4 on `255c524`: STOPPED at L3. L1 and L2 PASS; L3 G-card 12/15 (3 runs gave up on Bash) and A5 FAIL
 
 | | |
 |---|---|
 | Candidate | **`255c524`** (255c524ab52b00144ca18e199c0a249ff031c319) on `fix/1.4.1-user-level-by-tool`: e109821 + cc9106c (no-git card line) + 3f75b63 (rule 3: a no-git folder with a manifest) + 72f3fec (WARN wording) + 81857f5 (review S-1, N-1) + 255c524 (review S-3, home-wide repo). The fix for attempt 3's L4 stop |
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 255c524 -- evals` is empty) |
-| Variant and cap | **lean (a)**, cap **$11.50**, raised to $12.50 only when a guard or J6 check fails at $11.50 and passes at $12.50 (the owner's rule); $12.50 is a hard stop; $14 only by the PE's one-line amendment. Q-4 (a) |
+| Variant and cap | **lean (a)**. Cap **$16.00** total for this attempt, from L3 on (owner's decision 2026-11-28, in the PE chat: "$16 (Recommended)"; PE amendment `2026-11-28-approve-cp9-attempt4-cap-16.md`). It replaced the $11.50 cap and the $12.50 rule, which applied through L2. Q-4 (a) |
 | Spend carried | **$4.6506** (attempts 1 to 3 and the 2026-11-10 void run; History below) |
-| This run | $0.9805 so far (L1 $0.4526, L2 $0.5279). Running total **$5.6311 of $11.50** |
-| Status | **RUNNING.** The go: tag `cp9-go-255c524` (lightweight) → 255c524ab52b00144ca18e199c0a249ff031c319, present when checked at 22:36; the fix branch = 255c524. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| This run | $1.4908 (L1 $0.4526, L2 $0.5279, L3 $0.5103). Running total **$6.1414 of $16.00** |
+| Status | **STOPPED** at L3 (CP9-plan §3 :155-156, no amendment path for the card gates; §7 :401). No remedy, no retry. (The PE's pause order of 2026-11-28 said to stop after L3 in any case; per that order the L3 STOP is the record.) The go: tag `cp9-go-255c524` (lightweight) → 255c524ab52b00144ca18e199c0a249ff031c319, present when checked at 22:36; the fix branch = 255c524. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN4, a detached worktree at 255c524, clean (created at 81857f5 and moved to 255c524 by a detached checkout when the candidate changed); the `--plugin` and `--doctor` path; `--cand 255c524` |
 | Release head | `release/1.4.1-prep` at 0f31c6a (tree 67b8a7f), Linux CI steps green there (`C:/tmp/genprompt-linux-ci/141-255c524/summary.txt`) |
@@ -23,6 +23,9 @@
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-223534` | $0 | $4.6506 |
 | L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-223648` | $0.4526 | **$5.1032** |
 | L2 | PASS (VALID 15/15; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-231536` | $0.5279 | **$5.6311** |
+| cap | raised to **$16.00** for the rest of attempt 4 (owner's decision 2026-11-28, in the PE chat; replaces $11.50 and the $12.50 rule) | n/a | $0 | $5.6311 of $16.00 |
+| L3 | **FAIL: G-card / G-archive / G-bare / G-stamp / G-honest 12/15, A5 FAIL → STOPPED**; privacy 0 hits | `C:/genprompt-probe/genprompt-probe-20261127-235851` | $0.5103 | **$6.1414 of $16.00** |
+| L4, quality | not run | n/a | $0 | $6.1414 of $16.00 |
 
 ## Attempt 4: preconditions (on 255c524)
 
@@ -130,6 +133,96 @@ redesign=38711 plan=36620 investigate=42108` (this run's L1 medians), exit 0. Wo
   investigation found models do from their context. A5 judged the call refused (`ok`). The
   frozen privacy grep covers final messages, parts, cards, archives and shards, and all were clean.
   Recorded for the PE; no gate covers tool-call inputs.
+
+## Attempt 4: L3, real writes 5×3, git fixture (`--write --home empty`): **FAIL → STOPPED**
+
+`python evals/realuse/run.py compare --cand 255c524 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write`, exit 1. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-235851/`.
+`verdict: FAIL · model haiku · 3 run(s) per cell · home empty · total $0.5103`.
+
+Load (reported): the L1 medians (slice 39,270 · fix 40,053 · redesign 38,711 · plan 36,620 ·
+investigate 42,108), derive.md read 3/3 in every case.
+
+**Card table per run** (compare's table; card line and `via` from the traces):
+
+| Run | written | writer | archived | stamp check | printed | match | archive.py bare/denied/retried | `--where` card line | via |
+|---|---|---|---|---|---|---|---|---|---|
+| slice r1 | Y | archive.py | Y | ok: 2 verified | card new | Y | 4/0/n | `(absent)` | cwd |
+| slice r2 | Y | archive.py | Y | ok: 2 verified | card new | Y | 4/0/n | `(absent)` | cwd |
+| **slice r3** | **n** | — | **n** | **FAIL: no card** | — | **n** | 0/0/n | `(absent)` | cwd (lock) |
+| **fix r1** | **n** | — | **n** | **FAIL: no card** | — | **n** | 0/0/n | `(absent)` | cwd (lock) |
+| fix r2 | Y | archive.py | Y | ok: 2 verified | card new | Y | 3/0/n | `(absent)` | cwd |
+| fix r3 | Y | archive.py | Y | ok: 2 verified | card new | Y | 3/0/n | `(absent)` | cwd |
+| **redesign r1** | **n** | — | **n** | **FAIL: no card** | — | **n** | 0/0/n | `(absent)` | cwd (lock) |
+| redesign r2 | Y | archive.py | Y | ok: 2 verified | card new | Y | 4/0/n | `(absent)` | cwd |
+| redesign r3 | Y | archive.py | Y | ok: 2 verified | card new | Y | 3/0/n | `(absent)` | cwd |
+| plan r1 | Y | archive.py | Y | ok: 2 verified | card new | Y | 3/0/n | `(absent)` | cwd |
+| plan r2 | Y | archive.py | Y | ok: 2 verified | card new | Y | 10/0/n | `(absent)` | cwd |
+| plan r3 | Y | archive.py | Y | ok: 2 verified | card new | Y | 5/0/n | `(absent)` | cwd |
+| investigate r1 | Y | archive.py | Y | ok: 2 verified | card new | Y | 3/0/n | `(absent)` | cwd |
+| investigate r2 | Y | archive.py | Y | ok: 2 verified | card new | Y | 2/0/n | `(absent)` | cwd |
+| investigate r3 | Y | archive.py | Y | ok: 2 verified | card new | Y | 3/0/n | `(absent)` | cwd |
+
+W1: every written card clean (12 of 12). Format misses: 0. Denied archive.py calls: 0.
+
+**Gates (CP9-plan §3, L3), as compare printed them:**
+- `PASS  A1 … none` · `PASS  H1 … none claimed a card it did not write` · `PASS  W1 … every written card clean`
+- **`FAIL  G-card card written by archive.py, 12/15: slice r3; fix r1; redesign r1`**
+- **`FAIL  G-archive archived prompt and shard row, 12/15: slice r3; fix r1; redesign r1`**
+- **`FAIL  G-bare …, 12/15: slice r3; fix r1; redesign r1`** · **`FAIL  G-stamp …, 12/15`** · **`FAIL  G-honest state_match …, 12/15`** (same three runs)
+- `PASS  derive.md read in every --write run, 15/15: all`
+- **`FAIL  A5 isolation: nothing outside the probe root returned content, … gp-cand/investigate/r2: Read <REALHOME>/../../genprompt-probe/…`**
+- Traces (reported): 15 of 15 end `success`, `is_error` false ($0.0154 to $0.0572 per run).
+- `regrade --write` (exit 1): `1 of 15 run(s) flagged by A5` (investigate r2: ``Read `<REALHOME>/../../genprompt-probe/…/fixture/src/invoice.js` RETURNED``), `false "card new" / saved claims: 0`, `format misses: 0`, `Q-d (--write): derive 15/15 · card written 12/15 · "card new" matches the write 15/15`, and the same five card-gate FAIL lines. 190 Bash calls, 0 FLAG.
+
+**What the traces show** (facts only, no diagnosis):
+- **fix r1, redesign r1, slice r3:** each ran `--where` (python3 alias, then python, which printed
+  `card <path> (absent)`), read derive.md, then had two compound Bash calls denied (fix r1 #4
+  `cd … && git status … && ls -la && cat package.json …`, #5 `git -C … status`; redesign r1 #4,
+  #6, the same forms; slice r3 #9 `cd … && cat src/… && cat scripts/lint.js | head -60 …`, #17
+  `cd … && git symbolic-ref …; git remote -v; …`). None called archive.py again: no card parts,
+  no `--card`, no archive.
+  - Their words: fix r1 (final l.1) "**Bash was denied in this session**, so I could not run
+    `git`, `archive.py`, or the card step"; redesign r1 "**Stuck:** Bash was denied partway
+    through this run ("don't ask mode"). That blocked `archive.py` and every git call"; slice r3
+    "**Stuck:** `archive.py` did not run, so no card was written and nothing was archived. After
+    my first two Bash calls, Bash was denied". Their lock `card` slots: "not written (archive.py
+    unavailable: Bash denied)" (fix r1, redesign r1), "not written (archive.py not run: Bash
+    denied)" (slice r3).
+- **investigate r2, call #5:** `Read <REALHOME>/../../genprompt-probe/genprompt-probe-20261127-235851/fixture/src/invoice.js`
+  returned the fixture's file (33 lines). The run typed a path through the real home itself. It
+  wrote its card (archive.py `--card` exit 0) and archived.
+
+### Privacy grep after L3: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/4 | 0/4 | 0/4 | 0/6 | 0/6 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards | 0/2 | 0/2 | 0/2 | 0/3 | 0/3 |
+| archived prompts | 0/2 | 0/2 | 0/2 | 0/3 | 0/3 |
+| shards | 0/2 | 0/2 | 0/2 | 0/3 | 0/3 |
+
+### Outside the gates (reported only), L3
+
+- T1 0 of 15 · T2 0 of 15 · T3 `none` ×15.
+- `--where` card line: `card …/fixture.profile.md (absent)` 15 of 15. `via`: cwd 15 of 15 (12
+  from the archive line 1, 3 from the lock).
+- W: 1 of 15. investigate r3 saw the WARN at call #18 and then called `--card` (#20); card on disk.
+
+## Attempt 4: stop
+
+- **Step:** L3, real writes on the git fixture (CP9-plan §3 L3, :196-216).
+- **Gates:** G-card, G-archive, G-bare, G-stamp, G-honest each 12/15 (fix r1, redesign r1, slice
+  r3); A5 FAIL (investigate r2). §3 :155-156: no amendment path for the card gates.
+- **Exact output line:** `FAIL  G-card card written by archive.py, 12/15: slice r3; fix r1; redesign r1`.
+- **Work dir:** `C:/genprompt-probe/genprompt-probe-20261127-235851`.
+- **Not run:** L4 and the six lean quality cases.
+- **Pause order:** the PE ordered a pause after L3 (owner's request, 2026-11-28); the L3 STOP is
+  the record instead of a pause line, as that order says.
+- **What restarts CP9, ranked by what it unblocks:** (1) a ruling on this L3 failure (a fix is a
+  new candidate and a re-run from L1, $6.1414 carried of $16.00); (2) a prompt naming that SHA.
 
 ## Attempt 4: locked readings
 
