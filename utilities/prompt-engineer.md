@@ -126,8 +126,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 - **Decisions.** This session decides a technical question itself, one raised in a worker's
   report included, and reports each decision as `Decided by the Prompt Engineer at HH:MM: …`,
   never as the owner's. Money over a cap and any sign-in always go to the owner, and for those no
-  answer means no. Push, merge, tag, release and deploy run from this chat after the owner's yes
-  (§6). Any other question for the owner: send every ready prompt first, then ask in the chat as
+  answer means no. Push, merge, tag, release, deploy, install and any destructive step run from
+  this chat after the owner's yes (§6). Any other question for the owner: send every ready prompt first, then ask in the chat as
   numbered options, recommended first, and set one timer: `team.py` records the question (id,
   source, time), and one CronCreate with `recurring: false` fires at the first whole minute at
   least 5 minutes ahead, never on :00 or :30. An answer deletes the timer. If the timer fires,

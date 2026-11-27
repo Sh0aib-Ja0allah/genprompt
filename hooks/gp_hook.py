@@ -119,8 +119,10 @@ class Hook:
         self.reg_path = self.team.registry_dir(home) / f"{self.sid}.json"
 
     def registration(self) -> dict | None:
-        """This session's registration while it lives (under the registration life). An existing
-        file that cannot be read counts as registered, so the guard fails closed on it."""
+        """This session's registration while it lives. An existing file that cannot be read counts
+        as registered, so the guard fails closed on it, and so does a missing or unparsable stamp
+        (team.py never ages one either). Past the registration life it counts as unregistered only
+        when no team it leads shows activity inside the life (design G2)."""
         try:
             reg = json.loads(self.reg_path.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -130,9 +132,24 @@ class Hook:
         if not isinstance(reg, dict):
             return {"broken": True}
         t = parse_stamp(reg.get("registered_at"))
-        if t is None or (now() - t).total_seconds() > self.team.REGISTRATION_LIFE_S:
-            return None
-        return reg
+        if t is None or (now() - t).total_seconds() <= self.team.REGISTRATION_LIFE_S:
+            return reg
+        return reg if self.leads_active_team(reg) else None
+
+    def leads_active_team(self, reg: dict) -> bool:
+        """Whether an unstopped guard.json carrying this registration's nonce has its last_event
+        inside the registration life. A guard or a last_event that cannot be read cannot show the
+        team idle, so it counts as active."""
+        for p in sorted(self.team.teams_root(self.home).glob("*@*/guard.json")):
+            g = self.team.read_guard(p)
+            if g is None:
+                return True
+            if not g.get("pe_nonce") or g.get("pe_nonce") != reg.get("nonce") or g.get("stopped"):
+                continue
+            last = parse_stamp(g.get("last_event"))
+            if last is None or (now() - last).total_seconds() <= self.team.REGISTRATION_LIFE_S:
+                return True
+        return False
 
     def guard_file(self, reg: dict) -> tuple[Path | None, dict | None, bool]:
         """(the folder, guard.json whose pe_nonce is this registration's nonce, whether any guard
