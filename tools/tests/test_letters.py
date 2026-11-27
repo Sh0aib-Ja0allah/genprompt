@@ -103,9 +103,12 @@ class TwoLetterLetters(unittest.TestCase):
 
     def test_no_test_walks_archetypes_with_a_fixed_letter_range(self):
         # R8-03 (4y): a walk over archetype files uses archetype_files() or LETTER, never a fixed
-        # range, which skips Y, Z and AA. Comment lines may name the ranges (the rule in _util.py);
-        # the patterns are built here in pieces, so this file does not hit itself.
-        banned = ("[A-" + "X]", "[A-" + "Z]-")
+        # range, which skips Y, Z and AA; and archetype letters are never read one capital at a
+        # time (findall of a single [A-Z] reads AA as A; the addendum, check_stuck_block). A bare
+        # [A-Z] stays allowed: not every capital is an archetype letter. Comment lines may name
+        # the patterns (the rule in _util.py); they are built here in pieces, so this file does not
+        # hit itself.
+        banned = ("[A-" + "X]", "[A-" + "Z]-", 'findall(r"' + '[A-Z]"')
         hits = []
         for folder in (ROOT / "tools" / "tests", ROOT / "evals" / "lint"):
             for f in sorted(folder.glob("*.py")):
