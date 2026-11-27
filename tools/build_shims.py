@@ -472,6 +472,13 @@ def situational_rows(r: Arch) -> list[str]:
     return [name for name, pat in SITUATIONAL_KEYS.items() if re.search(pat, text)]
 
 
+def tier_letters(cell: str) -> list[str]:
+    """The archetype letters in a §4.21 tier row's letters cell: one or two capitals each (Y, Z,
+    then AA; guide/00-index.md §12), read before any parenthesis, so a capitalised word in the
+    row's gloss is never read as a letter. doctor's check_tiers reads the cell with this too."""
+    return re.findall(r"\b([A-Z]{1,2})\b", cell.split("(")[0])
+
+
 def excerpt_section(r: Arch, sec: str, src: str) -> str:
     """A §4 block as the excerpt carries it: verbatim lines, except that §4.20 keeps only the rows
     the archetype names and §4.21's tier table keeps only the archetype's own tier."""
@@ -481,7 +488,7 @@ def excerpt_section(r: Arch, sec: str, src: str) -> str:
         lines = [ln for ln in lines if not (m := _ROW_NAME.match(ln)) or m.group(1) in keep]
     elif sec == LENGTH:
         lines = [ln for ln in lines
-                 if not (m := _TIER_ROW.match(ln)) or r.letter in re.findall(r"\b([A-Z])\b", m.group(1))]
+                 if not (m := _TIER_ROW.match(ln)) or r.letter in tier_letters(m.group(1))]
     return "".join(lines)
 
 

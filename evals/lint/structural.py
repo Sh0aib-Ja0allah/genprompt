@@ -351,7 +351,7 @@ def check_untrusted(text: str, trace_events: list[dict] | None, untrusted: dict 
 # 1.4.1 R3 (CP9 F-6): the §4.14 report header line. B, E, F and H templates gained the insert in
 # 1.4.1; J inherits the emitted template's line, so a J+D output carries D's. 1.5.0 IMP-04 adds P,
 # whose template already carries the line (archetypes/P-review.md), now that a review case exists.
-REPORT_LETTERS = set("BEFHJP")
+REPORT_LETTERS = {"B", "E", "F", "H", "J", "P"}   # whole letters (R8-03: AA is one letter, not two A)
 REPORT_FIELDS = ("Repo", "Branch", "HEAD", "Prompt", "Gates", "Status")
 
 
@@ -360,7 +360,7 @@ def check_report_line(text: str, letters: str = "") -> list[Result]:
     `GENPROMPT-REPORT` line, fields Repo · Branch · HEAD · Prompt · Gates · Status in that order
     (a wrapped spec continues on indented lines), and `Prompt:` is filled (not a placeholder).
     Only for outputs whose archetype letters include B, E, F, H or J; [] otherwise."""
-    if not REPORT_LETTERS & set(re.findall(r"[A-Z]", letters)):
+    if not REPORT_LETTERS & set(letters.split("+")):
         return []
     block, _ = prompt_block(text)
     if block is None:
