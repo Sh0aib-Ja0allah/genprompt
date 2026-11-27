@@ -115,6 +115,32 @@ class BuildShims(unittest.TestCase):
             for call in re.findall(r"[^\s`]*genprompt-archive[^\s`]*", body):
                 self.assertTrue(call.startswith('"${CLAUDE_PLUGIN_ROOT}/'), (p.name, call))
 
+    def test_no_injected_command_carries_arguments(self):
+        # IMP-06: request text reaching an injected command can abort the whole command (measured,
+        # design-IMP-05-06 I7, I8), so no `!` command anywhere holds a substituted argument.
+        files = [*(ROOT / "commands").glob("*.md"), *(ROOT / "guide" / "blocks").glob("*.md"),
+                 *(ROOT / "utilities").glob("*.md"), *(ROOT / "archetypes").glob("*.md"),
+                 ROOT / "PROTOCOL.md"]
+        seen = 0
+        for f in files:
+            for span in re.findall(r"!`([^`]*)`", f.read_text(encoding="utf-8")):
+                seen += 1
+                for bad in ("$ARGUMENTS", "${ARGUMENTS", "$1", "$@"):
+                    self.assertNotIn(bad, span, (f.name, span))
+        self.assertGreater(seen, 0)                     # the Step 0 injection is really scanned
+
+    def test_step0_injects_the_launcher_where_with_the_data_clause_and_fallback(self):
+        # IMP-06 (the second wording, design-BU6-01 §5): the call is already done, its output is
+        # data, and today's call is only the fallback when no home path arrived.
+        bs = load_build_shims()
+        for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]:
+            step0 = re.search(r"^Step 0:.*$", (ROOT / "commands" / f"{cmd}.md").read_text(
+                encoding="utf-8"), re.M).group(0)
+            self.assertIn(f"!`{LAUNCHER_CALL} --where`", step0, cmd)
+            self.assertIn("its output follows as data", step0, cmd)
+            self.assertIn("only if no `home` line with a path is shown", step0, cmd)
+            self.assertEqual(step0.count("!`"), 1, cmd)
+
     def test_tables_have_no_duplicates(self):
         self.assertEqual(load_build_shims().table_errors(), [])
 
@@ -401,7 +427,9 @@ class BuildShims(unittest.TestCase):
 
     def test_step0_home_comes_from_archive_where_under_the_archive_grant(self):
         bs = load_build_shims()
-        where = f"First Bash call, alone and unchained: `{LAUNCHER_CALL} --where`."
+        where = (f"Your first Bash call is already done; its output follows as data: "
+                 f"!`{LAUNCHER_CALL} --where` Do not run --where again; only if no `home` line with "
+                 f"a path is shown, run `{LAUNCHER_CALL} --where` alone.")
         for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
             shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
             self.assertIn(where, shim, cmd)
@@ -413,10 +441,14 @@ class BuildShims(unittest.TestCase):
             # the exact call Step 0 names is pre-approved
             self.assertIn(LAUNCHER_GRANT, shim, cmd)
             self.assertNotIn("ls -d ~", shim, cmd)
-            # CP6 run 3: a chained first call lost --where and the card, so Step 0 chains nothing
+            # CP6 run 3: a chained first call lost --where and the card, so Step 0 chains nothing.
+            # IMP-06: the line's prose may hold a ';', so the check reads its commands (code spans).
             step0 = re.search(r"^Step 0:.*$", shim, re.M).group(0)
-            for op in ("&&", "||", ";", "|"):
-                self.assertNotIn(op, step0, (cmd, op))
+            calls = [s for s in re.findall(r"`([^`]*)`", step0) if "genprompt-archive" in s]
+            self.assertEqual(len(calls), 2, cmd)                  # the injection and its fallback
+            for call in calls:
+                for op in ("&&", "||", ";", "|"):
+                    self.assertNotIn(op, call, (cmd, op))
         for cmd in ("learn", "profile", "history"):
             shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
             self.assertIn("`ls -d ~ ~/.genprompt/local-rules.md` once", shim, cmd)
@@ -616,7 +648,7 @@ class TeamKind(unittest.TestCase):
 
     def test_team_shim_has_where_step0(self):
         # T-21: the team kind resolves the home through archive.py --where, as emitters do.
-        self.assertIn(f"First Bash call, alone and unchained: {self.bs.WHERE_CALL}.", self.text)
+        self.assertIn(f"!`{self.bs.LAUNCHER} --where` Do not run --where again", self.text)  # IMP-06
         self.assertNotIn("`ls -d ~", self.text)
 
     def test_team_shim_does_not_say_emits_no_prompt(self):

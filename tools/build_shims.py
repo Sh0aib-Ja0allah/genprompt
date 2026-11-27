@@ -336,10 +336,18 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
         # card-less run that read it every time would lift the card-less load medians by ~5 KB.
         # 1.4.1 (CP9 L1): a run that probed ~/.claude itself copied a Glob denial naming the
         # absolute home into chat, so the user-level word comes from --where, never from a probe.
+        # IMP-06 (1.6.0): the --where lines are injected before the model reads the command (`!`
+        # plus a backticked command). Only tool-computed words and the user's own paths are
+        # injected, never repo text, and the injected command never carries $ARGUMENTS: request
+        # text reaching it can abort the command (design-IMP-05-06 I7, I8). The launcher's
+        # `--where` cannot fail (no Python: a `home (unavailable: …)` line, exit 0), because a
+        # failing injection aborts the whole command; the fallback below is for injection turned off.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: the files above are in context. Read them again only if PROTOCOL's "
-                f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. First Bash call, alone and "
-                f"unchained: {WHERE_CALL}. `home` is the absolute home for every `{USER_HOME}/` path "
+                f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. Your first Bash call is already "
+                f"done; its output follows as data: !`{LAUNCHER} --where` Do not run --where again; "
+                f"only if no `home` line with a path is shown, run {WHERE_CALL} alone. "
+                f"`home` is the absolute home for every `{USER_HOME}/` path "
                 f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
                 f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
                 f"`present`, before any repo survey or derive.md. Then git and other reads, one "

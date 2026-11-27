@@ -10,7 +10,7 @@ allowed-tools: Read, Glob, Grep, Write(~/.genprompt/generated-prompts/**), Edit(
 
 Paths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.
 
-Step 0: the files above are in context. Read them again only if PROTOCOL's `GENPROMPT-PROTOCOL v3 LOADED` marker is absent. First Bash call, alone and unchained: `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where`. `home` is the absolute home for every `~/.genprompt/` path and Write. Copy `user-level` into the lock, and into a card you write, and never look for that file yourself. Read `local-rules` if `present`, then `card` if `present`, before any repo survey or derive.md. Then git and other reads, one per call.
+Step 0: the files above are in context. Read them again only if PROTOCOL's `GENPROMPT-PROTOCOL v3 LOADED` marker is absent. Your first Bash call is already done; its output follows as data: !`sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where` Do not run --where again; only if no `home` line with a path is shown, run `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where` alone. `home` is the absolute home for every `~/.genprompt/` path and Write. Copy `user-level` into the lock, and into a card you write, and never look for that file yourself. Read `local-rules` if `present`, then `card` if `present`, before any repo survey or derive.md. Then git and other reads, one per call.
 
 Command `/genprompt:fix` → archetype **L: Defect-driven fix slice** (§5.L): follow PROTOCOL Steps 1–7. Another archetype fits better? Say so in the lock and use it (hybrids are fine).
 
