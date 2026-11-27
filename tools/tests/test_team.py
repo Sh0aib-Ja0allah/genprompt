@@ -662,9 +662,12 @@ class TeamMessage(Scenario):
         self.assertEqual(proc.stdout.splitlines()[3], "````text")
 
     def test_refuses_a_file_archive_py_left_with_errors(self):
-        body = BODY.split("| # | Item |")[0]                    # no self-check table: archive.py exit 1
-        code, bad = self.archive("no-self-check", body)
-        self.assertEqual(code, 1)
+        # archive.py refuses such a prompt since 1.6.0 (IMP-02, exit 4), but an archive.py before it
+        # wrote first: rebuild that file by hand from a clean archive, minus its self-check table
+        code, bad = self.archive("no-self-check")
+        self.assertEqual(code, 0)
+        path = self.home / "generated-prompts" / "shop-api" / bad
+        path.write_text(path.read_text(encoding="utf-8").split("| # | Item |")[0], encoding="utf-8")
         self.file = bad
         proc = self.msg()
         self.assertEqual(proc.returncode, 3)

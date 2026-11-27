@@ -37,7 +37,10 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
      FAIL (home-path; the header's `path` value, a `Repo:` line and anything at or under the repo
      are exempt; other home paths are fine), and a `user-level:` slot that is not
      present/unreadable/none is a FAIL, not a WARN.
-  FAIL -> "ARCHIVED WITH ERRORS" with every failure, exit 1. WARN only -> exit 0.
+  IMP-02 (1.6.0): these checks run on the composed text BEFORE anything is written; a FAIL ->
+  "NOT ARCHIVED", nothing written, the parts file kept, exit 4. After the write, a FAIL that only
+  the written state can show (the shard row, the lock) -> "ARCHIVED WITH ERRORS", exit 1. WARN only
+  -> exit 0.
   4. after a clean run (exit 0), parts files (*.json) directly in <home>/tmp/ older than 7 days are
      deleted, never this run's own file and never anything outside <home>/tmp/ (R13).
 
@@ -74,7 +77,8 @@ from the parts file's `card` section, in the §2.9 template's layout:
   writes. An existing card is replaced: a card is a cache, not a record.
 
 Exit codes: 0 archived (warnings allowed) · 1 archived with errors (or dry run with errors) ·
-2 bad input, nothing written · 3 refused: the file exists and --replace was not given.
+2 bad input, nothing written · 3 refused: the file exists and --replace was not given ·
+4 refused: a check FAILED on the composed prompt, nothing written (IMP-02).
 Standard library only.
 """
 from __future__ import annotations
@@ -98,7 +102,7 @@ doctor = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(doctor)
 
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-EXIT_OK, EXIT_ERRORS, EXIT_INPUT, EXIT_EXISTS = 0, 1, 2, 3
+EXIT_OK, EXIT_ERRORS, EXIT_INPUT, EXIT_EXISTS, EXIT_REFUSED = 0, 1, 2, 3, 4
 BODY_PARTS = ("header_table", "grounding", "prompt", "self_check", "rule")
 USAGE = ("usage: archive.py [--dry-run | --replace] [<parts.json> | -]  |  "
          "archive.py --card [--dry-run] [<parts.json> | -]  |  archive.py --where")
@@ -643,6 +647,17 @@ def main(argv: list[str]) -> int:
         say(f"would update {shard} ({how})")
         say(f"row          {row}")
         return EXIT_ERRORS if fails else EXIT_OK
+
+    # 0. IMP-02 (1.6.0): check the composed text first; a FAIL writes nothing. The parts file stays
+    # in tmp/ (never deleted), so the prompt is never lost: fix it there and re-run.
+    if target is not None:
+        pre = archive_checks(text, target.name, p, cmd_by_letter)
+        if any(s == doctor.FAIL for _c, s, _d in pre):
+            fails, _warns = report_lint(pre)
+            say_tool_rows(verdicts, notes)
+            say(f"NOT ARCHIVED: {fails} check(s) FAILED (listed above); nothing was written. Fix the "
+                f"parts file and re-run.")
+            return EXIT_REFUSED
 
     # 1. write the record
     if target is not None:

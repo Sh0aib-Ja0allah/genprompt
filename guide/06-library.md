@@ -117,15 +117,22 @@ by file mtime, because legacy backfilled rows are not strictly ordered.
   `~/.genprompt/history/` first. Prompt files are never edited after they are archived. The one
   exception is `archive.py --replace` in the same turn, to fix a prompt it flagged with a FAIL:
   it rewrites that file and its shard row in place.
+- `doctor.py --suggest-fixes --apply` (the user's own terminal step, never the generator's) writes
+  the plan's derivable shard fixes after a snapshot of each shard in `~/.genprompt/history/` and a
+  typed `yes` (`--yes` skips the question); it never edits a prompt file.
 - The integrity check is `tools/doctor.py` (`/genprompt:doctor`). v3 rules are enforced from
   2026-09-23; earlier drift is reported as legacy INFO.
 
 ### 10.6 archive.py exit codes (moved here from PROTOCOL Step 6)
 
-`archive.py` writes first, then validates, so a printed prompt is never missing from the archive.
+`archive.py` checks the composed prompt before it writes anything (IMP-02, 1.6.0), so a broken
+prompt never lands in the archive; the parts file keeps the whole prompt until it does.
 - 0: archived. WARN lines are advisory; mention them.
-- 1: archived with errors. Show its FAIL lines, mark self-check row 22 FAIL, fix the prompt and
-  re-run with `--replace` (same file, shard row rewritten in place).
+- 4: refused: a check FAILED and nothing was written. Show its FAIL lines, mark self-check row 22
+  FAIL, fix the parts file and re-run (no `--replace`: no file was written).
+- 1: archived, but a check that needs the written state failed (the shard row does not parse back,
+  or the shard lock stayed busy). Show its FAIL lines, mark row 22 FAIL, and re-run with
+  `--replace` (same file, shard row rewritten in place).
 - 3: the file already exists. Use `--replace` only if it is the same prompt; otherwise pick a
   new slug.
 - 2: a structural field (key, date, slug, letters, repo, path) is wrong and nothing was
