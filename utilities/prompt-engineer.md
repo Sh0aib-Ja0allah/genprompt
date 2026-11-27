@@ -81,9 +81,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   the message with the file, byte for byte.
 - **No clean archive, no send.** Build a message only when `archive.py` exited clean and the file
   has its self-check table. Drafts live in `tmp/`; an archived prompt is never edited.
-- **Detailed prompts.** No `--brief` in team mode. Before a send, check the content floor: what
-  and why; where, as `path:line`; how it is accepted; the literal gates; the stop-list; the report
-  line. A prompt that lacks one is fixed before it is sent.
+- **Detailed prompts.** Before a send, check the content floor (§4.21) and doctor's `floor` line;
+  a prompt that lacks an item is fixed before it is sent.
 - **The archetype for each need:** a unit, its own archetype; a report in and the next unit, J
   (with the unit's letter); a ruling, an answer, an amendment, stop or park, E; a plan or its
   update, F or W; lost context or a stall, K; a check of landed commits, P; a readiness check, B;
