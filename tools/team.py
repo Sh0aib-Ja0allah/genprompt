@@ -1992,7 +1992,7 @@ def cmd_handover(c: Ctx) -> int:
         if q["open"]:
             say(f"OPEN      {q['qid']}" + (" never decided for the owner" if never_decided(q) else
                                           f" decides itself at {q.get('due', '-')}"))
-    say("CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: the check-in line of utilities/prompt-engineer.md")
+    say("CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: §10.9 item 8's steps, copied in full")
     say("NEXT      1. ListAgents roll call  2. roster seen for each  3. the owner's yes for confirm_again rows")
     if not a.resume:
         return EXIT_OK
