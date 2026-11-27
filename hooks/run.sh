@@ -19,9 +19,11 @@ for f in "$H/teams/_registry"/*.json; do
   case "$IN" in *"\"session_id\":\"$sid\""*|*"\"session_id\": \"$sid\""*) ME=$sid; break;; esac
 done
 if [ -z "$ME" ]; then
+  # Any `/<plugin>:prompt-engineer` line goes on: the handler reads the plugin's own name from
+  # its manifest and decides, so a copy installed under another name still answers to its command.
   case "$EV:$IN" in
-    UserPromptSubmit:*'"prompt":"/genprompt:prompt-engineer'*) ;;
-    UserPromptSubmit:*'"prompt": "/genprompt:prompt-engineer'*) ;;
+    UserPromptSubmit:*'"prompt":"/'*':prompt-engineer'*) ;;
+    UserPromptSubmit:*'"prompt": "/'*':prompt-engineer'*) ;;
     *) exit 0;;
   esac
 fi

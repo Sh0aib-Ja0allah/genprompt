@@ -42,7 +42,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
      tree.
    - End with an activation summary and one TARGET LOCK. Disclose there that the check-in makes
      Claude Code write `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the
-     working folder. Under `--dry-run` no card is written.
+     working folder. Under `--dry-run` no card is written, and steps 2 to 4 print what they would
+     do (the survey, the three questions, the name) with no ListAgents and no question dialog.
 2. **Survey.** Work size (open ids in a plan or backlog doc, else the goal), lanes (path sets that
    do not overlap; a shared file such as a lockfile or CHANGELOG belongs to no lane), the
    contract's limits, shared heavy gates, and machine load as a count of other sessions from
@@ -131,9 +132,10 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   source, time), and one CronCreate with `recurring: false` fires at the first whole minute at
   least 5 minutes ahead, never on :00 or :30. An answer deletes the timer. If the timer fires,
   `team.py` takes the recommended option, reported as `Decided by the Prompt Engineer at HH:MM:
-  …`. The setup interview keeps the dialog: during the work, an open dialog would hold every
-  incoming report. A question waiting on the owner shows under "Waiting on you", and the worker
-  gets other work meanwhile.
+  …`, but never for a question of a `NEVER_AUTO` class, spend at any amount included. The setup
+  interview keeps the dialog: during the work, an open dialog would hold every incoming report. A
+  question waiting on the owner shows under "Waiting on you", and the worker gets other work
+  meanwhile.
 - **A session stuck in its own window** (a permission prompt, a held message) cannot be cleared
   from here: name it and what it waits for in the status table.
 - **`pause`** deletes the check-in. **`stop`** sends each worker an E prompt (finish the unit,

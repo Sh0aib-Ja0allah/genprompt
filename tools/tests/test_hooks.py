@@ -127,6 +127,32 @@ class Hooks(unittest.TestCase):
         self.assertEqual(reg["mode"], "bypassPermissions")
         self.assertEqual(list(reg), list(self.registry))          # the fixture's keys, in order
 
+    def test_dry_run_never_registers_or_renames(self):
+        for prompt in ('/genprompt:prompt-engineer --team "Orchard" --dry-run',
+                       '/genprompt:prompt-engineer --dry-run --team "Orchard"'):
+            rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": "s-dry", "prompt": prompt})
+            self.assertEqual((rc, out), (0, ""), err)
+        self.assertFalse(self.reg_dir.exists() and any(self.reg_dir.iterdir()))
+
+    def test_command_matches_the_plugins_own_name(self):
+        root = self.tmp / "gp-cand"
+        (root / ".claude-plugin").mkdir(parents=True)
+        (root / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "gp-cand", "author": {"name": "Someone"}}), encoding="utf-8")
+        for rel in ("hooks/run.sh", "hooks/gp_hook.py", "tools/doctor.py", "tools/team.py"):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / rel, root / rel)
+        env = {"CLAUDE_PLUGIN_ROOT": root.as_posix()}
+        rc, out, _ = self.run_hook("UserPromptSubmit", {"session_id": "s-other", "prompt":
+                                   '/genprompt:prompt-engineer --team "Orchard"'}, **env)
+        self.assertEqual((rc, out), (0, ""))                       # not this copy's command
+        self.assertFalse((self.reg_dir / "s-other.json").exists())
+        rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": "s-cand", "prompt":
+                                     '/gp-cand:prompt-engineer --team "Orchard"'}, **env)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["sessionTitle"], "Orchard : Prompt Engineer")
+        self.assertTrue((self.reg_dir / "s-cand.json").exists())
+
     def test_registry_written_atomically(self):
         self.run_hook("UserPromptSubmit", {"session_id": "s-atomic", "prompt": "/genprompt:prompt-engineer"})
         self.assertEqual(sorted(p.name for p in self.reg_dir.iterdir()), ["s-atomic.json"])
