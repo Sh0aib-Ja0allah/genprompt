@@ -138,6 +138,24 @@ class FileLockUnit(unittest.TestCase):
             self.assertEqual(self.lock.read_text(encoding="ascii"), mine)
         self.assertFalse(self.lock.exists())
 
+    def test_a_lock_replaced_between_the_age_read_and_the_unlink_survives(self):
+        # BU-31 N-1: the stale holder lets go and the next holder takes the lock after the breaker
+        # read the age; the breaker must see the text changed and leave the fresh lock alone.
+        self.stale()
+        fl = DOC.file_lock(self.lock, warn=lambda m: None)
+        real = DOC.FileLock._age
+
+        def age_then_replace(inst, now):
+            age = real(inst, now)
+            self.lock.unlink()
+            self.lock.write_text("4242 fresh\n", encoding="ascii")
+            return age
+
+        with mock.patch.object(DOC.FileLock, "_age", age_then_replace):
+            self.assertFalse(fl._break_stale())
+        self.assertEqual(self.lock.read_text(encoding="ascii"), "4242 fresh\n")
+        self.assertFalse(self.lock.with_name(self.lock.name + ".break").exists())
+
     def test_two_holders_in_one_clock_tick_still_release_only_their_own_lock(self):
         # time.time() ticks every 15.6 ms on Windows: a token of pid and time alone was the same
         # for two holders in one process, and the late one deleted the next holder's lock.

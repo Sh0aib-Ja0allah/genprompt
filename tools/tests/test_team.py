@@ -1043,6 +1043,25 @@ class TeamSweep(Scenario):
         self.assertEqual(sorted(set(before) - set(after)), ["old-session.json"])
         self.assertTrue(set(after) <= set(before))
 
+    def test_sweep_breaks_a_stale_lock_only_through_the_serialized_break(self):
+        # BU-31 N-2: while another breaker holds events.lock.break, sweep leaves the lock alone;
+        # with the break free it removes the stale lock the same way a writer would.
+        lock, brk = self.folder / "events.lock", self.folder / "events.lock.break"
+        lock.write_text("99999 0\n", encoding="ascii")
+        old = time.time() - 600
+        os.utime(lock, (old, old))
+        brk.write_text("", encoding="ascii")
+        code, out = self.t("sweep")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(lock.exists(), out)
+        self.assertNotIn("stale lock", out)
+        brk.unlink()
+        code, out = self.t("sweep")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(lock.exists(), out)
+        self.assertIn("events.lock  (stale lock)", out)
+        self.assertFalse(brk.exists())
+
 
 class TeamDryRun(Scenario):
     def test_every_subcommand_dry_run_writes_nothing(self):

@@ -1650,11 +1650,16 @@ def cmd_sweep(c: Ctx) -> int:
             why = "no team, registered over 7 days ago"
         if old:
             gone.append((p, why))
+    # A stale events.lock is broken through doctor's serialized, text-checked break, never by a
+    # plain unlink: a second, unserialized breaker could delete the next holder's lock (BU-31 N-2).
     lock = c.folder / "events.lock"
-    if lock.exists() and time.time() - lock.stat().st_mtime > doctor().LOCK_STALE_S:
-        gone.append((lock, "stale lock"))
+    stale_lock = lock.exists() and time.time() - lock.stat().st_mtime > doctor().LOCK_STALE_S
     if c.dry:
         say("DRY RUN: nothing written")
+        if stale_lock:
+            say(f"would break  {shown(lock, c.home)}  (stale lock)")
+    elif stale_lock and doctor().FileLock(lock, warn=lambda msg: None).break_stale():
+        say(f"DELETED   {shown(lock, c.home)}  (stale lock)")
     for p, why in gone:
         if c.dry:
             say(f"would delete  {shown(p, c.home)}  ({why})")
@@ -1682,7 +1687,7 @@ def cmd_sweep(c: Ctx) -> int:
                 say(f"BUSY  {exc}")
                 return EXIT_BUSY
             say(f"REPAIRED  {len(bad)} damaged line(s) moved to {shown(c.folder / 'events.damaged.jsonl', c.home)}")
-    if not gone and not (a.repair and c.damaged):
+    if not gone and not stale_lock and not (a.repair and c.damaged):
         say("SWEEP     nothing to do")
     return rc
 
