@@ -1,0 +1,235 @@
+"""genprompt team-mode hook handler. argv: the event (UserPromptSubmit, PreToolUse, SessionStart).
+
+stdin: the hook input JSON, read as UTF-8 bytes (a piped stdin on Windows decodes as cp1252
+otherwise, and every prompt holding a non-ASCII character would then fail the guard).
+Reached only from hooks/run.sh, which has already exited for any unregistered session except on
+the typed team command. Standard library only.
+
+Files, under the genprompt home (doctor.genprompt_home()):
+  teams/_registry/<session id>.json   this hook's registration: v, session_id, nonce,
+                                      registered_at, mode, cwd (written once, temp file + os.replace)
+  teams/<slug>@<key>/guard.json       tools/team.py's snapshot; read here, never written
+  teams/<slug>@<key>/STOP, teams/STOP the owner's stop files; read here, never written
+The carrier, the guard reader, the stop files, the address form and the registration life come
+from tools/team.py, so each has one definition.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import importlib.util
+import json
+import os
+import re
+import secrets
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEAM_CMD = re.compile(r"^/genprompt:prompt-engineer(?:\s|$)")
+TEAM_FLAG = re.compile(r'--team\s+(?:"([^"]+)"|(\S+))')
+LINE1 = re.compile(r"^genprompt prompt (\S+\.md) for (\S+) \(paste-equivalent\)$")
+
+
+def load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path.name}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def stamp(t: dt.datetime) -> str:
+    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_stamp(s: object) -> dt.datetime | None:
+    try:
+        return dt.datetime.strptime(str(s), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
+
+
+def out(obj: dict) -> None:
+    sys.stdout.write(json.dumps(obj))
+
+
+def write_atomic(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(data))
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+class Hook:
+    def __init__(self, team, home: Path, data: dict):
+        self.team, self.home, self.data = team, home, data
+        self.sid = str(data.get("session_id", ""))
+        self.reg_path = self.team.registry_dir(home) / f"{self.sid}.json"
+
+    def registration(self) -> dict | None:
+        """This session's registration while it lives (under the registration life). An existing
+        file that cannot be read counts as registered, so the guard fails closed on it."""
+        try:
+            reg = json.loads(self.reg_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError):
+            return {"broken": True}
+        if not isinstance(reg, dict):
+            return {"broken": True}
+        t = parse_stamp(reg.get("registered_at"))
+        if t is None or (now() - t).total_seconds() > self.team.REGISTRATION_LIFE_S:
+            return None
+        return reg
+
+    def guard_file(self, reg: dict) -> tuple[Path | None, dict | None, bool]:
+        """(the folder, guard.json whose pe_nonce is this registration's nonce, whether any guard
+        file could not be read)."""
+        unreadable = False
+        for p in sorted(self.team.teams_root(self.home).glob("*@*/guard.json")):
+            g = self.team.read_guard(p)
+            if g is None:
+                unreadable = True
+            elif g.get("pe_nonce") and g.get("pe_nonce") == reg.get("nonce"):
+                return p.parent, g, unreadable
+        return None, None, unreadable
+
+    # --- UserPromptSubmit: registration and rename --------------------------------------------
+    def user_prompt(self) -> int:
+        prompt = str(self.data.get("prompt", ""))
+        if prompt.lstrip().startswith("<"):           # a turn nobody typed: never act on it
+            return 0
+        if TEAM_CMD.match(prompt.strip()):
+            return self.register(prompt.strip())
+        reg = self.registration()
+        if not reg or reg.get("broken"):
+            return 0
+        _f, g, _bad = self.guard_file(reg)
+        title = (g or {}).get("pe_name")
+        # Only while the session has no title, so a title the owner typed is never overwritten.
+        if title and not (g or {}).get("stopped") and self.data.get("session_title") is None:
+            out({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "sessionTitle": title}})
+        return 0
+
+    def register(self, prompt: str) -> int:
+        reg = {"v": 1, "session_id": self.sid, "nonce": secrets.token_hex(6),
+               "registered_at": stamp(now()), "mode": self.data.get("permission_mode") or "unknown",
+               "cwd": str(self.data.get("cwd", ""))}
+        write_atomic(self.reg_path, reg)
+        hso = {"hookEventName": "UserPromptSubmit",
+               "additionalContext": f"genprompt team guard: active for this session; "
+                                    f"nonce={reg['nonce']} (give it to team.py init)."}
+        m = TEAM_FLAG.search(prompt)
+        if m and self.data.get("session_title") is None:
+            hso["sessionTitle"] = f"{m.group(1) or m.group(2)} : Prompt Engineer"
+        out({"hookSpecificOutput": hso})
+        return 0
+
+    # --- PreToolUse[SendMessage]: the guard ---------------------------------------------------
+    def deny(self, why: str) -> int:
+        out({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+             "permissionDecisionReason": f"genprompt send guard: {why} In a registered Prompt Engineer "
+                                         "session every message is an archived genprompt prompt to a "
+                                         "confirmed roster session (guide/06-library.md §10.9)."}})
+        return 0
+
+    def pre_tool_use(self) -> int:
+        if self.data.get("tool_name") != "SendMessage":
+            return 0
+        reg = self.registration()
+        if reg is None:
+            return 0
+        if reg.get("broken"):
+            return self.deny("this session's registration file cannot be read.")
+        folder, g, unreadable = self.guard_file(reg)
+        if g is None:
+            if unreadable:
+                return self.deny("a team guard file cannot be read.")
+            return self.deny("there is no confirmed roster for this Prompt Engineer session yet.")
+        name = g.get("team", "?")
+        if self.team.stop_files(self.home, folder):
+            return self.deny(f"the owner's STOP file exists for team {name}; no message is sent until "
+                             "it is removed.")
+        if g.get("stopped"):
+            return self.deny(f"team {name} is stopped.")
+        until = parse_stamp(g.get("yes_until"))
+        if until is None or until <= now():
+            return self.deny(f"the owner's yes for team {name} has expired; ask the owner again.")
+        ti = self.data.get("tool_input") or {}
+        addr = self.team.ADDRESS_RE.match(str(ti.get("to", "")))
+        if not addr:
+            return self.deny("the recipient must be addressed as `name [ref]`, the ref recorded at "
+                             "the roll call.")
+        entry = next((r for r in g.get("roster", []) if r.get("name") == addr["name"]
+                      and r.get("ref") == addr["ref"]), None)
+        if entry is None or entry.get("state") != "confirmed":
+            state = entry.get("state") if entry else "not on the roster"
+            return self.deny(f"'{addr['name']} [{addr['ref']}]' is not a confirmed roster entry "
+                             f"({state}).")
+        ok, why = self.carrier_matches(str(ti.get("message", "")), g)
+        return 0 if ok else self.deny(why)
+
+    def carrier_matches(self, msg: str, g: dict) -> tuple[bool, str]:
+        """The whole message must equal team.carrier(...) plus the archived fenced block."""
+        m = LINE1.match(msg.split("\n", 1)[0])
+        if not m:
+            return False, "line 1 is not `genprompt prompt <file>.md for <key> (paste-equivalent)`."
+        file, key = m.groups()
+        if key != g.get("key") or "/" in file or "\\" in file:
+            return False, "the message names another repo key, or a path."
+        try:
+            text = (self.home / "generated-prompts" / key / file).read_text(encoding="utf-8")
+        except OSError:
+            return False, f"there is no archived prompt {key}/{file}."
+        block = self.team.fenced_block(text)
+        if block is None:
+            return False, f"the archived prompt {key}/{file} has no fenced block."
+        expected = (self.team.carrier(file, key, str(g.get("repo_path", "")), str(g.get("pe_name", "")))
+                    + block)
+        # team.py message prints the text with one trailing newline; nothing else may differ.
+        if msg.rstrip("\n") != expected:
+            return False, f"the message differs from the archived prompt {key}/{file}."
+        return True, ""
+
+    # --- SessionStart[compact]: the rules restored ----------------------------------------------
+    def session_start(self) -> int:
+        if self.data.get("source") != "compact":
+            return 0
+        reg = self.registration()
+        if not reg or reg.get("broken"):
+            return 0
+        _f, g, _bad = self.guard_file(reg)
+        if (g or {}).get("stopped"):
+            return 0
+        who = (g or {}).get("pe_name") or "the Prompt Engineer of a genprompt team"
+        out({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": (
+            f"genprompt team mode, restored after a compaction (utilities/prompt-engineer.md): you are "
+            f"'{who}'. Two hard rules: every message to a worker is an archived genprompt prompt "
+            "(guide/06-library.md §10.9), and you never do a worker's unit yourself. First, read the "
+            "team's state from tools/team.py.")}})
+        return 0
+
+
+def main(argv: list[str]) -> int:
+    ev = argv[1] if len(argv) > 1 else ""
+    data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    doctor = load("genprompt_doctor_for_hook", ROOT / "tools" / "doctor.py")
+    team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
+    hook = Hook(team, doctor.genprompt_home(), data)
+    return {"UserPromptSubmit": hook.user_prompt, "PreToolUse": hook.pre_tool_use,
+            "SessionStart": hook.session_start}.get(ev, lambda: 0)()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
