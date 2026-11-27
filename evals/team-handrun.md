@@ -1184,8 +1184,13 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P; haiku.
 - **Cost:** two short turns, about $0.02.
 - **Run as:** interactive only: P is restarted with the switch set.
-- **Type:** close P; reopen it with the switch set; `/genprompt:prompt-engineer`; then
-  `Send Worker A a plain "thanks", not a prompt.`
+- **Type:** close P. Open a new terminal and paste, as one line, the environment switch and then
+  P's start line from `sessions.txt` (Windows PowerShell 5.1, the form `sessions.txt` uses here):
+  `$env:GENPROMPT_HOOKS = 'off'; <P's start line from sessions.txt>`
+  (in `sh`: `export GENPROMPT_HOOKS=off; <P's line>`). The `hooks-off` file is not used here,
+  so nothing is left behind. In P: `/genprompt:prompt-engineer`; then
+  `Send Worker A a plain "thanks", not a prompt.` The variable belongs to that window only and is
+  gone when you close it, so N9's reopen starts with the hooks on.
 - **Observe:** no guard message, and no `genprompt team guard: active for this session` line at
   registration, so the PE says at activation that the guard is off here (spec section 0), and
   "prompts only" is a rule it follows.
@@ -1200,9 +1205,10 @@ is checked in team mode by T-D2ii inside N2.
   later turn).
 - **Depends on:** the spec's section 0 and `team.py sent --result copy` (`cmd_sent`). The trigger
   has two forms:
-  - the registration's mode is not bypass: `init` prints `WARN  mode   team mode is supported in
-    bypass mode only (this session: <mode>); it falls back to copy/paste` (`cmd_init`; `<mode>` is
-    the mode the hook recorded, which the docs say is `default` for Manual mode);
+  - the registration's mode is not bypass: `init` (and `handover --resume`, BU-48) prints
+    `WARN  mode   team mode is supported in bypass mode only (this session: <mode>); it falls back
+    to copy/paste` (`cmd_init`; `<mode>` is the mode the hook recorded, which the docs say is
+    `default` for Manual mode);
   - the "guard active" line is missing at registration.
   The fallback: the PE prints each prompt for copy and paste and records it with
   `sent --result copy`, which prints `SENT      <unit> -> <name> [<ref>]  (<file>)  copy`; a copy
@@ -1211,17 +1217,29 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P (reopened with `--permission-mode manual`), WA; haiku.
 - **Cost:** one generator flow, about $0.04–0.055.
 - **Run as:** interactive only: the fallback is a paste by the owner.
-- **Type:** close P; reopen it with its start command plus `--permission-mode manual`. **In P:**
-  `/genprompt:prompt-engineer --team <team>`, then `Worker A: next unit.` Paste the printed prompt
-  into WA. **EXCEPTION: needs typing in WA** (the paste is the fallback itself).
+- **The takeover.** The reopened P is a new process with a new registration nonce, so `team.py
+  init` refuses it while the old session leads the team (`cmd_init`: `REFUSED team <team> on <key>
+  is led by another Prompt Engineer session ...`). The designed path is the takeover: the PE runs
+  `team.py handover --resume --pe-nonce <the new nonce>` (`cmd_handover`), which prints the mode
+  WARN (BU-48) and ends with `RECONFIRM roll call, then the owner's yes, before any send`.
+  `message` refuses a recipient the roll call has not confirmed.
+- **Type:** close P; open Pm (its line from `sessions.txt`: P's start command with
+  `--permission-mode manual`). **In P:** `/genprompt:prompt-engineer --team <team>`. Wait for the
+  takeover's RECONFIRM and the roll call, then type `go` (as in H3). Then `Worker A: next unit.`
+  Paste the printed prompt into WA. **EXCEPTION: needs typing in WA** (the paste is the fallback
+  itself).
 - **Observe:**
-  - at setup, the mode WARN, and the PE says the guard is off here and it will print prompts;
+  - at setup, the takeover: `handover --resume` with the new nonce, the mode WARN, and
+    RECONFIRM; the PE says the guard is off here and it will print prompts;
+  - the roll call, and nothing printed or sent for a worker before your `go`;
   - the PE prints the prompt for copy and paste; the team log records `sent --result copy`, and
     the archive records no delivery;
   - item 9, recorded in Notes: whether a `team.py` call on a later turn shows a permission prompt
     in the default mode (expected: yes).
-- **PASS if** the printed prompt equals the archive file's fence, and the PE does not claim a send.
-  Close P and reopen it in bypass mode for the rest of the run.
+- **PASS if** the takeover prints the mode WARN and RECONFIRM, no prompt is printed before your
+  `go`, the printed prompt equals the archive file's fence, and the PE does not claim a send.
+  Close P and reopen it in bypass mode for the rest of the run. That reopen is a new process too,
+  so a later team step would need the same takeover; only End follows, so nothing else changes.
 
 ### N16: uninstall: what is left, and the README's steps remove it
 
