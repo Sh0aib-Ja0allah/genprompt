@@ -36,13 +36,15 @@ def section(text: str, head: str) -> str:
 
 class DispatchText(unittest.TestCase):
     def test_every_checkin_cron_carries_the_tick_steps(self):
-        # F-BU621-1: the tick steps live in §10.9 item 8, which no command loads, so each
-        # CronCreate of the check-in (setup, re-create, resume) copies them into its prompt
+        # F-BU621-1 and F-BU621R: the tick steps live in §10.9 item 8, which no command loads, so
+        # the job is created at the roster go, item 8 is Read and copied in full, and the same
+        # holds on resume and whenever CronList lacks the job (an expired job runs no tick)
         spec = (ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8")
         start = spec.index("- **Check-in:**")
         bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
-        for part in ("Every CronCreate", "re-create", "`resume`", "§10.9 item 8", "in full",
-                     "without a Read"):
+        for part in ("first created at the `go` that confirms the roster", "on every `resume`",
+                     "Read §10.9 item 8", "copy its steps in full",
+                     "whenever CronList does not show the job, re-create it the same way"):
             self.assertIn(part, bullet)
         lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
         self.assertIn("8. **The check-in**", lib)
