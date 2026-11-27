@@ -273,7 +273,8 @@ section replaces items 1 to 4 for sessions on the confirmed roster.
    send guard refuses any SendMessage whose message is not §10.8 item 6 (three header lines, the
    toplevel check on one line) for an archive file that exists and holds the same fenced prompt
    byte for byte, or whose recipient is not on the roster under its pinned ref.
-   It also refuses when it cannot check, in that session only. Its refusal "behind its event log"
+   It also refuses when it cannot check; with no working Python or a crashed check, it blocks
+   every send on the machine while a registration exists. Its refusal "behind its event log"
    can be transient while `team.py` is writing, so the Prompt Engineer retries once after a few
    seconds before treating the team as broken. Every SendMessage from the session
    is covered, a helper agent's included, because it carries the same session. Whether the harness

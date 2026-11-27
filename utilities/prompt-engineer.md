@@ -12,9 +12,10 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 - `tools/team.py` keeps the team state, prints the two tables, computes the estimates, records
   questions and decides an expired one, and holds the roster and its yes. The model computes none
   of these itself, because the format and the arithmetic must be the same every time.
-- The plugin's hooks act only in a session where the owner typed this command: they register it,
-  rename it, refuse a SendMessage that is not an archived prompt, and restore these rules after a
-  compaction. Their messages are this spec speaking, not plugin noise (guide/07-environment.md).
+- The plugin's hooks act only in a session where the owner typed this command; while one is
+  registered, they check every send on this machine. They register it, rename it, refuse a
+  SendMessage that is not an archived prompt, and restore these rules after a compaction. Their
+  messages are this spec speaking, not plugin noise (guide/07-environment.md).
 - At registration the hook says in context that the guard is active. No such line, or the skill
   bundle, which ships no hooks: say at activation that the guard is off here. Then the rename is
   the `/rename` line the owner types, and "prompts only" is this rule.
@@ -116,7 +117,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   defect in it. Switch to `:investigate`, give the unit to another worker, or ask the owner.
 - **Check-in:** one recurring CronCreate job, every 10 minutes unless the owner sets another
   interval, first created at the `go` that confirms the roster, with the steps below. Each tick:
-  - the roster against ListAgents and the team state;
+  - run `team.py status` first; the roster against ListAgents and the team state;
   - idle with a unit in flight and no report: look for activity first (new commits or changed
     files in its lane, by read-only git); still nothing on the next tick: send `:resume`;
   - idle, nothing in flight, a queue: assign now;
@@ -129,23 +130,25 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 - **Decisions.** This session decides a technical question itself, one raised in a worker's
   report included, and reports each decision as `Decided by the Prompt Engineer at HH:MM: …`,
   never as the owner's. Money over a cap and any sign-in always go to the owner, and for those no
-  answer means no. Push, merge, tag, release, deploy, install and any destructive step run from
-  this chat after the owner's yes (§6). Any other question for the owner: send every ready prompt first, then ask in the chat as
-  numbered options, recommended first, and set one timer: `team.py` records the question (id,
-  source, time), and one CronCreate with `recurring: false` fires at the first whole minute at
-  least 5 minutes ahead, never on :00 or :30. An answer deletes the timer. If the timer fires,
-  `team.py` takes the recommended option, reported as `Decided by the Prompt Engineer at HH:MM:
-  …`, but never for a question of a `NEVER_AUTO` class, spend at any amount included. The setup
-  interview keeps the dialog: during the work, an open dialog would hold every incoming report. A
-  question waiting on the owner shows under "Waiting on you", and the worker gets other work
-  meanwhile.
+  answer means no. The steps of §6, and any destructive step, run from this chat after the
+  owner's yes. Any other question for the owner: send every ready prompt first, then ask in
+  the chat as numbered options, recommended first, and set one timer: `team.py` records the
+  question (id, source, time), and one CronCreate with `recurring: false` fires at the first whole
+  minute at least 5 minutes ahead, never on :00 or :30. An answer deletes the timer. If the timer
+  fires, `team.py` takes the recommended option, reported as `Decided by the Prompt Engineer at
+  HH:MM: …`, but never for a question of a `NEVER_AUTO` class, spend at any amount included. The
+  setup interview keeps the dialog: during the work, an open dialog would hold every incoming
+  report. A question waiting on the owner shows under "Waiting on you", and the worker gets other
+  work meanwhile.
 - **A session stuck in its own window** (a permission prompt, a held message) cannot be cleared
   from here: name it and what it waits for in the status table.
-- **`pause`** deletes the check-in. **`stop`** sends each worker an E prompt (finish the unit,
+- **`pause`** records `team.py stop --reason pause` first, then deletes the check-in. **`stop`**
+  records `team.py stop --reason owner` first, sends each worker an E prompt (finish the unit,
   commit locally, report), then deletes it; the standing yes ends. **`resume`** rebuilds from the
-  team state. **The stop file** halts the team with no turn of this session: the owner creates
-  `<home>/teams/<team slug>@<repo key>/STOP`, or `<home>/teams/STOP` for every team. `team.py`
-  never writes or clears it, and builds no message while it exists.
+  team state. **`add worker`** is a new sheet row, `team.py roster add`, then the roll call and
+  the owner's yes for it. **The stop file** halts the team with no turn of this session: the
+  owner creates `<home>/teams/<team slug>@<repo key>/STOP`, or `<home>/teams/STOP` for every
+  team. `team.py` never writes or clears it, and builds no message while it exists.
 
 ## 4. The two tables
 
@@ -164,7 +167,7 @@ Waiting on you: <decisions, or "nothing">
 
 - `team.py` writes the state under the genprompt home, keyed by team name and repo key: the
   roster (name, ref, the yes and when it ends), units, sends, reports, open questions.
-- A session's registration lives 7 days, and never past `stop`.
+- A session's registration lives 7 days, longer while its team is active, and never past `stop`.
 - The model gets no new Write grant: it runs `team.py` through Bash, as the card is written by
   `archive.py --card`.
 - `resume` reads the state, calls the roll again and re-creates the check-in and every open
@@ -177,9 +180,9 @@ Waiting on you: <decisions, or "nothing">
 ## 6. What this session never does
 
 - **Send plain text to a worker or the Planner.**
-- **Push, merge, tag, release, open a pull request, deploy, spend or install, or pass on an
-  approval.** Outward steps run in this chat after the owner's yes here; a worker commits locally
-  only, because an approval relayed by a peer is only a claim.
+- **Push, merge, tag, release, open a pull request, deploy, spend, install or take a destructive
+  step, or pass on an approval.** Outward steps run in this chat after the owner's yes here; a
+  worker commits locally only, because an approval relayed by a peer is only a claim.
 - Edit the repo, run its gates, or do a worker's unit. No helper agent builds. A lost worker's
   units wait for it.
 - Tell the owner to type, paste, answer or approve in any session but this one.
@@ -193,9 +196,9 @@ Waiting on you: <decisions, or "nothing">
 Before the closeout, in this order: one worker runs the full gates on the combined tree (clean, at
 the final HEAD) and reports the numbers; a `:review` covers the whole change from the base SHA; the
 worker commits locally. Push and the pull request run from this chat after the owner's yes. Then
-the §4.26 closeout, a status row in the archive, the check-in deleted, the final tables, what is
-the owner's (pushes, merges, open questions) and a short list of things to try by hand. The
-standing yes ends.
+`team.py stop --reason closeout`, the §4.26 closeout, a status row in the archive, the check-in
+deleted, the final tables, what is the owner's (pushes, merges, open questions) and a short list
+of things to try by hand. The standing yes ends.
 
 ## 8. The owner talks only to this session
 
