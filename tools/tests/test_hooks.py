@@ -135,15 +135,20 @@ class Hooks(unittest.TestCase):
             self.assertEqual((rc, out), (0, ""), err)
         self.assertFalse(self.reg_dir.exists() and any(self.reg_dir.iterdir()))
 
-    def test_command_matches_the_plugins_own_name(self):
-        root = self.tmp / "gp-cand"
+    def plugin_copy(self, folder: str, manifest: str | None) -> dict:
+        """The hooks and their tools copied under their own root, with `manifest` as plugin.json's
+        text (None: no plugin.json). Returns the env that points the hook at the copy."""
+        root = self.tmp / folder
         (root / ".claude-plugin").mkdir(parents=True)
-        (root / ".claude-plugin" / "plugin.json").write_text(
-            json.dumps({"name": "gp-cand", "author": {"name": "Someone"}}), encoding="utf-8")
+        if manifest is not None:
+            (root / ".claude-plugin" / "plugin.json").write_text(manifest, encoding="utf-8")
         for rel in ("hooks/run.sh", "hooks/gp_hook.py", "tools/doctor.py", "tools/team.py"):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / rel, root / rel)
-        env = {"CLAUDE_PLUGIN_ROOT": root.as_posix()}
+        return {"CLAUDE_PLUGIN_ROOT": root.as_posix()}
+
+    def test_command_matches_the_plugins_own_name(self):
+        env = self.plugin_copy("gp-cand", json.dumps({"name": "gp-cand", "author": {"name": "Someone"}}))
         rc, out, _ = self.run_hook("UserPromptSubmit", {"session_id": "s-other", "prompt":
                                    '/genprompt:prompt-engineer --team "Orchard"'}, **env)
         self.assertEqual((rc, out), (0, ""))                       # not this copy's command
@@ -153,6 +158,22 @@ class Hooks(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["sessionTitle"], "Orchard : Prompt Engineer")
         self.assertTrue((self.reg_dir / "s-cand.json").exists())
+
+    def test_unreadable_manifest_falls_back_to_genprompt_only(self):
+        # BU-36 S-1: no plugin.json, one that is not JSON, one with no "name": the command is
+        # `/genprompt:prompt-engineer`, and no other name registers
+        cases = (None, "{not json", json.dumps({"author": {"name": "Someone"}}))
+        for i, manifest in enumerate(cases):
+            with self.subTest(manifest=manifest):
+                env = self.plugin_copy(f"gp-cand-{i}", manifest)
+                rc, out, _ = self.run_hook("UserPromptSubmit", {"session_id": f"s-cand-{i}", "prompt":
+                                           '/gp-cand:prompt-engineer --team "Orchard"'}, **env)
+                self.assertEqual((rc, out), (0, ""))
+                self.assertFalse((self.reg_dir / f"s-cand-{i}.json").exists())
+                rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": f"s-gp-{i}", "prompt":
+                                             '/genprompt:prompt-engineer --team "Orchard"'}, **env)
+                self.assertEqual(rc, 0, err)
+                self.assertTrue((self.reg_dir / f"s-gp-{i}.json").exists())
 
     def test_registry_written_atomically(self):
         self.run_hook("UserPromptSubmit", {"session_id": "s-atomic", "prompt": "/genprompt:prompt-engineer"})
@@ -346,6 +367,24 @@ class Hooks(unittest.TestCase):
         rc, out, err = self.send("anything", GENPROMPT_HOOK_PYTHON="no-such-python")
         self.assertEqual(rc, 2, out)
         self.assertIn("no working Python", err)
+
+    def test_python_crash_blocks_a_send_whose_session_id_is_spelled_differently(self):
+        # BU-36 B-1: run.sh's raw-text match misses this spelling, so the crash branch must block
+        # on any registration, as the no-Python branch does
+        root = self.tmp / "broken-plugin"
+        (root / "hooks").mkdir(parents=True)
+        (root / "tools").mkdir()
+        for name in ("run.sh", "gp_hook.py"):
+            shutil.copy(HOOKS / name, root / "hooks" / name)
+        (root / "tools" / "doctor.py").write_text("raise RuntimeError('broken install')\n", encoding="utf-8")
+        self.register()
+        self.write_guard()
+        raw = json.dumps({"session_id": "s-pe", "hook_event_name": "PreToolUse",
+                          "tool_name": "SendMessage", "tool_input": {"to": "x", "message": "anything"}}
+                         ).replace('"session_id": ', '"session_id" :  ')
+        rc, out, err = self.run_hook("PreToolUse", raw, CLAUDE_PLUGIN_ROOT=root.as_posix())
+        self.assertEqual(rc, 2, out)
+        self.assertIn("blocked", err)
 
     def test_stdin_decoded_as_utf8(self):
         self.register()

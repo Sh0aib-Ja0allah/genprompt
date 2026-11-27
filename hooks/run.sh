@@ -2,9 +2,8 @@
 # genprompt team-mode hooks: one wrapper for every event (argv: the event name).
 # The plugin's hooks run in every session that loads it, so this exits first thing, before any
 # interpreter starts, unless this session is a registered Prompt Engineer, the line typed is the
-# team command, or the event is a send while any registration exists. A registered session's send
-# fails closed: no working Python, or a crash in the
-# handler, blocks the send (exit 2) instead of letting it through.
+# team command, or the event is a send while any registration exists. Such a send fails closed:
+# no working Python, or a crash in the handler, blocks it (exit 2) instead of letting it through.
 #   GENPROMPT_HOOKS=off, or a file named hooks-off in the genprompt home, switches them off.
 #   GENPROMPT_HOOK_PYTHON names the interpreters to try, in order (default by OS).
 EV="$1"
@@ -57,8 +56,10 @@ fi
 
 printf '%s' "$IN" | "$PY" "$CLAUDE_PLUGIN_ROOT/hooks/gp_hook.py" "$EV"
 rc=$?
-if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && [ -n "$ME" ] && [ "$EV" = PreToolUse ]; then
-  echo "genprompt send guard: the check failed (exit $rc), so this send from a registered Prompt Engineer session is blocked." >&2
+# A crashed check blocks on any registration, as the no-Python branch does: ME is a raw-text
+# match and can miss a registered session whose id is spelled differently.
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && { [ -n "$ME" ] || [ -n "$ANY" ]; } && [ "$EV" = PreToolUse ]; then
+  echo "genprompt send guard: the check failed (exit $rc) while a Prompt Engineer registration exists, so this send is blocked." >&2
   exit 2
 fi
 exit "$rc"

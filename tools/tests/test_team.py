@@ -1197,6 +1197,24 @@ class TeamSweep(Scenario):
         self.assertIn("events.lock  (stale lock)", out)
         self.assertFalse(brk.exists())
 
+    def test_sweep_says_when_it_leaves_a_lock_retaken_in_between(self):
+        # BU-37 (the Reviewer's N-2 on 7c986fb): the lock looked stale, but break_stale() found it
+        # re-taken; sweep must say it left it, not print nothing.
+        lock = self.folder / "events.lock"
+        lock.write_text("99999 0\n", encoding="ascii")
+        old = time.time() - 600
+        os.utime(lock, (old, old))
+        team = load_team("team_sweep_retaken")
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team.doctor().FileLock, "break_stale", lambda self: False), \
+                contextlib.redirect_stdout(out):
+            code = team.main(["sweep", "--team", "Orchard", "--repo", str(self.repo)])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("SWEEP     lock in use, left", out.getvalue())
+        self.assertNotIn("DELETED", out.getvalue())
+        self.assertTrue(lock.exists())
+
 
 class TeamDryRun(Scenario):
     def test_every_subcommand_dry_run_writes_nothing(self):
