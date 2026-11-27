@@ -113,7 +113,7 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 ### 4.18 The doc is wrong: follow the code
 
 ```text
-⚠️ <DOC> IS WRONG ABOUT <AREA>. FOLLOW THE CODE:
+⚠️ <DOC> is wrong about <AREA>. Follow the code:
 - <doc> says <X>. <X> does not exist / is not what the code does. The real <thing> is <Y> (<file:line>).
 ```
 

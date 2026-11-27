@@ -21,9 +21,9 @@
 
 ## Required blocks
 
-- §4.5 (inline: "Read <PROFILE.contract> FIRST"), §4.6, §4.7, §4.14
+- §4.5 (inline: "Read <PROFILE.contract> first"), §4.6, §4.7, §4.14
 - §4.25 (inline: TOC item 4)
-- §4.20 explicit tool allow-list (inline: the "You may ONLY" paragraph)
+- §4.20 explicit tool allow-list (inline: the "You may only" paragraph)
 - §4.20 reading manifest with depth (inline: "READ, grouped by depth")
 
 ## Template

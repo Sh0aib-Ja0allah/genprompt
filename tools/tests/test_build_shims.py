@@ -691,6 +691,10 @@ class BuildShims(unittest.TestCase):
         shout = {"NOT", "NEVER", "ONLY", "MUST", "EXACTLY", "ALWAYS", "EVERY", "ANY", "NO", "DO", "ALL",
                  "FIRST", "IS", "ARE", "NOTHING", "ACTUAL", "FULL", "FULLY", "WILL", "CANNOT", "THIS", "AND"}
         label_refs = re.compile(r"WHAT YOU CANNOT DO|WHEN STUCK|RECORD, DO NOT ACT|MODE FOR THIS SESSION")
+        # An all-caps line is a banner or a slot label; one that holds a shout word must be a known
+        # label, so a shouted sentence in capitals is caught too (T1, 1.7.0).
+        caps_labels = ("READ FULLY:", "STOP AND INSERT THIS BEFORE PART", "WHAT THIS REPO IS:",
+                       "⚠ NEVER RUN:", "DO:")
         found = []
         for p in sorted((ROOT / "archetypes").glob("[A-X]-*.md")) + [ROOT / "guide" / "03-blocks.md"]:
             on = False
@@ -698,10 +702,18 @@ class BuildShims(unittest.TestCase):
                 if ln.startswith("```"):
                     on = not on
                     continue
+                for quote in re.findall(r'\(inline: "([^"]*)"', ln):      # N1: the list quotes the template
+                    if [w for w in re.findall(r"\b[A-Z][A-Z']+\b", quote) if w in shout]:
+                        found.append(f"{p.name}:{n} inline quote {quote!r}")
                 body = re.sub(r"\[INSERT[^\]]*\]?|`[^`]*`|<[^>]*>", "", ln.strip()) if on else ""
                 body = label_refs.sub("", body)
-                if not body or re.fullmatch(r"[^a-z]*", body):
+                if body and re.fullmatch(r"[^a-z]*", body):
+                    if ([w for w in re.findall(r"\b[A-Z][A-Z']+\b", body) if w in shout]
+                            and not ln.strip().startswith(caps_labels)):
+                        found.append(f"{p.name}:{n} capitals {ln.strip()!r}")
                     continue                                  # banners and label-only lines
+                if not body:
+                    continue
                 body = re.sub(r"^[-\d. ⚠]*[A-Z][A-Z0-9 ,/&'\-]*(\([^)]*\))?:", "", body)  # a slot label
                 words = [w for w in re.findall(r"\b[A-Z][A-Z']+\b", body) if w in shout]
                 if words or "**" in body or "!" in body:

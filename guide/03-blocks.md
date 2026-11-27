@@ -245,7 +245,7 @@ claim. Quote the governing spec line with `path:line`, then do the arithmetic in
 ### 4.18 The doc is wrong: follow the code
 
 ```text
-⚠️ <DOC> IS WRONG ABOUT <AREA>. FOLLOW THE CODE:
+⚠️ <DOC> is wrong about <AREA>. Follow the code:
 - <doc> says <X>. <X> does not exist / is not what the code does. The real <thing> is <Y> (<file:line>).
 ```
 
@@ -471,7 +471,7 @@ RULING <n> for "<session>": <one-line disposition>.
 Parent: <parent archive file name>
 Repo: <abs path> (branch <branch>), as in the parent.
 <"Decided by the Prompt Engineer at <HH:MM>." | OWNER'S WORDS (<YYYY-MM-DD HH:MM>): "<verbatim>">
-<AMENDMENT ONLY: STOP AND INSERT THIS BEFORE <part of the parent>: <what changed, and why>.>
+<Amendment only, STOP AND INSERT THIS BEFORE <part of the parent>: <what changed, and why>.>
 1. <VERDICT>: <the ruling>. <"the worker's sentence, verbatim", when ruling on it.> <reason>.
 <2. and 3., only if needed>
 Gates: <no gates: this ruling changes no code | the parent's labelled gate lines, verbatim>.
