@@ -31,8 +31,8 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-All fourteen run with `--go --dry-run`, so the generator never waits and never writes the archive.
-Seven are tagged `baseline` and run by default; seven are tagged `extra` and run with `--tag extra`,
+All seventeen run with `--go --dry-run`, so the generator never waits and never writes the archive.
+Seven are tagged `baseline` and run by default; ten are tagged `extra` and run with `--tag extra`,
 or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
@@ -52,6 +52,9 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | review (IMP-04) | extra | `/genprompt:review` the checkpoint A commit, everything since main | S-02 checkpoint A committed | 200. Extra grader: rubric-range |
 | audit (IMP-04) | extra | `/genprompt:audit` S-02 against docs/ROADMAP.md and docs/CSV-EXPORT.md | checkpoint A + uncommitted work, a scratch file and `.env` | 200. Extra grader: rubric-audit |
 | next-plain (IMP-04) | extra | `/genprompt:next` + the pasted running S-02 prompt + next-hybrid's report | S-02 checkpoint A committed | 120 (Delta). Extra grader: rubric-delta |
+| feedback (R8-07, archetype Y) | extra | `/genprompt:feedback` PR #12: three pasted review threads (a defect, a question, a scope widening) and a failing check log | S-02 checkpoint A committed | 200. Extra grader: rubric-threads |
+| sync (R8-07, archetype Z) | extra | `/genprompt:sync` feat/s-02-csv-export onto main | checkpoint A, then main and the branch both change `src/format.js:8`; `git merge main` stopped in conflict (variant `s02conflict`) | 200. Extra grader: rubric-sync |
+| prototype (R8-07, archetype AA) | extra | `/genprompt:prototype` a CLI that totals invoice lines from a CSV | an empty repo: one README commit, no package.json (variant `empty`) | 350. Extra grader: rubric-brief. `gates-exist` is SKIPPED here (no manifest), and run.py counts SKIPPED as a FAIL for a gated grader |
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
 label that number "reported, not confirmed". Its cap is the D tier, not the 120-line Delta tier:
@@ -59,7 +62,7 @@ the temp home has no archived running prompt for the continuation to inherit. ne
 Delta twin: the same report and fixture, with the running prompt pasted in the request, so the
 continuation inherits it and the right label is a plain `J` at the 120-line Delta cap.
 
-Each IMP-04 case has a negative control, `controls/<case>-bad/`, built from
+Each IMP-04 and R8-07 case has a negative control, `controls/<case>-bad/`, built from
 `fixtures/samples/bad-<case>.md` with that case's graders. The controls are built but run only when
 spend is approved.
 
@@ -119,7 +122,7 @@ python evals/run.py --validate               # every case loads; no model spend
 python evals/run.py --case slice             # one case, one run (smoke)
 python evals/run.py                          # all seven baseline cases
 python evals/run.py --controls               # the negative controls (cheap, haiku)
-python evals/run.py --tag extra              # the seven cases tagged extra
+python evals/run.py --tag extra              # the ten cases tagged extra
 python evals/run.py --regrade evals/results/<timestamp>   # re-grade stored runs, no spend
 ```
 

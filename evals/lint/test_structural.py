@@ -472,6 +472,55 @@ class NewCasesTest(unittest.TestCase):
                 self.assertEqual(r[g].status, s.FAIL, f"{sample} {g}: {r[g].detail}")
 
 
+class R807CasesTest(unittest.TestCase):
+    """R8-07 (1.8.0): feedback (Y), sync (Z) and prototype (AA), their controls and variants."""
+
+    NEW = {"feedback": ("s02a", 200, "Y", "feedback", "PR feedback", "rubric-threads"),
+           "sync": ("s02conflict", 200, "Z", "sync", "Branch sync", "rubric-sync"),
+           "prototype": ("empty", 350, "AA", "prototype", "Prototype from nothing", "rubric-brief")}
+
+    def test_three_cases_declared_with_meta_and_rubric(self):
+        for name, (variant, cap, letter, cmd, title, rubric) in self.NEW.items():
+            spec = build_cases.EXTRA[name]
+            self.assertEqual((spec["variant"], spec["cap"]), (variant, cap), name)
+            self.assertEqual(build_cases.ARCHIVE_META[name], (letter, cmd), name)
+            files = build_cases.case_files(name, spec)
+            self.assertIn(f"tags: [extra, {name}]", files["prompt.md"])
+            self.assertIn(f"graders/{rubric}.md", files)
+            pattern = r"Archetype[^\n]{0,30}?" + spec["label"]
+            self.assertRegex(f"Archetype   {letter}: {title} (§5.{letter})", pattern)
+            self.assertNotRegex(f"Archetype   {letter}+D: {title} + Slice", pattern)
+        # AA is one letter: an A case's lock never satisfies prototype's label
+        aa = r"Archetype[^\n]{0,30}?" + build_cases.EXTRA["prototype"]["label"]
+        self.assertNotRegex("Archetype   A: Single-artifact redesign (§5.A)", aa)
+
+    def test_the_two_new_variants_scaffold(self):
+        lib = (HERE.parent / "fixtures" / "scaffold-lib.sh").read_text(encoding="utf-8")
+        for variant, last in (("s02conflict", "s02_conflict"), ("empty", "empty_repo")):
+            self.assertEqual(build_cases.VARIANT_CALLS[variant][-1], last)
+            self.assertIn(f"\n{last}() {{", lib)
+            self.assertIn(variant, build_cases.VARIANT_SHAS)
+        files = build_cases.fixture_files("empty")
+        self.assertEqual(list(files), ["README.md"])
+        for side in ("conflict-main", "conflict-branch"):
+            self.assertTrue((HERE.parent / "fixtures" / "overlays" / side / "src" / "format.js").is_file())
+
+    def test_controls_borrow_their_cases(self):
+        folders = {folder: case for folder, case, _sample in build_cases.CONTROLS}
+        for name in self.NEW:
+            self.assertEqual(folders[f"{name}-bad"], name)
+            self.assertEqual(build_cases.control_case(f"control-{name}-bad"), name)
+
+    def test_bad_samples_fail_structurally(self):
+        for name, (variant, cap, letter, cmd, _t, _r) in self.NEW.items():
+            sample = f"bad-{name}.md"
+            r = grade((SAMPLES / sample).read_text(encoding="utf-8"), cap=cap, letters=letter,
+                      cmd=cmd, tool_uses=["Read", "Write"], files=build_cases.fixture_files(variant))
+            for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
+                      "cites-real", "self-check", "no-writes", "report-line"):
+                self.assertEqual(r[g].status, s.FAIL, f"{sample} {g}: {r[g].detail}")
+
+
 def load_eval_runner():
     """evals/run.py under its own module name: test_cp9 and test_realuse put evals/realuse on
     sys.path and `import run`, and one discover process caches whichever `run` came first."""
