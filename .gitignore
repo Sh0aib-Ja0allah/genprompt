@@ -7,5 +7,6 @@ generated-prompts/
 !tools/tests/fixtures/**
 # Generated release bundles (tools/build_skill_bundle.py); never committed.
 dist/
-# Local Prompt Engineer notes (docs/prompt-engineer-log.md); never committed.
-docs/
+# Local working notes of the Prompt Engineer and its workers (plans, designs, logs); never
+# committed. Anchored to the top folder, so fixture folders named docs/ stay tracked.
+/docs/

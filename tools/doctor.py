@@ -66,8 +66,9 @@ SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FILE_RE = re.compile(r"^(?:[a-z0-9-]+/)?\d{4}-\d{2}-\d{2}-[a-z]+(?:\+[a-z]+)*-[a-z0-9-]+\.md$")
 SELF_CHECK_RE = re.compile(r"^\|\s*#\s*\|\s*Item\s*\|\s*Verdict\s*\|\s*Reason\s*\|", re.M)
+# `docs` (top level only): local, gitignored working notes; never shipped, so never linted.
 RUNTIME_EXCLUDE = {"history", "examples", "commands", ".git", ".claude-plugin", ".github",
-                   "generated-prompts", ".ruff_cache", "__pycache__"}
+                   "generated-prompts", ".ruff_cache", "__pycache__", "docs"}
 PROFILE_KEYS = ("repo", "path", "key", "derived", "stamp")
 STAMP_OK = r"\S+@(?:[0-9a-f]{6,}|unverified \(git unavailable\)|untracked|missing)"
 BANNED = [
