@@ -805,54 +805,5 @@ class TeamKind(unittest.TestCase):
         self.assertIn("--team", load_tool("doctor").known_flags())
 
 
-class TeamKind(unittest.TestCase):
-    """BU-07: /genprompt:prompt-engineer is a team kind, generated like every other command."""
-
-    def setUp(self):
-        self.bs = load_build_shims()
-        self.text = (ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8")
-        self.fm = self.text.split("\n---\n", 1)[0]
-
-    def test_team_row_generates_the_command(self):
-        self.assertEqual([t.cmd for t in self.bs.TEAM], ["prompt-engineer"])
-        exp = self.bs.expected()
-        self.assertEqual(exp[ROOT / "commands" / "prompt-engineer.md"], self.text)
-        for inc in ("PROTOCOL.md", "utilities/prompt-engineer.md", "archetypes/README.md"):
-            self.assertIn(f"\n@${{CLAUDE_PLUGIN_ROOT}}/{inc}\n", self.text, inc)
-        for grant in ("tools/team.py", "tools/doctor.py"):
-            for py in ("python3", "python"):
-                self.assertIn(f"Bash({py} ${{CLAUDE_PLUGIN_ROOT}}/{grant}:*)", self.fm, grant)
-        self.assertIn(LAUNCHER_GRANT, self.fm)               # IMP-05: archive.py via the launcher
-        self.assertTrue(self.fm.rstrip().endswith("ListAgents\ndisable-model-invocation: true"), self.fm[-80:])
-        for never in ("SendMessage", "AskUserQuestion", "Cron"):        # D-9
-            self.assertNotIn(never, self.fm, never)
-
-    def test_team_shim_has_where_step0(self):
-        # T-21: the team kind resolves the home through archive.py --where, as emitters do.
-        self.assertIn(f"!`{self.bs.LAUNCHER} --where` Do not run --where again", self.text)  # IMP-06
-        self.assertNotIn("`ls -d ~", self.text)
-
-    def test_team_shim_does_not_say_emits_no_prompt(self):
-        # T-12: the line utilities carry would contradict the spec.
-        self.assertNotIn("emits no worker prompt", self.text)
-        self.assertIn("Team command `/genprompt:prompt-engineer`: follow `utilities/prompt-engineer.md`.",
-                      self.text)
-
-    def test_team_command_hidden_from_model_invocation(self):
-        # T-13: only the owner's typed command starts team mode.
-        self.assertIn("\ndisable-model-invocation: true", self.fm)
-        self.assertIn("disable-model-invocation: true", self.bs.EXTRA_FM["prompt-engineer"])
-
-    def test_grammar_has_team_group(self):
-        # T-11, T-22: a "Team" block in the generated grammar, with --team on its line.
-        grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
-        region = grammar.split(self.bs.GRAMMAR_BEGIN, 1)[1].split(self.bs.GRAMMAR_END, 1)[0]
-        block = region.split("### Team\n", 1)[1]
-        line = next(ln for ln in block.splitlines() if ln.startswith("/genprompt:prompt-engineer"))
-        self.assertIn("[--team <name>]", line)
-        self.assertEqual(self.bs.TEAM_FLAG, "[--team <name>]")
-        self.assertIn("--team", load_tool("doctor").known_flags())
-
-
 if __name__ == "__main__":
     unittest.main()
