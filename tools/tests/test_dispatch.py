@@ -54,6 +54,18 @@ class DispatchText(unittest.TestCase):
         # A5': item 7 says the check-in carries "run team.py status first"; item 8's first step does
         self.assertIn("- run `team.py status` first; the roster against ListAgents", item8)
 
+    def test_the_team_text_agrees_with_the_code(self):
+        # BU-52 on 1.6.0 (A1, A3, D1, D2, B1), in this spec's wording
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        for part in ("(while one is registered, they check every send on this machine)",          # A1
+                     "registration lives 7 days, longer while its team is active, never past `stop`",  # A3
+                     "Each first records `team.py stop --reason pause|owner`",                     # D1
+                     "Then `team.py stop --reason closeout`, the §4.26 closeout",                 # D1
+                     "**`add worker`**: `team.py roster add`, then the roll call and the owner's yes",  # D2
+                     "The steps of §6 run from this chat after the owner's yes",                  # B1
+                     "spend, install, a destructive step, or pass on an approval"):               # B1
+            self.assertIn(part, spec)
+
     def test_generator_and_doctor_agree_on_the_tools(self):
         self.assertEqual({t.strip() for t in SHIMS.DISPATCH.split(",")}, DOC.DISPATCH_TOOLS)
 
