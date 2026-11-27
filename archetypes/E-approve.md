@@ -28,6 +28,13 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
+## Required blocks
+
+- §4.4, §4.14 (DEFINITION OF DONE and the report header line)
+- §4.16 when the worker was right
+- §4.15 if it rules on a fix
+- §4.20 RECORD, DO NOT ACT, for decisions
+
 ## Template
 
 ```text
@@ -51,8 +58,10 @@ STOP AND INSERT THIS BEFORE PART <X>. <what changed, and why the running plan is
 [INSERT §4.20 RECORD, DO NOT ACT, for anything that needs a decision rather than a fix]
 GATES for the work this unlocks: <literal commands>. Expected delta: <…>.
 
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+[INSERT §4.14 DEFINITION OF DONE: each ruling applied, its gate green;
+ report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
 Then: each ruling as applied, with its commit SHA or file; questions, each with your
 recommendation; and confirmation of each DON'T.
-Then continue with <ordering>. <What stays deferred, and why.>
+OUT OF SCOPE (stays deferred): <items, each "because <reason>">.
+Then continue with <ordering>.
 ```

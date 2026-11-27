@@ -56,6 +56,12 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
+## Required blocks
+
+- §4.4, and §4.16 when the previous prompt was wrong
+- Every other block, the DEFINITION OF DONE and the OUT OF SCOPE slot come from the
+  emitted archetype's template
+
 ## Template
 
 ```text
