@@ -45,7 +45,8 @@ def genprompt_home(env: dict | None = None) -> Path:
 
 def user_home() -> Path | None:
     """The user's own home directory (not the genprompt home), or None when it cannot be found.
-    archive.py uses it only to FAIL a prompt that names it (R11); nothing is read or written there."""
+    archive.py uses it to FAIL a prompt that names it (R11) and, in --where, to stat (never open)
+    ~/.claude/CLAUDE.md for the user-level word (1.4.1); nothing there is read, listed or written."""
     try:
         return Path.home()
     except (RuntimeError, KeyError):

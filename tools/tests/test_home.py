@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -33,6 +34,17 @@ def load(path: Path, name: str):
 
 
 DOC = load(TOOLS / "doctor.py", "doctor_home_test")
+
+
+def run_where(home: Path, user_home: Path, cwd: Path = ROOT) -> tuple[int, str]:
+    """archive.py --where with a fake user home (HOME and USERPROFILE), so its user-level word does
+    not depend on the machine running the test."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
+               GENPROMPT_HOME=str(home), HOME=str(user_home), USERPROFILE=str(user_home))
+    proc = subprocess.run([sys.executable, str(TOOLS / "archive.py"), "--where"], cwd=str(cwd),
+                          env=env, capture_output=True, encoding="utf-8", errors="replace",
+                          check=False)
+    return proc.returncode, proc.stdout + proc.stderr
 
 
 def parts() -> dict:
@@ -82,7 +94,8 @@ class Helper(unittest.TestCase):
 class OneResolver(unittest.TestCase):
     """No tool resolves the home on its own: Path.home(), expanduser() and the GENPROMPT_HOME
     variable appear in tools/*.py only inside doctor.genprompt_home() and doctor.user_home() (R11:
-    the user's own home, which archive.py only checks prompts against)."""
+    the user's own home, which archive.py checks prompts against and, in --where, stats one file
+    of for the user-level word, never reading it)."""
 
     PATTERN = re.compile(r"Path\.home\(|expanduser\(|environ[^\n]*GENPROMPT_HOME")
 
@@ -127,16 +140,18 @@ class ToolsHonourTheOverride(unittest.TestCase):
         self.assertTrue((self.tmp / "rel-home" / REL_FILE).exists(), out)
 
     def test_where_prints_the_resolved_home_and_writes_nothing(self):
-        home = self.tmp / "where-home"
-        code, out = run_tool(TOOLS / "archive.py", "--where", home=home)
+        home, user = self.tmp / "where-home", self.tmp / "user-home"
+        user.mkdir()
+        code, out = run_where(home, user)
         self.assertEqual(code, 0, out)
         self.assertEqual(out.splitlines(), [f"home {home.as_posix()}",
                                             f"local-rules {home.as_posix()}/local-rules.md (absent)",
+                                            "user-level none",
                                             "card none"])   # cwd is the genprompt root
         self.assertFalse(home.exists())
         home.mkdir()
         (home / "local-rules.md").write_text("auto-go: on\n", encoding="utf-8")
-        _code, out = run_tool(TOOLS / "archive.py", "--where", home=home)
+        _code, out = run_where(home, user)
         self.assertTrue(out.splitlines()[1].endswith("local-rules.md (present)"), out)
 
     # 1.3.1 C1: --where names the cwd repo's card, so Step 0 reads it before any repo survey.
@@ -163,6 +178,72 @@ class ToolsHonourTheOverride(unittest.TestCase):
         code, out = run_tool(TOOLS / "archive.py", "--where", str(self.src), home=self.tmp / "h")
         self.assertEqual(code, 2, out)
         self.assertFalse((self.tmp / "h").exists())
+
+    # CP9 L1 (1.4.1): a run that probed the user-level folder itself got a Glob denial naming the
+    # absolute home and copied it into chat. --where reports the word, so no model touches the path.
+    def test_where_reports_user_level_as_one_word_never_a_path(self):
+        home, user = self.tmp / "gp-home", self.tmp / "user-home"
+        user.mkdir()
+        word = re.compile(r"user-level (present|unreadable|none)")
+
+        def check(expected: str) -> None:
+            code, out = run_where(home, user)
+            self.assertEqual(code, 0, out)
+            lines = out.splitlines()
+            ul = [ln for ln in lines if ln.startswith("user-level")]
+            self.assertEqual(ul, [f"user-level {expected}"], out)
+            self.assertRegex(ul[0], word)
+            self.assertNotIn("/", ul[0])
+            self.assertNotIn("\\", ul[0])
+            self.assertTrue(lines[-1].startswith("card "), out)   # card stays last
+            self.assertNotIn(user.as_posix().lower(), out.replace("\\", "/").lower())
+
+        check("none")                                   # no .claude folder
+        (user / ".claude").write_text("", encoding="utf-8")
+        check("none")                                   # .claude is a file: no such contract
+        (user / ".claude").unlink()
+        contract = user / ".claude" / "CLAUDE.md"
+        contract.parent.mkdir()
+        contract.write_text("user rules\n", encoding="utf-8")
+        before = contract.stat().st_mtime_ns
+        check("present")
+        self.assertFalse(home.exists())                 # --where writes nothing
+        self.assertEqual(sorted(p.name for p in user.rglob("*")), [".claude", "CLAUDE.md"])
+        self.assertEqual(contract.stat().st_mtime_ns, before)
+        if os.name != "nt" and hasattr(os, "geteuid") and os.geteuid() != 0:
+            (user / ".claude").chmod(0)                 # the stat of the file is refused
+            try:
+                check("unreadable")
+            finally:
+                (user / ".claude").chmod(0o755)
+
+    def test_user_level_is_unreadable_when_the_stat_fails_or_the_home_is_unknown(self):
+        arch = load(TOOLS / "archive.py", "archive_user_level_test")
+        user = self.tmp / "user-home"
+        (user / ".claude").mkdir(parents=True)
+        (user / ".claude" / "CLAUDE.md").write_text("x\n", encoding="utf-8")
+        self.assertEqual(arch.user_level(user), "present")
+        self.assertEqual(arch.user_level(self.tmp / "nobody"), "none")
+        with mock.patch.object(arch.os, "stat", side_effect=PermissionError("denied")):
+            self.assertEqual(arch.user_level(user), "unreadable")
+        with mock.patch.object(arch.doctor, "user_home", return_value=None):
+            self.assertEqual(arch.user_level(), "unreadable")
+
+    def test_user_level_never_opens_reads_or_lists_the_folder(self):
+        arch = load(TOOLS / "archive.py", "archive_user_level_noread_test")
+        user = self.tmp / "user-home"
+        (user / ".claude").mkdir(parents=True)
+        (user / ".claude" / "CLAUDE.md").write_text("secret\n", encoding="utf-8")
+
+        def refuse(*_a, **_k):
+            raise AssertionError("the user-level check opened, read or listed something")
+        with contextlib.ExitStack() as stack:
+            for target, name in [("builtins", "open"), ("io", "open"), ("os", "open"),
+                                 ("os", "listdir"), ("os", "scandir"), ("os", "walk")]:
+                stack.enter_context(mock.patch(f"{target}.{name}", side_effect=refuse))
+            for name in ("open", "read_text", "read_bytes", "iterdir", "glob", "rglob"):
+                stack.enter_context(mock.patch.object(Path, name, side_effect=refuse))
+            self.assertEqual(arch.user_level(user), "present")
 
     def test_suggest_fixes_backup_line_names_the_active_home(self):
         home = self.tmp / "fixture-home"

@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import ROOT, run_tool  # noqa: E402
 
 BUILD = ROOT / "tools" / "build_shims.py"
+USER_LEVEL_STEP0 = "Copy `user-level` into the lock and card, and never look for that file yourself."
 
 
 def load_build_shims():
@@ -320,6 +321,21 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(seen, {"lock": True, "card": True, "grounding": True})
         derive = (ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8")
         self.assertIn("never its path", derive)
+        # CP9 L1 (1.4.1): a run probed the user-level folder itself, and a Glob denial put the
+        # absolute home in chat. No rule sends the model there: the word comes from --where.
+        profile = (ROOT / "guide" / "01-target-profile.md").read_text(encoding="utf-8")
+        checklist = (ROOT / "guide" / "04-checklist.md").read_text(encoding="utf-8")
+        for name, text in (("derive.md", derive), ("01-target-profile.md", profile),
+                           ("04-checklist.md", checklist)):
+            flat = " ".join(text.split())
+            self.assertNotIn("~/.claude/CLAUDE.md", flat, name)
+            self.assertNotIn("check the user-level", flat, name)
+            self.assertNotIn("plus the user-level file", flat, name)
+        for name, text in (("derive.md", derive), ("01-target-profile.md", profile)):
+            flat = " ".join(text.split())
+            self.assertIn("`--where`'s `user-level` word", flat, name)
+            self.assertIn("Never open, list or Glob the home's `.claude/`, even as an ancestor", flat,
+                          name)
         # CP8 L1: a closing chat note named the real user-level directory. The rule covers all
         # output (notes, summary), and every archetype's always-loaded excerpt carries it.
         rule = ("User-level is `present`/`unreadable`/`none` in all output, summary too: never a "
@@ -374,6 +390,8 @@ class BuildShims(unittest.TestCase):
             self.assertIn(where, shim, cmd)
             self.assertIn("once more with `python`, alone.", shim, cmd)
             self.assertIn("Then git and other reads, one per call.", shim, cmd)
+            # CP9 L1 (1.4.1): the user-level word comes from --where, never from a probe
+            self.assertIn(USER_LEVEL_STEP0, shim, cmd)
             # the exact call Step 0 names is pre-approved (no new grant: G1)
             self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)
             self.assertIn('Bash(python "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)

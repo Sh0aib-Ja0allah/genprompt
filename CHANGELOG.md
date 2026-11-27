@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-27 · tools/archive.py `--where`, Step 0 (tools/build_shims.py), guide/01 §2.0 step 2 +
+  §2.1, guide/04 row 4 · User-level by tool (1.4.1, CP9 L1): `--where` prints `user-level
+  present|unreadable|none` from one stat of the user's `~/.claude/CLAUDE.md` (never opened, read,
+  listed or printed), and the rules take that word and never open, list or Glob the home's
+  `.claude/`, even as an ancestor. A run that probed it itself got a Glob denial naming the
+  absolute home and copied it into chat. +81 B on every Step-0 command, +147 B on profile;
+  derive.md +69 B.
 - 2026-11-10 · tools/doctor.py · 1.4.1 floor move: the R5 +5% growth WARN now measures against
   the v1.4.0 floors (FLOOR_BASE_REF aa96986 -> v1.4.0). Re-measured at v1.4.0, every floor equals
   aa96986's, because no command file or included rule file changed between them; COMMAND_BUDGETS
