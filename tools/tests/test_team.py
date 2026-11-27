@@ -1127,6 +1127,14 @@ class TeamHandover(Scenario):
         self.assertIn("NEXT      1. ListAgents roll call", out)
         self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)
 
+    def test_handover_check_in_hint_names_the_steps_to_copy(self):
+        # BU6-20 A7: the spec's check-in line now says to Read section 10.9 item 8 and copy its
+        # steps in full into the job's prompt; the hint says the same, not "the check-in line".
+        code, out = self.t("handover")
+        self.assertEqual(code, 0, out)
+        self.assertIn("prompt: §10.9 item 8's steps, copied in full", out)
+        self.assertNotIn("the check-in line", out)
+
     def test_resume_moves_confirmed_to_confirm_again_and_refuses_with_stop_file(self):
         (self.folder / "STOP").write_text("", encoding="utf-8")
         code, out = self.t("handover", "--resume")
