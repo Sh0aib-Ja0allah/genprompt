@@ -409,21 +409,22 @@ COMMAND_BUDGETS = {
     "profile": 53000, "redesign": 34000, "release": 34000, "resume": 30500, "review": 41000,
     "roadmap": 35000, "security": 35500, "slice": 34500, "test": 34000, "upgrade": 35000,
     # BU-07 (1.5.0): the team kind, measured on its built shim: 37,655 + 2,000, rounded up to 500.
-    # No FLOOR_BASE row until the 1.5.0 tag, so only this budget guards its load until then.
+    # Its FLOOR_BASE row was pinned at the 1.5.0 tag (BU6-10).
     "prompt-engineer": 40000,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
-# v1.4.1 (883ef2f) with static_bytes on a `git archive` of that commit (BU-01, 1.5.0): 1.4.1's
-# rule texts and Step-0 sentence raised every command but doctor (unchanged), by 468 to 1,576 B.
-FLOOR_BASE_REF = "v1.4.1"
+# v1.5.0 with static_bytes on a `git archive` of the tag (BU6-10, 1.6.0); the team command
+# (prompt-engineer, added in 1.5.0) gets its first floor here. No budget row moved.
+FLOOR_BASE_REF = "v1.5.0"
 FLOOR_BASE = {
-    "approve": 30874, "audit": 31966, "auto": 22979, "cleanup": 31957, "commit": 30536,
-    "design": 32540, "docs": 30299, "doctor": 5165, "fix": 34094, "greenfield": 30588,
-    "help": 20536, "history": 18387, "hotfix": 32449, "investigate": 36149, "kickoff": 30428,
-    "learn": 22705, "next": 31085, "onboard": 32600, "perf": 31555, "plan": 30661,
-    "profile": 52323, "redesign": 32752, "release": 32742, "resume": 29196, "review": 39561,
-    "roadmap": 33458, "security": 34173, "slice": 33311, "test": 32592, "upgrade": 33534,
+    "approve": 31088, "audit": 32035, "auto": 23048, "cleanup": 32026, "commit": 30605,
+    "design": 32609, "docs": 30368, "doctor": 5165, "fix": 34163, "greenfield": 30657,
+    "help": 21059, "history": 18456, "hotfix": 32518, "investigate": 36218, "kickoff": 30497,
+    "learn": 22772, "next": 31154, "onboard": 32669, "perf": 31624, "plan": 30730,
+    "profile": 52451, "prompt-engineer": 38996, "redesign": 32821, "release": 32811,
+    "resume": 29265, "review": 39630, "roadmap": 33527, "security": 34242, "slice": 33380,
+    "test": 32661, "upgrade": 33603,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
