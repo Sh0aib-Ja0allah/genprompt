@@ -1128,8 +1128,11 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
     stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
-    # The guard state is in the digest, so a switch set between two ticks prints the tables.
-    digest = hashlib.sha256(json.dumps([stable, waiting, guard], ensure_ascii=False).encode("utf-8")).hexdigest()
+    # The guard and stop states are in the digest, so a switch set or a STOP file made between two
+    # ticks prints the tables instead of "no news since" (BU-42, BU-42b).
+    stopped = [shown(p, c.home) for p in stops]
+    digest = hashlib.sha256(json.dumps([stable, waiting, guard, stopped],
+                                       ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest
 
 

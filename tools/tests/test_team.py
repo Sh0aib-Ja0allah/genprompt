@@ -1362,6 +1362,15 @@ class TeamGuardOff(Scenario):
         self.assertIn("Guard: OFF (a file in the genprompt home)", out)
         self.assertNotIn("no news since", out)
 
+    def test_a_stop_file_made_between_two_ticks_shows_on_the_next_tick(self):
+        # BU-42b: the STOPPED line was outside the digest, so a quiet tick hid a new STOP file.
+        self.status("--tick")
+        self.assertIn("no news since", self.status("--tick"))
+        (self.folder / "STOP").write_text("", encoding="utf-8")
+        out = self.status("--tick")
+        self.assertIn("STOPPED by the owner's file at", out)
+        self.assertNotIn("no news since", out)
+
     def test_the_line_names_neither_switch(self):
         (self.home / "hooks-off").write_text("", encoding="utf-8")
         for out in (self.status(), self.status(GENPROMPT_HOOKS="off")):
