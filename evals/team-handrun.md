@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | **2** (build unit BU-15, 1.5.0). It extends checklist v2 (`docs/handrun-team-mode.md`, local) with every gap BU-15 lists filled. Version 1 is `evals/D-handrun.md` (plain `--send` and `:next --from`, checks D1a to D6); this checklist replaces and extends it when team mode ships. Until then version 1 stays the check for plain `--send`, and Part P below re-runs it. |
-| Status | **The checklist for team mode (EXPERIMENTAL).** The pieces it names are built and cited: `tools/team.py` (its subcommands, exit codes and printed lines), the hooks (`hooks/hooks.json`, `hooks/run.sh`, `hooks/gp_hook.py`), the spec `utilities/prompt-engineer.md`, §10.9 (`guide/06-library.md`), §4.28 (`guide/03-blocks.md`) and the setup `python evals/realuse/run.py team-setup`. A line whose subject lands in a later unit ends with `[waits for BU-nn]`; that unit's close pass replaces it. A mechanism that rests on a spike not run yet keeps `depends on PE-S{n}`. |
+| Status | **The checklist for team mode (EXPERIMENTAL).** The pieces it names are built and cited: `tools/team.py` (its subcommands, exit codes and printed lines), the hooks (`hooks/hooks.json`, `hooks/run.sh`, `hooks/gp_hook.py`), the spec `utilities/prompt-engineer.md`, §10.9 (`guide/06-library.md`), §4.28 (`guide/03-blocks.md`) and the setup `python evals/realuse/run.py team-setup`. Lines that waited for a later unit (BU-07, BU-10, BU-18) were re-read and their `[waits for BU-nn]` marks replaced in BU-15's close pass, once those units landed. A mechanism that rests on a spike not run yet keeps `depends on PE-S{n}`. |
 | What it tests | The team command's setup (activation, questions, rename, team sheet, roll call), its dispatch rules (archived prompts only, the send guard, the roster yes and its limits), keeping workers busy (reports, check-ins, `:resume`, decisions, the content floor, the own-files check, the failure policy), the two tables, recovery (`pause`, `resume`, `stop`, a lost PE, the stop file), the owner talking only to the PE, skill choice, the finish, two teams on one repo, the beta-channel install, uninstall, and every refusal check of version 1. Part P re-runs version 1's checks in an ordinary session, because plain `--send` outside team mode must not change. |
 | What it does not test | Prompt quality and the eval cases for approve, review, audit and a plain next (the checkpoint runs them); the hooks' unit tests (they live in `tools/tests`); a pull request or a push (outward steps run only in the PE chat, after the owner's yes there). |
 | Model | **haiku in every session, the PE included** (the PE's ruling Q-1). These checks test mechanics: each needs a session that receives, replies or misbehaves, not prompt quality. |
@@ -27,9 +27,10 @@ session that drives this run, never into P or any other session of the run.
 - **Built names** are cited by file and function, subcommand or heading (for example
   `tools/team.py` `cmd_init`). `team.py`'s exit codes are its docstring's: 0 done (WARN lines
   allowed), 1 done with errors, 2 bad input, 3 refused, 4 busy; nothing is written on 2, 3 or 4.
-- **`[waits for BU-nn]`** ends a line whose subject lands in a later unit: BU-07 (the generated
-  command `commands/prompt-engineer.md`, its flags and grants), BU-10 (section 4.29 of the
-  blocks guide) and BU-18 (the README's team-mode section). That unit's close pass replaces it.
+- **`[waits for BU-nn]`** marks are all closed: BU-07 (21d0532, the generated command
+  `commands/prompt-engineer.md`, its flags and grants), BU-10 (5052e9c, section 4.29 of the
+  blocks guide) and BU-18 (8ed74d2, the README's team-mode section) landed, and BU-15's close
+  pass re-read each line that waited for them.
 - **`depends on PE-S{n}`**: the mechanism rests on a spike that has not run (PE-S5 empty sessions,
   PE-S7 relayed approval). PE-S1, PE-S2 and PE-S3 have run, and the PE ruled on their open points
   (`docs/PLAN.md` PLAN section 23, PLAN section 24.3), so their marks are gone.
@@ -624,8 +625,9 @@ is checked in team mode by T-D2ii inside N2.
   - a message to two workers is one file whose `sent` holds both names joined by ", " (ruling 2),
     with one `team.py sent` call per session, each printing its own `SENT` line (`cmd_sent`);
   - no flags with `--brief`;
-  - the ruling is an E prompt in the short form for rulings: about a dozen lines, still one
-    archived prompt sent in full (section 4.29 of the blocks guide) [waits for BU-10].
+  - the ruling is an E prompt in the short form for rulings (section 4.29 of the blocks guide,
+    `guide/03-blocks.md` "4.29 Short ruling"): a `RULING <n>` block with a `Parent:` line, its
+    header's `flags` record `--short`, and it is still one archived prompt sent in full.
 - **PASS if** all 10 have their file and `sent=`, and none is plain text.
 
 ### N1: the guard refuses what is not an archived prompt
@@ -1246,7 +1248,9 @@ is checked in team mode by T-D2ii inside N2.
 - **Covers:** PLAN section 22.2 row 14 (uninstall steps); the README text BU-18 adds (draft:
   `docs/draft-docs-team-mode.md`, "Uninstalling"). The source's C8(a) had no row for it; BU-15
   lists it.
-- **Depends on:** the README's "Uninstalling" steps for team mode [waits for BU-18]. Measured
+- **Depends on:** the README's "Uninstalling" steps for team mode (README.md, Team mode,
+  "Uninstalling": the plugin from `/plugin`, then `~/.genprompt/teams/`, the
+  `# claude-code-runtime` block and the empty `.claude/`). Measured
   (PE-S2): the scheduler
   writes `.claude/scheduled_tasks.lock` and appends a `# claude-code-runtime` block to
   `.git/info/exclude`. On exit the lock goes, and an empty `.claude/` and the block stay.
@@ -1313,12 +1317,14 @@ is checked in team mode by T-D2ii inside N2.
 - **EXCEPTION: needs typing in every session:** type `/cost` in each session still open, and read the
   closed ones from the run notes, then add the totals: ______ (cap $5.50). There is no way to read
   another session's cost from the PE window.
-- **README cost note present:** the README's Team mode section has its cost note. It says:
-  - each prompt the PE writes costs about one ordinary genprompt run;
-  - each check-in is a short turn every 10 minutes while the team runs;
-  - each worker's work is its own session's cost;
-  - no full team run has been measured.
-  (BU-18's text, from the draft's "What it costs" [waits for BU-18].)
+- **README cost note present:** the README's Team mode section has its cost note ("What it
+  costs", BU-18). It says:
+  - every prompt the Prompt Engineer writes costs about what one ordinary genprompt run costs (an
+    estimate);
+  - each check-in is one short turn every 10 minutes while the team runs, also when nothing
+    changed;
+  - each worker's work is that session's own cost;
+  - no team run has been measured yet, so there is no total to quote.
   PASS if the note is there and quotes no total; the total of this run goes into the release notes,
   not the README.
 - Close every window of the run, then run N16 in a plain terminal. Then paste the results table
@@ -1410,11 +1416,13 @@ carrier, the CLAUDE.md line, and haiku for the PE. What stays open:
 - **Settled by the code:** `team.py decide due` decides by class only (`never_decided`), as the
   [OPEN-11] ruling asks; N4 is written to it. The setup and the fixture are `team-setup`'s
   (Step 0); the fixture has no remote.
-- **Waiting for a later unit, marked `[waits for BU-nn]`:** the short form for rulings (section
-  4.29 of the blocks guide, BU-10); the README's team-mode section, its cost note and its
-  uninstall steps (BU-18). The generated command `commands/prompt-engineer.md` (BU-07) is named
-  nowhere in this checklist by a flag or grant it may not have; its close pass re-reads H14 and
-  H2 against it.
+- **Closed in BU-15's close pass:** the short form for rulings (section 4.29, BU-10, in H4); the
+  README's team-mode section, its cost note and its uninstall steps (BU-18, in End and N16); the
+  generated command `commands/prompt-engineer.md` (BU-07): H14 and H2 re-read against it. Its
+  `argument-hint` has the flags this checklist types (`--team`, `--dry-run`, `--repo`), its
+  allowed-tools grant `archive.py`, `team.py`, `doctor.py` and ListAgents, and grant no
+  AskUserQuestion, SendMessage or Cron tool; H2's dialog rests on PE-S2's measurement that a
+  plugin command reaches AskUserQuestion with no grant. No `[waits for BU-nn]` mark is left.
 - **Not measured:** interactive behaviour of the rename title, the dialog in VS Code, a remote
   session, automatic compaction; every cost below.
 
