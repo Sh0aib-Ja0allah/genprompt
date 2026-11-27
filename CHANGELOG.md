@@ -59,8 +59,8 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   tool, checks each name in a `sent` list, and gives the command a 40,000 B budget row. §10.8's
   sentence that the harness asks before every send is corrected in its four places (BU-07).
 - 2026-11-27 · PROTOCOL.md · The `--send` bullet points a team's Prompt Engineer to §10.9, because
-  it sends to its confirmed roster under the send guard, not under §10.8 (BU-08). +69 B on every
-  command.
+  it sends to its confirmed roster under the send guard, not under §10.8 (BU-08). +69 B on the 29
+  commands that load PROTOCOL.md (not doctor or help).
 - 2026-11-27 · guide/03-blocks.md §4.29, archetypes/E-approve.md, tools/build_shims.py,
   tools/doctor.py · A short form for rulings: a ruling that only answers, approves, refuses,
   stops, parks or amends a running prompt passes a seven-point test and is written as a short,
