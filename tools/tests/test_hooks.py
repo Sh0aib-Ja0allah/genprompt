@@ -386,6 +386,47 @@ class Hooks(unittest.TestCase):
         self.assertEqual(rc, 2, out)
         self.assertIn("blocked", err)
 
+    def test_crashed_check_says_the_guard_could_not_run_and_to_tell_the_user(self):
+        # BU-36 N-1: the model reads this text, so it says what happened and who to tell
+        root = self.tmp / "broken-plugin"
+        (root / "hooks").mkdir(parents=True)
+        (root / "tools").mkdir()
+        for name in ("run.sh", "gp_hook.py"):
+            shutil.copy(HOOKS / name, root / "hooks" / name)
+        (root / "tools" / "doctor.py").write_text("raise RuntimeError('broken install')\n", encoding="utf-8")
+        self.register()
+        rc, out, err = self.send("anything", CLAUDE_PLUGIN_ROOT=root.as_posix())
+        self.assertEqual(rc, 2, out)
+        for part in ("genprompt's send guard could not run", "a genprompt team is registered on this machine",
+                     "this send is blocked", "tell the user"):
+            self.assertIn(part, err)
+
+    def test_no_block_message_names_the_off_switch(self):
+        # BU-38: a block message is read by the model; naming the off switch invites it to try.
+        # Read from the source, so a message added later is covered too.
+        echoes = [ln for ln in (HOOKS / "run.sh").read_text(encoding="utf-8").splitlines()
+                  if ln.lstrip().startswith("echo ")]
+        src = (HOOKS / "gp_hook.py").read_text(encoding="utf-8")
+        reasons = src[src.index("    def deny("):src.index("# --- SessionStart")]
+        self.assertGreaterEqual(len(echoes), 3)
+        self.assertIn("carrier_matches", reasons)
+        for text in echoes + [reasons]:
+            for switch in ("GENPROMPT_HOOKS", "hooks-off"):
+                self.assertNotIn(switch, text)
+
+    def test_no_loaded_text_names_the_off_switch(self):
+        # BU-41: everything a command loads is the model's instruction text (PROTOCOL.md and the
+        # rules the commands @-include), so it names no switch either; recursive globs take in
+        # the team command and any new rule file when they land. README.md and SECURITY.md are
+        # the owner's docs and stay out.
+        texts = [ROOT / "PROTOCOL.md"] + sorted(p for d in ("commands", "guide", "utilities", "archetypes",
+                                                            "stacks") for p in (ROOT / d).rglob("*.md"))
+        self.assertGreater(len(texts), 20)
+        for p in texts:
+            text = p.read_text(encoding="utf-8")
+            for switch in ("GENPROMPT_HOOKS", "hooks-off"):
+                self.assertNotIn(switch, text, p.name)
+
     def test_stdin_decoded_as_utf8(self):
         self.register()
         self.write_guard()

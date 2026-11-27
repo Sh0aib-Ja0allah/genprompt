@@ -47,10 +47,13 @@ place (never a second row). --dry-run writes nothing and prints what it would wr
 A parts file whose `flags` records --dry-run is always a dry run: without the CLI flag the run
 prints "dry-run signalled in parts: not written", then the dry-run output, and exits as one.
 GENPROMPT_HOME overrides the genprompt home (default ~/.genprompt), through doctor.genprompt_home().
---where prints `home <absolute path>`, `local-rules <path> (present|absent)` and `card <path>
-(present|absent)` for the cwd's git work tree (`card none` outside one, or inside the genprompt
-root or home) and writes nothing, so the generator learns the home and reads a cached card
-before surveying the repo (E-21; 1.3.1 C1, card-first).
+--where prints `home <absolute path>`, `local-rules <path> (present|absent)`, `user-level
+<present|unreadable|none>` and `card <path> (present|absent)` for the cwd's git work tree (`card
+none` outside one, or inside the genprompt root or home) and writes nothing, so the generator
+learns the home and reads a cached card before surveying the repo (E-21; 1.3.1 C1, card-first).
+The user-level word comes from one stat of the user's own ~/.claude/CLAUDE.md, which is never
+opened, read or listed, and its path is never printed, so the generator never probes it (1.4.1:
+a probe's denial named the absolute home and a run copied it into chat).
 
 --card (card-by-tool, 1.4.1) writes the profile card <home>/generated-prompts/by-repo/<key>.profile.md
 from the parts file's `card` section, in the §2.9 template's layout:
@@ -81,6 +84,7 @@ import datetime as dt
 import json
 import re
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -232,6 +236,23 @@ def cwd_card(home: Path, cwd: Path | None = None) -> str:
     key = re.sub(r"[_ ]", "-", top.name.lower())
     card = home / "generated-prompts" / "by-repo" / f"{key}.profile.md"
     return f"card {card.as_posix()} ({'present' if card.is_file() else 'absent'})"
+
+
+def user_level(user_home: Path | None = None) -> str:
+    """The `user-level` word of --where (LOCK-UL by tool, 1.4.1): one os.stat of the user's own
+    ~/.claude/CLAUDE.md, which is never opened, read or listed. `none` only when it does not exist
+    (or `.claude` is not a folder); `unreadable` when the stat fails any other way, when it is not
+    a regular file, or when the home cannot be found (nothing was checked, so nothing is claimed)."""
+    home = doctor.user_home() if user_home is None else user_home
+    if home is None:
+        return "unreadable"
+    try:
+        st = os.stat(home / ".claude" / "CLAUDE.md")
+    except (FileNotFoundError, NotADirectoryError):
+        return "none"
+    except OSError:
+        return "unreadable"
+    return "present" if stat.S_ISREG(st.st_mode) else "unreadable"
 
 
 def load_parts(arg: str | None) -> dict:
@@ -464,6 +485,7 @@ def main(argv: list[str]) -> int:
         rules = home / "local-rules.md"
         say(f"home {home.as_posix()}")
         say(f"local-rules {rules.as_posix()} ({'present' if rules.is_file() else 'absent'})")
+        say(f"user-level {user_level()}")
         say(cwd_card(home))
         return EXIT_OK
     dry, replace, card = "--dry-run" in argv, "--replace" in argv, "--card" in argv
@@ -520,6 +542,14 @@ def main(argv: list[str]) -> int:
     shard_new, row, how = new_shard_text(shard, p, row_fields,
                                          target.name if (replace and target is not None) else None)
     text = compose(p) if target is not None else ""
+    # 1.4.1 (CP9 L3): a run whose own git was denied skipped the card step and archived silently.
+    # A prompt (not a status row) of a non-dry-run request with no card for its repo says so,
+    # in the dry run too, so the run can still write it. A WARN only: nothing is created here.
+    repo_key = card_key(str(p.get("path") or ""))
+    if target is not None and repo_key and "--dry-run" not in str(p.get("flags") or "").split() \
+            and not (archive / "by-repo" / f"{repo_key}.profile.md").is_file():
+        say(f"WARN  card     no profile card for {repo_key}: derive it and run archive.py --card "
+            f"first (PROTOCOL Step 2)")
 
     if dry:
         say("DRY RUN: nothing written.")

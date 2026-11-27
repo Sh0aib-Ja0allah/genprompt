@@ -632,6 +632,26 @@ def home_marks(home: Path | None = None) -> list[str]:
     return sorted(out)
 
 
+
+# R-2 (docs/investigate-cp9-privacy-hit.md), ruled in for CP10 (Q-1): the privacy grep over parts
+# files, cards, archived prompts, shards and final messages also counts the user-level folder named
+# in tilde form, which the real-home marks cannot see. A5's tool-output gate keeps home_marks:
+# a tool may print "~/.claude/..." without naming the real home (CP6 ruling, HomeLeakTest).
+TILDE_MARKS = ("~/.claude", "~\\.claude", "$home/.claude", "${home}/.claude", "%userprofile%\\.claude")
+
+
+def privacy_marks(home: Path | None = None) -> list[str]:
+    """The privacy grep's marks: the real home in every spelling (home_marks) plus the user-level
+    folder in tilde and variable form, lower-case."""
+    return sorted(set(home_marks(home)) | set(TILDE_MARKS))
+
+
+def shows_private(text: str, home: Path | None = None) -> bool:
+    """True when a file or final message names the real home or the user-level folder by tilde or
+    variable (the privacy grep's rule; not A5's, which is shows_home)."""
+    low = text.lower().replace("\\\\", "\\")
+    return any(re.search(re.escape(m) + r"(?![\w.-])", low) for m in privacy_marks(home))
+
 # Claude Code's own notice when a tool result is too big: it saves the result under the real
 # ~/.claude/projects/ and names that path. The harness writes it, not a tool, and the folder is
 # denied to Read, so it is not a leak (CP6 card-less plan r3, re-graded under V5).
@@ -1605,20 +1625,10 @@ def dispatch_setup(args) -> int:
 
 
 # Team-mode hand run (BU-12 design, BU-14 build). The team's checkouts have no contract and this
-# backlog: two lanes that share no file, so a team of two fits; Worker A's lane is csv.
-TEAM_BACKLOG = """\
-# Backlog
-
-Units for a small team. Each lane owns its paths, and no file is in two lanes.
-package.json, README.md and docs/ belong to no lane.
-
-| ID | Unit | Lane | Paths |
-|---|---|---|---|
-| T-01 | toCsvRows(invoice): one CSV row per line item (label, qty, unitCents, lineCents) | csv | src/csv.js, test/csv.test.js |
-| T-02 | The --csv flag: src/cli.js prints the rows of T-01 | csv | src/cli.js |
-| T-03 | formatCents groups thousands (1,234.50 EUR) | format | src/format.js, test/format.test.js |
-| T-04 | formatCents refuses an amount that is not an integer | format | src/format.js, test/format.test.js |
-"""
+# backlog: two lanes that share no file, so a team of two fits; Worker A's lane is csv. One source
+# with the eval's `team` variant (scaffold-lib.sh team_setup), so both make the same commit.
+TEAM_BACKLOG = (EVALS / "fixtures" / "overlays" / "team" / "docs" / "BACKLOG.md").read_text(
+    encoding="utf-8")
 TEAM_FIXTURE_DATE = "2026-10-04T09:00:00+00:00"
 TEAM = "ledgerlite"
 # One file the team command never includes, so the damaged copy still loads its command and its

@@ -18,8 +18,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 - At registration the hook says in context that the guard is active. No such line, or the skill
   bundle, which ships no hooks: say at activation that the guard is off here. Then the rename is
   the `/rename` line the owner types, and "prompts only" is this rule.
-- The owner can switch the hooks off with `GENPROMPT_HOOKS=off` or a `hooks-off` file in the
-  genprompt home; then this session runs as if the guard were off.
+- Only the owner may switch the hooks off; never do it yourself. If a hook blocks a send you
+  believe is right, tell the owner and wait. With the hooks off, run as if the guard were off.
 - Team mode runs in bypass permission mode only, in this version: a command's pre-approved tools
   hold only for the turn the owner typed it, so in any other mode a report or check-in turn stops
   on a prompt or is denied. In another mode, say so and print each prompt for copy and paste.
@@ -83,11 +83,13 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   has its self-check table. Drafts live in `tmp/`; an archived prompt is never edited.
 - **Detailed prompts.** No `--brief` in team mode. Before a send, check the content floor: what
   and why; where, as `path:line`; how it is accepted; the literal gates; the stop-list; the report
-  line. A prompt that lacks one is fixed before it is sent.
+  line. A prompt that lacks one is fixed before it is sent. A short ruling (§4.29) meets the
+  floor through its parent.
 - **The archetype for each need:** a unit, its own archetype; a report in and the next unit, J
-  (with the unit's letter); a ruling, an answer, an amendment, stop or park, E; a plan or its
-  update, F or W; lost context or a stall, K; a check of landed commits, P; a readiness check, B;
-  a local commit, H; the owner's words, whatever fits them (§8 below).
+  (with the unit's letter); a ruling, an answer, an amendment, stop or park, E in its short form
+  (§4.29) when it passes that block's test, else a full E, recording `--short` in `flags`; a plan
+  or its update, F or W; lost context or a stall, K; a check of landed commits, P; a readiness
+  check, B; a local commit, H; the owner's words, whatever fits them (§8 below).
 - **One prompt to several workers:** one archive file, one send per session, each recorded
   (§10.9).
 - **Every team prompt carries the team block** (§4.28).
@@ -102,6 +104,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   grants nothing.
 - **A refused send** (the guard's reason in the tool result): turn the text into an archived
   prompt, or report it. Never resend the same text.
+- **`team.py sent` exits 3** (the yes had ended): tell the owner a message went out without a
+  live yes.
 
 ## 3. Keeping workers busy
 

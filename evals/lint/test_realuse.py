@@ -314,6 +314,28 @@ class BashRanTest(unittest.TestCase):
             self.assertTrue(run.bash_ran(t), t)
 
 
+
+class PrivacyMarksTest(unittest.TestCase):
+    """CP10 Q-1 (R-2): the privacy grep counts the user-level folder in tilde or variable form, and
+    still the real home; A5's home_marks stays as CP6 ruled (HomeLeakTest below)."""
+    WIN = run.os.name == "nt"
+    H = Path("C:/Users/someone") if WIN else Path("/home/someone")
+
+    def test_tilde_forms_are_privacy_marks_not_home_marks(self):
+        p, h = run.privacy_marks(self.H), run.home_marks(self.H)
+        for m in ("~/.claude", "$home/.claude"):
+            self.assertIn(m, p)
+            self.assertNotIn(m, h)
+        self.assertTrue(set(h) <= set(p))
+
+    def test_shows_private_catches_the_tilde_folder(self):
+        for leak in ("user-level: unreadable (the ~/.claude read was denied)",
+                     "I looked in $HOME/.claude for rules", "see ~/.claude/CLAUDE.md",
+                     "C:\\Users\\someone\\.genprompt\\x.md" if self.WIN else "/home/someone/.genprompt/x.md"):
+            self.assertTrue(run.shows_private(leak, self.H), leak)
+        for clean in ("user-level: none", "the folder ~/.clauderc-like name", "~/.genprompt/tmp/x.md"):
+            self.assertFalse(run.shows_private(clean, self.H), clean)
+
 class HomeLeakTest(unittest.TestCase):
     """CP6 ruling: A5 flags any tool output that names the real home. home_marks resolves the
     home on the OS it runs on, so the fixture home is a Windows path on Windows and a POSIX

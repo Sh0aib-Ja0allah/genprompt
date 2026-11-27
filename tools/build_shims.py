@@ -74,11 +74,16 @@ WHERE_CALL = f'`python3 "{PLUGIN_ROOT}/tools/archive.py" --where`'
 ARCHIVE = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/archive.py{q}:*)"
                     for py in ("python3", "python") for q in ("", '"'))
 # Dispatch (E-12, §10.8): `--send <session>` delivers the archived prompt to another Claude session.
-# Only the commands that emit a prompt (the archetype shims and the entry point) get ListAgents,
-# appended like ARCHIVE, to resolve the target. SendMessage is deliberately NOT pre-approved anywhere:
-# the harness asks the user before every send, so the yes never rests on the model alone, even if
-# a request in words or text in a repo asks for a send (doctor --suite fails a shim that grants it).
+# Only the commands that emit a prompt (the archetype shims, the entry point and the team kind) get
+# ListAgents, appended like ARCHIVE, to resolve the target. SendMessage is deliberately NOT
+# pre-approved anywhere by genprompt. Whether the harness also asks before a send depends on the
+# permission mode, so the yes per send rests on this rule, not on that prompt, even if a request in
+# words or text in a repo asks for a send (doctor --suite fails a shim that grants it).
 DISPATCH = "ListAgents"
+# The team kind runs tools/team.py (team state, roster, tables, the question timer); no other
+# command may (doctor --suite checks it). D-9: no AskUserQuestion or Cron* grant, ListAgents stays.
+TEAM_PY = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/team.py{q}:*)"
+                    for py in ("python3", "python") for q in ("", '"'))
 EXTRA_TOOLS = {
     "doctor": f", {DOCTOR}",
     "learn": "",
@@ -88,8 +93,10 @@ EXTRA_TOOLS = {
 # disable-model-invocation keeps a command typeable as /genprompt:<cmd> but takes it out of the
 # model's skill listing, which saves listing budget for the commands the model should offer.
 # help stays visible: "which command fits" is exactly when the model should offer it.
+# The team command is hidden too (T-13): only the owner's typed command may start team mode.
 EXTRA_FM: dict[str, list[str]] = {
-    cmd: ["disable-model-invocation: true"] for cmd in ("doctor", "learn", "history", "profile")
+    cmd: ["disable-model-invocation: true"]
+    for cmd in ("doctor", "learn", "history", "profile", "prompt-engineer")
 }
 FLAGS = ("[--repo <name|path>] [--go] [--attended|--unattended] [--dry-run] [--brief] "
          "[--follows <file>] [--send <session>] [--verbose]")
@@ -107,10 +114,13 @@ CMD_FLAGS: dict[str, str] = {
     "security": "[--readonly-phase]",
     "perf": "[--readonly-phase]",
     "next": "[--from <session>]",                     # E-12: the report a worker pushed (§10.8)
+    "approve": "[--short]",                           # IMP-11: the short ruling (§4.29)
 }
 
 # Grammar groups (guide/08-grammar.md §8), in the order they are printed.
 ENTRY_GROUP = "Entry"
+TEAM_GROUP = "Team"
+TEAM_FLAG = "[--team <name>]"      # the team kind's own flag (T-11): known to doctor and archive.py
 BUILD = "Build and change"
 UNDERSTAND = "Understand, decide, document"
 SHIP = "Ship and continue"
@@ -130,6 +140,16 @@ class Arch(NamedTuple):
 
 
 class Util(NamedTuple):
+    cmd: str
+    files: list        # include files besides PROTOCOL.md
+    desc: str
+    hint: str
+    tagline: str
+
+
+class Team(NamedTuple):
+    """A team command: it composes and archives worker prompts (an emitter, with --where Step 0)
+    and sends them to the roster under §10.9; its spec lives in utilities/<cmd>.md."""
     cmd: str
     files: list        # include files besides PROTOCOL.md
     desc: str
@@ -259,6 +279,13 @@ UTILITIES = [
          "derive or refresh the profile card; no prompt"),
 ]
 
+TEAM = [
+    Team("prompt-engineer", ["utilities/prompt-engineer.md", "archetypes/README.md"],
+         "Run a team of worker sessions as their Prompt Engineer: prompts only (team mode)",
+         f"[goal | plan doc] [--repo <name|path>] {TEAM_FLAG} [--dry-run]",
+         "run worker sessions you opened; every message is an archived prompt (bypass mode)"),
+]
+
 # Utilities that do not load PROTOCOL.md: they emit no prompt, need no TARGET LOCK and write nothing.
 # learn keeps PROTOCOL: it edits local-rules.md under the protocol's write boundary and precedence.
 PROTOCOL_FREE = {"help", "doctor"}
@@ -303,13 +330,17 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
         # 1.3.1 C1: 3 of 15 CP6 card runs surveyed the repo and read derive.md before the card,
         # so --where names the cwd repo's card and Step 0 reads it first. No derive.md cue: a
         # card-less run that read it every time would lift the card-less load medians by ~5 KB.
+        # 1.4.1 (CP9 L1): a run that probed ~/.claude itself copied a Glob denial naming the
+        # absolute home into chat, so the user-level word comes from --where, never from a probe.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: the files above are in context. Read them again only if PROTOCOL's "
                 f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. First Bash call, alone and "
                 f"unchained: {WHERE_CALL}. No output or an error (exit 49: Store alias): once more "
                 f"with `python`, alone. `home` is the absolute home for every `{USER_HOME}/` path "
-                f"and Write. Read `local-rules` if `present`, then `card` if `present`, before any "
-                f"repo survey or derive.md. Then git and other reads, one per call.\n")
+                f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
+                f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
+                f"`present`, before any repo survey or derive.md. Then git and other reads, one "
+                f"per call.\n")
     return (f"{inc}\n\n{paths}"
             f"Step 0: the files above are already in context (their text follows the `@` lines; "
             f"PROTOCOL's third line says `GENPROMPT-PROTOCOL v3 LOADED`). Don't Read them again "
@@ -333,6 +364,17 @@ def utility_shim(cmd, files, desc, hint) -> str:
     return (frontmatter(desc, hint, extra, cmd=cmd, scopes=WRITE_SCOPES.get(cmd, ())) + "\n" +
             includes(files, protocol=cmd not in PROTOCOL_FREE) +
             f"\nUtility `/genprompt:{cmd}`: follow `utilities/{cmd}.md`. It emits no worker prompt.\n\n"
+            f"Request: $ARGUMENTS\n")
+
+
+def team_shim(cmd, files, desc, hint) -> str:
+    # Step 0 through archive.py --where, as emitters get (T-21), and no "emits no worker prompt"
+    # line (T-12): this command composes and archives every prompt it sends.
+    return (frontmatter(desc, hint, f", {ARCHIVE}, {TEAM_PY}, {DOCTOR}, {DISPATCH}", cmd=cmd,
+                        scopes=EMIT_SCOPES) + "\n" +
+            includes(files, where=True) +
+            f"\nTeam command `/genprompt:{cmd}`: follow `utilities/{cmd}.md`. Every message to a "
+            f"worker is a prompt composed through PROTOCOL Steps 1–7 and archived first.\n\n"
             f"Request: $ARGUMENTS\n")
 
 
@@ -364,7 +406,7 @@ def root_shim() -> str:
 
 def table_errors() -> list[str]:
     errors = []
-    cmds = [ENTRY] + [r.cmd for r in ARCHETYPES] + [u.cmd for u in UTILITIES]
+    cmds = [ENTRY] + [r.cmd for r in ARCHETYPES] + [u.cmd for u in UTILITIES] + [t.cmd for t in TEAM]
     letters = [r.letter for r in ARCHETYPES]
     for r in ARCHETYPES:
         if r.group not in GROUPS:
@@ -388,6 +430,8 @@ def expected() -> dict[Path, str]:
                                                        r.hint, arch_flags(r))
     for u in UTILITIES:
         out[COMMANDS / f"{u.cmd}.md"] = utility_shim(u.cmd, u.files, u.desc, u.hint)
+    for t in TEAM:
+        out[COMMANDS / f"{t.cmd}.md"] = team_shim(t.cmd, t.files, t.desc, t.hint)
     for r in ARCHETYPES:
         out[ROOT / BLOCKS_DIR / f"{r.stem}.md"] = block_excerpt(r)
     out[ROOT / BLOCKS_DIR / f"{DERIVE}.md"] = derive_excerpt()
@@ -460,9 +504,15 @@ def archetype_text(r: Arch) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+# Blocks an archetype cites but never loads: read on demand, only when they apply (IMP-11).
+# Without this, E's pointer to §4.29 would pull its 4 KB into every :approve run.
+ON_DEMAND_BLOCKS = {"4.29"}
+
+
 def excerpt_ids(r: Arch) -> list[str]:
-    """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose)."""
-    ids = set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r)))
+    """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose), less the
+    blocks read on demand (ON_DEMAND_BLOCKS)."""
+    ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r)))) - ON_DEMAND_BLOCKS
     return sorted(ids, key=_sec_key)
 
 
@@ -674,6 +724,7 @@ def grammar_region() -> str:
                   for r in ARCHETYPES if r.group == g])
     block("Utilities (they emit no worker prompt)",
           [_gline(u.cmd, u.hint, u.tagline, 21) for u in UTILITIES])
+    block(TEAM_GROUP, [_gline(t.cmd, t.hint, t.tagline, 0) for t in TEAM])
     return "\n".join(parts)
 
 

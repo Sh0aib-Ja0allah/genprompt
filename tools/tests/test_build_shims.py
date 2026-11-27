@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import ROOT, run_tool  # noqa: E402
 
 BUILD = ROOT / "tools" / "build_shims.py"
+USER_LEVEL_STEP0 = ("Copy `user-level` into the lock, and into a card you write, and never look for "
+                    "that file yourself.")
 
 
 def load_build_shims():
@@ -76,16 +78,18 @@ class BuildShims(unittest.TestCase):
 
     def test_only_the_four_utilities_hide_from_model_invocation(self):
         # E-02b: doctor, learn, history and profile stay typeable but leave the model's listing;
-        # every other command (help and all archetypes included) must stay visible.
+        # every other command (help and all archetypes included) must stay visible. BU-07 (T-13):
+        # the team command hides too, so only a typed command starts team mode.
         hidden = sorted(p.stem for p in (ROOT / "commands").glob("*.md")
                         if "\ndisable-model-invocation: true\n" in p.read_text(encoding="utf-8").split("\n---\n", 1)[0] + "\n")
-        self.assertEqual(hidden, ["doctor", "history", "learn", "profile"])
+        self.assertEqual(hidden, ["doctor", "history", "learn", "profile", "prompt-engineer"])
 
     def test_archive_grant_on_every_prompt_emitting_command_only(self):
         # E-04b: Step 6 archives through tools/archive.py, so every archetype shim and :auto may
-        # run it (python3 and python, quoted and unquoted); the utilities emit no prompt.
+        # run it (python3 and python, quoted and unquoted); the utilities emit no prompt. BU-07
+        # (T-14): the team kind archives every prompt it sends, so it carries the grant too.
         bs = load_build_shims()
-        expected = sorted([a[1] for a in bs.ARCHETYPES] + [bs.ENTRY])
+        expected = sorted([a[1] for a in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM])
         granted = []
         for p in (ROOT / "commands").glob("*.md"):
             fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
@@ -227,7 +231,7 @@ class BuildShims(unittest.TestCase):
         bs = load_build_shims()
         expected = {"plan": {"--split"}, "roadmap": {"--split"}, "review": {"--chat-only"},
                     "commit": {"--verify", "--pr"}, "security": {"--readonly-phase"},
-                    "perf": {"--readonly-phase"}, "next": {"--from"}}
+                    "perf": {"--readonly-phase"}, "next": {"--from"}, "approve": {"--short"}}
         own = {f for v in bs.CMD_FLAGS.values() for f in re.findall(r"--[a-z-]+", v)}
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         table = grammar.split("### Per-command modifiers", 1)[1].split("Auto-go", 1)[0]
@@ -320,6 +324,21 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(seen, {"lock": True, "card": True, "grounding": True})
         derive = (ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8")
         self.assertIn("never its path", derive)
+        # CP9 L1 (1.4.1): a run probed the user-level folder itself, and a Glob denial put the
+        # absolute home in chat. No rule sends the model there: the word comes from --where.
+        profile = (ROOT / "guide" / "01-target-profile.md").read_text(encoding="utf-8")
+        checklist = (ROOT / "guide" / "04-checklist.md").read_text(encoding="utf-8")
+        for name, text in (("derive.md", derive), ("01-target-profile.md", profile),
+                           ("04-checklist.md", checklist)):
+            flat = " ".join(text.split())
+            self.assertNotIn("~/.claude/CLAUDE.md", flat, name)
+            self.assertNotIn("check the user-level", flat, name)
+            self.assertNotIn("plus the user-level file", flat, name)
+        for name, text in (("derive.md", derive), ("01-target-profile.md", profile)):
+            flat = " ".join(text.split())
+            self.assertIn("`--where`'s `user-level` word", flat, name)
+            self.assertIn("Never open, list or Glob the home's `.claude/`, even as an ancestor", flat,
+                          name)
         # CP8 L1: a closing chat note named the real user-level directory. The rule covers all
         # output (notes, summary), and every archetype's always-loaded excerpt carries it.
         rule = ("User-level is `present`/`unreadable`/`none` in all output, summary too: never a "
@@ -347,6 +366,10 @@ class BuildShims(unittest.TestCase):
                        "`user_level` (`present`, `unreadable` or `none`; anything else is refused)",
                        "No git, or no repo: every stamp is `<file>@unverified (git unavailable)`, a "
                        "stamp that never matches, so every run re-derives the card.",
+                       # CP9 L3 (1.4.1): a run whose own git was denied read "no git" as "no
+                       # card" and skipped step 7; the tool runs git itself
+                       "re-derives the card. Write it even when git fails: the tool runs git "
+                       "itself.",
                        "The lock's `card` slot is the tool's last line: `card new`, or "
                        "`card not written (--dry-run)`, because `--dry-run` never writes it."):
             self.assertIn(phrase, derive)
@@ -374,6 +397,8 @@ class BuildShims(unittest.TestCase):
             self.assertIn(where, shim, cmd)
             self.assertIn("once more with `python`, alone.", shim, cmd)
             self.assertIn("Then git and other reads, one per call.", shim, cmd)
+            # CP9 L1 (1.4.1): the user-level word comes from --where, never from a probe
+            self.assertIn(USER_LEVEL_STEP0, shim, cmd)
             # the exact call Step 0 names is pre-approved (no new grant: G1)
             self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)
             self.assertIn('Bash(python "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)
@@ -391,8 +416,11 @@ class BuildShims(unittest.TestCase):
     # ListAgents and offer --send; no utility does. SendMessage is pre-approved nowhere, so the
     # harness asks before every send (review HIGH). Counts come from the table, not literals.
     def test_dispatch_grant_is_on_exactly_the_emitting_commands(self):
+        # BU-07 (T-15): the team kind carries ListAgents for its roll call, but sends to its roster
+        # under §10.9, not through --send.
         bs = load_build_shims()
         emitters = {r.cmd for r in bs.ARCHETYPES} | {bs.ENTRY}
+        team = {t.cmd for t in bs.TEAM}
         carriers = set()
         for path in sorted((ROOT / "commands").glob("*.md")):
             text = path.read_text(encoding="utf-8")
@@ -401,12 +429,15 @@ class BuildShims(unittest.TestCase):
             granted = {t.strip() for t in tools.split(",")}
             self.assertNotIn("SendMessage", text.split("\n---", 1)[0], path.name)
             if "ListAgents" in granted:
-                self.assertIn("[--send <session>]", hint, path.name)
+                if path.stem in team:
+                    self.assertNotIn("--send", hint, path.name)
+                else:
+                    self.assertIn("[--send <session>]", hint, path.name)
                 carriers.add(path.stem)
             else:
                 self.assertNotIn("--send", hint, path.name)
-        self.assertEqual(carriers, emitters)
-        self.assertEqual(len(carriers), len(bs.ARCHETYPES) + 1)
+        self.assertEqual(carriers, emitters | team)
+        self.assertEqual(len(carriers), len(bs.ARCHETYPES) + 1 + len(bs.TEAM))
         self.assertIn("--send", bs.FLAGS_RO)
 
     def test_investigate_excerpt_has_its_blocks(self):
@@ -544,6 +575,54 @@ class BuildShims(unittest.TestCase):
         code, out = run_tool(self.script, "--check", cwd=self.copy)
         self.assertEqual(code, 1, out)
         self.assertIn("H-commit.md: no [INSERT §4.14 …] line names GENPROMPT-REPORT", out)
+
+
+class TeamKind(unittest.TestCase):
+    """BU-07: /genprompt:prompt-engineer is a team kind, generated like every other command."""
+
+    def setUp(self):
+        self.bs = load_build_shims()
+        self.text = (ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8")
+        self.fm = self.text.split("\n---\n", 1)[0]
+
+    def test_team_row_generates_the_command(self):
+        self.assertEqual([t.cmd for t in self.bs.TEAM], ["prompt-engineer"])
+        exp = self.bs.expected()
+        self.assertEqual(exp[ROOT / "commands" / "prompt-engineer.md"], self.text)
+        for inc in ("PROTOCOL.md", "utilities/prompt-engineer.md", "archetypes/README.md"):
+            self.assertIn(f"\n@${{CLAUDE_PLUGIN_ROOT}}/{inc}\n", self.text, inc)
+        for grant in ("tools/archive.py", "tools/team.py", "tools/doctor.py"):
+            for py in ("python3", "python"):
+                self.assertIn(f"Bash({py} ${{CLAUDE_PLUGIN_ROOT}}/{grant}:*)", self.fm, grant)
+        self.assertTrue(self.fm.rstrip().endswith("ListAgents\ndisable-model-invocation: true"), self.fm[-80:])
+        for never in ("SendMessage", "AskUserQuestion", "Cron"):        # D-9
+            self.assertNotIn(never, self.fm, never)
+
+    def test_team_shim_has_where_step0(self):
+        # T-21: the team kind resolves the home through archive.py --where, as emitters do.
+        self.assertIn(f"First Bash call, alone and unchained: {self.bs.WHERE_CALL}.", self.text)
+        self.assertNotIn("`ls -d ~", self.text)
+
+    def test_team_shim_does_not_say_emits_no_prompt(self):
+        # T-12: the line utilities carry would contradict the spec.
+        self.assertNotIn("emits no worker prompt", self.text)
+        self.assertIn("Team command `/genprompt:prompt-engineer`: follow `utilities/prompt-engineer.md`.",
+                      self.text)
+
+    def test_team_command_hidden_from_model_invocation(self):
+        # T-13: only the owner's typed command starts team mode.
+        self.assertIn("\ndisable-model-invocation: true", self.fm)
+        self.assertIn("disable-model-invocation: true", self.bs.EXTRA_FM["prompt-engineer"])
+
+    def test_grammar_has_team_group(self):
+        # T-11, T-22: a "Team" block in the generated grammar, with --team on its line.
+        grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
+        region = grammar.split(self.bs.GRAMMAR_BEGIN, 1)[1].split(self.bs.GRAMMAR_END, 1)[0]
+        block = region.split("### Team\n", 1)[1]
+        line = next(ln for ln in block.splitlines() if ln.startswith("/genprompt:prompt-engineer"))
+        self.assertIn("[--team <name>]", line)
+        self.assertEqual(self.bs.TEAM_FLAG, "[--team <name>]")
+        self.assertIn("--team", load_tool("doctor").known_flags())
 
 
 if __name__ == "__main__":

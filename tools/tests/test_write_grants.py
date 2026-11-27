@@ -26,6 +26,7 @@ DOC = load(ROOT / "tools" / "doctor.py", "doctor_write_grants")
 SHIMS = load(ROOT / "tools" / "build_shims.py", "shims_write_grants")
 EMITTERS = [a.cmd for a in SHIMS.ARCHETYPES] + [SHIMS.ENTRY]
 UTILITIES = [u[0] for u in SHIMS.UTILITIES]
+TEAM = [t.cmd for t in SHIMS.TEAM]           # BU-07: the team kind writes what emitters write
 
 H = "~/.genprompt"
 EMIT = {f"Write({H}/generated-prompts/**)", f"Edit({H}/generated-prompts/**)",
@@ -53,12 +54,24 @@ def scopes_of(cmd: str) -> list[str]:
 
 class PinnedGrants(unittest.TestCase):
     def test_every_command_is_pinned(self):
-        self.assertEqual(set(EMITTERS) | set(PINNED), {p.stem for p in (ROOT / "commands").glob("*.md")})
+        self.assertEqual(set(EMITTERS) | set(TEAM) | set(PINNED),
+                         {p.stem for p in (ROOT / "commands").glob("*.md")})
         self.assertEqual(set(UTILITIES), set(PINNED))
 
     def test_emitters_write_only_the_archive_and_tmp(self):
         for cmd in EMITTERS:
             self.assertEqual(grants(cmd), EMIT, cmd)
+
+    def test_team_boundary_matches_doctor(self):
+        # BU-07: doctor keeps its own copy of the team kind; both sides agree, and the team
+        # command writes exactly the emitters' archive and tmp scopes.
+        self.assertEqual(set(TEAM), DOC.TEAM_COMMANDS)
+        self.assertEqual(set(TEAM), {"prompt-engineer"})
+        for cmd in TEAM:
+            self.assertEqual(grants(cmd), EMIT, cmd)
+        DOC.findings.clear()
+        DOC.check_write_grants(EMITTERS)                 # the team kind is not in the list passed
+        self.assertEqual([m for sev, _a, m in DOC.findings if sev == "ERROR"], [])
 
     def test_utilities_have_their_exact_grants(self):
         for cmd, want in PINNED.items():

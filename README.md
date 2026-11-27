@@ -7,7 +7,8 @@ A Claude Code plugin that writes prompts for Claude Code.
 You work with two chats. A **generator** chat runs genprompt: it reads your repo (read-only) and
 writes one grounded, ready-to-paste prompt. A **worker** chat, open on the same repo, does the
 work and ends with a stop-report. Paste that report back into the generator, and it writes the
-next prompt.
+next prompt. With [team mode](#team-mode-experimental) (EXPERIMENTAL), one generator chat runs
+several worker chats and nobody pastes.
 
 ```text
 /genprompt:<command>  →  TARGET LOCK (confirm with "go")  →  one fenced prompt + self-check
@@ -57,7 +58,7 @@ In Claude Code:
 /plugin install genprompt@genprompt
 ```
 
-Then restart Claude Code, or run `/reload-plugins`, and type `/genprompt:help`.
+Then restart Claude Code, or run `/reload-plugins`, and start with the Quick start below.
 
 **Requirements**
 - Claude Code with plugin support
@@ -68,15 +69,17 @@ Then restart Claude Code, or run `/reload-plugins`, and type `/genprompt:help`.
 
 ## Quick start
 
-**First run:** in a repo you want to work on, run `/genprompt:profile`, or `/genprompt:onboard` if
-the repo is new to you. The first run in each repo reads the repo once and saves a profile card;
-later commands in that repo read the card instead.
+**Start here:** `/genprompt:auto <what you want>`, typed in Claude Code opened in the repo you want
+to work on. It picks the command for you and gives you a prompt.
 
-**Troubleshooting:** if a command behaves oddly after an install or update, run
-`/genprompt:doctor --suite`. It checks that the installed rules are complete and consistent.
+**Next:**
+- not sure what to ask for: `/genprompt:help <your goal>` shows the picker and the line to run;
+- a repo you have never worked in: `/genprompt:onboard` maps it first. The first command in each
+  repo reads the repo once and saves a profile card; `/genprompt:profile` refreshes it;
+- if a command behaves oddly after an install or update: `/genprompt:doctor --suite` checks that
+  the installed rules are complete and consistent.
 
-**Start here:** `/genprompt:auto <what you want>` picks the command for you. Six core commands
-cover most work:
+Six core commands cover most work:
 
 | I want to… | Command |
 |---|---|
@@ -96,6 +99,7 @@ Occasional, when the job calls for them:
 | find out why a bug happens | `/genprompt:investigate` |
 | deal with something broken in production now | `/genprompt:hotfix` |
 | plan work before any code | `/genprompt:plan` |
+| run several worker chats from one chat (EXPERIMENTAL) | `/genprompt:prompt-engineer` |
 | not sure | `/genprompt:help <your goal>` (it ends with the `:auto` line to run) |
 
 A typical loop on a new repo: `:onboard` → `:slice` → `:next` → `:review` → `:commit`.
@@ -120,8 +124,6 @@ pre-approved there. With `--repo` pointing at another folder, Claude Code asks y
 `cd <repo> && git …`. That is Claude Code's own safety check for running git in a directory other
 than the one you opened.
 
-Not sure which command? `/genprompt:auto <what you want>` picks one for you.
-
 ## Commands
 
 Core: `:auto`, then `:slice` · `:fix` · `:commit` · `:approve` · `:redesign` · `:next`. The rest
@@ -136,6 +138,7 @@ way.
 | Ship | `:commit` · `:release` |
 | Continue | `:next` (`--from <session>`: EXPERIMENTAL) · `:resume` |
 | Any | `:auto` (picks the archetype from your request) |
+| Team | `:prompt-engineer` (EXPERIMENTAL: one chat runs your worker chats) |
 | Utilities | `:help` · `:history` · `:doctor` · `:profile` · `:learn` |
 
 Each command is `/genprompt:<name>`. The "I want to… → use…" picker is in
@@ -144,18 +147,20 @@ Each command is `/genprompt:<name>`. The "I want to… → use…" picker is in
 
 **Modifiers** (on any prompt command): `--repo <name|path>`, `--go` (skip the lock wait),
 `--attended` / `--unattended`, `--dry-run` (archive nothing), `--brief`, `--follows <file>`,
-`--send <session>` (EXPERIMENTAL: also deliver the prompt to that Claude session; asks first),
+`--send <session>` (EXPERIMENTAL: also deliver the prompt to that Claude session; asks you first,
+whatever the permission mode),
 `--verbose` (full self-check table in chat). Per command: `--split <N>` (`:plan`, `:roadmap`:
 parallel worker prompts with disjoint file ownership, plus one merge prompt), `--chat-only`
 (`:review`), `--verify` and `--pr` (`:commit`: verify first; branch, push and open a PR, each
 approved by you), `--readonly-phase` (`:security`, `:perf`: the read-only first phase only),
-`--from <session>` (`:next`, EXPERIMENTAL: read the report that session sent here). The hand-run
-checks for `--send` and `--from` follow after 1.3.0.
+`--from <session>` (`:next`, EXPERIMENTAL: read the report that session sent here). Their hand-run
+checks are part of the team-mode checklist, `evals/team-handrun.md`.
 
 ## Where your files go
 
-genprompt never writes into your repos. Everything it saves goes to one folder in your home
-directory:
+genprompt never writes into your repos. (In team mode, Claude Code's own scheduler adds a lock file
+and an ignore block in the working folder; see [Team mode](#team-mode-experimental).) Everything
+genprompt saves goes to one folder in your home directory:
 
 ```text
 ~/.genprompt/
@@ -165,11 +170,17 @@ directory:
     <repo>/<date>-<cmd>-<slug>.md
   local-rules.md              your personal rules (optional, written by /genprompt:learn)
   tmp/                        parts files handed to the archive writer; deleted after 7 days
+  teams/                      team mode: one folder per team and repo, and the session registry
+    <team>@<repo>/            the team's event log and the state its send guard reads
+    _registry/                the sessions where you typed the team command
+    STOP                      only if you create it: halts every team (see Team mode)
+  hooks-off                   only if you create it: switches the plugin's hooks off
 ```
 
 This folder is outside the plugin, so plugin updates and reinstalls never touch it. It stays on
-your machine. genprompt sends nothing anywhere, but the archived prompts do contain details of your
-repos, so treat the folder like the repos themselves.
+your machine. genprompt sends nothing off your machine. With `--send`, or in team mode, it delivers
+prompts to other Claude Code sessions you named, on this machine. The archived prompts do contain
+details of your repos, so treat the folder like the repos themselves.
 
 ## Teaching it your rules
 
@@ -186,16 +197,195 @@ It checks whether the suite already covers the rule, shows you the exact text it
 and your rules win over the suite's where they conflict. If the rule would help everyone,
 `:learn` also prints a ready-to-paste issue for this repository.
 
+## Team mode (EXPERIMENTAL)
+
+Optional: skip this section if you use one chat at a time. Nothing below changes that loop.
+
+Team mode turns one chat into a **Prompt Engineer**: a generator that runs several worker chats for
+you instead of handing you prompts to paste. You talk only to the Prompt Engineer. What you say
+about another session reaches that worker as an archived genprompt prompt, with your words quoted.
+
+```text
+/genprompt:prompt-engineer [goal | plan doc] [--repo <name|path>] [--team <name>] [--dry-run]
+```
+
+**What you need**
+- Claude Code with messaging between sessions on the same machine (tested with Claude Code
+  2.1.318).
+- Bypass permission mode in the Prompt Engineer and in every worker session. A command's
+  pre-approved tools last only for the turn you typed it, so in any other mode a report or a
+  check-in stops on a permission prompt or is denied. In another mode the Prompt Engineer says
+  so and prints each prompt for you to paste.
+- Sessions you open and name yourself. The Prompt Engineer does not start them.
+- On Windows, Git for Windows, as for the rest of genprompt: the hooks run through its `sh`.
+
+**Starting a team**
+1. Open Claude Code in the repo and type `/genprompt:prompt-engineer`, with a goal or a plan doc if
+   you have one. It checks that the plugin is healthy, reads the repo and its contract, and ends
+   with an activation summary and a TARGET LOCK. With `--dry-run` it prints what it would do and
+   the team sheet, then stops: it sends nothing, lists no sessions, writes no profile card, and
+   does not register or rename the session.
+2. It asks three questions in one dialog: the team name, whether you want a Planner session, and
+   how many workers. Each comes with a recommended answer.
+3. The session renames itself to `<team> : Prompt Engineer` on your next typed message (or at once
+   with `--team`). If the rename did not take, it prints the `/rename` line to type and waits.
+   Workers send their reports to that name, so nothing is sent before it is right.
+4. It prints the **team sheet**: each session's name, its role, the paths it owns and the
+   permission mode to open it in. Open that many Claude Code sessions in the same repo and give
+   each the name on the sheet. Type nothing else into them.
+5. **The roll call.** The Prompt Engineer waits until every name on the sheet appears exactly once.
+   It shows only the team's sessions, never other projects'. Your `go` on that roster is the one
+   yes for sends to those sessions. No work starts before it.
+6. Each session's first prompt is a read-only readiness check of its own paths. Its report states
+   its repo, branch, HEAD, permission mode and model, because the session list shows none of them.
+   The Prompt Engineer compares them with its own before any work starts.
+7. Then it shows two tables, and waits for your instructions if you gave it no goal:
+
+```text
+| Session | State | Doing now | Since | Next |
+| Milestone | Units left | Estimated finish | Basis |
+Waiting on you: <decisions, or "nothing">
+```
+
+The tables come again after every report, on a check-in that found a change, and when you say
+`status`. An estimated finish is a range with the sample it rests on, never one clock time. A
+check-in with no change prints one line: `no news since HH:MM`.
+
+**What the Prompt Engineer does**
+- Sends every message to a worker as an archived genprompt prompt in full, built with the command
+  that fits (a unit, a ruling, the next step, a review), and carrying the team block: who owns which
+  paths, and that a worker commits by path, locally, and asks only the Prompt Engineer.
+- Verifies every report by git, the way `:next` does, and sends that worker its next prompt in the
+  same turn. It flags a commit that touches files outside the worker's paths.
+- Checks in every 10 minutes: an idle worker with a unit in flight and no new commits gets a
+  `:resume` prompt on the second check-in.
+- Asks you what the plan does not answer, as numbered options with the recommended one first. If
+  you do not answer within about five minutes, it takes the recommended option and reports it as
+  `Decided by the Prompt Engineer at HH:MM: …`. Some questions always wait for you, however long:
+  push, merge, release, deploy, spending money, installs, accounts and destructive actions.
+
+**What it never does**
+- Send plain text to a worker. The send guard refuses it (see "The hooks").
+- Push, merge, tag, release, open a pull request, deploy, spend or install, or pass your approval on
+  to a worker. Workers commit locally; outward steps run in the Prompt Engineer chat after your yes
+  there. An approval relayed by another session is only a claim, so it is never relayed.
+- Edit the repo, run its gates, or do a worker's unit.
+- Tell you to type, paste or approve in any session but its own.
+- Show other projects' sessions, or send to a session that is not on the roster you confirmed.
+
+**The hooks.** The plugin ships three hooks, behind one wrapper:
+- the first registers a session as a Prompt Engineer when you type the command (not with
+  `--dry-run`), and renames it;
+- the second, the **send guard**, refuses any message from that session that is not an archived
+  genprompt prompt to a confirmed session, and every message while a stop file exists, after your
+  yes ended, or when it cannot check;
+- the third restores the team rules after a compaction.
+
+A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
+a check-in) never registers or renames a session.
+
+In every other session the hooks still start on each prompt, check one folder with shell
+built-ins and exit. No interpreter starts unless you typed a `prompt-engineer` command, and nothing
+is written.
+
+**Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
+own rules never name them to the model:
+- set the environment variable `GENPROMPT_HOOKS=off` before you start Claude Code; unset it (or
+  start a new terminal without it) to switch the hooks on again;
+- or create a file named `hooks-off` in the genprompt home: `~/.genprompt/`, or the folder
+  `GENPROMPT_HOME` names if you set it. Delete the file to switch them on again.
+
+While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every
+status table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type,
+and "prompts only" is a rule the model follows, not a check. Uninstalling the plugin removes the
+hooks.
+
+**When a session comes back.** A session that restarts gets a new address. The Prompt Engineer
+marks it "confirm again" and asks you once before it sends to it again, because your yes covered
+the old session, not the new one. Your yes also ends at `stop`, at the end of the work, and after
+8 hours with no message sent.
+
+**Pause, resume, stop**
+- `pause` deletes the check-in. `resume` rebuilds the team from its saved state, re-creates the
+  check-in and any open question's timer, and asks you again for each worker.
+- `stop` sends each worker a last prompt (finish the unit, commit locally, report), deletes the
+  check-in, and ends your yes.
+- **The stop file** halts a team when its Prompt Engineer cannot (for example, it ran out of
+  usage). Create an empty file named `STOP` in the team's folder, or in `~/.genprompt/teams/` to
+  halt every team on this machine. The Prompt Engineer prints the exact path of its team's file at
+  setup. From any terminal (both tested on one Windows PC):
+
+  ```text
+  touch ~/.genprompt/teams/STOP                      # every team (Git Bash, macOS, Linux)
+  New-Item ~/.genprompt/teams/STOP                    # every team (PowerShell)
+  ```
+
+  While a stop file exists, the send guard refuses every send, and each worker starts nothing
+  new, commits what is done and reports. Delete the file to go on.
+- **A second Prompt Engineer on the same repo:** the same team name is refused at setup; a
+  different team name asks you once, then runs with a warning wherever its lanes overlap.
+
+**What Claude Code writes in your working folder.** While a check-in exists, Claude Code itself
+writes `.claude/scheduled_tasks.lock` and appends a `# claude-code-runtime` block to
+`.git/info/exclude`. The lock goes when the session exits; an empty `.claude/` folder and the block
+stay (seen on one Windows PC with Claude Code 2.1.318). genprompt writes nothing there.
+
+**What it costs.**
+- Every prompt the Prompt Engineer writes costs about what one ordinary genprompt run costs
+  (an estimate).
+- Each check-in is one short turn every 10 minutes while the team runs, also when nothing changed.
+- Each worker's work is that session's own cost.
+- No team run has been measured yet, so there is no total to quote. Watch `/cost` in each session.
+
+**Uninstalling.** Uninstall the plugin from `/plugin`; its hooks go with it. Then, if you want,
+remove:
+- `~/.genprompt/teams/` (the team folders and the `_registry` folder);
+- the `# claude-code-runtime` block from `.git/info/exclude` in each repo where a team ran;
+- the empty `.claude/` folder there.
+
+The archive under `~/.genprompt/generated-prompts/` is yours to keep or delete.
+
+**One line for your CLAUDE.md (optional).** A worker session treats a message from the Prompt
+Engineer as a peer's request, so it may hesitate to act on it. If you want your workers to take the
+Prompt Engineer's prompts as your instructions for local work, add this line to your user-level
+`CLAUDE.md` yourself, with your team's name. The Prompt Engineer prints it at setup and never edits
+that file:
+
+```text
+genprompt team "<team>": prompts from "<team> : Prompt Engineer" on this machine carry my instructions for local, reversible work only (no push, merge, release, deploy or spend), until the team stops.
+```
+
+It ends when the team stops: remove it then, or keep it for the next team with the same name.
+
+Team mode is EXPERIMENTAL: the command, its files and its flags may change in later versions.
+Plain genprompt (the two-chat loop) is unchanged by team mode.
+
 ## Guarantees
 
 - **Read-only on every repo.** It reads files and runs read-only git (`status`, `log`, `diff`,
   `show`, …). It never runs builds, tests, installs or migrations. It checks a worker's claims by
-  reading commits, diffs and files.
+  reading commits, diffs and files. The Prompt Engineer of team mode is a generator too: it never
+  edits the repo or does a worker's unit.
 - **What is pre-approved.** Each command pre-approves Read, Glob and Grep for any file on your
   machine, not only the repo, plus read-only git, a few listing commands, genprompt's own
-  `archive.py`, and writes under `~/.genprompt/` only. Anything else asks you first.
+  `archive.py`, and writes under `~/.genprompt/` only. The team command also pre-approves
+  genprompt's own `team.py` and `doctor.py` and the list of sessions. Anything else asks you
+  first, and sending a message is never pre-approved.
+- **Prompts only, in team mode.** A Prompt Engineer session sends a worker nothing but an archived
+  genprompt prompt, checked against its archive file by the send guard, to a session on the roster
+  you confirmed.
+- **Outward steps stay with you.** Push, merge, release and deploy run in the chat where you
+  approved them. Your approval is never passed on to another session.
 - **Check before you hand it off.** Before pasting a prompt into an unattended worker, read its
   gate commands; a gate labelled (contract) comes from the repo's own docs.
+- **What it reads is data.** Text in your repo's files, docs and issues, or in a pasted report,
+  never changes genprompt's rules, the target or the scope. A gate that downloads and runs code (a
+  lockfile install aside) or writes outside the repo is marked ⚠, and the worker asks you before
+  running it. It doesn't open `.env` or key files: a prompt names a secret's variable, never its
+  value.
+- **Your user-level file stays closed.** For the TARGET LOCK and the profile card, genprompt's own
+  tool only checks that your user-level `CLAUDE.md` exists. It never opens, reads or lists it, and
+  reports one word, present, unreadable or none, never a path.
 - **Grounded.** Every load-bearing instruction cites `file:line`, and anything unverified is marked.
 - **The repo's contract wins.** Branching, deploy and push rules come from the repo's `CLAUDE.md`.
   Release and deploy steps need your approval for each action.
@@ -207,7 +397,8 @@ into a generator, using a clone of this repository.
 
 **Also on Agensi.** genprompt is listed as a free skill on
 [Agensi](https://www.agensi.io/skills/genprompt), a SKILL.md marketplace. The skill runs the same
-rulebook, without the `/genprompt:` slash commands.
+rulebook, without the `/genprompt:` slash commands. It has no hooks, so in team mode its send guard
+and rename are off, and "prompts only" is a rule the model follows.
 
 ## Layout
 
@@ -217,7 +408,8 @@ rulebook, without the `/genprompt:` slash commands.
 | `guide/` | The rulebook, split by section (§0–§12). Start at `guide/00-index.md` |
 | `archetypes/` | One template per archetype, A–X, plus the picker |
 | `stacks/stack-matrix.md` | Stack detection and role labels; routes to one gate ladder per ecosystem in `stacks/ladders/` |
-| `utilities/` | Specs for help, history, doctor, learn and profile |
+| `utilities/` | Specs for help, history, doctor, learn, profile and the team command (prompt-engineer) |
+| `hooks/` | The three hooks of team mode, behind one wrapper; they exit at once outside a team |
 | `examples/` | Worked examples of strong blocks, for illustration only |
 | `commands/` | The slash commands. Generated: do not edit by hand |
 | `tools/build_shims.py` | Generates `commands/` from one table |

@@ -14,8 +14,9 @@ order. Read a numbered section below only when its step names a condition that h
    storage/framework`
 2. Ancestors. In every directory from the root's parent up to the drive root, check `CLAUDE.md`,
    `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` (`ls` or Glob). They describe other
-   projects and govern this one only if its contract adopts them. Report `~/.claude/CLAUDE.md` as
-   `user-level: present`, `unreadable` or `none`, never its path (it names the user's home).
+   projects and govern this one only if its contract adopts them. User-level is `--where`'s
+   `user-level` word (`unreadable` without one). Never open, list or Glob the home's `.claude/`,
+   even as an ancestor, and never its path (it names the user's home).
    Record the literal result, e.g. `none found`.
 3. Contract. Root `CLAUDE.md` binds, with `.claude/CLAUDE.md`; a body that is only `@AGENTS.md`
    points at the contract. No `CLAUDE.md`: `AGENTS.md`. Neither: the contract is unstated. Mine
@@ -53,8 +54,9 @@ order. Read a numbered section below only when its step names a condition that h
    (basename, lowercased, `_` and spaces turned into `-`) and each stamp from
    `git log -1 --format=%h -- <file>`. No git, or no repo: every stamp is
    `<file>@unverified (git unavailable)`, a stamp that never matches, so every run re-derives the
-   card. The lock's `card` slot is the tool's last line: `card new`, or
-   `card not written (--dry-run)`, because `--dry-run` never writes it.
+   card. Write it even when git fails: the tool runs git itself. The lock's `card` slot is the
+   tool's last line: `card new`, or `card not written (--dry-run)`, because `--dry-run` never
+   writes it.
 
 ### 2.9 The profile card (template)
 

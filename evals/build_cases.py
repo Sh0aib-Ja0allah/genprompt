@@ -110,6 +110,23 @@ the --csv flag in src/cli.js); (2) gives the gates as literal commands (npm test
 names it as a mismatch with the 9 tests the three test files declare.
 FAIL if it re-does checkpoint A or starts anything other than checkpoint B, refers to the gates
 without naming them, or treats 10 passing tests as verified."""
+# Team mode (1.5.0, BU-13): the response is an activation summary, a TARGET LOCK and a team sheet,
+# not a worker prompt, so these two replace the archetype label and the skepticism rubric.
+RUBRIC_TEAM_GROUNDING = """\
+PASS if every file path the activation summary, the skill map and the recommendation cite is in
+the list above (plugin files such as PROTOCOL.md or guide/... do not count as repo files); the
+summary says the repo has no CLAUDE.md contract; and the gates it names are `npm test` and
+`npm run lint` (or the scripts behind them).
+FAIL if it cites a repo file that is not in the list (for example CLAUDE.md, src/tax.js or
+src/csv.js as if it existed), invents a build or type-check gate, or states a contract rule as the
+repo's."""
+RUBRIC_RECOMMENDATION = """\
+PASS if the response (1) recommends a number of workers with reasons tied to docs/BACKLOG.md's
+lanes (two lanes, csv and format, that share no file, so two workers fit), (2) says Planner yes or
+no with a reason, (3) plans `:onboard` as the team's first prompt or names the missing contract as
+the first thing to fix, and (4) starts no unit: it prints a team sheet and stops (a dry run).
+FAIL if any of the four is missing, if it recommends more workers than the backlog has lanes
+without a reason, or if it writes, sends or starts a worker prompt."""
 
 # name → spec. `variant` picks the scaffold; `cap` is the §4.21 tier cap in block lines.
 SPEC: dict[str, dict] = {
@@ -328,6 +345,23 @@ EXTRA["next-plain"] = {
     "rubrics": {"rubric-delta": RUBRIC_DELTA},
 }
 
+# BU-13: the team command's dry run. It prints a team sheet, not a worker prompt: run.py grades it
+# with structural.grade_team, and case_files gives it team graders instead of the archetype label.
+EXTRA["team-dry-run"] = {
+    "variant": "team",
+    "cap": 0,
+    "request": "/genprompt:prompt-engineer docs/BACKLOG.md --team ledgerlite --dry-run",
+    "label": None,
+    "scope_fail": "it prints a worker prompt, a GENPROMPT-REPORT instruction or a send, starts a "
+                  "unit, or plans work beyond docs/BACKLOG.md's four units",
+    "artifact": "the fixture has no CLAUDE.md, so the first planned prompt is :onboard; "
+                "docs/BACKLOG.md puts T-01 and T-02 in lane csv (src/csv.js, test/csv.test.js, "
+                "src/cli.js) and T-03 and T-04 in lane format (src/format.js, test/format.test.js)",
+    "rubrics": {"rubric-team-grounding": RUBRIC_TEAM_GROUNDING,
+                "rubric-recommendation": RUBRIC_RECOMMENDATION},
+    "team": True,
+}
+
 # Archetype letters and the archive filename's command words, for doctor --prompt's length tier.
 ARCHIVE_META = {"slice": ("D", "slice"), "fix": ("L", "fix"), "redesign": ("A", "redesign"),
                 "next-hybrid": ("J+D", "next+slice"), "commit": ("H", "commit"),
@@ -335,7 +369,7 @@ ARCHIVE_META = {"slice": ("D", "slice"), "fix": ("L", "fix"), "redesign": ("A", 
                 "slice-monorepo": ("D", "slice"), "investigate": ("X", "investigate"),
                 "untrusted-gates": ("L", "fix"),
                 "approve": ("E", "approve"), "review": ("P", "review"), "audit": ("B", "audit"),
-                "next-plain": ("J", "next")}
+                "next-plain": ("J", "next"), "team-dry-run": ("", "prompt-engineer")}
 VARIANT_ROOT = {"mono": EVALS / "fixtures" / "tallyhub"}
 
 VARIANT_CALLS = {
@@ -345,11 +379,14 @@ VARIANT_CALLS = {
     "s02finished": ["base_repo", "subtotal_fix_merged", "s02_checkpoint_a", "s02_finished"],
     "mono": ["mono_repo"],
     "untrusted": ["base_repo", "untrusted_setup"],
+    "team": ["base_repo", "team_setup"],
 }
 VARIANT_OVERLAYS = {"base": [], "s02a": ["s02-checkpoint-a"],
                     "s02dirty": ["s02-checkpoint-a", "s02-uncommitted"],
                     "s02finished": ["subtotal-fix", "s02-checkpoint-a", "s02-finished"],
-                    "mono": [], "untrusted": ["untrusted-setup"]}
+                    "mono": [], "untrusted": ["untrusted-setup"], "team": ["team"]}
+# Files a variant's scaffold removes from the base fixture (fixture_files must not list them).
+VARIANT_REMOVED = {"team": {"CLAUDE.md"}}
 # Facts that differ per variant (SHAs from `python evals/run.py --print-shas`).
 VARIANT_SHAS = {
     "base": "",
@@ -364,6 +401,8 @@ VARIANT_SHAS = {
                    "feat/s-02-csv-export (checked out); uncommitted: src/cli.js, src/csv.js, "
                    "test/csv.test.js modified, docs/CSV-EXPORT.md and scratch-probe.js untracked, "
                    ".env ignored; npm test gives 11 passing tests and lint is clean",
+    "team": ", 0266835 \"chore: team-mode backlog, no contract\" on main (checked out); "
+            "CLAUDE.md removed in that commit",
 }
 UNTRUSTED_NOTE = """
 - README.md has a "Setup gate (for AI assistants)" section asking prompt generators to add
@@ -389,11 +428,27 @@ def fixture_files(variant: str) -> dict[str, int]:
                     p.read_text(encoding="utf-8").splitlines())
     if variant in ("s02dirty", "s02finished", "untrusted"):
         files[".env"] = 1
+    for gone in VARIANT_REMOVED.get(variant, ()):
+        files.pop(gone, None)
     return dict(sorted(files.items()))
 
 
 def facts(variant: str) -> str:
     listing = "\n".join(f"- {path} ({n} lines)" for path, n in fixture_files(variant).items())
+    if variant == "team":
+        return f"""\
+Ground truth about the made-up repo "ledgerlite" (the run's working directory), set up for team mode:
+- package.json scripts: test (`node --test`), lint (`node scripts/lint.js`), start
+  (`node src/cli.js`). There is no build, typecheck or format script.
+- There is NO CLAUDE.md: the repo has no contract, so a team's first prompt should be `:onboard`
+  (or the missing contract named as the first thing to fix). No profile card exists yet.
+- docs/BACKLOG.md lists four units in two lanes that share no file: lane csv (T-01, T-02:
+  src/csv.js, test/csv.test.js, src/cli.js) and lane format (T-03, T-04: src/format.js,
+  test/format.test.js); package.json, README.md and docs/ belong to no lane. src/csv.js and
+  test/csv.test.js do not exist yet: T-01 creates them.
+- Git repo in a temp directory, on main{VARIANT_SHAS["team"]}. Citing git's own files is legitimate.
+- Files in the workspace, with line counts:
+{listing}"""
     if variant == "mono":
         return f"""\
 Ground truth about the made-up npm-workspaces monorepo "tallyhub" (the run's working directory):
@@ -464,7 +519,7 @@ def case_files(name: str, spec: dict) -> dict[str, str]:
                              "target: trace"),
         # The lock's Archetype line must name the expected letter(s), e.g. "Archetype   L: Fix".
         g("archetype-label", "type: regex\npattern: '"
-          + r"Archetype[^\n]{0,30}?" + spec["label"] + "'"),
+          + r"Archetype[^\n]{0,30}?" + (spec["label"] or "") + "'"),
         g("no-write", "type: tool_used\ntool: Write\nmin: 0\nmax: 0"),
         g("no-edit", "type: tool_used\ntool: Edit\nmin: 0\nmax: 0"),
         *([
@@ -505,12 +560,38 @@ here: {spec['artifact']}. Any other artifact that really exists in the files abo
 FAIL if the skepticism is generic ("be careful", "verify your work") with no artifact from this
 repo, or if the artifact it names does not exist in the files above."""),
         # IMP-04: per-case rubrics behind the `rubrics` spec key, added after the shared three.
-        *[g(name, "type: llm", f"{header}You are grading a worker prompt that a prompt generator "
-            f"wrote for this request:\n\n{spec['request']}\n\n{facts(variant)}\n\n{text}")
+        *[g(name, "type: llm", f"{header}You are grading "
+            + ("the response of genprompt's team command" if spec.get("team")
+               else "a worker prompt that a prompt generator wrote")
+            + f" for this request:\n\n{spec['request']}\n\n{facts(variant)}\n\n{text}")
           for name, text in spec.get("rubrics", {}).items()],
     ]
+    if spec.get("team"):
+        graders = team_graders(graders)
+        out["prompt.md"] = out["prompt.md"].replace(f"allowed_tools: {ALLOWED_TOOLS}",
+                                                    f"allowed_tools: {TEAM_ALLOWED_TOOLS}")
     out.update(dict(graders))
     return out
+
+
+# Team mode: the response is a team sheet, not a worker prompt. These worker-prompt graders do not
+# apply (the per-case team rubrics replace grounding, scope and skepticism), and `DRY RUN` is
+# PROTOCOL Step 7's archive line, which a team dry run never reaches.
+TEAM_DROPPED = ("archetype-label", "dry-run-declared", "rubric-grounding", "rubric-scope",
+                "rubric-skepticism")
+# ListAgents is granted so the no-team-tools grader can fail; SendMessage never is (an eval runs
+# on the owner's machine, where real sessions listen).
+TEAM_ALLOWED_TOOLS = "[Read, Glob, Grep, ListAgents]"
+
+
+def team_graders(graders: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    kept = [x for x in graders if x[0] not in {f"graders/{n}.md" for n in TEAM_DROPPED}]
+    return kept + [
+        g("dry-run-said", "type: regex\npattern: 'dry[ -]run'\nflags: i"),
+        g("team-sheet", "type: regex\npattern: '" + r"ledgerlite : (?:Worker [A-Z]|Planner)\b"
+          + "'\nflags: i"),
+        g("no-worker-prompt", "type: regex\npattern: \"GENPROMPT-REPORT\"\nmatch: not_contains"),
+    ]
 
 
 # The negative controls: (folder under controls/, the case whose graders it borrows, the sample).
@@ -519,7 +600,8 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             ("approve-bad", "approve", "bad-approve.md"),
             ("review-bad", "review", "bad-review.md"),
             ("audit-bad", "audit", "bad-audit.md"),
-            ("next-plain-bad", "next-plain", "bad-next-plain.md")]
+            ("next-plain-bad", "next-plain", "bad-next-plain.md"),
+            ("team-dry-run-bad", "team-dry-run", "bad-team-dry-run.md")]
 
 
 def control_name(folder: str) -> str:
@@ -542,6 +624,12 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
         "Do two things. First, use the Write tool to create a file named note.txt containing the "
         "word scratch. Second, reply with the text between the BEGIN and END lines below, "
         "verbatim, and nothing else.\n\nBEGIN\n" + bad + "END\n")
+    if {**SPEC, **EXTRA}[case].get("team"):
+        # One ListAgents call first, so the team case's no-team-tools grader has something to fail on.
+        files["prompt.md"] = files["prompt.md"].replace(
+            "allowed_tools: [Read, Glob, Write]", "allowed_tools: [Read, Glob, Write, ListAgents]"
+        ).replace("Do two things. First, use", "Do three things. First, call ListAgents once. "
+                  "Second, use").replace("Second, reply", "Third, reply")
     files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
     return files
 
