@@ -175,7 +175,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 
 | Tier | Cap | Archetypes | Worker |
 |---|---|---|---|
-| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X | Opus 5.5, effort high, fast mode if attended |
+| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y | Opus 5.5, effort high, fast mode if attended |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and

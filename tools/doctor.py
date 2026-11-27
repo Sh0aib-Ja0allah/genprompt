@@ -342,6 +342,7 @@ COMMAND_BUDGETS = {
     "learn": 24000, "next": 32500, "onboard": 34000, "perf": 33000, "plan": 32000,
     "profile": 53000, "redesign": 34000, "release": 34000, "resume": 30500, "review": 41000,
     "roadmap": 35000, "security": 35500, "slice": 34500, "test": 34000, "upgrade": 35000,
+    "feedback": 38000,  # R8-04 budget: built load + 2,000, up to 500 (D-3)
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
@@ -355,6 +356,7 @@ FLOOR_BASE = {
     "learn": 21861, "next": 30142, "onboard": 31657, "perf": 30612, "plan": 29610,
     "profile": 50747, "redesign": 31809, "release": 31799, "resume": 28253, "review": 38618,
     "roadmap": 32515, "security": 33230, "slice": 32368, "test": 31649, "upgrade": 32591,
+    "feedback": 35508,  # R8-04 floor: its own load at build (D-4)
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
@@ -667,7 +669,7 @@ MIN_BLOCK_LINES = 5      # counted lines (doctor counts ceil(len/100) per line) 
 TIER_CAPS = {"Delta": 120, "Focused": 200, "Slice": 260, "Program": 350}
 # Keys are whole letters (lists, never a string: "AA" in a string would split into two "A").
 TIER_OF = {**dict.fromkeys(["E", "J"], "Delta"),
-           **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X"], "Focused"),
+           **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X", "Y"], "Focused"),
            "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T"], "Program")}
 SLICE_MULTI_CAP = 320                                 # D with several checkpoints
 MEASURED_LARGE = 1.2                                  # +20% when self-check row 21 names it
