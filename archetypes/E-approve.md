@@ -52,5 +52,7 @@ STOP AND INSERT THIS BEFORE PART <X>. <what changed, and why the running plan is
 GATES for the work this unlocks: <literal commands>. Expected delta: <…>.
 
 [INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+Then: each ruling as applied, with its commit SHA or file; questions, each with your
+recommendation; and confirmation of each DON'T.
 Then continue with <ordering>. <What stays deferred, and why.>
 ```

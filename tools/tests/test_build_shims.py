@@ -623,6 +623,31 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("H-commit.md: no [INSERT §4.14 …] line names GENPROMPT-REPORT", out)
 
+    def test_every_code_writing_archetype_inserts_4_30(self):
+        # IMP-14 (1.6.0): the 13 code-writing templates carry WHEN STUCK; read-only ones do not.
+        bs = load_build_shims()
+        for r in bs.ARCHETYPES:
+            text = (ROOT / "archetypes" / f"{r.stem}.md").read_text(encoding="utf-8")
+            self.assertEqual("[INSERT §4.30 WHEN STUCK]" in text, r.letter in bs.STUCK_LETTERS, r.stem)
+        arch = self.copy / "archetypes" / "L-fix.md"
+        arch.write_text(arch.read_text(encoding="utf-8").replace("[INSERT §4.30 WHEN STUCK]\n", ""),
+                        encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("L-fix.md: a code-writing template has no [INSERT §4.30 WHEN STUCK]", out)
+
+    def test_no_when_stuck_text_holds_genprompt_report(self):
+        # IMP-14 T1: check_report_line reads the first block line holding the string, so a WHEN
+        # STUCK text that held it would hide the real report line (design-IMP-13-14 §3).
+        blocks = self.copy / "guide" / "03-blocks.md"
+        text = blocks.read_text(encoding="utf-8")
+        self.assertNotIn("GENPROMPT-REPORT", text[text.index("### 4.30"):])
+        blocks.write_text(text.replace("report both attempts.", "report both attempts in your "
+                                       "GENPROMPT-REPORT line."), encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("§4.30 must not contain GENPROMPT-REPORT", out)
+
 
 class TeamKind(unittest.TestCase):
     """BU-07: /genprompt:prompt-engineer is a team kind, generated like every other command."""

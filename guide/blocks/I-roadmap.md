@@ -95,8 +95,8 @@ MODE FOR THIS SESSION
 - Git: <the contract's branching rule, quoted or pointed to>. <commit cadence>. <push: yes, per
   <unit> | no>.
 - Report at each boundary, then CONTINUE without waiting.
-- Stop and ask ONLY for something in WHAT YOU CANNOT DO, or something that contradicts this prompt
-  or the contract.
+- Stop and ask ONLY for something in WHAT YOU CANNOT DO or WHEN STUCK, or something that
+  contradicts this prompt or the contract.
 ```
 
 Use this or the §4.19 approval gate in a code-writing prompt: one of them, not both.
@@ -138,9 +138,9 @@ outside scope>.
 REPORT: start with this one line, filled in, before anything else (print it as one line):
 GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · HEAD: {short sha} ·
   Prompt: <archive file name> · Gates: {cmd → numbers; …} · Status: done|partial|blocked
-Then, per checkpoint: what you built; the decisions this prompt did not cover; the file list
-reconciled against `git status`; the gate numbers; any existing test you touched and why; and
-explicit confirmation of each DON'T.
+Then: `git log --oneline <base sha>..HEAD`; the files against `git status`; each gate's summary
+line as printed; what you built, and what you did not do and why; open decisions and questions,
+each with your recommendation; the next step; and confirmation of each DON'T.
 ```
 
 Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, including templates
@@ -150,6 +150,8 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
   it at a ` · `, §4.21). `Status:` `partial` = some checkpoints landed, `blocked` = stopped on
   the stop-list.
 - The fields are claims: verify `Branch`, `HEAD` and the gate numbers by artifact (Step 4).
+- You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
+  `none run`.
 
 ### 4.20 Situational blocks (with wording to copy)
 
@@ -195,6 +197,17 @@ VERIFY BEFORE STARTING. These were true when this prompt was written (<date/time
 If any other entry differs, STOP and report the difference. Do not adapt silently.
 ```
 
+### 4.30 When stuck (every code-writing prompt)
+
+After the stop-list (§4.13); the last clause depends on the mode.
+
+```text
+WHEN STUCK: the first gate run is off the stated baseline → stop and report both numbers. A gate
+still red after two different fixes → leave it uncommitted, stop, report both attempts. Never
+skip or weaken a test, loosen a gate, or stash or reset another session's files. Ask
+<here | "<team> : Prompt Engineer", never the owner>.
+```
+
 ## §6 Emission checklist (compact; full rows: `guide/04-checklist.md`)
 
 Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence on PASS; no bulk-passing; fix a FAIL or say why it ships. Read-only and commit-only archetypes meet code-writing rows in their own terms. Read a row's full text only before marking it FAIL.
@@ -214,7 +227,7 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 11 | Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes |
 | 12 | Git posture explicit, matching the contract (read-only: "no git writes", verbs listed) |
 | 13 | Stop-list of what must not be faked, each with what it blocks and what unblocks it |
-| 14 | Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled); negative confirmations; `git status` reconciled |
+| 14 | Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled), then base..HEAD commits; negative confirmations; `git status` reconciled |
 | 15 | A terminal imperative |
 | 16 | Exactly one fenced block (4 backticks if nested); every `<…>` filled, `[generator: …]` stripped, worker variables `{…}` |
 | 17 | Doc paths follow §2.7, or chat-only with the reason; nothing renamed or renumbered |

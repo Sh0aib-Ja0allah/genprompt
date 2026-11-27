@@ -198,8 +198,9 @@ no dependency, flipped nothing live, touched only apps/mobile, and left everythi
 
 ```
 - Reproduce with a failing test FIRST, then fix, then keep the test.
-- Prove the fix is load-bearing: stash it and confirm exactly the right cases go red. A fix whose
-  absence does not fail a test is not proven.
+- Prove the fix is load-bearing in a throwaway worktree (`git worktree add --detach {tmp} HEAD`):
+  restore only the fix's source files from `{base}`, run the new test, confirm exactly the right
+  cases go red, then remove the worktree. Never stash: in a shared tree it takes others' work.
 - Adding a check where none existed → a positive control suffices. REPLACING one check with another
   → compare the admitted sets in both directions and test the delta, because a widening passes every
   existing test.

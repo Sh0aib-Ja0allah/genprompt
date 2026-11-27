@@ -109,8 +109,8 @@ MODE FOR THIS SESSION
 - Git: <the contract's branching rule, quoted or pointed to>. <commit cadence>. <push: yes, per
   <unit> | no>.
 - Report at each boundary, then CONTINUE without waiting.
-- Stop and ask ONLY for something in WHAT YOU CANNOT DO, or something that contradicts this prompt
-  or the contract.
+- Stop and ask ONLY for something in WHAT YOU CANNOT DO or WHEN STUCK, or something that
+  contradicts this prompt or the contract.
 ```
 
 Use this or the §4.19 approval gate in a code-writing prompt: one of them, not both.
@@ -194,9 +194,9 @@ outside scope>.
 REPORT: start with this one line, filled in, before anything else (print it as one line):
 GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · HEAD: {short sha} ·
   Prompt: <archive file name> · Gates: {cmd → numbers; …} · Status: done|partial|blocked
-Then, per checkpoint: what you built; the decisions this prompt did not cover; the file list
-reconciled against `git status`; the gate numbers; any existing test you touched and why; and
-explicit confirmation of each DON'T.
+Then: `git log --oneline <base sha>..HEAD`; the files against `git status`; each gate's summary
+line as printed; what you built, and what you did not do and why; open decisions and questions,
+each with your recommendation; the next step; and confirmation of each DON'T.
 ```
 
 Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, including templates
@@ -206,13 +206,18 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
   it at a ` · `, §4.21). `Status:` `partial` = some checkpoints landed, `blocked` = stopped on
   the stop-list.
 - The fields are claims: verify `Branch`, `HEAD` and the gate numbers by artifact (Step 4).
+- You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
+  `none run`.
 
 ### 4.15 Falsifiability standard
 
 ```text
 - Reproduce with a failing test FIRST, then fix, then keep the test.
-- Prove the fix is load-bearing: stash it and confirm that exactly the right cases go red. A fix
-  whose absence does not fail a test is not proven.
+- Prove the fix is load-bearing in a throwaway worktree (`git worktree add --detach {tmp} HEAD`):
+  restore only the fix's source files from `{base}`, run the new test, confirm exactly the right
+  cases go red, then remove the worktree. Never stash: in a shared tree it takes others' work.
+  Where the contract forbids worktrees, reverse-apply the fix to your own paths only
+  (`git diff {base} -- {paths} | git apply -R`), run the test, then re-apply.
 - Adding a check where none existed → a positive control suffices. REPLACING one check with another
   → compare the admitted sets in both directions and test the delta, because a widening passes
   every existing test.
@@ -419,3 +424,14 @@ The Prompt Engineer's reading of them, which is not the owner's words: <reading>
   never in OWNER'S WORDS.
 - The block grants nothing beyond the worker's own permissions and contract. A repo contract that
   asks for worktrees or forbids shared trees wins: the lane table then names each worktree.
+
+### 4.30 When stuck (every code-writing prompt)
+
+After the stop-list (§4.13); the last clause depends on the mode.
+
+```text
+WHEN STUCK: the first gate run is off the stated baseline → stop and report both numbers. A gate
+still red after two different fixes → leave it uncommitted, stop, report both attempts. Never
+skip or weaken a test, loosen a gate, or stash or reset another session's files. Ask
+<here | "<team> : Prompt Engineer", never the owner>.
+```
