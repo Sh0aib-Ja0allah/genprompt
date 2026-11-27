@@ -49,6 +49,8 @@
 - Confirm the previous instruction actually landed. Check the branch, not the report. An
   amendment that was never pasted is the most expensive failure on record.
 - If the report shows the previous prompt was wrong, lead with §4.16 corrections.
+- The next unit repeats the running unit's kind (a run)? Read §4.31 and write the series form
+  if its five-point test holds.
 - Nothing left? If the verified state shows the work is done, or blocked only on the user,
   emit a §4.26 closeout and a status row (§10). Do not force a prompt.
 - Prefer the thorough option (a whole-surface review over a scoped one, a root-cause fix over a

@@ -520,9 +520,13 @@ def archetype_text(r: Arch) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+# Cited but never loaded: the generator reads them only when their test holds.
+ON_DEMAND_BLOCKS = {"4.31"}
+
+
 def excerpt_ids(r: Arch) -> list[str]:
     """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose)."""
-    ids = set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r)))
+    ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r)))) - ON_DEMAND_BLOCKS
     return sorted(ids, key=_sec_key)
 
 
