@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _util import ROOT, archetype_files, run_tool  # noqa: E402
+from _util import LETTER, ROOT, archetype_files, run_tool  # noqa: E402
 
 BUILD = ROOT / "tools" / "build_shims.py"
 LAUNCHER_CALL = 'sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive"'
@@ -598,7 +598,7 @@ class BuildShims(unittest.TestCase):
         sec = picker[picker.index("## Picker"):picker.index("## Index")]
         core_part, occ_part = sec.split("### Occasional")
         self.assertIn("### Core", core_part)
-        row = re.compile(r"^\| [^|]+ \| `:([a-z]+)` \| ([A-Z]{1,2}) \|", re.M)
+        row = re.compile(rf"^\| [^|]+ \| `:([a-z]+)` \| ({LETTER}) \|", re.M)
         self.assertEqual([c for c, _ in row.findall(core_part)], core)
         occ = row.findall(occ_part)
         self.assertEqual(len(occ), len(load_build_shims().ARCHETYPES) - len(core))    # 18 today
