@@ -1110,9 +1110,7 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
         lines += [f"Guard: OFF ({guard})", ""]
     stops = stop_files(c.home, c.folder)
     if stops:
-        at = stops[0].stat().st_mtime
-        lines.append(f"STOPPED by the owner's file at {fmt_at(at, tz, today)}: no prompt is sent until it is removed")
-        lines.append("")
+        lines += [stopped_line(stops, tz, today), ""]
     lines += table(["Session", "State", "Doing now", "Since", "Next"], srows) + [""]
     lines += table(["Milestone", "Units left", "Estimated finish", "Basis"], mrows) + [""]
     lines += ["Waiting on you:", *waiting] if waiting else ["Waiting on you: nothing"]
@@ -1134,6 +1132,12 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
     digest = hashlib.sha256(json.dumps([stable, waiting, guard, stopped],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest
+
+
+def stopped_line(stops: list[Path], tz: str, today: str) -> str:
+    """The one STOPPED line, for the tables and for a quiet tick (BU-42), with the file's time."""
+    at = stops[0].stat().st_mtime
+    return f"STOPPED by the owner's file at {fmt_at(at, tz, today)}: no prompt is sent until it is removed"
 
 
 def guard_off(home: Path) -> str | None:
@@ -1179,6 +1183,9 @@ def cmd_status(c: Ctx) -> int:
             guard = guard_off(c.home)
             if guard:                                    # an off guard stays visible (BU-42, N-1)
                 say(f"Guard: OFF ({guard})")
+            stops = stop_files(c.home, c.folder)
+            if stops:                                    # and so does a stop (BU-42, 4m)
+                say(stopped_line(stops, tz, today_of(t_now, tz)))
             say(f"no news since {local_hhmm(lt['ts'], lt['tz'], today_of(t_now, tz))}")
         else:
             for ln in lines:

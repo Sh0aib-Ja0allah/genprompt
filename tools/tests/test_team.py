@@ -1372,6 +1372,17 @@ class TeamGuardOff(Scenario):
             self.assertTrue(out.startswith("Guard: OFF (a file in the genprompt home)\nno news since"), out)
             self.assertNotIn("| Session |", out)
 
+    def test_quiet_ticks_keep_showing_a_stop(self):
+        # BU-42 (4m): a STOP file present across quiet ticks shows on each, under an off guard.
+        (self.folder / "STOP").write_text("", encoding="utf-8")
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        self.status("--tick")
+        for _ in range(2):
+            lines = self.status("--tick").splitlines()
+            self.assertEqual(lines[0], "Guard: OFF (a file in the genprompt home)", lines)
+            self.assertTrue(lines[1].startswith("STOPPED by the owner's file at "), lines)
+            self.assertTrue(lines[2].startswith("no news since"), lines)
+
     def test_a_stop_file_made_between_two_ticks_shows_on_the_next_tick(self):
         # BU-42b: the STOPPED line was outside the digest, so a quiet tick hid a new STOP file.
         self.status("--tick")
