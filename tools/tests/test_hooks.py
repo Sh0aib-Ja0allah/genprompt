@@ -65,13 +65,14 @@ class Hooks(unittest.TestCase):
         self._tmp.cleanup()
 
     # --- helpers ----------------------------------------------------------------------------
-    def run_hook(self, event: str, data: dict, **env) -> tuple[int, str, str]:
+    def run_hook(self, event: str, data: dict | str, **env) -> tuple[int, str, str]:
         e = dict(os.environ, GENPROMPT_HOME=str(self.home), HOME=str(self.user),
                  USERPROFILE=str(self.user), CLAUDE_PLUGIN_ROOT=ROOT.as_posix(),
                  PYTHONDONTWRITEBYTECODE="1")
         e.pop("GENPROMPT_HOOKS", None)
         e.update(env)
-        p = subprocess.run([SH, str(HOOKS / "run.sh"), event], input=json.dumps(data).encode("utf-8"),
+        raw = data if isinstance(data, str) else json.dumps(data)
+        p = subprocess.run([SH, str(HOOKS / "run.sh"), event], input=raw.encode("utf-8"),
                            capture_output=True, env=e, timeout=60)
         return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8", "replace")
 
@@ -126,6 +127,32 @@ class Hooks(unittest.TestCase):
         self.assertEqual(hso["sessionTitle"], "Orchard : Prompt Engineer")
         self.assertEqual(reg["mode"], "bypassPermissions")
         self.assertEqual(list(reg), list(self.registry))          # the fixture's keys, in order
+
+    def test_dry_run_never_registers_or_renames(self):
+        for prompt in ('/genprompt:prompt-engineer --team "Orchard" --dry-run',
+                       '/genprompt:prompt-engineer --dry-run --team "Orchard"'):
+            rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": "s-dry", "prompt": prompt})
+            self.assertEqual((rc, out), (0, ""), err)
+        self.assertFalse(self.reg_dir.exists() and any(self.reg_dir.iterdir()))
+
+    def test_command_matches_the_plugins_own_name(self):
+        root = self.tmp / "gp-cand"
+        (root / ".claude-plugin").mkdir(parents=True)
+        (root / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "gp-cand", "author": {"name": "Someone"}}), encoding="utf-8")
+        for rel in ("hooks/run.sh", "hooks/gp_hook.py", "tools/doctor.py", "tools/team.py"):
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / rel, root / rel)
+        env = {"CLAUDE_PLUGIN_ROOT": root.as_posix()}
+        rc, out, _ = self.run_hook("UserPromptSubmit", {"session_id": "s-other", "prompt":
+                                   '/genprompt:prompt-engineer --team "Orchard"'}, **env)
+        self.assertEqual((rc, out), (0, ""))                       # not this copy's command
+        self.assertFalse((self.reg_dir / "s-other.json").exists())
+        rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": "s-cand", "prompt":
+                                     '/gp-cand:prompt-engineer --team "Orchard"'}, **env)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["sessionTitle"], "Orchard : Prompt Engineer")
+        self.assertTrue((self.reg_dir / "s-cand.json").exists())
 
     def test_registry_written_atomically(self):
         self.run_hook("UserPromptSubmit", {"session_id": "s-atomic", "prompt": "/genprompt:prompt-engineer"})
@@ -211,6 +238,44 @@ class Hooks(unittest.TestCase):
             self.assert_denied(self.send(self.carrier()), "STOP file")
             stop.unlink()
         self.assertEqual(self.send(self.carrier()), (0, "", ""))
+
+    def test_old_registration_of_an_active_team_still_guards(self):
+        # BU-29 B-1: past the 7-day life, a registration whose team is active stays registered
+        self.register(days_old=8)
+        self.guard["last_event"] = stamp(dt.datetime.now(dt.timezone.utc))
+        self.write_guard()
+        self.assert_denied(self.send("hello in plain text"), "line 1 is not")
+        self.assertEqual(self.send(self.carrier()), (0, "", ""))
+
+    def test_unparsable_registration_stamp_fails_closed(self):
+        reg = self.register()
+        reg["registered_at"] = "yesterday"
+        (self.reg_dir / "s-pe.json").write_text(json.dumps(reg), encoding="utf-8")
+        self.assert_denied(self.send("hello in plain text"), "no confirmed roster")
+
+    def test_old_registration_with_no_active_team_is_silent(self):
+        self.register(days_old=8)
+        self.assertEqual(self.send("hello in plain text"), (0, "", ""))
+        self.guard["last_event"] = stamp(dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=8))
+        self.write_guard()                                          # its team idle past the life
+        self.assertEqual(self.send("hello in plain text"), (0, "", ""))
+
+    def test_session_id_spelled_with_other_spacing_still_guarded(self):
+        # BU-29 N-2: run.sh must not decide "unregistered" from the raw spelling of stdin
+        self.register()
+        self.write_guard()
+        raw = json.dumps({"session_id": "s-pe", "hook_event_name": "PreToolUse",
+                          "tool_name": "SendMessage", "tool_input": {
+                              "to": f"{self.confirmed['name']} [{self.confirmed['ref']}]",
+                              "message": "hello in plain text"}}).replace('"session_id": ', '"session_id" :  ')
+        self.assertIn('"session_id" :  "s-pe"', raw)
+        self.assert_denied(self.run_hook("PreToolUse", raw), "line 1 is not")
+
+    def test_registry_present_and_no_python_blocks_a_send_it_cannot_place(self):
+        self.register()
+        rc, out, err = self.send("hello", sid="s-other", GENPROMPT_HOOK_PYTHON="no-such-python")
+        self.assertEqual((rc, out), (2, ""))
+        self.assertIn("no working Python", err)
 
     def test_guard_refuses_when_guard_seq_behind_events(self):
         self.register()

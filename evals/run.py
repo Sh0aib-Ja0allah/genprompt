@@ -112,13 +112,20 @@ def workspace_files(ws: Path) -> dict[str, int]:
     return files
 
 
+def case_spec(name: str) -> tuple[dict, tuple[str, str]]:
+    """(spec, archive meta) a case or control is graded with. A control borrows its case's, so its
+    report-line and archive graders run on the letter they test; an unknown name falls back to
+    slice, so a finished CP run re-grades as it graded then."""
+    key = build_cases.control_case(name) or name
+    spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(key) or build_cases.SPEC["slice"]
+    return spec, build_cases.ARCHIVE_META.get(key, ("D", "slice"))
+
+
 def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
     rows = []
     for case in agg.get("cases", []):
         name = case["name"]
-        key = build_cases.control_case(name) or name  # a control borrows its case's spec
-        spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(key) or build_cases.SPEC["slice"]
-        meta = build_cases.ARCHIVE_META.get(key, ("D", "slice"))
+        spec, meta = case_spec(name)
         control = name.startswith("control-")
         for i, run in enumerate(case.get("arms", {}).get("with", [])):
             row = {"case": name, "run": i + 1, "control": control,
@@ -379,9 +386,7 @@ def regrade(results: Path) -> int:
     agg = json.loads((results / "aggregate.json").read_text(encoding="utf-8"))
     rows = json.loads((results / "structural.json").read_text(encoding="utf-8"))
     for row in rows:
-        key = build_cases.control_case(row["case"]) or row["case"]
-        spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(key) or build_cases.SPEC["slice"]
-        meta = build_cases.ARCHIVE_META.get(key, ("D", "slice"))
+        spec, meta = case_spec(row["case"])
         d = results / row["case"] / f"run{row['run']}"
         if not (d / "final.txt").exists():
             continue

@@ -26,9 +26,23 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TEAM_CMD = re.compile(r"^/genprompt:prompt-engineer(?:\s|$)")
 TEAM_FLAG = re.compile(r'--team\s+(?:"([^"]+)"|(\S+))')
+DRY_RUN = re.compile(r"(?:^|\s)--dry-run(?:\s|$)")
 LINE1 = re.compile(r"^genprompt prompt (\S+\.md) for (\S+) \(paste-equivalent\)$")
+
+
+def plugin_name() -> str:
+    """The plugin's own name (the manifest's top-level "name"), so a copy installed under another
+    name answers to its own command; "genprompt" when the manifest cannot be read."""
+    try:
+        name = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")).get("name")
+    except (OSError, ValueError, AttributeError):
+        return "genprompt"
+    return name if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9._-]+", name) else "genprompt"
+
+
+def team_cmd() -> re.Pattern:
+    return re.compile(rf"^/{re.escape(plugin_name())}:prompt-engineer(?:\s|$)")
 
 
 def load(name: str, path: Path):
@@ -105,8 +119,10 @@ class Hook:
         self.reg_path = self.team.registry_dir(home) / f"{self.sid}.json"
 
     def registration(self) -> dict | None:
-        """This session's registration while it lives (under the registration life). An existing
-        file that cannot be read counts as registered, so the guard fails closed on it."""
+        """This session's registration while it lives. An existing file that cannot be read counts
+        as registered, so the guard fails closed on it, and so does a missing or unparsable stamp
+        (team.py never ages one either). Past the registration life it counts as unregistered only
+        when no team it leads shows activity inside the life (design G2)."""
         try:
             reg = json.loads(self.reg_path.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -116,9 +132,24 @@ class Hook:
         if not isinstance(reg, dict):
             return {"broken": True}
         t = parse_stamp(reg.get("registered_at"))
-        if t is None or (now() - t).total_seconds() > self.team.REGISTRATION_LIFE_S:
-            return None
-        return reg
+        if t is None or (now() - t).total_seconds() <= self.team.REGISTRATION_LIFE_S:
+            return reg
+        return reg if self.leads_active_team(reg) else None
+
+    def leads_active_team(self, reg: dict) -> bool:
+        """Whether an unstopped guard.json carrying this registration's nonce has its last_event
+        inside the registration life. A guard or a last_event that cannot be read cannot show the
+        team idle, so it counts as active."""
+        for p in sorted(self.team.teams_root(self.home).glob("*@*/guard.json")):
+            g = self.team.read_guard(p)
+            if g is None:
+                return True
+            if not g.get("pe_nonce") or g.get("pe_nonce") != reg.get("nonce") or g.get("stopped"):
+                continue
+            last = parse_stamp(g.get("last_event"))
+            if last is None or (now() - last).total_seconds() <= self.team.REGISTRATION_LIFE_S:
+                return True
+        return False
 
     def guard_file(self, reg: dict) -> tuple[Path | None, dict | None, bool]:
         """(the folder, guard.json whose pe_nonce is this registration's nonce, whether any guard
@@ -137,7 +168,9 @@ class Hook:
         prompt = str(self.data.get("prompt", ""))
         if prompt.lstrip().startswith("<"):           # a turn nobody typed: never act on it
             return 0
-        if TEAM_CMD.match(prompt.strip()):
+        if team_cmd().match(prompt.strip()):
+            if DRY_RUN.search(prompt):                # a dry run registers and renames nothing
+                return 0
             return self.register(prompt.strip())
         reg = self.registration()
         if not reg or reg.get("broken"):

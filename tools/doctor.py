@@ -1560,9 +1560,24 @@ class FileLock:
         except OSError:
             return None                                # gone: try to create it again
 
+    def _text(self) -> str | None:
+        try:
+            return self.lock.read_text(encoding="ascii", errors="replace")
+        except OSError:
+            return None
+
+    def break_stale(self) -> bool:
+        """Remove the lock if it is stale, through the same serialized, text-checked break the
+        writers use (team.py's sweep calls this; BU-31 N-2). True when it was removed."""
+        import time
+        age = self._age(time.time())
+        return age is not None and age > self.stale and self._break_stale()
+
     def _break_stale(self) -> bool:
         """True when the stale lock was removed. One breaker at a time; the age is re-read under
-        the break token, so a lock someone just broke and re-took is never removed again."""
+        the break token, so a lock someone just broke and re-took is never removed again. The
+        text read with the age must still be there at the unlink (BU-31 N-1): a live holder past
+        the limit may let go and the next holder take the lock between the two."""
         import time
         brk = self.lock.with_name(self.lock.name + ".break")
         try:
@@ -1575,10 +1590,11 @@ class FileLock:
                 pass
             return False
         try:
+            seen = self._text()
             age = self._age(time.time())
             if age is None:
                 return True
-            if age <= self.stale:
+            if age <= self.stale or seen is None or self._text() != seen:
                 return False
             self.lock.unlink()
             self.warn(f"WARN  lock  broke a stale lock ({age:.0f} s old): {self.lock.name}")
@@ -1609,7 +1625,9 @@ class FileLock:
                     raise LockTimeout(f"{self.lock.name} stayed busy for {self.wait:g} s; nothing written")
                 time.sleep(LOCK_RETRY_S)
                 continue
-            self.token = f"{os.getpid()} {time.time():.6f}\n"
+            # pid and time for a reader, plus random bytes: time.time() ticks every 15.6 ms on
+            # Windows, so two holders in one process could otherwise write the same token.
+            self.token = f"{os.getpid()} {time.time():.6f} {os.urandom(8).hex()}\n"
             try:
                 os.write(fd, self.token.encode("ascii"))
             finally:
