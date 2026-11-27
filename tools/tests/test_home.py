@@ -174,6 +174,45 @@ class ToolsHonourTheOverride(unittest.TestCase):
         _code, out = run_tool(TOOLS / "archive.py", "--where", home=home, cwd=bare)
         self.assertEqual(out.splitlines()[-1], "card none")
 
+    # CP9 L4 (1.4.1): in a no-git project folder --where said `card none`, the word used where no
+    # card applies; 4 of 15 runs then skipped derive.md and the card, though archive.py writes and
+    # checks no-git cards by path. A no-git folder with a manifest or contract gets the card line.
+    def test_where_names_the_card_of_a_no_git_project_folder(self):
+        home, user = self.tmp / "gp-home", self.tmp / "user-home"
+        user.mkdir()
+        for marker in ("package.json", "CLAUDE.md", "app.csproj"):
+            with self.subTest(marker=marker):
+                repo = self.tmp / f"No_Git {marker.replace('.', '-')}"
+                repo.mkdir()
+                (repo / marker).write_text("{}\n", encoding="utf-8")
+                key = re.sub(r"[_ ]", "-", repo.name.lower())
+                card = home / "generated-prompts" / "by-repo" / f"{key}.profile.md"
+                code, out = run_where(home, user, cwd=repo)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(out.splitlines()[-1], f"card {card.as_posix()} (absent)")
+                self.assertFalse(home.exists(), "--where writes nothing")
+                card.parent.mkdir(parents=True, exist_ok=True)
+                card.write_text("key: x\n", encoding="utf-8")
+                _code, out = run_where(home, user, cwd=repo)
+                self.assertEqual(out.splitlines()[-1], f"card {card.as_posix()} (present)")
+                shutil.rmtree(home)
+
+    def test_where_keeps_card_none_where_no_card_applies(self):
+        home, user = self.tmp / "gp-home", self.tmp / "user-home"
+        user.mkdir()
+        (user / "package.json").write_text("{}\n", encoding="utf-8")   # the user's home itself
+        empty = self.tmp / "empty-folder"                                 # no git, no manifest
+        empty.mkdir()
+        (empty / "notes.txt").write_text("x\n", encoding="utf-8")
+        inside = home / "work"                                            # inside the genprompt home
+        inside.mkdir(parents=True)
+        (inside / "package.json").write_text("{}\n", encoding="utf-8")
+        for cwd in (user, empty, inside):
+            with self.subTest(cwd=cwd.name):
+                code, out = run_where(home, user, cwd=cwd)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(out.splitlines()[-1], "card none")
+
     def test_where_takes_no_other_argument(self):
         code, out = run_tool(TOOLS / "archive.py", "--where", str(self.src), home=self.tmp / "h")
         self.assertEqual(code, 2, out)

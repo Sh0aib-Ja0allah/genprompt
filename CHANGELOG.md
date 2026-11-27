@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-27 · tools/archive.py `--where` · No-git card line (1.4.1, CP9 L4): a cwd with no git
+  that holds a manifest or agent contract now gets `card <path> (absent|present)`, keyed as
+  `--card` keys it, instead of `card none`; the user's home, a folder with no manifest and the
+  genprompt root and home keep `card none`. On the no-git fixture `card none` led 4 of 15 runs past
+  derive.md and the card. +0 B on every command.
 - 2026-11-27 · guide/01 §2.0 step 7 (derive.md), tools/archive.py · Card write when git fails
   (1.4.1, CP9 L3): step 7 now says "Write it even when git fails: the tool runs git itself.",
   because a run whose own git calls were denied read the no-git stamp sentence as "no card" and
