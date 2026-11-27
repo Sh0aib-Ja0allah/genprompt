@@ -89,6 +89,9 @@ class ShortRuling(unittest.TestCase):
     def archive(self) -> tuple[int, str, str]:
         src = Path(self._tmp.name) / "parts.json"
         src.write_text(json.dumps(PARTS), encoding="utf-8")
+        card = self.home / "generated-prompts" / "by-repo" / "demo.profile.md"   # 1.4.1 WARNs without one
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nrepo: demo\n---\n", encoding="utf-8")
         rc, out = run_tool(ARCHIVE_PY, str(src), home=self.home)
         f = self.home / "generated-prompts" / "demo" / NAME
         return rc, out, f.read_text(encoding="utf-8") if f.exists() else ""
