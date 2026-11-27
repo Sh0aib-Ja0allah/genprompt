@@ -146,13 +146,16 @@ def shim_flag_text(bs) -> str:
     return " ".join([bs.FLAGS, *getattr(bs, "CMD_FLAGS", {}).values(), getattr(bs, "TEAM_FLAG", "")])
 
 
+LAUNCHER_FILE = "tools/genprompt-archive"
+
+
 def check_hooks() -> None:
     """T-18: hooks/ ships code, not Markdown, so runtime_md() never reads it; scan it for a
-    user-specific path too."""
+    user-specific path too. IMP-05 (1.6.0): the launcher ships code too and gets the same scan."""
     folder = HOME / "hooks"
-    if not folder.is_dir():
-        return
-    for p in sorted(folder.rglob("*")):
+    files = sorted(folder.rglob("*")) if folder.is_dir() else []
+    files.append(HOME / LAUNCHER_FILE)
+    for p in files:
         if p.is_file() and "__pycache__" not in p.parts:
             text = read(p, "suite")
             if text is not None:

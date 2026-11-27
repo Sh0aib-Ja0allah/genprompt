@@ -1,7 +1,8 @@
 # Security policy
 
 genprompt is designed to be **read-only on your repos**. Its commands pre-approve only file reads,
-read-only git and listing commands, and writes under `~/.genprompt/`. It sends no data anywhere.
+read-only git and listing commands, its own launcher (`tools/genprompt-archive`, granted by its full
+path under the plugin root), and writes under `~/.genprompt/`. It sends no data anywhere.
 
 ## What counts as a vulnerability
 

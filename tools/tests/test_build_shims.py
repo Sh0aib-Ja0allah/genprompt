@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import ROOT, run_tool  # noqa: E402
 
 BUILD = ROOT / "tools" / "build_shims.py"
+LAUNCHER_CALL = 'sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive"'
+LAUNCHER_GRANT = f"Bash({LAUNCHER_CALL}:*)"
 USER_LEVEL_STEP0 = ("Copy `user-level` into the lock, and into a card you write, and never look for "
                     "that file yourself.")
 
@@ -93,12 +95,25 @@ class BuildShims(unittest.TestCase):
         granted = []
         for p in (ROOT / "commands").glob("*.md"):
             fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
-            if "tools/archive.py" in fm:
+            if "tools/genprompt-archive" in fm:
                 granted.append(p.stem)
-                for py in ("python3", "python"):
-                    self.assertIn(f"Bash({py} ${{CLAUDE_PLUGIN_ROOT}}/tools/archive.py:*)", fm, p.name)
-                    self.assertIn(f'Bash({py} "${{CLAUDE_PLUGIN_ROOT}}/tools/archive.py":*)', fm, p.name)
+                # IMP-05 (1.6.0): one grant, the launcher by its full path through `sh`
+                self.assertIn(LAUNCHER_GRANT, fm, p.name)
+            self.assertNotIn("tools/archive.py", fm, p.name)
         self.assertEqual(sorted(granted), expected)
+
+    def test_every_archive_grant_names_the_launcher_under_plugin_root(self):
+        # IMP-05: a bare `genprompt-archive` grant matches any same-named file on PATH (measured
+        # shadowed, design-IMP-05-06 L3, L4), so every grant and call names the plugin root.
+        for p in (ROOT / "commands").glob("*.md"):
+            fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+            grants = re.findall(r"Bash\(([^)]*genprompt-archive[^)]*)\)", fm)
+            self.assertIn(len(grants), (0, 1), p.name)
+            for g in grants:
+                self.assertEqual(f"Bash({g})", LAUNCHER_GRANT, p.name)
+            body = p.read_text(encoding="utf-8").split("\n---\n", 1)[1]
+            for call in re.findall(r"[^\s`]*genprompt-archive[^\s`]*", body):
+                self.assertTrue(call.startswith('"${CLAUDE_PLUGIN_ROOT}/'), (p.name, call))
 
     def test_tables_have_no_duplicates(self):
         self.assertEqual(load_build_shims().table_errors(), [])
@@ -386,18 +401,17 @@ class BuildShims(unittest.TestCase):
 
     def test_step0_home_comes_from_archive_where_under_the_archive_grant(self):
         bs = load_build_shims()
-        where = ('First Bash call, alone and unchained: '
-                 '`python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py" --where`.')
+        where = f"First Bash call, alone and unchained: `{LAUNCHER_CALL} --where`."
         for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
             shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
             self.assertIn(where, shim, cmd)
-            self.assertIn("once more with `python`, alone.", shim, cmd)
+            # IMP-05: the launcher picks a working Python 3, so the `python` retry is gone
+            self.assertNotIn("once more with `python`", shim, cmd)
             self.assertIn("Then git and other reads, one per call.", shim, cmd)
             # CP9 L1 (1.4.1): the user-level word comes from --where, never from a probe
             self.assertIn(USER_LEVEL_STEP0, shim, cmd)
-            # the exact call Step 0 names is pre-approved (no new grant: G1)
-            self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)
-            self.assertIn('Bash(python "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)
+            # the exact call Step 0 names is pre-approved
+            self.assertIn(LAUNCHER_GRANT, shim, cmd)
             self.assertNotIn("ls -d ~", shim, cmd)
             # CP6 run 3: a chained first call lost --where and the card, so Step 0 chains nothing
             step0 = re.search(r"^Step 0:.*$", shim, re.M).group(0)
@@ -549,8 +563,12 @@ class BuildShims(unittest.TestCase):
     def test_protocol_runs_archive_py_alone_and_bare(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         boundary = proto[proto.index("**Write boundary (absolute).**"):proto.index("**Every worker repo")]
-        self.assertIn("- Run `archive.py` alone and bare (no `cd`, pipe or `&&`); if a call is denied, "
-                      "retry it once bare.", boundary)
+        self.assertIn("- Run `archive.py` as Step 0's launcher call shows, alone and bare (no `cd`, pipe "
+                      "or `&&`); if a\n  call is denied, retry it once bare.", boundary)
+        # IMP-05: the dry run names the launcher, and no `python3` call is left to retry
+        self.assertIn('`sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>`',
+                      proto)
+        self.assertNotIn('python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py"', proto)
 
     # 1.4.1: Step 6's archive bullet opens with the --dry-run exception, so a dry-run request never
     # reads "Then run it without --dry-run" before learning it must not.
@@ -560,7 +578,8 @@ class BuildShims(unittest.TestCase):
         bullet = " ".join(step6[step6.index("   - Under a `--dry-run`"):
                                 step6.index("   - archive.py builds")].split())
         self.assertTrue(bullet.startswith("- Under a `--dry-run` request the dry run is the only run. Run "
-                                          "`python3"), bullet[:80])
+                                          "`sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive\""),
+                        bullet[:80])                                    # IMP-05: the launcher
         self.assertTrue(bullet.endswith("Then run it without `--dry-run` to archive."), bullet[-60:])
 
     def test_check_fails_when_a_template_has_no_414_insert(self):
@@ -587,9 +606,10 @@ class TeamKind(unittest.TestCase):
         self.assertEqual(exp[ROOT / "commands" / "prompt-engineer.md"], self.text)
         for inc in ("PROTOCOL.md", "utilities/prompt-engineer.md", "archetypes/README.md"):
             self.assertIn(f"\n@${{CLAUDE_PLUGIN_ROOT}}/{inc}\n", self.text, inc)
-        for grant in ("tools/archive.py", "tools/team.py", "tools/doctor.py"):
+        for grant in ("tools/team.py", "tools/doctor.py"):
             for py in ("python3", "python"):
                 self.assertIn(f"Bash({py} ${{CLAUDE_PLUGIN_ROOT}}/{grant}:*)", self.fm, grant)
+        self.assertIn(LAUNCHER_GRANT, self.fm)               # IMP-05: archive.py via the launcher
         self.assertTrue(self.fm.rstrip().endswith("ListAgents\ndisable-model-invocation: true"), self.fm[-80:])
         for never in ("SendMessage", "AskUserQuestion", "Cron"):        # D-9
             self.assertNotIn(never, self.fm, never)

@@ -184,6 +184,13 @@ class BundleCurrency(unittest.TestCase):
                 (root / rel).write_text("x\n", encoding="utf-8")
             self.assertEqual(BUNDLE.bundle_files(root, use_git=False), ["guide/x.md"])
 
+    def test_bundle_excludes_the_launcher(self):
+        # IMP-05 (1.6.0): a bundle has no Claude Code Bash host and keeps the `python` calls, so
+        # tools/genprompt-archive never ships in it (the PE's ruling, PLAN.md 24.5).
+        self.assertNotIn("tools/genprompt-archive", self.names)
+        self.assertNotIn("tools/genprompt-archive", BUNDLE.bundle_files(ROOT))
+        self.assertIn("tools/archive.py", self.names)
+
 
 if __name__ == "__main__":
     unittest.main()

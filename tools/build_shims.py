@@ -69,10 +69,14 @@ DOCTOR = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/doctor.py{q}:*)"
 # Every command that emits a prompt archives it through tools/archive.py (PROTOCOL Step 6), so the
 # archetype shims and the entry point may run that one script. archive.py writes only under
 # ~/.genprompt and runs doctor's per-file lint itself, so no separate doctor --prompt grant.
-# Step 0's home lookup (E-09e). Quoted, so a plugin root with spaces works; granted by ARCHIVE.
-WHERE_CALL = f'`python3 "{PLUGIN_ROOT}/tools/archive.py" --where`'
-ARCHIVE = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/archive.py{q}:*)"
-                    for py in ("python3", "python") for q in ("", '"'))
+# IMP-05 (1.6.0): archive.py runs through tools/genprompt-archive, called and granted by its full
+# path through `sh`. A bare name is found through PATH, where any same-named file wins (measured:
+# design-IMP-05-06 L3, L4); the full path keeps the grant pinned to the plugin root, as before. The
+# launcher picks a Python 3 that really runs, so the old `python` retry is gone. One grant, quoted,
+# so a plugin root with spaces works. Step 0's home lookup (E-09e) uses the same call.
+LAUNCHER = f'sh "{PLUGIN_ROOT}/tools/genprompt-archive"'
+WHERE_CALL = f"`{LAUNCHER} --where`"
+ARCHIVE = f"Bash({LAUNCHER}:*)"
 # Dispatch (E-12, §10.8): `--send <session>` delivers the archived prompt to another Claude session.
 # Only the commands that emit a prompt (the archetype shims, the entry point and the team kind) get
 # ListAgents, appended like ARCHIVE, to resolve the target. SendMessage is deliberately NOT
@@ -324,8 +328,9 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
     if where:
         # CP6 run 3: a generator that chained --where into one long first Bash call lost the whole
         # call when any part was ungranted (cat, a ( ) group, a relative path) or `python3` was the
-        # Windows Store alias (exit 49), and went card-less. So --where runs alone, with one
-        # `python` retry, before any other read. No `;`, `|` or `&&` on this line (pinned by test).
+        # Windows Store alias (exit 49), and went card-less. So --where runs alone, before any
+        # other read; the launcher (IMP-05) replaced the `python` retry. No `;`, `|` or `&&` on
+        # this line (pinned by test).
         # 1.3.1 C1: 3 of 15 CP6 card runs surveyed the repo and read derive.md before the card,
         # so --where names the cwd repo's card and Step 0 reads it first. No derive.md cue: a
         # card-less run that read it every time would lift the card-less load medians by ~5 KB.
@@ -334,8 +339,7 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
         return (f"{inc}\n\n{paths}"
                 f"Step 0: the files above are in context. Read them again only if PROTOCOL's "
                 f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. First Bash call, alone and "
-                f"unchained: {WHERE_CALL}. No output or an error (exit 49: Store alias): once more "
-                f"with `python`, alone. `home` is the absolute home for every `{USER_HOME}/` path "
+                f"unchained: {WHERE_CALL}. `home` is the absolute home for every `{USER_HOME}/` path "
                 f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
                 f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
                 f"`present`, before any repo survey or derive.md. Then git and other reads, one "

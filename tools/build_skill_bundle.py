@@ -38,7 +38,9 @@ ROOT = Path(__file__).resolve().parents[1]
 TOP = "genprompt"                                         # the zip's single top-level folder
 EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "docs/",
                     "generated-prompts/", "hooks/")
-EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md"}
+# IMP-05 (1.6.0): a bundle has no Claude Code Bash host, so it keeps the plain `python` calls and
+# leaves the launcher out (the PE's ruling, PLAN.md 24.5).
+EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md", "tools/genprompt-archive"}
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)                        # zip timestamps carry no build time
 FILE_MODE = 0o100644 << 16
 
