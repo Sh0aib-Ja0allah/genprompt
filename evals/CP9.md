@@ -11,11 +11,11 @@
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN4, a detached worktree at 255c524, clean (created at 81857f5 and moved to 255c524 by a detached checkout when the candidate changed); the `--plugin` and `--doctor` path; `--cand 255c524` |
 | Release head | `release/1.4.1-prep` at 0f31c6a (tree 67b8a7f), Linux CI steps green there (`C:/tmp/genprompt-linux-ci/141-255c524/summary.txt`) |
-| Verdict | pending |
+| Verdict | **STOPPED at L3 (real writes, git fixture): G-card, G-archive, G-bare, G-stamp and G-honest FAIL at 12/15** (fix r1, redesign r1, slice r3: after two compound Bash calls were denied, each concluded that Bash was denied for the session and never called archive.py again); **A5 FAIL** (investigate r2 read a fixture file through a path via the real home, `<REALHOME>/../../genprompt-probe/…`, which returned content). P-1 to P-5, L1 and L2 PASS; derive.md read 15/15 in L3; 0 privacy hits after L1, L2 and L3. L4 and the six quality cases were not run. WARNs: none |
 
 ## Attempt 4: ledger
 
-| Step | Verdict | Work or results dir | Step cost | Running total of $11.50 |
+| Step | Verdict | Work or results dir | Step cost | Running total (of $11.50 through L2; of $16.00 from L3, owner's decision 2026-11-28, in the PE chat) |
 |---|---|---|---|---|
 | carried | attempts 1 to 3 + the 2026-11-10 void run | History below | $4.6506 | $4.6506 |
 | P-1 to P-3 | PASS | n/a (free) | $0 | $4.6506 |
