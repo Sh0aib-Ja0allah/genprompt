@@ -364,6 +364,21 @@ class ReportLineTest(unittest.TestCase):
         self.assertNotIn("report-line", names("L"))
 
 
+class TwoLetterLabels(unittest.TestCase):
+    """R8-03: a two-letter archetype (AA) is read as one letter, never as A."""
+
+    def test_report_line_letters_split_on_plus(self):
+        text = ReportLineTest.out("REPORT: say what you did.")
+        saved = s.REPORT_LETTERS
+        try:
+            s.REPORT_LETTERS = {"AA"}
+            self.assertNotEqual(s.check_report_line(text, letters="AA"), [])
+            self.assertEqual(s.check_report_line(text, letters="A"), [])
+            self.assertNotEqual(s.check_report_line(text, letters="J+AA"), [])
+        finally:
+            s.REPORT_LETTERS = saved
+
+
 class NewCasesTest(unittest.TestCase):
     """IMP-04 (1.5.0): approve, review, audit and next-plain, and their negative controls."""
 
