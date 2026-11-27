@@ -1,6 +1,7 @@
 """Shared helpers for the tools tests (stdlib only)."""
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import subprocess
@@ -22,9 +23,18 @@ def run_tool(script: Path, *args: str, home: Path | None = None, cwd: Path = ROO
     return proc.returncode, proc.stdout + proc.stderr
 
 
-# One or two capitals (A to X, then Y, Z, AA), a dash, the command (R8-03). Never a [A-Z] glob,
-# which skips AA-*.md, nor [A-X], which also skips Y and Z.
-ARCHETYPE_FILE = re.compile(r"^[A-Z]{1,2}-[a-z]+\.md$")
+def _letter() -> str:
+    """build_shims.LETTER, the one name for an archetype letter (R8-03, the Reviewer's C-1)."""
+    spec = importlib.util.spec_from_file_location("build_shims_letter", ROOT / "tools" / "build_shims.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.LETTER
+
+
+LETTER = _letter()
+# An archetype letter, a dash, the command (R8-03). Never a [A-Z] glob, which skips AA-*.md, nor
+# [A-X], which also skips Y and Z.
+ARCHETYPE_FILE = re.compile(rf"^{LETTER}-[a-z]+\.md$")
 
 
 def archetype_files(folder) -> list[Path]:
