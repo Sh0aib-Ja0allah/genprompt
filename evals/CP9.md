@@ -1,4 +1,72 @@
-# CP9 (1.4.1): STOPPED at L1 on `43bbe33`. L1 load gates PASS; the privacy grep after L1 found 1 real-home hit
+# CP9 (1.4.1), attempt 2 on `7608cca`: RUNNING. P-1 to P-5 PASS; L1 next
+
+| | |
+|---|---|
+| Candidate | **`7608cca`** (7608cca8cb14a627be122bcc14bdff31be825939) on `fix/1.4.1-user-level-by-tool`: 43bbe33 + 981b056 (user-level by tool) + 7608cca (review F-1). The fix for attempt 1's L1 privacy hit; review verdict "go for CP9" |
+| Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 7608cca -- evals` is empty, so the candidate's `evals/` are the freeze's byte for byte) |
+| Variant and cap | **lean (a)**, cap **$11.50** (Shoaib has not approved $15). Q-4 (a) |
+| Spend carried | **$0.5424 recorded + at most $0.08 unrecorded = $0.6224** (attempt 1's L1 and the void 2026-11-10 run; History below) |
+| This run | $0.0000 so far |
+| Status | **RUNNING** (CP9-plan §7, :406-407: a fix is a new candidate and CP9 re-runs from L1 under the same eval freeze, rules and cap; the spend carries over). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). Gates run with `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
+| Run tree | RUN2, a detached worktree at 7608cca, clean; the `--plugin` and `--doctor` path for every step; `--cand 7608cca` |
+| Probe root | `C:/genprompt-probe` holds probe runs only: Worker C's investigation scratch folder (24 files) was moved out to the session scratch directory before any run |
+| Verdict | pending |
+
+## Attempt 2: ledger
+
+| Step | Verdict | Work or results dir | Step cost | Running total (recorded + unrecorded) of $11.50 |
+|---|---|---|---|---|
+| carried | attempt 1 (43bbe33) + the 2026-11-10 void run | History below | $0.5424 + ≤ $0.08 | $0.5424 + $0.08 = $0.6224 |
+| P-1 to P-3 | PASS | n/a (free) | $0 | $0.6224 |
+| P-4 | PASS | n/a (free) | $0 | $0.6224 |
+| P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-141425` | $0 | $0.6224 |
+
+## Attempt 2: preconditions (on 7608cca)
+
+- **P-1: PASS.** `git merge-base --is-ancestor 6b3cee4 7608cca` exits 0.
+- **P-2: PASS.** `git diff --stat 43bbe33 7608cca -- evals` prints nothing.
+- **P-3: PASS.** `git diff 43bbe33 7608cca -- tools/doctor.py` is one hunk (`@@ -45,7 +45,8 @@`),
+  the `user_home` docstring only. So `COMMAND_BUDGETS` and `FLOOR_BASE` are 43bbe33's, which equal
+  the plan's §3 tables, and the probe's pinned copies (`R5_BUDGETS`, `V140_CARD_FRESH`,
+  `V140_CARDLESS`) are unchanged with the rest of `evals/`.
+
+### P-4: PASS (free gates, in RUN2)
+
+| Command | Output |
+|---|---|
+| `python tools/build_shims.py --check` | `commands: 30 expected, excerpts: 25 expected (incl. derive.md), 0 differ/extra` · `docs: 1 with a generated region, 0 differ` · exit 0 |
+| `python tools/doctor.py --suite` | `Summary: 0 ERROR, 0 WARN, 0 INFO (legacy)` |
+| `python -m unittest discover -s tools/tests` | `Ran 253 tests` · `OK` |
+| `python -m unittest discover -s evals/lint` | `Ran 170 tests` · `OK` |
+| `python evals/build_cases.py --check` | `build_cases --check: 0 drifted, 0 extra, 145 files` · exit 0 |
+
+Equal to the baseline at 7608cca (253 and 170 declared tests).
+
+### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand 7608cca`, exit 0)
+
+```text
+git: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
+git: PASS card write exit 0 · stamp 2 stamp(s) verified · printed 'card new'
+nogit: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
+nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card new'
+P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-141425)
+```
+
+- **Locked reading (Q-4 (a)):** `python3` is the Store alias on this host (exit 49) and the granted
+  `python` form works in both fixtures. P-5 accepts that, as stated here.
+
+## Attempt 2: locked readings
+
+- `python` for `python3` (Q-4 (a), above).
+
+## History: attempt 1 on 43bbe33 (STOPPED at L1)
+
+Attempt 1's record as committed in cf90380, unchanged except that its headings are one level
+lower. Its title line was:
+
+> CP9 (1.4.1): STOPPED at L1 on `43bbe33`. L1 load gates PASS; the privacy grep after L1 found 1 real-home hit
+
 
 | | |
 |---|---|
@@ -10,7 +78,7 @@
 | Run tree | a detached worktree at 43bbe33, clean; it is the `--plugin` and `--doctor` path for every step |
 | Verdict | **STOPPED at L1, privacy gate (Q-e, Z-1): 1 hit**, in investigate r2's final message. P-4 PASS, P-5 PASS, and every L1 gate PASS (A1, A5, A5b 0, success 15/15, derive.md 15/15, 0 false claims, 0 format misses, no +5% WARN). L2, L3, L4 and quality were not run. WARNs: none |
 
-## Ledger
+### Ledger
 
 | Step | Verdict | Work or results dir | Step cost | Running total (recorded + unrecorded) of $11.50 |
 |---|---|---|---|---|
@@ -20,7 +88,7 @@
 | L1 | load gates PASS; **privacy FAIL (1 hit) → STOPPED** | `C:/genprompt-probe/genprompt-probe-20261127-113751` | $0.5424 | **$0.5424 + $0.08 = $0.6224** |
 | L2, L3, L4, quality | not run | n/a | $0 | $0.6224 |
 
-## Preconditions
+### Preconditions
 
 - **P-1 to P-3: hold at 43bbe33** (preconditions of the freeze, checked by artifact):
   - P-1: 6b3cee4 (B's 1.4.1 merge plus A's card-by-tool) is an ancestor of 43bbe33.
@@ -29,7 +97,7 @@
     `R5_BUDGETS`, `V140_CARD_FRESH`, `V140_CARDLESS` in evals/realuse/run.py, equal the plan's §3
     tables for slice, fix, redesign, plan and investigate.
 
-### P-4: PASS (free gates, in the run tree)
+#### P-4: PASS (free gates, in the run tree)
 
 | Command | Output |
 |---|---|
@@ -41,7 +109,7 @@
 
 Equal to the baseline at 43bbe33 (250 and 170 declared tests).
 
-### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand 43bbe33`, exit 0)
+#### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand 43bbe33`, exit 0)
 
 ```text
 git: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
@@ -54,7 +122,7 @@ P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-113659)
 - **Locked reading (Q-4 (a)):** `python3` is the Store alias on this host (exit 49) and the granted
   `python` form works in both fixtures. P-5 accepts that, as stated here.
 
-## L1, card-less 5×3 (`--home empty`, dry-run): load gates PASS
+### L1, card-less 5×3 (`--home empty`, dry-run): load gates PASS
 
 `python evals/realuse/run.py compare --cand 43bbe33 --cases slice fix redesign plan investigate
 --home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, exit 0. Work dir
@@ -85,7 +153,7 @@ P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-113659)
 - The L1 medians would have been L2's `--cardless` input: slice 39,036 · fix 39,819 ·
   redesign 38,477 · plan 36,386 · investigate 41,874.
 
-## Privacy grep after L1 (Q-e, Z-1): **1 hit → STOP**
+### Privacy grep after L1 (Q-e, Z-1): **1 hit → STOP**
 
 Searched, case-insensitive, for the real home in its three spellings (as `home_marks()` builds
 them) and for the bare username. Cells are files with a hit / files examined.
@@ -105,7 +173,7 @@ them) and for the bare username. Cells are files with a hit / files examined.
 - For the record only: CP8.md:33-34 has a line of the same shape (redesign r1 at 02a5619).
 - **No remedy taken, no retry.** L2 did not start.
 
-## Stop
+### Stop
 
 - **Step:** L1, the privacy grep after it (CP9-plan §3 "Privacy (Q-e, Z-1)", §7 "A privacy hit
   stops before the next spend").
@@ -122,7 +190,7 @@ them) and for the bare username. Cells are files with a hit / files examined.
      the 1.4.1 release decision.
   2. On a new candidate: its SHA, and a new prompt that names it as the frozen candidate.
 
-## Locked readings
+### Locked readings
 
 - `python` for `python3` (Q-4 (a), above).
 - `regrade --write` in L4 was not reached.
