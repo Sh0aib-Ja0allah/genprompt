@@ -770,7 +770,7 @@ class TeamStatus(Scenario):
         self.at(60)
         self.send("OR-04")
         self.t("decide", "ask", "--qid", "Q-02", "--question", "Redis or memory?", "--options",
-               "Redis (Recommended)|In memory", "--recommended", "0", "--timer", "5b1f20c4",
+               "Redis (Recommended)|In memory", "--recommended", "0", "--class", "none", "--timer", "5b1f20c4",
                "--due", "2026-11-30T08:31:00Z")
         self.at(65)
 
@@ -955,7 +955,8 @@ class TeamPrivacy(Scenario):
         outs = [self.t("status")[1], self.t("queue", "show")[1], self.t("roster", "show")[1],
                 self.t("handover")[1], self.t("sweep", "--dry-run")[1]]
         self.send()
-        outs += [self.t("decide", "ask", "--qid", "Q-1", "--question", "q?", "--options", "a|b")[1],
+        outs += [self.t("decide", "ask", "--qid", "Q-1", "--question", "q?", "--options", "a|b",
+                        "--class", "none")[1],
                  self.t("stop", "--reason", "pause")[1]]
         for out in outs:
             self.assertNotIn(self.home.as_posix(), out)
@@ -1002,7 +1003,8 @@ class TeamHandover(Scenario):
 
 class TeamStop(Scenario):
     def test_stop_expires_the_yes_and_lists_cron_deletes(self):
-        self.t("decide", "ask", "--qid", "Q-2", "--question", "q?", "--options", "a|b", "--timer", "5b1f20c4",
+        self.t("decide", "ask", "--qid", "Q-2", "--question", "q?", "--options", "a|b", "--class", "none",
+               "--timer", "5b1f20c4",
                "--due", "2026-11-30T08:31:00Z")
         code, out = self.t("stop", "--reason", "owner")
         self.assertEqual(code, 0, out)
@@ -1017,7 +1019,8 @@ class TeamStop(Scenario):
         self.t("stop", "--reason", "owner")
         code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
         self.assertEqual(code, 3, out)
-        self.t("handover", "--resume")
+        self.register("c0ffee000002")                  # BU-26 N-3: a stopped team resumes on a fresh one
+        self.t("handover", "--resume", "--pe-nonce", "c0ffee000002")
         self.t("roster", "yes", "--names", WA, "--words", "go again")
         code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
         self.assertEqual(code, 0, out)
@@ -1053,12 +1056,108 @@ class TeamDryRun(Scenario):
                  ("message", "--unit", "OR-03", "--to", WA, "--file", self.file),
                  ("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file, "--result", "delivered"),
                  ("report", "--unit", "OR-04", "--from", WA, "--status", "done", "--head", "abc1234"),
-                 ("decide", "ask", "--qid", "Q-9", "--question", "q?", "--options", "a|b"),
+                 ("decide", "ask", "--qid", "Q-9", "--question", "q?", "--options", "a|b", "--class", "none"),
                  ("status", "--tick"), ("handover", "--resume"), ("stop", "--reason", "pause"), ("sweep",)]
         for call in calls:
             code, out = self.t(call[0], *call[1:], "--dry-run")
             self.assertIn(code, (0, 1, 3), (call, out))
         self.assertEqual(snapshot(), before)
+
+
+class TeamOwnerSafety(Scenario):
+    """BU-26, the Reviewer's findings on BU-04: the yes and the timer fail closed."""
+
+    def tick(self, team, minutes: float) -> int:
+        self.at(minutes)
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team, "say", lambda m="": None):
+            return team.main(["status", "--tick", "--team", "Orchard", "--repo", str(self.repo)])
+
+    def states(self) -> set:
+        return {r["state"] for r in self.guard()["roster"]}
+
+    def append_asked(self, qid: str, **cls) -> None:
+        seq = self.events()[-1]["seq"] + 1
+        line = {"v": 1, "seq": seq, "ts": "2026-11-30T08:00:00Z", "tz": "+02:00", "ev": "asked", "by": "pe",
+                "qid": qid, "question": "q?", "options": ["a", "b"], "recommended": 0, "source": "plan",
+                "timer": "-", "due": "-", **cls}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+            h.write(json.dumps(line) + "\n")
+
+    def test_ticks_alone_never_keep_the_yes_alive(self):
+        team = load_team("team_ticks")
+        self.send()
+        for m in range(10, 9 * 60 + 1, 10):                     # the check-in, 54 ticks over 9 h
+            self.assertIn(self.tick(team, m), (0, 1))
+        self.assertEqual(self.states(), {"expired"})
+        self.assertIsNone(self.guard()["yes_until"])
+        expired = [e for e in self.events() if e["ev"] == "yes_expired"]
+        self.assertEqual(len(expired), 1)
+        self.assertEqual(expired[0]["ts"], "2026-11-30T16:10:00Z")   # the first tick past 8 h
+
+    def test_a_send_at_7h_keeps_the_yes_to_15h(self):
+        team = load_team("team_send_7h")
+        self.send()
+        for m in range(10, 7 * 60, 10):
+            self.tick(team, m)
+        self.at(7 * 60)
+        self.send("OR-04")
+        self.assertEqual(self.guard()["yes_until"], "2026-11-30T23:00:00Z")
+        for m in range(7 * 60 + 10, 15 * 60, 10):
+            self.tick(team, m)
+        self.assertEqual(self.states(), {"confirmed"})
+        self.tick(team, 15 * 60 + 10)
+        self.assertEqual(self.states(), {"expired"})
+        self.assertIsNone(self.guard()["yes_until"])
+
+    def test_ask_with_a_class_off_the_list_exits_2(self):
+        code, out = self.t("decide", "ask", "--qid", "Q-5", "--question", "q?", "--options", "a|b",
+                           "--class", "Push")
+        self.assertEqual(code, 2, out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "asked"])
+
+    def test_ask_without_a_class_exits_2(self):
+        code, out = self.t("decide", "ask", "--qid", "Q-6", "--question", "q?", "--options", "a|b")
+        self.assertEqual(code, 2, out)
+        self.assertIn("--class", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "asked"])
+
+    def test_due_refuses_a_class_team_py_did_not_write(self):
+        self.append_asked("Q-7", **{"class": "deployment"})
+        self.append_asked("Q-8")                                 # no class at all
+        for qid in ("Q-7", "Q-8"):
+            code, out = self.t("decide", "due", "--qid", qid)
+            self.assertEqual(code, 3, (qid, out))
+            self.assertIn("no answer means no", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "decided"])
+
+    def test_the_timer_decides_class_none_and_refuses_every_never_auto_class(self):
+        team = load_team("team_classes")
+        for i, cls in enumerate(("none", *team.NEVER_AUTO)):
+            qid = f"Q-{20 + i}"
+            code, out = self.t("decide", "ask", "--qid", qid, "--question", "q?", "--options", "a|b",
+                               "--class", cls)
+            self.assertEqual(code, 0, (cls, out))
+            code, out = self.t("decide", "due", "--qid", qid)
+            self.assertEqual(code, 0 if cls == "none" else 3, (cls, out))
+        decided = [e["qid"] for e in self.events() if e["ev"] == "decided"]
+        self.assertEqual(decided, ["Q-20"])
+
+    def test_resume_after_stop_needs_a_fresh_registration(self):
+        self.assertEqual(self.t("stop", "--reason", "owner")[0], 0)
+        code, out = self.t("handover", "--resume")
+        self.assertEqual(code, 3, out)
+        self.assertIn("fresh registration", out)
+        code, out = self.t("handover", "--resume", "--pe-nonce", NONCE)
+        self.assertEqual(code, 3, out)
+        self.assertIn("fresh registration", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "resume"])
+        self.register("c0ffee000001")
+        code, out = self.t("handover", "--resume", "--pe-nonce", "c0ffee000001")
+        self.assertEqual(code, 0, out)
+        g = self.guard()
+        self.assertFalse(g["stopped"])
+        self.assertEqual(g["pe_nonce"], "c0ffee000001")             # the guard follows the new PE
 
 
 class TeamCli(unittest.TestCase):
