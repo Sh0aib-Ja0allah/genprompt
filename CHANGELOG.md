@@ -18,6 +18,13 @@ a prompt names genprompt's own working environment or credential folders (the sy
 `~/.claude`, `~/.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`), in any spelling. It reports the line
 number, never the path. Paths in your repo and other folders in your home are fine.
 
+Your user-level CLAUDE.md is checked by the tool, not by the model: the generator no longer looks
+for the file itself. It copies one word, `present`, `unreadable` or `none`, from genprompt's own
+tool, which gets it from one check that the file exists and never opens, reads or lists the file
+or prints its path. This corrects the 1.4.0 notes, which said the path "is never shown": a run
+that looked for the file itself could still copy the home folder's path from a refusal message
+into its chat text.
+
 The profile card is written by a tool: `archive.py --card` writes it, never the model, and takes
 each file stamp from git itself. Without git, every stamp reads "unverified" and the next run
 derives the card again. Under `--dry-run` no card is written, and the lock says so.
@@ -47,7 +54,8 @@ fails (exit 49) and the generator falls back to `python`.
 
 - 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
   and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
-  data" (R4). No rule, tool or eval file differs from 43bbe33.
+  data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
+  file differs from the candidate 7608cca.
 - 2026-11-27 · tools/archive.py `--where`, Step 0 (tools/build_shims.py), guide/01 §2.0 step 2 +
   §2.1, guide/04 row 4 · User-level by tool (1.4.1, CP9 L1): `--where` prints `user-level
   present|unreadable|none` from one stat of the user's `~/.claude/CLAUDE.md` (never opened, read,
