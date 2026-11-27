@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-27 · PROTOCOL.md Step 1 rule 3 · No-git cwd target (1.4.1, CP9 L4): the cwd counts if
+  inside a git work tree or a no-git folder with a manifest (guide/01 §1 already calls such a
+  folder legal). On the no-git fixture rule 3 never fired: 8 of 15 runs recorded `ask` and 2
+  stopped without a prompt. The `git rev-parse` hint goes; `--where` now names that folder's card.
+  +1 B on every command that loads PROTOCOL.
 - 2026-11-27 · tools/archive.py `--where` · No-git card line (1.4.1, CP9 L4): a cwd with no git
   that holds a manifest or agent contract now gets `card <path> (absent|present)`, keyed as
   `--card` keys it, instead of `card none`; the user's home, a folder with no manifest and the

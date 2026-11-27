@@ -380,6 +380,20 @@ class BuildShims(unittest.TestCase):
                       stack)
 
     # 1.3.1 C1: --where names the cwd repo's card, and Step 0 reads it before any repo survey.
+    # CP9 L4 (1.4.1): rule 3 fired only in a git work tree, so 8 of 15 no-git runs recorded `ask`
+    # and 2 stopped. A no-git folder with a manifest is a target (guide/01 §1: "legal"), and the
+    # same folder now gets --where's card line; the genprompt root and home still never count.
+    def test_rule3_takes_a_no_git_folder_with_a_manifest(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        step1 = " ".join(proto[proto.index("## Step 1"):proto.index("## Step 2")].split())
+        self.assertIn("3. cwd: the working directory, if inside a git work tree or a no-git folder "
+                      "with a manifest. Source = `cwd`.", step1)
+        self.assertIn("A cwd inside the genprompt root or home never counts unless named explicitly.",
+                      step1)
+        self.assertIn("4. Ask: nothing named and no usable cwd repo.", step1)
+        guide = " ".join((ROOT / "guide" / "01-target-profile.md").read_text(encoding="utf-8").split())
+        self.assertIn("A folder with no git or zero commits is legal", guide)
+
     def test_step0_reads_the_card_before_any_repo_survey(self):
         bs = load_build_shims()
         for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
