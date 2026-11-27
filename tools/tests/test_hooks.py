@@ -72,10 +72,11 @@ class Hooks(unittest.TestCase):
                  USERPROFILE=str(self.user), CLAUDE_PLUGIN_ROOT=ROOT.as_posix(),
                  PYTHONDONTWRITEBYTECODE="1")
         e.pop("GENPROMPT_HOOKS", None)
+        cwd = env.pop("_cwd", None)                       # a relative home resolves against this
         e.update(env)
         raw = data if isinstance(data, str) else json.dumps(data)
         p = subprocess.run([SH, str(HOOKS / "run.sh"), event], input=raw.encode("utf-8"),
-                           capture_output=True, env=e, timeout=60)
+                           capture_output=True, env=e, timeout=60, cwd=cwd)
         return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8", "replace")
 
     def register(self, sid: str = "s-pe", days_old: int = 0) -> dict:
@@ -410,6 +411,20 @@ class Hooks(unittest.TestCase):
             Path.read_text = real
         target.write_text("{not json", encoding="utf-8")
         self.assert_denied(self.send(self.carrier()), "cannot be read")
+
+    def test_an_unresolvable_home_still_blocks_a_registered_send_and_says_why(self):
+        # 1.7.0 rehearsal: ~other/gp cannot be resolved by Python (POSIX: no such user; Windows:
+        # the profile folder is not named after USERNAME, so ntpath gives up and pathlib raises).
+        # sh reads the value literally, finds this registration under it and hands over; the
+        # handler reports the home in one line and exits 1, and run.sh blocks the send (exit 2).
+        self.reg_dir = self.tmp / "~other" / "gp" / "teams" / "_registry"
+        self.register()
+        rc, out, err = self.send("plain text", GENPROMPT_HOME="~other/gp", USERNAME="someone",
+                                 _cwd=str(self.tmp))
+        self.assertEqual(rc, 2, (out, err))
+        self.assertIn("this send is blocked", err)
+        self.assertIn("genprompt home cannot be resolved", err)
+        self.assertNotIn("Traceback", err)
 
     def test_python_crash_in_registered_session_blocks(self):
         root = self.tmp / "broken-plugin"

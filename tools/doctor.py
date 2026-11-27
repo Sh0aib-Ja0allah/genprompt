@@ -39,8 +39,18 @@ def genprompt_home(env: dict | None = None) -> Path:
     need absolute paths. The ONE place a tool resolves the home (E-21): archive.py calls it too.
     Tests and probes set GENPROMPT_HOME to a sandbox; normal runs leave it unset."""
     raw = (os.environ if env is None else env).get("GENPROMPT_HOME", "").strip()
-    home = Path(raw).expanduser() if raw else Path.home() / ".genprompt"
+    try:
+        home = Path(raw).expanduser() if raw else Path.home() / ".genprompt"
+    except (RuntimeError, KeyError) as exc:            # pathlib: no home for that ~user, or none at all
+        source = f"GENPROMPT_HOME={raw!r}" if raw else "the user's home folder"
+        raise HomeError(f"genprompt home cannot be resolved from {source}; set GENPROMPT_HOME to an "
+                        "absolute folder") from exc
     return home if home.is_absolute() else home.resolve()
+
+
+class HomeError(RuntimeError):
+    """The genprompt home cannot be resolved (an unknown ~user, or no home folder at all). Every
+    caller reports it in one line and exits non-zero, instead of pathlib's traceback."""
 
 
 def user_home() -> Path | None:
@@ -53,7 +63,11 @@ def user_home() -> Path | None:
         return None
 
 
-GENPROMPT_HOME = genprompt_home()
+try:
+    GENPROMPT_HOME, HOME_ERROR = genprompt_home(), None
+except HomeError as _exc:
+    # Importing doctor never fails on the home: a tool that needs it reports HOME_ERROR in one line.
+    GENPROMPT_HOME, HOME_ERROR = Path("<unresolved genprompt home>"), _exc
 ARCHIVE = GENPROMPT_HOME / "generated-prompts"
 SHARDS = ARCHIVE / "by-repo"
 COMMANDS = HOME / "commands"
@@ -1650,6 +1664,12 @@ def main(argv: list[str]) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8")
+    scoped = {"--suite", "--archive"} & set(argv)
+    needs_home = (argv[:1] == ["--prompt"] or "--suggest-fixes" in argv
+                  or (not scoped and not set(argv) - {"--verbose"}) or "--archive" in scoped)
+    if HOME_ERROR is not None and needs_home:          # the archive lives under the home
+        say(f"ERROR  [home] {HOME_ERROR}")
+        return 1
     if argv and argv[0] == "--prompt":
         if len(argv) != 2:
             say("usage: doctor.py --prompt <archive file>")

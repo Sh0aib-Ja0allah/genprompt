@@ -2257,7 +2257,11 @@ def main(argv: list[str]) -> int:
         say("FAIL  input  --name is required")
         return EXIT_INPUT
     GUARD_STALE.clear()
-    c = Ctx(args)
+    try:
+        c = Ctx(args)
+    except doctor().HomeError as exc:                  # one line, never pathlib's traceback
+        say(f"FAIL  home   {exc}")
+        return EXIT_INPUT
     try:
         rc = COMMANDS[args.cmd](c)
     except Refused as exc:

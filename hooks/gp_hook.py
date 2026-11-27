@@ -296,7 +296,13 @@ def main(argv: list[str]) -> int:
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     doctor = load("genprompt_doctor_for_hook", ROOT / "tools" / "doctor.py")
     team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
-    home = doctor.genprompt_home()
+    try:
+        home = doctor.genprompt_home()
+    except doctor.HomeError as exc:
+        # One clear line for the user; exit 1, so run.sh's crash branch still blocks a send from
+        # a registered session (fail closed).
+        sys.stderr.write(f"genprompt send guard: {exc}.\n")
+        return 1
     # run.sh honours the home's switch only when it can tell Python's home; otherwise it lands
     # here, and the switch counts under the home Python uses (BU-46), as the status tables say.
     if team.guard_off(home):

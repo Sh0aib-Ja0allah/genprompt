@@ -91,6 +91,53 @@ class Helper(unittest.TestCase):
         self.assertEqual(DOC.ARCHIVE, DOC.GENPROMPT_HOME / "generated-prompts")
 
 
+def unresolvable(path_self):
+    """pathlib's own failure for a home it cannot find (POSIX: an unknown ~user; Windows only when
+    the profile folder is not named after USERNAME), forced so the test runs the same everywhere."""
+    if str(path_self).startswith("~"):
+        raise RuntimeError("Could not determine home directory.")
+    return path_self
+
+
+class UnresolvableHome(unittest.TestCase):
+    """1.7.0 rehearsal: an unresolvable home is one named error, reported in one line by every
+    caller, at import time too, instead of pathlib's traceback."""
+    BAD = {"GENPROMPT_HOME": "~nosuchuserxyz/gp"}
+
+    def test_genprompt_home_raises_one_named_error(self):
+        with mock.patch.object(Path, "expanduser", unresolvable):
+            with self.assertRaises(DOC.HomeError) as ctx:
+                DOC.genprompt_home(self.BAD)
+        self.assertIn("cannot be resolved from GENPROMPT_HOME='~nosuchuserxyz/gp'", str(ctx.exception))
+        self.assertIn("absolute folder", str(ctx.exception))
+
+    def test_importing_doctor_does_not_raise_and_keeps_the_error(self):
+        with mock.patch.dict(os.environ, self.BAD), mock.patch.object(Path, "expanduser", unresolvable):
+            doc = load(TOOLS / "doctor.py", "doctor_home_error_import")
+        self.assertIsInstance(doc.HOME_ERROR, doc.HomeError)
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, self.BAD), mock.patch.object(Path, "expanduser", unresolvable), \
+                contextlib.redirect_stdout(out):
+            code = doc.main(["--archive"])
+        self.assertNotEqual(code, 0)
+        self.assertEqual([ln for ln in out.getvalue().splitlines() if "cannot be resolved" in ln],
+                         [ln for ln in out.getvalue().splitlines() if ln.strip()])       # one line only
+
+    def test_archive_and_team_report_it_in_one_line(self):
+        for tool, argv in (("archive", ["--where"]),
+                           ("team", ["status", "--team", "Orchard", "--repo", "."])):
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, self.BAD), mock.patch.object(Path, "expanduser", unresolvable), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                mod = load(TOOLS / f"{tool}.py", f"{tool}_home_error")
+                code = mod.main(argv)
+            lines = [ln for ln in (out.getvalue() + err.getvalue()).splitlines() if ln.strip()]
+            self.assertNotEqual(code, 0, (tool, lines))
+            self.assertEqual(len(lines), 1, (tool, lines))
+            self.assertIn("cannot be resolved", lines[0], tool)
+            self.assertNotIn("Traceback", lines[0], tool)
+
+
 class OneResolver(unittest.TestCase):
     """No tool resolves the home on its own: Path.home(), expanduser() and the GENPROMPT_HOME
     variable appear in tools/*.py only inside doctor.genprompt_home() and doctor.user_home() (R11:

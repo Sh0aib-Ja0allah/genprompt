@@ -477,6 +477,14 @@ def main(argv: list[str]) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8")
+    try:
+        return run(argv)
+    except doctor.HomeError as exc:                     # one line, never pathlib's traceback
+        say(f"FAIL  home     {exc}")
+        return EXIT_ERRORS
+
+
+def run(argv: list[str]) -> int:
     if "--where" in argv:
         if argv != ["--where"]:
             say(USAGE)
