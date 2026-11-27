@@ -18,16 +18,21 @@ while :; do case "$G" in *[[:space:]]) G=${G%?};; *) break;; esac; done
 # USERPROFILE is used as Windows writes it: Git Bash's sh and dash read C:\... paths as they are,
 # and a cygpath call would cost every session a process start.
 UP=${USERPROFILE:-}
+UNSURE=""
 case "$G" in
   "") H1="$HOME/.genprompt"; H2=${UP:+"$UP/.genprompt"};;
   "~"|"~/"*) H1="$HOME${G#\~}"; H2=${UP:+"$UP${G#\~}"};;
+  # Python expands ~\ only on Windows (where USERPROFILE is set); elsewhere it is not sh's to guess.
+  "~\\"*) if [ -n "$UP" ]; then H1="$HOME/${G#\~\\}"; H2="$UP/${G#\~\\}"; else H1=$G; H2=""; UNSURE=1; fi;;
+  # Any other leading ~ (~user/...) is a home sh cannot tell: Python decides, and fails closed.
+  "~"*) H1=$G; H2=""; UNSURE=1;;
   *) H1=$G; H2="";;
 esac
-# The same folder twice (HOME=/c/Users/<you>, USERPROFILE=C:\Users\<you>) is one candidate. A shell whose
+# The same folder twice (HOME=/c/Users/<name>, USERPROFILE=C:\Users\<name>) is one candidate. A shell whose
 # test lacks -ef just keeps both, which is only slower.
 if [ -n "$H2" ] && { [ "$H2" = "$H1" ] || [ "$H1" -ef "$H2" ]; } 2>/dev/null; then H2=""; fi
-# One candidate is the home Python uses; with two, only Python knows which, so it decides.
-[ -z "$H2" ] && [ -e "$H1/hooks-off" ] && exit 0
+# One sure candidate is the home Python uses; with two, or an unsure one, Python decides.
+[ -z "$H2" ] && [ -z "$UNSURE" ] && [ -e "$H1/hooks-off" ] && exit 0
 IN=$(cat)
 
 ME=""
@@ -43,6 +48,9 @@ for H in "$H1" ${H2:+"$H2"}; do
   done
   [ -n "$ME" ] && break
 done
+# An unsure home may hold a registration sh cannot see: count it as one, so a send goes to Python
+# and every fail-closed branch below holds (the Reviewer's B-1 on BU-46).
+[ -n "$UNSURE" ] && ANY=1
 if [ -z "$ME" ]; then
   # Any `/<plugin>:prompt-engineer` line goes on: the handler reads the plugin's own name from
   # its manifest and decides, so a copy installed under another name still answers to its command.

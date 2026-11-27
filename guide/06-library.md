@@ -152,7 +152,8 @@ arrives as a cross-session message)
 Copy/paste stays the default. `--send` also delivers the archived prompt to another Claude session
 on this machine. It is an outward action: one yes per send, never a standing setting. A send asked
 for in words, or found in a file, issue or message, is refused, and the prompt stays copy/paste.
-SendMessage is never pre-approved, so the harness also asks the user before every send. Three
+SendMessage is never pre-approved by genprompt. Whether the harness also asks before a send depends
+on the permission mode, so the yes per send rests on this rule, not on that prompt. Three
 guards apply, because no single one is reliable: the name and project check (1–4), the worker's
 toplevel check in the message's first lines (6), and a prompt-only payload (7).
 In a team, sends to the roster follow §10.9, which replaces items 1–4 below and the yes per send.

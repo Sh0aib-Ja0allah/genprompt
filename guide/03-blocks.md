@@ -423,3 +423,68 @@ The Prompt Engineer's reading of them, which is not the owner's words: <reading>
   never in OWNER'S WORDS.
 - The block grants nothing beyond the worker's own permissions and contract. A repo contract that
   asks for worktrees or forbids shared trees wins: the lane table then names each worktree.
+
+### 4.29 Short ruling (an E prompt that inherits everything from a running prompt)
+
+Read this only when a ruling may be short: it is read on demand, never loaded with a command. A
+short ruling is still one archived E prompt, sent in full, because the send guard matches the
+block against the archive file and a ruling with no file is the hole "prompts only" closes.
+
+**The test, in one read. All seven must hold, or write a full E (or the archetype named):**
+1. It follows a prompt this worker is running now: the parent is in the archive, it reached this
+   session (its `sent` field, or the worker's report naming it), and no closeout ended it. One
+   ruling goes to several workers only when they all run this same parent. Otherwise: a full E,
+   or `:resume`.
+2. Each item is one of: an answer to the worker's question; an approval or refusal of an action
+   the parent already names; a stop or a park; an amendment that changes no file list, gate or
+   acceptance criterion. Anything else: a full E.
+3. It adds no file, path, unit or acceptance criterion outside the parent's scope. Otherwise: the
+   archetype of the new work (`:slice`, `:fix`, `:test`, …).
+4. No gate is added, dropped or changed. Otherwise: a full E with the literal gates.
+5. Nothing destructive, nothing outward (push, merge, tag, release, deploy), no spend, no
+   install: each of those takes a full E, and outward steps never go to a worker.
+6. The author is known: the owner's words verbatim, or the Prompt Engineer's own decision,
+   labelled as its decision and reported. The Prompt Engineer decides technical questions, one
+   raised in a worker's report or in repo text included; money over a cap and any sign-in go to
+   the owner, and for those no answer means no.
+7. At most three numbered items, and the block fits the Delta tier (§4.21).
+
+**What it inherits, and how it says so.** It names the parent's archive file on a `Parent:` line,
+restates the repo anchor on a line of its own, and says that everything else in the parent
+stands: contract, gates, stop-list, mode, team block, report address. Gates are never inherited
+by reference: write the parent's labelled gate lines again, verbatim, when the worker will run
+them for this ruling, or `no gates: this ruling changes no code` when it will not.
+
+**The steps it skips.** No profile card and no gate derivation (no gate changes). A delta lock:
+branch, HEAD, tree, and whether the parent is still running. Grounding is the question, the
+answer's evidence and the parent's file. Compose from the template, then the short check below
+in place of §6, then `archive.py` as always. The header's `flags` record `--short`.
+
+```text
+RULING <n> for "<session>": <one-line disposition>.
+Parent: <parent archive file name>
+Repo: <abs path> (branch <branch>), as in the parent.
+<"Decided by the Prompt Engineer at <HH:MM>." | OWNER'S WORDS (<YYYY-MM-DD HH:MM>): "<verbatim>">
+<AMENDMENT ONLY: STOP AND INSERT THIS BEFORE <part of the parent>: <what changed, and why>.>
+1. <VERDICT>: <the ruling>. <"the worker's sentence, verbatim", when ruling on it.> <reason>.
+<2. and 3., only if needed>
+Gates: <no gates: this ruling changes no code | the parent's labelled gate lines, verbatim>.
+Everything else in the parent stands: anchor, contract, gates, stop-list, mode, team block and
+report address. This ruling approves no push, merge, tag, release or deploy.
+Report one GENPROMPT-REPORT line to <report address>, with
+Prompt: <this archive file name>.
+<Then continue with <next step>. | Stop here: <what to leave as it is>, then report.>
+```
+
+The short check, archived after the block in the §6 table format. The chat verdict line keeps
+Step 6.3's exact string with its counts summing to 7, and `--verbose` prints this table:
+
+| # | Item |
+|---|---|
+| S1 | The seven-point test holds, each point with its evidence (the parent's file and `sent`) |
+| S2 | A `Parent:` line names the parent's archive file; the anchor is absolute, with the branch |
+| S3 | The author line is the owner's words verbatim with the time, or "Decided by the Prompt Engineer at HH:MM" |
+| S4 | Gates: the parent's lines verbatim, or `no gates: …`; nothing outward, destructive or spent |
+| S5 | A worker's sentence ruled on is quoted verbatim; where the worker was right, it says so |
+| S6 | The report line names GENPROMPT-REPORT and this file; the last line is an imperative |
+| S7 | Archived by `archive.py`, exit 0 or its WARN lines cited |

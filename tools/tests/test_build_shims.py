@@ -78,16 +78,18 @@ class BuildShims(unittest.TestCase):
 
     def test_only_the_four_utilities_hide_from_model_invocation(self):
         # E-02b: doctor, learn, history and profile stay typeable but leave the model's listing;
-        # every other command (help and all archetypes included) must stay visible.
+        # every other command (help and all archetypes included) must stay visible. BU-07 (T-13):
+        # the team command hides too, so only a typed command starts team mode.
         hidden = sorted(p.stem for p in (ROOT / "commands").glob("*.md")
                         if "\ndisable-model-invocation: true\n" in p.read_text(encoding="utf-8").split("\n---\n", 1)[0] + "\n")
-        self.assertEqual(hidden, ["doctor", "history", "learn", "profile"])
+        self.assertEqual(hidden, ["doctor", "history", "learn", "profile", "prompt-engineer"])
 
     def test_archive_grant_on_every_prompt_emitting_command_only(self):
         # E-04b: Step 6 archives through tools/archive.py, so every archetype shim and :auto may
-        # run it (python3 and python, quoted and unquoted); the utilities emit no prompt.
+        # run it (python3 and python, quoted and unquoted); the utilities emit no prompt. BU-07
+        # (T-14): the team kind archives every prompt it sends, so it carries the grant too.
         bs = load_build_shims()
-        expected = sorted([a[1] for a in bs.ARCHETYPES] + [bs.ENTRY])
+        expected = sorted([a[1] for a in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM])
         granted = []
         for p in (ROOT / "commands").glob("*.md"):
             fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
@@ -229,7 +231,7 @@ class BuildShims(unittest.TestCase):
         bs = load_build_shims()
         expected = {"plan": {"--split"}, "roadmap": {"--split"}, "review": {"--chat-only"},
                     "commit": {"--verify", "--pr"}, "security": {"--readonly-phase"},
-                    "perf": {"--readonly-phase"}, "next": {"--from"}}
+                    "perf": {"--readonly-phase"}, "next": {"--from"}, "approve": {"--short"}}
         own = {f for v in bs.CMD_FLAGS.values() for f in re.findall(r"--[a-z-]+", v)}
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         table = grammar.split("### Per-command modifiers", 1)[1].split("Auto-go", 1)[0]
@@ -414,8 +416,11 @@ class BuildShims(unittest.TestCase):
     # ListAgents and offer --send; no utility does. SendMessage is pre-approved nowhere, so the
     # harness asks before every send (review HIGH). Counts come from the table, not literals.
     def test_dispatch_grant_is_on_exactly_the_emitting_commands(self):
+        # BU-07 (T-15): the team kind carries ListAgents for its roll call, but sends to its roster
+        # under §10.9, not through --send.
         bs = load_build_shims()
         emitters = {r.cmd for r in bs.ARCHETYPES} | {bs.ENTRY}
+        team = {t.cmd for t in bs.TEAM}
         carriers = set()
         for path in sorted((ROOT / "commands").glob("*.md")):
             text = path.read_text(encoding="utf-8")
@@ -424,12 +429,15 @@ class BuildShims(unittest.TestCase):
             granted = {t.strip() for t in tools.split(",")}
             self.assertNotIn("SendMessage", text.split("\n---", 1)[0], path.name)
             if "ListAgents" in granted:
-                self.assertIn("[--send <session>]", hint, path.name)
+                if path.stem in team:
+                    self.assertNotIn("--send", hint, path.name)
+                else:
+                    self.assertIn("[--send <session>]", hint, path.name)
                 carriers.add(path.stem)
             else:
                 self.assertNotIn("--send", hint, path.name)
-        self.assertEqual(carriers, emitters)
-        self.assertEqual(len(carriers), len(bs.ARCHETYPES) + 1)
+        self.assertEqual(carriers, emitters | team)
+        self.assertEqual(len(carriers), len(bs.ARCHETYPES) + 1 + len(bs.TEAM))
         self.assertIn("--send", bs.FLAGS_RO)
 
     def test_investigate_excerpt_has_its_blocks(self):
@@ -567,6 +575,54 @@ class BuildShims(unittest.TestCase):
         code, out = run_tool(self.script, "--check", cwd=self.copy)
         self.assertEqual(code, 1, out)
         self.assertIn("H-commit.md: no [INSERT §4.14 …] line names GENPROMPT-REPORT", out)
+
+
+class TeamKind(unittest.TestCase):
+    """BU-07: /genprompt:prompt-engineer is a team kind, generated like every other command."""
+
+    def setUp(self):
+        self.bs = load_build_shims()
+        self.text = (ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8")
+        self.fm = self.text.split("\n---\n", 1)[0]
+
+    def test_team_row_generates_the_command(self):
+        self.assertEqual([t.cmd for t in self.bs.TEAM], ["prompt-engineer"])
+        exp = self.bs.expected()
+        self.assertEqual(exp[ROOT / "commands" / "prompt-engineer.md"], self.text)
+        for inc in ("PROTOCOL.md", "utilities/prompt-engineer.md", "archetypes/README.md"):
+            self.assertIn(f"\n@${{CLAUDE_PLUGIN_ROOT}}/{inc}\n", self.text, inc)
+        for grant in ("tools/archive.py", "tools/team.py", "tools/doctor.py"):
+            for py in ("python3", "python"):
+                self.assertIn(f"Bash({py} ${{CLAUDE_PLUGIN_ROOT}}/{grant}:*)", self.fm, grant)
+        self.assertTrue(self.fm.rstrip().endswith("ListAgents\ndisable-model-invocation: true"), self.fm[-80:])
+        for never in ("SendMessage", "AskUserQuestion", "Cron"):        # D-9
+            self.assertNotIn(never, self.fm, never)
+
+    def test_team_shim_has_where_step0(self):
+        # T-21: the team kind resolves the home through archive.py --where, as emitters do.
+        self.assertIn(f"First Bash call, alone and unchained: {self.bs.WHERE_CALL}.", self.text)
+        self.assertNotIn("`ls -d ~", self.text)
+
+    def test_team_shim_does_not_say_emits_no_prompt(self):
+        # T-12: the line utilities carry would contradict the spec.
+        self.assertNotIn("emits no worker prompt", self.text)
+        self.assertIn("Team command `/genprompt:prompt-engineer`: follow `utilities/prompt-engineer.md`.",
+                      self.text)
+
+    def test_team_command_hidden_from_model_invocation(self):
+        # T-13: only the owner's typed command starts team mode.
+        self.assertIn("\ndisable-model-invocation: true", self.fm)
+        self.assertIn("disable-model-invocation: true", self.bs.EXTRA_FM["prompt-engineer"])
+
+    def test_grammar_has_team_group(self):
+        # T-11, T-22: a "Team" block in the generated grammar, with --team on its line.
+        grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
+        region = grammar.split(self.bs.GRAMMAR_BEGIN, 1)[1].split(self.bs.GRAMMAR_END, 1)[0]
+        block = region.split("### Team\n", 1)[1]
+        line = next(ln for ln in block.splitlines() if ln.startswith("/genprompt:prompt-engineer"))
+        self.assertIn("[--team <name>]", line)
+        self.assertEqual(self.bs.TEAM_FLAG, "[--team <name>]")
+        self.assertIn("--team", load_tool("doctor").known_flags())
 
 
 if __name__ == "__main__":

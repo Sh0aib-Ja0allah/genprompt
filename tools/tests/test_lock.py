@@ -267,6 +267,27 @@ class ArchiveUnderLock(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(seen and seen[-1], f"the shard was not re-read under the lock: {seen}")
         self.assertEqual(len(self.rows()), 1)
+
+    def test_the_shard_row_check_reads_under_the_lock(self):
+        # Under load a parallel writer's write_text (truncate, then write) could be read half done
+        # by the row check after the lock was let go: "the row does not parse back", a false FAIL.
+        # Here any shard read outside the lock sees what such a read would: an empty file.
+        archive = load(TOOLS / "archive.py", "archive_check_lock_test")
+        lock = self.shard.with_name(self.shard.name + ".lock")
+        real = Path.read_text
+
+        def torn_outside_the_lock(path, *a, **k):
+            if path == self.shard and not lock.exists():
+                return ""
+            return real(path, *a, **k)
+
+        src = self.write_parts("checked")
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(Path, "read_text", torn_outside_the_lock), \
+                mock.patch.object(archive, "say", lambda *_a, **_k: None):
+            code = archive.main([src])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.rows()), 1)
         self.assertFalse(lock.exists())
 
     def test_a_busy_shard_lock_is_archived_with_errors_and_adds_no_row(self):

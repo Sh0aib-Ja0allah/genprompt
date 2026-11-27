@@ -11,8 +11,11 @@ With no argument: print, compactly:
 4. the utilities and modifiers from `guide/08-grammar.md`
 5. the common lifecycles line
 
-Wherever you show `--send <session>` or `:next --from <session>`, mark it EXPERIMENTAL (its
-hand-run checks follow after 1.3.0), and never recommend either as the default path.
+Wherever you show `--send <session>` or `:next --from <session>`, mark it EXPERIMENTAL, and never
+recommend either as the default path.
+
+Show `/genprompt:prompt-engineer` once, with the utilities, marked EXPERIMENTAL: one chat runs the
+worker chats you open and name, in bypass permission mode only. Never offer it as the default path.
 
 With a goal (`/genprompt:help I need to move from Drizzle to Supabase`):
 1. match the goal against the picker, and recommend one command (or an honest hybrid) with a

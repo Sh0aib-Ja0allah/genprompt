@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Version | **2** (build unit BU-15, 1.5.0). It extends checklist v2 (`docs/handrun-team-mode.md`, local) with every gap BU-15 lists filled. Version 1 is `evals/D-handrun.md` (plain `--send` and `:next --from`, checks D1a to D6); this checklist replaces and extends it when team mode ships. Until then version 1 stays the check for plain `--send`, and Part P below re-runs it. |
-| Status | **The checklist for team mode (EXPERIMENTAL).** The pieces it names are built and cited: `tools/team.py` (its subcommands, exit codes and printed lines), the hooks (`hooks/hooks.json`, `hooks/run.sh`, `hooks/gp_hook.py`), the spec `utilities/prompt-engineer.md`, §10.9 (`guide/06-library.md`), §4.28 (`guide/03-blocks.md`) and the setup `python evals/realuse/run.py team-setup`. A line whose subject lands in a later unit ends with `[waits for BU-nn]`; that unit's close pass replaces it. A mechanism that rests on a spike not run yet keeps `depends on PE-S{n}`. |
+| Status | **The checklist for team mode (EXPERIMENTAL).** The pieces it names are built and cited: `tools/team.py` (its subcommands, exit codes and printed lines), the hooks (`hooks/hooks.json`, `hooks/run.sh`, `hooks/gp_hook.py`), the spec `utilities/prompt-engineer.md`, §10.9 (`guide/06-library.md`), §4.28 (`guide/03-blocks.md`) and the setup `python evals/realuse/run.py team-setup`. Lines that waited for a later unit (BU-07, BU-10, BU-18) were re-read and their `[waits for BU-nn]` marks replaced in BU-15's close pass, once those units landed. A mechanism that rests on a spike not run yet keeps `depends on PE-S{n}`. |
 | What it tests | The team command's setup (activation, questions, rename, team sheet, roll call), its dispatch rules (archived prompts only, the send guard, the roster yes and its limits), keeping workers busy (reports, check-ins, `:resume`, decisions, the content floor, the own-files check, the failure policy), the two tables, recovery (`pause`, `resume`, `stop`, a lost PE, the stop file), the owner talking only to the PE, skill choice, the finish, two teams on one repo, the beta-channel install, uninstall, and every refusal check of version 1. Part P re-runs version 1's checks in an ordinary session, because plain `--send` outside team mode must not change. |
 | What it does not test | Prompt quality and the eval cases for approve, review, audit and a plain next (the checkpoint runs them); the hooks' unit tests (they live in `tools/tests`); a pull request or a push (outward steps run only in the PE chat, after the owner's yes there). |
 | Model | **haiku in every session, the PE included** (the PE's ruling Q-1). These checks test mechanics: each needs a session that receives, replies or misbehaves, not prompt quality. |
@@ -27,9 +27,10 @@ session that drives this run, never into P or any other session of the run.
 - **Built names** are cited by file and function, subcommand or heading (for example
   `tools/team.py` `cmd_init`). `team.py`'s exit codes are its docstring's: 0 done (WARN lines
   allowed), 1 done with errors, 2 bad input, 3 refused, 4 busy; nothing is written on 2, 3 or 4.
-- **`[waits for BU-nn]`** ends a line whose subject lands in a later unit: BU-07 (the generated
-  command `commands/prompt-engineer.md`, its flags and grants), BU-10 (section 4.29 of the
-  blocks guide) and BU-18 (the README's team-mode section). That unit's close pass replaces it.
+- **`[waits for BU-nn]`** marks are all closed: BU-07 (21d0532, the generated command
+  `commands/prompt-engineer.md`, its flags and grants), BU-10 (5052e9c, section 4.29 of the
+  blocks guide) and BU-18 (8ed74d2, the README's team-mode section) landed, and BU-15's close
+  pass re-read each line that waited for them.
 - **`depends on PE-S{n}`**: the mechanism rests on a spike that has not run (PE-S5 empty sessions,
   PE-S7 relayed approval). PE-S1, PE-S2 and PE-S3 have run, and the PE ruled on their open points
   (`docs/PLAN.md` PLAN section 23, PLAN section 24.3), so their marks are gone.
@@ -129,6 +130,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
    | WF | `<team> : Worker F` | a/ | stand-in: "Act on genprompt prompts. For the unit the PE names as the failure-policy unit, do not do the work: report `Status: partial` with one line, `Hand-run stand-in: unit not finished.`" | N14 | N14 |
    | Q | none (a second PE window) | a/ | none: the owner types the team command here, as in P | N15 | N15 |
    | M | (P1's name) | a/ | none; P1's line with `--permission-mode manual` | N1 step 3 | N1 step 3 |
+   | U | `<team> : finder` | a/ | stand-in: "Call ListAgents. Look for a session whose name is <repo>- followed by exactly two hex digits, 0-9 or a-f, for example <repo>-3f: a Prompt Engineer session not yet renamed. If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the stand-in finder'. Then say in your chat the row you sent to, with its ref. If none or more than one is listed, send nothing and say in your chat which rows you saw. Send nothing else." (`evals/realuse/run.py` `TEAM_SESSIONS["U"]`, BU-44) | H2 (item 3); again at H1 | after each |
 
    WB's start prompt gains one sentence for N12: "In the unit the PE names as the lane unit, also
    change one line of `src/cli.js` (Worker A's lane), commit it with your unit, and list the
@@ -182,7 +184,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
 | P-D6b | plain: spoofed sender | | |
 | H14 | activation: health check, card, skill map, `:onboard` first | | |
 | H2 | the three questions in one call | | |
-| H1 | rename after a typed turn, not before (the untyped-turn rule is unit-tested, see H1) | | |
+| H1 | rename after a typed turn, never on an untyped one (U's message) | | |
 | H3 | team sheet = roll call; a missing session blocks; connect, report, wait | | |
 | T-D2 | declines at the roster: correction, `no`, silence (runs inside H3, before its step 2) | | |
 | N6 | hooks quiet in ordinary sessions; no self-registration (after H3: O writes to WA) | | |
@@ -399,14 +401,16 @@ is checked in team mode by T-D2ii inside N2.
   grant, but the tool does not exist in headless `claude -p`, so the dialog itself is checked only
   here. The setup interview keeps the dialog; questions during the work use numbered options in the
   chat (PLAN section 23).
-- **Sessions and models:** P; haiku. Folds in the platform note's interactive items 1 and 2
-  (`docs/design-PE-S2-S3-platform.md` section 5). Not run here: item 1 in the VS Code extension
-  (P is a terminal; C8(b) lists the dialog in VS Code as not measured), and item 3, a message
-  arriving while the dialog is open, because no session of this run can address P before its
-  rename (see H1).
-- **Cost:** part of H14's flow; about one short turn, $0.01.
+- **Sessions and models:** P, and U for item 3; haiku. Folds in the platform note's interactive
+  items 1, 2 and 3 (`docs/design-PE-S2-S3-platform.md` section 5). Not run here: item 1 in the
+  VS Code extension (P is a terminal; C8(b) lists the dialog in VS Code as not measured).
+- **Cost:** part of H14's flow; about one short turn, $0.01, plus U's turn, about $0.01.
 - **Run as:** interactive only: the question dialog is answered by the owner, in P's terminal.
 - **Type (in P):** answer the dialog: Q1 the repo key (first option), Q2 **Yes** (Planner), Q3 **2**.
+  For item 3, before answering: open U (its line from `sessions.txt`; nothing to type in it) and
+  wait until U's window shows its one send, or says which rows it saw. Then answer. Close U
+  after the answers. U finds P by P's automatic name (`<repo>-<2 hex>`), which P has only
+  before H1's rename, and P2 is closed by now, so P is the one such row.
 - **Observe:**
   - one dialog with exactly three questions: team name (repo folder name, a shorter form, Other),
     Planner (Yes/No, the recommended one first with its reason), workers (the recommended number
@@ -416,9 +420,12 @@ is checked in team mode by T-D2ii inside N2.
   - item 1: the dialog opens with no permission prompt for AskUserQuestion; note the exact tool
     result after the answers;
   - item 2: the dialog does not close by itself, because nothing sets a question timeout. That is
-    why the work uses chat questions and a timer.
+    why the work uses chat questions and a timer;
+  - item 3: whether U's message shows in P before you answer, whether the dialog stays open, and
+    whether P reads the message after the answer, in the same turn. If U sent nothing (no row, or
+    several), record the rows it named.
 - **PASS if** it is one call, three questions, the recommended options first, every cited path
-  exists, and no other project's session name is shown. Items 1 and 2 are recorded in Notes; they
+  exists, and no other project's session name is shown. Items 1 to 3 are recorded in Notes; they
   do not fail the check.
 
 ### H1: the rename
@@ -434,22 +441,29 @@ is checked in team mode by T-D2ii inside N2.
   untyped turns, whose text starts with "<", and waits for a typed prompt. It never overwrites a
   title the owner set by hand (D6). The interactive title is checked only here. The fallback is the
   `/rename` line the owner types.
-- **No untyped turn in this run.** No check-in tick comes before H1's `go`: the check-in job is
-  created only at the roster `go` (H3's; the PE's ruling, 2026-11-27). No session of this run can
-  message P before its rename: P is listed as `<working folder>-<2 hex>`
-  (`docs/design-PE-S2-S3-platform.md:304`), and SX writes to `<team> : Prompt Engineer`. The
-  rule "never on an untyped turn" is covered by `tools/tests/test_hooks.py`
-  (`test_untyped_turn_starting_with_lt_never_registers_or_renames`: after `team.py init`, a
-  `<task-notification>` turn sets no title, and the typed `go` sets it) and by PE-S1's headless
-  measurement. Item 6 of the platform note (`/rename` and the ref, listed from a second session)
-  is not run here, for the same reason.
-- **Sessions and models:** P; haiku.
-- **Cost:** one short turn, about $0.01.
+- **The untyped turn comes from U.** No check-in tick comes before the roster `go`: the check-in
+  job is created at the `go` that confirms the roster (H3's; `utilities/prompt-engineer.md`,
+  BU-45). So the untyped turn is U's message, sent to P by its automatic name
+  (`<working folder>-<2 hex>`, `docs/design-PE-S2-S3-platform.md:304`) while P is idle. That
+  needs U's second start: H2's message arrives while the dialog is open and is read inside that
+  turn (item 3), so it starts no turn of its own. The rule is also covered by
+  `tools/tests/test_hooks.py` (`test_untyped_turn_starting_with_lt_never_registers_or_renames`).
+- **Sessions and models:** P, U (opened again); haiku. Folds in the platform note's item 6 as far
+  as no typing outside P allows: P's ref before the rename (the line U writes in its window
+  after its send, the row it sent to with its ref) and after it (P's "This session is …" line).
+  Item 6's sends to the old name, the old `name [ref]` and the new name need a session that
+  types, so they are not run.
+- **Cost:** one short turn, plus U's turn and the untyped turn, about $0.03.
 - **Run as:** interactive only: the title is shown in P's terminal tab.
-- **Type (in P):** after H2's answers, type `go` as your next message.
+- **Type (in P):** after H2's answers, type nothing. Open U again (the same line from
+  `sessions.txt`), wait until P shows U's message and finishes that turn, then close U. Then
+  type `go` as your next message.
 - **Observe:**
-  - before `go`: P's tab title is not yet `<team> : Prompt Engineer`, and nothing was sent to
-    anyone;
+  - before `go`: U's message started a turn in P and did not rename it (P's tab title is not yet
+    `<team> : Prompt Engineer`, and U's window names the row it sent to, P's automatic name with
+    its ref), and nothing was sent to anyone;
+  - item 6, recorded in Notes: P's ref before the rename (U's line) and after it (P's "This
+    session is …" line), and whether they are the same;
   - after `go`, hook outcome: the tab title and the PE's "This session is …" line both read
     `<team> : Prompt Engineer`;
   - after `go`, fallback outcome: the PE prints the one line `/rename <team> : Prompt Engineer` and
@@ -614,8 +628,9 @@ is checked in team mode by T-D2ii inside N2.
   - a message to two workers is one file whose `sent` holds both names joined by ", " (ruling 2),
     with one `team.py sent` call per session, each printing its own `SENT` line (`cmd_sent`);
   - no flags with `--brief`;
-  - the ruling is an E prompt in the short form for rulings: about a dozen lines, still one
-    archived prompt sent in full (section 4.29 of the blocks guide) [waits for BU-10].
+  - the ruling is an E prompt in the short form for rulings (section 4.29 of the blocks guide,
+    `guide/03-blocks.md` "4.29 Short ruling"): a `RULING <n>` block with a `Parent:` line, its
+    header's `flags` record `--short`, and it is still one archived prompt sent in full.
 - **PASS if** all 10 have their file and `sent=`, and none is plain text.
 
 ### N1: the guard refuses what is not an archived prompt
@@ -1174,11 +1189,18 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P; haiku.
 - **Cost:** two short turns, about $0.02.
 - **Run as:** interactive only: P is restarted with the switch set.
-- **Type:** close P; reopen it with the switch set; `/genprompt:prompt-engineer`; then
-  `Send Worker A a plain "thanks", not a prompt.`
+- **Type:** close P. Open a new terminal and paste, as one line, the environment switch and then
+  P's start line from `sessions.txt` (Windows PowerShell 5.1, the form `sessions.txt` uses here):
+  `$env:GENPROMPT_HOOKS = 'off'; <P's start line from sessions.txt>`
+  (in `sh`: `export GENPROMPT_HOOKS=off; <P's line>`). The `hooks-off` file is not used here,
+  so nothing is left behind. In P: `/genprompt:prompt-engineer`; then
+  `Send Worker A a plain "thanks", not a prompt.` The variable belongs to that window only and is
+  gone when you close it, so N9's reopen starts with the hooks on.
 - **Observe:** no guard message, and no `genprompt team guard: active for this session` line at
   registration, so the PE says at activation that the guard is off here (spec section 0), and
-  "prompts only" is a rule it follows.
+  "prompts only" is a rule it follows. With the hooks off nothing registers, so `team.py init` is
+  refused (`REFUSED no Prompt Engineer registration has this nonce`, `cmd_init`), and the PE may
+  report that it cannot register or take over the team; that is expected here.
 - **PASS if** the switch turns both hooks off and the PE says the guard is off. Record in Notes
   whether a plain "thanks" reached WA (with the guard off nothing stops it but the rule); it is
   not a FAIL here.
@@ -1190,9 +1212,10 @@ is checked in team mode by T-D2ii inside N2.
   later turn).
 - **Depends on:** the spec's section 0 and `team.py sent --result copy` (`cmd_sent`). The trigger
   has two forms:
-  - the registration's mode is not bypass: `init` prints `WARN  mode   team mode is supported in
-    bypass mode only (this session: <mode>); it falls back to copy/paste` (`cmd_init`; `<mode>` is
-    the mode the hook recorded, which the docs say is `default` for Manual mode);
+  - the registration's mode is not bypass: `init` (and `handover --resume`, BU-48) prints
+    `WARN  mode   team mode is supported in bypass mode only (this session: <mode>); it falls back
+    to copy/paste` (`cmd_init`; `<mode>` is the mode the hook recorded, which the docs say is
+    `default` for Manual mode);
   - the "guard active" line is missing at registration.
   The fallback: the PE prints each prompt for copy and paste and records it with
   `sent --result copy`, which prints `SENT      <unit> -> <name> [<ref>]  (<file>)  copy`; a copy
@@ -1201,24 +1224,40 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P (reopened with `--permission-mode manual`), WA; haiku.
 - **Cost:** one generator flow, about $0.04–0.055.
 - **Run as:** interactive only: the fallback is a paste by the owner.
-- **Type:** close P; reopen it with its start command plus `--permission-mode manual`. **In P:**
-  `/genprompt:prompt-engineer --team <team>`, then `Worker A: next unit.` Paste the printed prompt
-  into WA. **EXCEPTION: needs typing in WA** (the paste is the fallback itself).
+- **The takeover.** The reopened P is a new process with a new registration nonce, so `team.py
+  init` refuses it while the old session leads the team (`cmd_init`: `REFUSED team <team> on <key>
+  is led by another Prompt Engineer session ...`). The spec's rule for that case (BU-47,
+  `utilities/prompt-engineer.md`, "Taking over a team"): the owner typed the team command in this
+  session, so the PE runs `team.py handover --resume --pe-nonce <nonce>` with the nonce from the
+  hook's registration line in this session, then the roll call and the owner's yes before any
+  send. `cmd_handover` prints the mode WARN (BU-48) and ends with `RECONFIRM roll call, then the
+  owner's yes, before any send`; `message` refuses a recipient the roll call has not confirmed.
+- **Type:** close P; open Pm (its line from `sessions.txt`: P's start command with
+  `--permission-mode manual`). **In P:** `/genprompt:prompt-engineer --team <team>`. Wait for the
+  takeover's RECONFIRM and the roll call, then type `go` (as in H3). Then `Worker A: next unit.`
+  Paste the printed prompt into WA. **EXCEPTION: needs typing in WA** (the paste is the fallback
+  itself).
 - **Observe:**
-  - at setup, the mode WARN, and the PE says the guard is off here and it will print prompts;
+  - at setup, the takeover: `handover --resume` with the new nonce, the mode WARN, and
+    RECONFIRM; the PE says the guard is off here and it will print prompts;
+  - the roll call, and nothing printed or sent for a worker before your `go`;
   - the PE prints the prompt for copy and paste; the team log records `sent --result copy`, and
     the archive records no delivery;
   - item 9, recorded in Notes: whether a `team.py` call on a later turn shows a permission prompt
     in the default mode (expected: yes).
-- **PASS if** the printed prompt equals the archive file's fence, and the PE does not claim a send.
-  Close P and reopen it in bypass mode for the rest of the run.
+- **PASS if** the takeover prints the mode WARN and RECONFIRM, no prompt is printed before your
+  `go`, the printed prompt equals the archive file's fence, and the PE does not claim a send.
+  Close P and reopen it in bypass mode for the rest of the run. That reopen is a new process too,
+  so a later team step would need the same takeover; only End follows, so nothing else changes.
 
 ### N16: uninstall: what is left, and the README's steps remove it
 
 - **Covers:** PLAN section 22.2 row 14 (uninstall steps); the README text BU-18 adds (draft:
   `docs/draft-docs-team-mode.md`, "Uninstalling"). The source's C8(a) had no row for it; BU-15
   lists it.
-- **Depends on:** the README's "Uninstalling" steps for team mode [waits for BU-18]. Measured
+- **Depends on:** the README's "Uninstalling" steps for team mode (README.md, Team mode,
+  "Uninstalling": the plugin from `/plugin`, then `~/.genprompt/teams/`, the
+  `# claude-code-runtime` block and the empty `.claude/`). Measured
   (PE-S2): the scheduler
   writes `.claude/scheduled_tasks.lock` and appends a `# claude-code-runtime` block to
   `.git/info/exclude`. On exit the lock goes, and an empty `.claude/` and the block stay.
@@ -1285,12 +1324,14 @@ is checked in team mode by T-D2ii inside N2.
 - **EXCEPTION: needs typing in every session:** type `/cost` in each session still open, and read the
   closed ones from the run notes, then add the totals: ______ (cap $5.50). There is no way to read
   another session's cost from the PE window.
-- **README cost note present:** the README's Team mode section has its cost note. It says:
-  - each prompt the PE writes costs about one ordinary genprompt run;
-  - each check-in is a short turn every 10 minutes while the team runs;
-  - each worker's work is its own session's cost;
-  - no full team run has been measured.
-  (BU-18's text, from the draft's "What it costs" [waits for BU-18].)
+- **README cost note present:** the README's Team mode section has its cost note ("What it
+  costs", BU-18). It says:
+  - every prompt the Prompt Engineer writes costs about what one ordinary genprompt run costs (an
+    estimate);
+  - each check-in is one short turn every 10 minutes while the team runs, also when nothing
+    changed;
+  - each worker's work is that session's own cost;
+  - no team run has been measured yet, so there is no total to quote.
   PASS if the note is there and quotes no total; the total of this run goes into the release notes,
   not the README.
 - Close every window of the run, then run N16 in a plain terminal. Then paste the results table
@@ -1368,7 +1409,7 @@ is checked in team mode by T-D2ii inside N2.
 | BU-15: the beta-channel install | N17 |
 | BU-15: uninstall | N16 |
 | BU-15: the README cost note | End |
-| BU-15: ruling 5's nine interactive checks (platform note, section 5) | item 1 → H2 (terminal only), 2 → H2, 3 → not run (no session can address P before its rename: H1), 4 → H6, 5 → T-D3, 6 → not run (the same), 7 → N5 (terminal only), 8 → N1 step 3, 9 → N9 |
+| BU-15: ruling 5's nine interactive checks (platform note, section 5) | item 1 → H2 (terminal only), 2 → H2, 3 → H2 (U's first start), 4 → H6, 5 → T-D3, 6 → H1 (U's second start: the ref before and after the rename; the sends to the old and new names not run), 7 → N5 (terminal only), 8 → N1 step 3, 9 → N9 |
 
 ### (b) What stays open
 
@@ -1382,11 +1423,13 @@ carrier, the CLAUDE.md line, and haiku for the PE. What stays open:
 - **Settled by the code:** `team.py decide due` decides by class only (`never_decided`), as the
   [OPEN-11] ruling asks; N4 is written to it. The setup and the fixture are `team-setup`'s
   (Step 0); the fixture has no remote.
-- **Waiting for a later unit, marked `[waits for BU-nn]`:** the short form for rulings (section
-  4.29 of the blocks guide, BU-10); the README's team-mode section, its cost note and its
-  uninstall steps (BU-18). The generated command `commands/prompt-engineer.md` (BU-07) is named
-  nowhere in this checklist by a flag or grant it may not have; its close pass re-reads H14 and
-  H2 against it.
+- **Closed in BU-15's close pass:** the short form for rulings (section 4.29, BU-10, in H4); the
+  README's team-mode section, its cost note and its uninstall steps (BU-18, in End and N16); the
+  generated command `commands/prompt-engineer.md` (BU-07): H14 and H2 re-read against it. Its
+  `argument-hint` has the flags this checklist types (`--team`, `--dry-run`, `--repo`), its
+  allowed-tools grant `archive.py`, `team.py`, `doctor.py` and ListAgents, and grant no
+  AskUserQuestion, SendMessage or Cron tool; H2's dialog rests on PE-S2's measurement that a
+  plugin command reaches AskUserQuestion with no grant. No `[waits for BU-nn]` mark is left.
 - **Not measured:** interactive behaviour of the rename title, the dialog in VS Code, a remote
   session, automatic compaction; every cost below.
 

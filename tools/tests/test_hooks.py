@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import ROOT  # noqa: E402
@@ -72,10 +73,11 @@ class Hooks(unittest.TestCase):
                  USERPROFILE=str(self.user), CLAUDE_PLUGIN_ROOT=ROOT.as_posix(),
                  PYTHONDONTWRITEBYTECODE="1")
         e.pop("GENPROMPT_HOOKS", None)
+        cwd = env.pop("_cwd", None)                       # a relative home resolves against this
         e.update(env)
         raw = data if isinstance(data, str) else json.dumps(data)
         p = subprocess.run([SH, str(HOOKS / "run.sh"), event], input=raw.encode("utf-8"),
-                           capture_output=True, env=e, timeout=60)
+                           capture_output=True, env=e, timeout=60, cwd=cwd)
         return p.returncode, p.stdout.decode("utf-8"), p.stderr.decode("utf-8", "replace")
 
     def register(self, sid: str = "s-pe", days_old: int = 0) -> dict:
@@ -366,6 +368,45 @@ class Hooks(unittest.TestCase):
     def test_a_tilde_genprompt_home_resolves_as_doctor_does(self):
         self.register_in(self.user / "gp-tilde")                # doctor expands ~ to the user's home
         self.assert_denied(self.send_as(None, self.user, self.user, GENPROMPT_HOME="~/gp-tilde"),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    @unittest.skipUnless(WINDOWS, "Python expands ~\\ only on Windows (ntpath)")
+    def test_a_tilde_backslash_genprompt_home_resolves_as_doctor_does(self):
+        # BU-46, the Reviewer's B-1: ~\gp is USERPROFILE\gp to Python; run.sh took it literally,
+        # found no registry and let the send through.
+        self.register_in(self.user / "gp")
+        self.assert_denied(self.send_as(None, self.user, self.user, GENPROMPT_HOME="~\\gp"),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    def test_any_other_leading_tilde_reaches_python(self):
+        # ~other/gp: ntpath maps it beside USERPROFILE, posixpath leaves an unknown user literal;
+        # run.sh cannot tell, so it hands the send to Python, which decides with its own home.
+        # A profile folder named after its user, as Windows lays them out, so ntpath maps ~other to
+        # a sibling folder (it gives up otherwise); everything stays in the temp dir.
+        prof = self.tmp / "profiles" / "someone"
+        prof.mkdir(parents=True)
+        env = {"HOME": str(prof), "USERPROFILE": str(prof), "USERNAME": "someone"}
+        doctor = load("doctor_for_tilde", ROOT / "tools" / "doctor.py")
+        cwd = os.getcwd()
+        try:
+            os.chdir(self.tmp)
+            with mock.patch.dict(os.environ, env):
+                home = doctor.genprompt_home({"GENPROMPT_HOME": "~other/gp"})
+        except RuntimeError:                              # pathlib: no home for that user
+            home = None
+        finally:
+            os.chdir(cwd)
+        result = self.send_as(None, prof, prof, GENPROMPT_HOME="~other/gp", _cwd=str(self.tmp),
+                              USERNAME="someone")
+        if home is None:
+            # Python itself cannot resolve the home: its crash is blocked by run.sh, fail closed.
+            self.assertEqual(result[0], 2, result)
+            self.assertIn("this send is blocked", result[2])
+            return
+        self.assertTrue(str(home).startswith(str(self.tmp.resolve())), home)
+        self.register_in(home)
+        self.assert_denied(self.send_as(None, prof, prof, GENPROMPT_HOME="~other/gp", _cwd=str(self.tmp),
+                                        USERNAME="someone"),
                            "there is no confirmed roster for this Prompt Engineer session yet")
 
     @unittest.skipUnless(WINDOWS, "HOME and USERPROFILE name one home elsewhere")

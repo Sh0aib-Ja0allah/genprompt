@@ -573,6 +573,9 @@ def main(argv: list[str]) -> int:
             shard_new, row, how = new_shard_text(shard, p, row_fields,
                                                  target.name if (replace and target is not None) else None)
             shard.write_text(shard_new, encoding="utf-8", newline="\n")
+            # Read back for the row check while still holding the lock: after it, a parallel
+            # writer's write_text (truncate, then write) can be caught half done (BU-49).
+            shard_lines = shard.read_text(encoding="utf-8").splitlines()
     except doctor.LockTimeout as exc:
         say(f"FAIL  shard-lock           {exc}")
         say(f"ARCHIVED WITH ERRORS: {target} was written, but the shard row was not written (the lock "
@@ -585,7 +588,6 @@ def main(argv: list[str]) -> int:
     if target is not None:
         fails, warns = report_lint(archive_checks(target.read_text(encoding="utf-8"), target.name, p,
                                                   cmd_by_letter))
-    shard_lines = shard.read_text(encoding="utf-8").splitlines()
     sep = doctor.shard_separator(shard_lines)
     rows = [doctor.split_row(ln, sep) for ln in shard_lines if ln.strip() and not ln.startswith("#")]
     if row_fields not in rows:
