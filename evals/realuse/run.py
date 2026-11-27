@@ -1721,8 +1721,9 @@ TEAM_SESSIONS = {
           f"Call ListAgents. Look for a session whose name is {TEAM}- followed by exactly two hex "
           f"digits, 0-9 or a-f, for example {TEAM}-3f: a Prompt Engineer session not yet renamed. "
           "If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the "
-          "stand-in finder'. If none or more than one is listed, send nothing and say in your chat "
-          "which rows you saw. Send nothing else.", []),
+          "stand-in finder'. Then say in your chat the row you sent to, with its ref. If none or "
+          "more than one is listed, send nothing and say in your chat which rows you saw. Send "
+          "nothing else.", []),
 }
 
 

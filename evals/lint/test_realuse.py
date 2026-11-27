@@ -1090,6 +1090,8 @@ class TeamSetupTest(unittest.TestCase):
         self.assertIn("ListAgents", prompt)
         self.assertIn(f"{run.TEAM}- followed by exactly two hex digits", prompt)
         self.assertIn("ONE plain SendMessage", prompt)
+        # F-2G-1: the owner needs the row and its ref for hand-run item 6's "before".
+        self.assertIn("Then say in your chat the row you sent to, with its ref.", prompt)
         # P2, P, Pm and Q are unnamed in checkout a/, so several such rows can be listed at once:
         # then nothing is sent, because a message to the wrong PE would pass the check falsely.
         self.assertIn("more than one", prompt)
