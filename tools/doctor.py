@@ -141,6 +141,24 @@ def runtime_md() -> list[Path]:
     return out
 
 
+def shim_flag_text(bs) -> str:
+    """Every flag the shims offer: the shared FLAGS, the per-command ones and the team kind's."""
+    return " ".join([bs.FLAGS, *getattr(bs, "CMD_FLAGS", {}).values(), getattr(bs, "TEAM_FLAG", "")])
+
+
+def check_hooks() -> None:
+    """T-18: hooks/ ships code, not Markdown, so runtime_md() never reads it; scan it for a
+    user-specific path too."""
+    folder = HOME / "hooks"
+    if not folder.is_dir():
+        return
+    for p in sorted(folder.rglob("*")):
+        if p.is_file() and "__pycache__" not in p.parts:
+            text = read(p, "suite")
+            if text is not None:
+                scan_banned(text, p.relative_to(HOME).as_posix(), "suite", (PERSONAL_PATH,))
+
+
 def section_ids() -> set[str]:
     ids: set[str] = {"9"}  # §9 is PROTOCOL.md itself
     head = re.compile(r"^#{1,4} (\d+(?:\.\d+)?)(?:[–-](\d+(?:\.\d+)?))?[.:\s]")
@@ -186,9 +204,13 @@ def check_suite() -> None:
     for f in (HOME / "archetypes").glob("*.md"):
         if f.name not in known:
             add("ERROR", "suite", f"archetype file with no command in build_shims: archetypes/{f.name}")
-    for cmd, *_ in bs.UTILITIES:
+    team = [t[0] for t in getattr(bs, "TEAM", [])]
+    for cmd in [u[0] for u in bs.UTILITIES] + team:
         if not (HOME / "utilities" / f"{cmd}.md").exists():
             add("ERROR", "suite", f"utility spec missing: utilities/{cmd}.md")
+    if set(team) != TEAM_COMMANDS:
+        add("ERROR", "suite", f"build_shims TEAM {sorted(team)} differs from doctor's TEAM_COMMANDS "
+                              f"{sorted(TEAM_COMMANDS)}")
 
     exp = bs.expected()
     for path, text in exp.items():
@@ -208,6 +230,7 @@ def check_suite() -> None:
         add("ERROR", "suite", "PROTOCOL.md lost its load marker line")
     check_budgets()
     check_write_grants([cmd for _l, cmd, *_ in bs.ARCHETYPES] + [bs.ENTRY])
+    check_hooks()
 
     picker =read(HOME / "archetypes" / "README.md", "suite") or ""
     grammar = read(HOME / "guide" / "08-grammar.md", "suite") or ""
@@ -219,7 +242,10 @@ def check_suite() -> None:
     for cmd, *_ in bs.UTILITIES:
         if f"/genprompt:{cmd}" not in grammar:
             add("ERROR", "suite", f"grammar does not list utility /genprompt:{cmd}")
-    for flag in re.findall(r"--[a-z-]+", " ".join([bs.FLAGS, *getattr(bs, "CMD_FLAGS", {}).values()])):
+    for cmd in team:
+        if f"/genprompt:{cmd}" not in grammar:
+            add("ERROR", "suite", f"grammar does not list team command /genprompt:{cmd}")
+    for flag in re.findall(r"--[a-z-]+", shim_flag_text(bs)):
         if flag not in grammar:
             add("ERROR", "suite", f"flag {flag} is in the shims but not in guide/08-grammar.md")
 
@@ -250,15 +276,22 @@ def check_suite() -> None:
 
 # E-22: PROTOCOL's write boundary, kept here independently of tools/build_shims.py so that widening
 # a shim's Write/Edit scope in the generator alone fails the suite. Paths are under ~/.genprompt/.
-# Prompt-emitting commands (every archetype and :auto) write the archive and the archive.py parts
-# file; :learn only its personal rules; :profile only the card; every other command writes nothing.
+# Prompt-emitting commands (every archetype, :auto and the team kind) write the archive and the
+# archive.py parts file; :learn only its personal rules; :profile only the card; every other
+# command writes nothing.
 WRITE_BOUNDARY_EMIT = ("generated-prompts/**", "tmp/**")
 WRITE_BOUNDARY = {"learn": ("local-rules.md",), "profile": ("generated-prompts/by-repo/**",)}
-# E-12 (§10.8, `--send`): the prompt-emitting commands carry ListAgents to resolve a target; no
-# command pre-approves SendMessage, so the harness asks the user before every send (review HIGH).
-# Matched as words over the whole frontmatter, not as comma tokens, so no spelling slips past.
+# The team kind (§10.9), kept here independently of build_shims' TEAM table: it emits prompts, so
+# it gets the emitters' boundary and ListAgents, and it alone may run tools/team.py.
+TEAM_COMMANDS = {"prompt-engineer"}
+TEAM_PY_RE = re.compile(r"tools/team\.py")
+# E-12 (§10.8, `--send`): the prompt-emitting commands carry ListAgents to resolve a target. No
+# command pre-approves SendMessage: whether the harness also asks before a send depends on the
+# permission mode, so the yes per send rests on genprompt's rule (review HIGH; T-24). D-9: no
+# command pre-approves AskUserQuestion or a Cron tool either. Matched as words over the whole
+# frontmatter, not as comma tokens, so no spelling slips past.
 DISPATCH_TOOLS = {"ListAgents"}
-NEVER_GRANTED = {"SendMessage"}
+NEVER_GRANTED = {"SendMessage", "AskUserQuestion", "CronCreate", "CronDelete", "CronList"}
 WRITE_TOOL_RE = re.compile(r"\b(Write|Edit|MultiEdit|NotebookEdit)\b(?:\(([^)]*)\))?")
 
 
@@ -271,11 +304,15 @@ def write_grants_of(text: str) -> set[str]:
 
 
 def expected_write_grants(cmd: str, emitters: list[str]) -> set[str]:
-    scopes = WRITE_BOUNDARY_EMIT if cmd in emitters else WRITE_BOUNDARY.get(cmd, ())
+    emits = cmd in emitters or cmd in TEAM_COMMANDS
+    scopes = WRITE_BOUNDARY_EMIT if emits else WRITE_BOUNDARY.get(cmd, ())
     return {f"{tool}(~/.genprompt/{s})" for s in scopes for tool in ("Write", "Edit")}
 
 
 def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
+    """Write boundary, dispatch grant and the team.py grant of every command. The team kind counts
+    as an emitter whether or not the caller lists it."""
+    emitters = list(emitters) + sorted(TEAM_COMMANDS - set(emitters))
     for p in sorted(commands.glob("*.md")):
         text = read(p, "suite")
         if text is None:
@@ -287,10 +324,18 @@ def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
         for g in sorted(want - got):
             add("ERROR", "suite", f"commands/{p.name}: write grant {g} is missing for :{p.stem}")
         fm = text.split("\n---", 1)[0] if text.startswith("---") else ""
-        words = set(re.findall(r"\b(ListAgents|SendMessage)\b", fm))
-        for t in sorted(words & NEVER_GRANTED):
-            add("ERROR", "suite", f"commands/{p.name}: {t} must never be pre-approved: the harness asks "
-                                  f"before every send (§10.8)")
+        words = set(re.findall(r"\b(ListAgents|SendMessage|AskUserQuestion|Cron[A-Z]\w*)\b", fm))
+        for t in sorted(words & NEVER_GRANTED | {w for w in words if w.startswith("Cron")}):
+            add("ERROR", "suite", f"commands/{p.name}: {t} must never be pre-approved: whether the "
+                                  f"harness asks depends on the permission mode, so the yes rests on "
+                                  f"genprompt's rule (§10.8)")
+        team_py = bool(TEAM_PY_RE.search(fm))
+        if p.stem in TEAM_COMMANDS and not team_py:
+            add("ERROR", "suite", f"commands/{p.name}: the tools/team.py grant is missing for the team "
+                                  f"command :{p.stem} (§10.9)")
+        elif p.stem not in TEAM_COMMANDS and team_py:
+            add("ERROR", "suite", f"commands/{p.name}: :{p.stem} is not a team command, so it must not "
+                                  f"carry the tools/team.py grant (§10.9)")
         has = words & DISPATCH_TOOLS
         if p.stem in emitters and has != DISPATCH_TOOLS:
             add("ERROR", "suite", f"commands/{p.name}: dispatch grant {', '.join(sorted(DISPATCH_TOOLS - has))} "
@@ -312,6 +357,9 @@ COMMAND_BUDGETS = {
     "learn": 24000, "next": 32500, "onboard": 34000, "perf": 33000, "plan": 32000,
     "profile": 53000, "redesign": 34000, "release": 34000, "resume": 30500, "review": 41000,
     "roadmap": 35000, "security": 35500, "slice": 34500, "test": 34000, "upgrade": 35000,
+    # BU-07 (1.5.0): the team kind, measured on its built shim: 37,655 + 2,000, rounded up to 500.
+    # No FLOOR_BASE row until the 1.5.0 tag, so only this budget guards its load until then.
+    "prompt-engineer": 40000,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
@@ -583,7 +631,8 @@ VIA_VALUES = ("argument", "continuation", "cwd", "ask")
 LOCK_VALUES = ("go", "auto", "accepted", "corrected")   # go/auto skipped the wait: not confirmed locks
 STAT_FLAGS = ("--go", "--brief", "--dry-run", "--verbose", "--unattended")
 # E-12 (§10.8): `sent` is written only when --send was requested: the bare session name the prompt
-# went to, or `copy` when the user declined (or gave no explicit yes) and it stayed copy/paste.
+# went to (a team prompt: several names joined by ", ", D-2), or `copy` when the user declined (or
+# gave no explicit yes) and it stayed copy/paste.
 SENT_COPY = "copy"
 # A bare session name as ListAgents lists it: no [ref], no header syntax, no edge whitespace.
 SENT_NAME_RE = re.compile(r"^[^\[\]|=\s](?:[^\[\]|=\n]{0,98}[^\[\]|=\s])?$")
@@ -592,10 +641,10 @@ SENT_NAME_RE = re.compile(r"^[^\[\]|=\s](?:[^\[\]|=\n]{0,98}[^\[\]|=\s])?$")
 def known_flags() -> set[str]:
     try:
         bs = load_build_shims()
-        return set(re.findall(r"--[a-z-]+", " ".join([bs.FLAGS, *getattr(bs, "CMD_FLAGS", {}).values()])))
+        return set(re.findall(r"--[a-z-]+", shim_flag_text(bs)))
     except Exception:  # noqa: BLE001 - fall back to the flags the stats know
         return set(STAT_FLAGS) | {"--repo", "--attended", "--follows", "--split", "--chat-only",
-                                  "--verify", "--pr", "--readonly-phase"}
+                                  "--verify", "--pr", "--readonly-phase", "--team"}
 
 
 def vocab_problems(meta: dict[str, str], flags_known: set[str] | None = None) -> list[str]:
@@ -629,8 +678,12 @@ def vocab_problems(meta: dict[str, str], flags_known: set[str] | None = None) ->
             out.append(f"sent missing (--send was requested: the session name, or {SENT_COPY})")
     elif not asked:
         out.append("sent is set but flags has no --send")
-    elif sent != SENT_COPY and not SENT_NAME_RE.match(sent):
-        out.append(f"sent={sent} is not a bare session name (no [ref]) or {SENT_COPY}")
+    elif sent != SENT_COPY:
+        # A team prompt goes to several sessions (§10.9): their names joined by ", ", each checked.
+        bad = [n for n in sent.split(", ") if not SENT_NAME_RE.match(n)]
+        if bad:
+            out.append(f"sent={sent} is not a bare session name (no [ref]), a \", \"-joined list of "
+                       f"them, or {SENT_COPY}")
     return out
 LINE_WIDTH = 100
 MIN_BLOCK_LINES = 5      # counted lines (doctor counts ceil(len/100) per line) below which the block is a stub

@@ -23,7 +23,7 @@ case "$G" in
   "~"|"~/"*) H1="$HOME${G#\~}"; H2=${UP:+"$UP${G#\~}"};;
   *) H1=$G; H2="";;
 esac
-# The same folder twice (HOME=/c/Users/x, USERPROFILE=C:\Users\x) is one candidate. A shell whose
+# The same folder twice (HOME=/c/Users/<name>, USERPROFILE=C:\Users\<name>) is one candidate. A shell whose
 # test lacks -ef just keeps both, which is only slower.
 if [ -n "$H2" ] && { [ "$H2" = "$H1" ] || [ "$H1" -ef "$H2" ]; } 2>/dev/null; then H2=""; fi
 # One candidate is the home Python uses; with two, only Python knows which, so it decides.

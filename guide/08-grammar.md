@@ -60,6 +60,12 @@ it in the TARGET LOCK.
 /genprompt:profile    [repo] [--dry-run]     derive or refresh the profile card; no prompt
 ```
 
+### Team
+
+```text
+/genprompt:prompt-engineer [goal | plan doc] [--repo <name|path>] [--team <name>] [--dry-run]  run worker sessions you opened; every message is an archived prompt (bypass mode)
+```
+
 <!-- END GENERATED -->
 
 ### Modifiers (any archetype command)
