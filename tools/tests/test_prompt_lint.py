@@ -222,6 +222,20 @@ class ContentFloor(Base):
         got = DOC.floor_result(body, {"archetype": "L"})
         self.assertEqual(got[1:], ("WARN", "missing: the stop-list (WHAT YOU CANNOT DO) (§4.21 content floor)"))
 
+    def test_floor_or_item_is_met_by_either_block(self):
+        # I lists "§4.13 or §4.20 STOP/DEFER": STOP/DEFER alone passes (its wording logs DEFERRED)
+        base = ["OUT OF SCOPE: x.", "DEFINITION OF DONE: y.", "see src/a.js:3"]
+        defer = ["If an item cannot be made green: revert it, log it DEFERRED with the reason."]
+        self.assertEqual(DOC.floor_result(base + defer, {"archetype": "I"})[1], "PASS")
+
+    def test_floor_or_item_still_met_by_the_stop_list(self):
+        base = ["OUT OF SCOPE: x.", "DEFINITION OF DONE: y.", "see src/a.js:3"]
+        self.assertEqual(DOC.floor_result(base + ["WHAT YOU CANNOT DO: z."], {"archetype": "I"})[1], "PASS")
+
+    def test_floor_or_item_warns_with_neither(self):
+        base = ["OUT OF SCOPE: x.", "DEFINITION OF DONE: y.", "see src/a.js:3"]
+        self.assertEqual(DOC.floor_result(base, {"archetype": "I"})[1], "WARN")   # control: not widened
+
     def test_floor_passes_a_short_ruling(self):
         self.assertEqual(DOC.floor_result(["x"], {"archetype": "E", "flags": "--short"})[1], "PASS")
 
