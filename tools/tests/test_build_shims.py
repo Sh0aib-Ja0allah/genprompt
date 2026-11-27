@@ -672,6 +672,14 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("A-redesign.md lists §4.13 but its template never INSERTs it", out)
 
+    def test_no_generator_jargon_in_templates(self):
+        # IMP-18 (1.7.0): generator vocabulary and undefined phases never reach a worker prompt
+        for p in sorted((ROOT / "archetypes").glob("[A-X]-*.md")):
+            text = p.read_text(encoding="utf-8")
+            tpl = text[text.index("## Template"):] if "## Template" in text else ""
+            for slip in ("(lock:", "(§4.9 shape)", "Phase 4 approval gate"):
+                self.assertNotIn(slip, tpl, p.name)
+
     def test_parallel_gates_row_only_where_named(self):
         # IMP-16 (1.7.0): the row rides only in the excerpts of the archetypes that name it
         blocks = ROOT / "guide" / "blocks"
