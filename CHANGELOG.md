@@ -57,7 +57,7 @@ fails (exit 49) and the generator falls back to `python`.
 - 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
   and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
   data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
-  file differs from the candidate 81857f5.
+  file differs from the candidate 255c524.
 - 2026-11-27 · tools/archive.py `--where` · Git-tracked home, review S-3 (1.4.1, CP9 L4): the
   user's home, ~/.claude and anything in it print `card none` with or without git, tested on the
   cwd before any `.git` is looked for, so ~/.claude/.git is never statted; and a repo the walk-up
