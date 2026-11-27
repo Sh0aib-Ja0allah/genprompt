@@ -417,5 +417,665 @@ class TeamPaths(TeamCase):
         self.assertIn(f"folder {self.folder.as_posix()}", out)      # the one place the home prints
 
 
+# --- BU-04 ---------------------------------------------------------------------------------------
+
+LINT_PASS = FIXTURES / "lint" / "2026-10-07-slice-s02-lint-pass.md"
+BODY = LINT_PASS.read_text(encoding="utf-8").split("\n", 1)[1]
+T0 = 1796025600                       # 2026-11-30T08:00:00Z (10:00 at +02:00)
+
+
+def git(repo: Path, *args: str) -> str:
+    env = dict(os.environ, GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
+               GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")
+    return subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "init.defaultBranch=main", "-C", str(repo),
+                           *args], capture_output=True, encoding="utf-8", check=True, env=env).stdout.strip()
+
+
+class Scenario(TeamCase):
+    """A team with two confirmed workers, three queued units and a clean archive file, in a git repo."""
+
+    def at(self, minutes: float) -> None:
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + int(minutes * 60)},+02:00"
+
+    def commit(self, path: str, msg: str) -> str:
+        f = self.repo / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(msg + "\n", encoding="utf-8")
+        git(self.repo, "add", path)
+        git(self.repo, "commit", "-q", "-m", msg)
+        return git(self.repo, "rev-parse", "--short", "HEAD")
+
+    def archive(self, slug: str, body: str = BODY) -> tuple[int, str]:
+        parts = {"key": "shop-api", "repo": "shop api", "path": self.repo.as_posix(), "date": "2026-11-30",
+                 "archetype": "D", "follows": "-", "slug": slug, "task": f"Slice {slug}", "flags": "-",
+                 "via": "cwd", "lock": "accepted", "body": body}
+        src = self.tmp / f"{slug}.json"
+        src.write_text(json.dumps(parts), encoding="utf-8")
+        code, out = run_tool(ROOT / "tools" / "archive.py", str(src), home=self.home)
+        return code, f"2026-11-30-slice-{slug}.md"
+
+    def setUp(self):
+        super().setUp()
+        git(self.repo, "init", "-q")
+        self.base = self.commit("README.md", "base")
+        self.at(0)
+        self.roll_call()
+        self.assertEqual(self.t("roster", "yes", "--names", f"{WA},{WB}", "--words", "go")[0], 0)
+        for unit, worker, size, dep, ms in (("OR-03", WA, "Slice", "", "M1"), ("OR-04", WA, "Focused", "", "M1"),
+                                            ("OR-05", WB, "Slice", "OR-03", "M2")):
+            code, out = self.t("queue", "add", "--unit", unit, "--worker", worker, "--size", size, "--title",
+                               f"Unit {unit}", "--depends", dep, "--milestone", ms)
+            self.assertEqual(code, 0, out)
+        code, self.file = self.archive("login-rate-limit")
+        self.assertEqual(code, 0)
+
+    def send(self, unit: str = "OR-03", to: str = WA, ref: str = "a1b2c3", result: str = "delivered") -> None:
+        code, out = self.t("sent", "--unit", unit, "--to", f"{to} [{ref}]", "--file", self.file, "--result", result)
+        self.assertEqual(code, 0, out)
+
+    def report(self, unit: str = "OR-03", sender: str = WA, status: str = "done", commits: str = "") -> tuple[int, str]:
+        head = git(self.repo, "rev-parse", "--short", "HEAD")
+        return self.t("report", "--unit", unit, "--from", sender, "--status", status, "--head", head,
+                      "--commits", commits, "--header", "GENPROMPT-REPORT · Repo: shop api · Status: " + status)
+
+
+class TeamQueue(Scenario):
+    def test_next_follows_own_queue_then_longest_other_then_audit(self):
+        code, out = self.t("queue", "next", "--worker", WA)
+        self.assertIn("NEXT      OR-03  Unit OR-03  (Slice, own queue)", out)
+        code, out = self.t("queue", "next", "--worker", WB)
+        self.assertIn("SKIPPED   OR-05  blocked by OR-03", out)
+        self.assertIn("from Orchard : Worker A's queue", out)          # nothing of its own to start
+
+    def test_unit_with_unverified_dependency_is_skipped_with_its_blocker(self):
+        self.send()
+        code, out = self.t("queue", "next", "--worker", WB)
+        self.assertIn("SKIPPED   OR-05  blocked by OR-03", out)
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | idle: blocked by OR-03 |", out)
+
+    def test_lane_overlap_with_another_active_team_on_the_key_warns(self):
+        self.register("bbbbbbbbbbbb")
+        self.t("init", "--pe-name", "Pear : Prompt Engineer", "--pe-nonce", "bbbbbbbbbbbb", "--other-team-ok",
+               "yes, a second team", team="Pear")
+        self.t("roster", "add", "--name", "Pear : Worker A", "--ref", "ffffff", "--lane", "api/v2/**", team="Pear")
+        code, out = self.t("queue", "add", "--unit", "OR-09", "--worker", WA, "--size", "Delta", "--title", "x")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WARN  lanes  api/** is also owned by team pear (active)", out)
+
+    def test_duplicate_unit_id(self):
+        code, out = self.t("queue", "add", "--unit", "OR-03", "--worker", WA, "--size", "Slice", "--title", "again")
+        self.assertEqual(code, 2, out)
+        self.assertIn("already queued", out)
+
+
+class TeamMessage(Scenario):
+    def msg(self, *extra: str, to: str = WA) -> subprocess.CompletedProcess:
+        env = dict(os.environ, GENPROMPT_HOME=str(self.home), PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        return subprocess.run([sys.executable, str(TEAM_PY), "message", "--team", "Orchard", "--repo", str(self.repo),
+                               "--unit", "OR-03", "--to", to, "--file", self.file, *extra],
+                              env=env, capture_output=True, encoding="utf-8", check=False)
+
+    def test_carrier_is_exactly_three_lines_then_the_archived_block(self):
+        proc = self.msg()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        team = load_team("team_carrier")
+        archived = (self.home / "generated-prompts" / "shop-api" / self.file).read_text(encoding="utf-8")
+        lines = archived.splitlines()
+        start = next(i for i, ln in enumerate(lines) if ln.startswith("````text"))
+        end = next(i for i in range(start + 1, len(lines)) if lines[i] == "````")
+        block = "\n".join(lines[start:end + 1])
+        self.assertEqual(proc.stdout, team.carrier(self.file, "shop-api", self.repo.as_posix(), PE) + block + "\n")
+        self.assertEqual(proc.stdout.splitlines()[3], "````text")
+
+    def test_refuses_a_file_archive_py_left_with_errors(self):
+        body = BODY.split("| # | Item |")[0]                    # no self-check table: archive.py exit 1
+        code, bad = self.archive("no-self-check", body)
+        self.assertEqual(code, 1)
+        self.file = bad
+        proc = self.msg()
+        self.assertEqual(proc.returncode, 3)
+        self.assertIn("did not archive clean", proc.stdout)
+        self.assertNotIn("genprompt prompt", proc.stdout)
+
+    def test_refuses_a_file_with_no_shard_row(self):
+        shard = self.home / "generated-prompts" / "by-repo" / "shop-api.tsv"
+        shard.write_text("\n".join(ln for ln in shard.read_text(encoding="utf-8").splitlines()
+                                   if self.file not in ln) + "\n", encoding="utf-8")
+        proc = self.msg()
+        self.assertEqual(proc.returncode, 3)
+        self.assertIn("has no shard row", proc.stdout)
+
+    def test_refuses_a_recipient_not_confirmed(self):
+        self.t("roster", "seen", "--name", WA, "--ref", "999999")
+        proc = self.msg()
+        self.assertEqual(proc.returncode, 3)
+        self.assertIn("is confirm_again, not confirmed", proc.stdout)
+
+    def test_refuses_when_the_yes_has_expired(self):
+        self.at(9 * 60)                                          # 9 h after the last event
+        proc = self.msg()
+        self.assertEqual(proc.returncode, 3)
+        self.assertIn("the owner's yes has expired", proc.stdout)
+
+    def test_refuses_when_a_stop_file_exists(self):
+        for stop in (self.folder / "STOP", self.home / "teams" / "STOP"):
+            stop.write_text("", encoding="utf-8")
+            proc = self.msg()
+            self.assertEqual(proc.returncode, 3, stop)
+            self.assertIn("REFUSED stop file present", proc.stdout)
+            stop.unlink()
+
+    def test_address_goes_to_stderr_with_the_ref(self):
+        proc = self.msg()
+        self.assertEqual(proc.stderr, f"TO  {WA} [a1b2c3]\n")
+        self.assertNotIn("TO  ", proc.stdout)
+
+    def test_refuses_a_second_send_of_a_delivered_unit_without_again(self):
+        self.send()
+        proc = self.msg()
+        self.assertEqual(proc.returncode, 3)
+        self.assertIn("has no report: add --again", proc.stdout)
+        self.assertEqual(self.msg("--again").returncode, 0)
+
+
+class TeamSent(Scenario):
+    def test_refused_send_writes_unreachable(self):
+        code, out = self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file,
+                           "--result", "refused", "--error", f"No agent named '{WA} [a1b2c3]' is reachable.")
+        self.assertEqual(code, 0, out)
+        self.assertEqual({r["name"]: r["state"] for r in self.guard()["roster"]}[WA], "unreachable")
+
+    def test_did_you_mean_part_of_the_error_is_not_stored(self):
+        self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file, "--result", "refused",
+               "--error", f"No agent named '{WA} [a1b2c3]' is reachable. Did you mean: Other : Worker Q?")
+        ev = [e for e in self.events() if e["ev"] == "unreachable"][-1]
+        self.assertEqual(ev["error"], f"No agent named '{WA} [a1b2c3]' is reachable.")
+        self.assertNotIn("Other : Worker Q", (self.folder / "events.jsonl").read_text(encoding="utf-8"))
+
+    def test_copy_result_in_fallback(self):
+        self.send(result="copy")
+        sent = [e for e in self.events() if e["ev"] == "sent"][-1]
+        self.assertEqual(sent["result"], "copy")
+        self.assertRegex(sent["carrier_sha256"], r"^[0-9a-f]{64}$")
+        code, out = self.t("status")
+        self.assertIn(f"| {WA} | working | OR-03 Unit OR-03 (Slice) |", out)
+
+
+class TeamReport(Scenario):
+    def test_report_from_a_name_not_confirmed_is_refused(self):
+        self.send()
+        self.t("roster", "unreachable", "--name", WA)
+        code, out = self.report()
+        self.assertEqual(code, 3, out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "report"])
+
+    def test_report_without_a_sent_for_the_unit_is_refused(self):
+        code, out = self.report()
+        self.assertEqual(code, 3, out)
+        self.assertIn("no send of OR-03 is recorded", out)
+
+
+class TeamVerify(Scenario):
+    def test_reported_commits_inside_the_lane_pass(self):
+        self.send()
+        a = self.commit("api/login.py", "rate limit")
+        self.report(commits=a)
+        code, out = self.t("verify", "--unit", "OR-03")
+        self.assertEqual(code, 0, out)
+        self.assertIn("VERIFIED  ok", out)
+
+    def test_file_outside_the_lane_is_flagged(self):
+        self.send()
+        a = self.commit("web/login.html", "touches web")
+        self.report(commits=a)
+        code, out = self.t("verify", "--unit", "OR-03")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FLAGGED   web/login.html  (outside Orchard : Worker A's lane: api/**)", out)
+
+    def test_other_workers_commit_in_range_is_unattributed_not_flagged(self):
+        self.send()
+        other = self.commit("web/page.html", "worker B, same folder")
+        mine = self.commit("api/x.py", "worker A")
+        self.report(commits=mine)
+        code, out = self.t("verify", "--unit", "OR-03")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"WARN      unattributed: {other[:7]}", out)
+        self.assertNotIn("FLAGGED", out)
+
+    def test_reported_sha_outside_the_range_fails(self):
+        self.send()
+        mine = self.commit("api/x.py", "worker A")
+        self.report(commits=f"{mine},{self.base}")
+        code, out = self.t("verify", "--unit", "OR-03")
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"FAIL  commit {self.base} is not between base and head", out)
+
+    def test_repo_path_with_spaces(self):
+        self.assertIn(" ", str(self.repo))
+        self.send()
+        self.report(commits=self.commit("api/y.py", "spaces"))
+        self.assertEqual(self.t("verify", "--unit", "OR-03")[0], 0)
+
+    def test_no_git_on_path_is_a_clean_error(self):
+        self.send()
+        self.report(commits=self.commit("api/z.py", "z"))
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp / "empty-bin")}):
+            code, out = self.t("verify", "--unit", "OR-03")
+        self.assertEqual(code, 2, out)
+        self.assertIn("not a git work tree, or git is not available", out)
+
+
+class TeamDecide(Scenario):
+    def ask(self, qid: str, source: str = "plan", cls: str = "none", timer: str = "") -> tuple[int, str]:
+        args = ["decide", "ask", "--qid", qid, "--question", "Redis or memory?", "--options",
+                "Redis (Recommended)|In memory", "--recommended", "0", "--source", source, "--class", cls]
+        if timer:
+            args += ["--timer", timer, "--due", "2026-11-30T08:31:00Z"]
+        return self.t(*args)
+
+    def test_plan_question_is_decided_by_the_pe_when_due(self):
+        self.assertEqual(self.ask("Q-02", timer="5b1f20c4")[0], 0)
+        self.at(31)
+        code, out = self.t("decide", "due", "--qid", "Q-02")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DECIDED   Decided by the Prompt Engineer at 10:31: Q-02 -> Redis (Recommended)", out)
+        d = [e for e in self.events() if e["ev"] == "decided"][-1]
+        self.assertEqual((d["by"], d["choice"]), ("pe", 0))
+
+    def test_question_from_a_report_is_decided_when_due(self):
+        # Ruling 2: the source refusal is gone; a report-sourced question of class none may be decided.
+        code, out = self.ask("Q-03", source=f"report:{WB}", timer="77aa11bb")
+        self.assertEqual(code, 0, out)
+        self.assertIn("AUTO      Q-03 decides itself", out)
+        self.assertEqual(self.t("decide", "due", "--qid", "Q-03")[0], 0)
+        self.assertEqual([e for e in self.events() if e["ev"] == "decided"][-1]["by"], "pe")
+
+    def test_question_from_repo_text_is_decided_when_due(self):
+        self.assertEqual(self.ask("Q-05", source="repo:docs/ROADMAP.md", timer="88bb22cc")[0], 0)
+        code, out = self.t("decide", "due", "--qid", "Q-05")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Decided by the Prompt Engineer", out)
+
+    def test_each_never_auto_class_is_never_decided(self):
+        team = load_team("team_classes")
+        self.assertEqual(team.NEVER_AUTO, ("push", "merge", "release", "deploy", "spend", "install", "account",
+                                           "destructive"))
+        for i, cls in enumerate(team.NEVER_AUTO):
+            qid = f"Q-1{i}"
+            code, out = self.ask(qid, cls=cls)
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"NEVER     {qid} waits for the owner: {cls} is his", out)
+            code, out = self.t("decide", "due", "--qid", qid)
+            self.assertEqual(code, 3, (cls, out))
+            self.assertIn("no answer means no", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "decided"])
+
+    def test_timer_on_a_never_decided_question_is_refused(self):
+        code, out = self.ask("Q-04", cls="push", timer="5b1f20c4")
+        self.assertEqual(code, 3, out)
+        self.assertIn("delete the timer job 5b1f20c4 with CronDelete", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "asked"])
+
+    def test_due_after_the_owners_answer_is_a_no_op(self):
+        self.ask("Q-02", timer="5b1f20c4")
+        self.at(3)
+        code, out = self.t("decide", "answer", "--qid", "Q-02", "--choice", "1", "--words", "in memory please")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DO NOW    CronDelete 5b1f20c4", out)
+        self.at(31)
+        code, out = self.t("decide", "due", "--qid", "Q-02")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ALREADY   Q-02 answered by the owner at 10:03", out)
+        decided = [e for e in self.events() if e["ev"] == "decided"]
+        self.assertEqual([(d["by"], d["choice"]) for d in decided], [("owner", 1)])
+
+
+GOLDEN = """| Session | State | Doing now | Since | Next |
+| --- | --- | --- | --- | --- |
+| Orchard : Worker A | working | OR-04 Unit OR-04 (Focused) | 11:00 | - |
+| Orchard : Worker B | idle: blocked by OR-03 | - | 10:00 | OR-05 |
+
+| Milestone | Units left | Estimated finish | Basis |
+| --- | --- | --- | --- |
+| M1 | 1 (1 in flight) | 11:10-11:20, likely 11:15 | this run: 3 Focused |
+| M2 | 1 | no data yet | Slice: 1 in this run, 0 in this repo, 0 in the archive (needs 5) |
+
+Waiting on you:
+- Q-02 (asked 11:00): Redis or memory? 1. Redis (Recommended) 2. In memory. Decides itself at 10:31 if unanswered.
+"""
+
+
+class TeamStatus(Scenario):
+    def golden_scenario(self) -> None:
+        # Three Focused units of this run took 10, 15 and 20 minutes; OR-04 is now 5 minutes in.
+        for i, mins in enumerate((10, 15, 20)):
+            unit = f"OR-1{i}"
+            self.t("queue", "add", "--unit", unit, "--worker", WA, "--size", "Focused", "--title", unit,
+                   "--milestone", "M0")
+            self.at(i * 30)
+            self.send(unit)
+            self.at(i * 30 + mins)
+            self.report(unit)
+        self.at(55)
+        self.send("OR-03")
+        self.at(56)
+        self.report("OR-03", status="done")
+        self.at(60)
+        self.send("OR-04")
+        self.t("decide", "ask", "--qid", "Q-02", "--question", "Redis or memory?", "--options",
+               "Redis (Recommended)|In memory", "--recommended", "0", "--timer", "5b1f20c4",
+               "--due", "2026-11-30T08:31:00Z")
+        self.at(65)
+
+    def test_tables_exact_text(self):
+        self.golden_scenario()
+        code, out = self.t("status")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out, GOLDEN)
+
+    def test_quiet_tick_prints_only_no_news_since(self):
+        self.golden_scenario()
+        self.t("status", "--tick")
+        self.at(75)
+        code, out = self.t("status", "--tick")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("no news since 11:05\n"), out)
+        self.assertNotIn("| Session |", out)
+        self.assertEqual([e["printed"] for e in self.events() if e["ev"] == "tick"], ["tables", "quiet"])
+
+    def test_changed_tick_prints_tables(self):
+        self.golden_scenario()
+        self.t("status", "--tick")
+        self.at(70)
+        self.report("OR-04")
+        code, out = self.t("status", "--tick")
+        self.assertIn("| Session |", out)
+        self.assertIn("CHECK-IN  run CronList; re-create the 10-minute job if it is missing", out)
+
+    def test_idle_worker_with_queue_and_no_reason_is_shown(self):
+        self.t("queue", "add", "--unit", "OR-06", "--worker", WB, "--size", "Delta", "--title", "free unit")
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | idle: blocked by OR-03 |", out)
+        self.t("roster", "seen", "--name", WB, "--ref", "d4e5f6")
+        team_events = self.events()
+        self.assertTrue(team_events)
+        lines = (self.folder / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        (self.folder / "events.jsonl").write_text("\n".join(ln for ln in lines if '"unit":"OR-05"' not in ln) + "\n",
+                                                  encoding="utf-8")
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | idle: NO REASON (assign OR-06) |", out)
+
+    def test_yes_expiry_is_written_on_the_first_call_after_it(self):
+        self.at(8 * 60 + 1)
+        code, out = self.t("status")
+        self.assertEqual(code, 0, out)
+        ev = [e for e in self.events() if e["ev"] == "yes_expired"]
+        self.assertEqual(ev[-1]["reason"], "idle")
+        self.assertEqual({r["state"] for r in self.guard()["roster"]}, {"expired"})
+
+    def test_no_state(self):
+        code, out = self.t("status", team="Nobody")
+        self.assertEqual(code, 2, out)
+        self.assertIn("no team state for Nobody", out)
+
+
+class TeamEstimates(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.team = load_team("team_estimates")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def prompt(self, key: str, name: str, letters: str, follows: str, minute: float) -> Path:
+        f = self.home / "generated-prompts" / key / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"<!-- genprompt v3: key={key} | repo={key} | path=/srv/{key} | date=2026-10-01 | "
+                     f"archetype={letters} | follows={follows} -->\nbody\n", encoding="utf-8")
+        t = 1790000000 + minute * 60
+        os.utime(f, (t, t))
+        return f
+
+    def chain(self, key: str, letters: str, gaps: list[float], tag: str) -> None:
+        minute, prev = 0.0, "-"
+        for i, g in enumerate([0.0, *gaps]):
+            minute += g
+            name = f"2026-10-01-slice-{tag}-{i}.md"
+            self.prompt(key, name, letters, prev, minute)
+            prev = name
+
+    def test_source_order_run_then_repo_then_archive_then_no_data(self):
+        t = self.team
+        run = {"Slice": [10, 20, 30]}
+        repo = {"Slice": [1, 2, 3, 4, 5], "Focused": [5, 6, 7, 8, 9]}
+        arch = {"Slice": [9] * 9, "Focused": [9] * 9, "Program": [9] * 9}
+        self.assertEqual(t.pick("Slice", run, repo, arch)[0], "this run")
+        self.assertEqual(t.pick("Focused", run, repo, arch)[0], "this repo")
+        self.assertEqual(t.pick("Program", run, repo, arch)[0], "the archive")
+        self.assertIsNone(t.pick("Delta", run, repo, arch))
+        self.assertEqual(t.pick("Slice", {"Slice": [1, 2]}, {}, {"Slice": [1, 2, 3, 4]}), None)
+
+    def test_follows_pairs_not_shard_neighbours(self):
+        # Two chains written interleaved: a next-file pairing would mix them.
+        for i in range(3):
+            self.prompt("app", f"2026-10-01-slice-a-{i}.md", "D", f"2026-10-01-slice-a-{i - 1}.md" if i else "-", i * 40)
+            self.prompt("app", f"2026-10-01-fix-b-{i}.md", "L", f"2026-10-01-fix-b-{i - 1}.md" if i else "-",
+                        i * 40 + 5)
+        got = self.team.archive_samples(self.home, "app")
+        self.assertEqual(sorted(got["Slice"]), [40.0, 40.0])
+        self.assertEqual(sorted(got["Focused"]), [40.0, 40.0])
+
+    def test_excluded_gaps(self):
+        self.chain("app", "D", [0.5, 30, 2000], "x")        # under 1 min, ok, over 24 h
+        self.prompt("app", "2026-10-01-slice-neg.md", "D", "2026-10-01-slice-x-2.md", -100)
+        self.prompt("other", "2026-10-01-slice-cross.md", "D", "2026-10-01-slice-x-1.md", 50)
+        got = self.team.archive_samples(self.home, "app")
+        self.assertEqual(got, {"Slice": [30.0]})
+        self.assertEqual(self.team.archive_samples(self.home, "other"), {})
+
+    def test_replaced_file_is_left_out(self):
+        self.chain("app", "D", [30, 30], "r")
+        f = self.home / "generated-prompts" / "app" / "2026-10-01-slice-r-2.md"
+        later = time.time() + 600                 # rewritten long after it was created (--replace)
+        os.utime(f, (later, later))
+        got = self.team.archive_samples(self.home, "app")
+        self.assertEqual(got.get("Slice"), [30.0])
+
+    def test_worked_example_convolution(self):
+        # design 4.3, made-up minutes: Slice 20/30/40/90, Focused 10/15/25, OR-04 25 min in.
+        t = self.team
+        left = t.remaining([20, 30, 40, 90], 25)
+        self.assertEqual(sorted(left), [5, 15, 65])
+        a = t.convolve(t.dist(left), t.dist([10, 15, 25]))
+        self.assertEqual([t.quantile(a, q) for q in (0.25, 0.5, 0.75)], [25, 30, 75])
+        b = t.dist([20, 40])
+        m = t.max_of([a, b])
+        self.assertEqual([t.quantile(m, q) for q in (0.25, 0.5, 0.75)], [30, 40, 75])
+        self.assertAlmostEqual(sum(m.values()), 1.0)
+
+    def test_in_flight_unit_uses_samples_longer_than_elapsed_and_overdue_when_none(self):
+        t = self.team
+        self.assertEqual(t.remaining([10, 20, 30], 15), [5, 15])
+        self.assertIsNone(t.remaining([10, 20, 30], 45))
+
+    def test_no_fixture_or_default_holds_a_measured_number(self):
+        # PLAN.md F-8's quartiles must never become defaults (library statistics banned at runtime).
+        src = TEAM_PY.read_text(encoding="utf-8")
+        for n in ("169", "149", "369", "230"):
+            self.assertNotRegex(src, rf"\b{n}\b", n)
+
+
+class TeamTime(Scenario):
+    def test_durations_across_midnight(self):
+        team = load_team("team_midnight")
+        self.assertEqual(team.local_hhmm("2026-11-30T21:50:00Z", "+02:00", "2026-11-30"), "23:50")
+        self.assertEqual(team.local_hhmm("2026-11-30T22:20:00Z", "+02:00", "2026-11-30"), "Dec 01 00:20")
+        st = {"units": {"X": {"sent": ("2026-11-30T21:50:00Z", "+02:00"), "reported": ("2026-11-30T22:20:00Z", "+02:00"),
+                              "size": "Slice"}}}
+        self.assertEqual(team.run_samples(st), ({"Slice": [30.0]}, 0))
+
+    def test_daylight_saving_change_does_not_bend_durations(self):
+        team = load_team("team_dst")
+        st = {"units": {"X": {"sent": ("2026-03-29T00:30:00Z", "+01:00"), "reported": ("2026-03-29T01:30:00Z", "+02:00"),
+                              "size": "Focused"}}}
+        self.assertEqual(team.run_samples(st), ({"Focused": [60.0]}, 0))
+
+    def test_clock_set_back_gives_no_negative_duration(self):
+        self.at(30)
+        self.send()
+        self.at(10)                               # the PC's clock went back 20 minutes
+        self.report()
+        team = load_team("team_back")
+        st = team.fold([json.loads(ln) for ln in (self.folder / "events.jsonl").read_text(encoding="utf-8").splitlines()])
+        samples, negative = team.run_samples(st)
+        self.assertEqual((samples, negative), ({}, 1))
+
+    def test_sleeping_pc_gap_over_24h_is_not_a_sample_and_since_shows_the_date(self):
+        self.send()
+        self.at(26 * 60)
+        self.report()
+        team = load_team("team_sleep")
+        st = team.fold([json.loads(ln) for ln in (self.folder / "events.jsonl").read_text(encoding="utf-8").splitlines()])
+        self.assertEqual(team.run_samples(st), ({}, 0))
+        self.at(27 * 60)
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | idle: blocked by OR-03 | - | Nov 30 10:00 | OR-05 |", out)     # not today
+
+
+class TeamPrivacy(Scenario):
+    def test_no_absolute_home_path_in_any_output_but_where(self):
+        outs = [self.t("status")[1], self.t("queue", "show")[1], self.t("roster", "show")[1],
+                self.t("handover")[1], self.t("sweep", "--dry-run")[1]]
+        self.send()
+        outs += [self.t("decide", "ask", "--qid", "Q-1", "--question", "q?", "--options", "a|b")[1],
+                 self.t("stop", "--reason", "pause")[1]]
+        for out in outs:
+            self.assertNotIn(self.home.as_posix(), out)
+            self.assertNotIn(str(self.home), out)
+        self.assertIn(self.home.as_posix(), self.t("status", "--where")[1])
+
+    def test_carrier_repo_path_is_the_only_exempt_path(self):
+        env = dict(os.environ, GENPROMPT_HOME=str(self.home), PYTHONIOENCODING="utf-8")
+        proc = subprocess.run([sys.executable, str(TEAM_PY), "message", "--team", "Orchard", "--repo", str(self.repo),
+                               "--unit", "OR-03", "--to", WA, "--file", self.file], env=env, capture_output=True,
+                              encoding="utf-8", check=False)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        arch = load_team("team_priv").archive()
+        hits = arch.sensitive_path_lines(proc.stdout, self.repo.as_posix(), arch.sensitive_roots())
+        self.assertEqual(hits, [])
+        self.assertEqual(proc.stdout.splitlines()[1].count(self.repo.as_posix()), 1)
+        self.assertNotIn(self.home.as_posix(), proc.stdout)
+
+    def test_state_holds_no_prompt_or_report_body(self):
+        self.send()
+        self.report()
+        raw = (self.folder / "events.jsonl").read_text(encoding="utf-8")
+        self.assertNotIn("NOW: Slice S02", raw)                  # a line of the archived prompt
+        self.assertNotIn("CHECKPOINT A", raw)
+
+
+class TeamHandover(Scenario):
+    def test_handover_is_read_only(self):
+        before = (self.folder / "events.jsonl").read_bytes()
+        code, out = self.t("handover")
+        self.assertEqual(code, 0, out)
+        self.assertIn("NEXT      1. ListAgents roll call", out)
+        self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)
+
+    def test_resume_moves_confirmed_to_confirm_again_and_refuses_with_stop_file(self):
+        (self.folder / "STOP").write_text("", encoding="utf-8")
+        code, out = self.t("handover", "--resume")
+        self.assertEqual(code, 3, out)
+        (self.folder / "STOP").unlink()
+        code, out = self.t("handover", "--resume")
+        self.assertEqual(code, 0, out)
+        self.assertEqual({r["state"] for r in self.guard()["roster"]}, {"confirm_again"})
+
+
+class TeamStop(Scenario):
+    def test_stop_expires_the_yes_and_lists_cron_deletes(self):
+        self.t("decide", "ask", "--qid", "Q-2", "--question", "q?", "--options", "a|b", "--timer", "5b1f20c4",
+               "--due", "2026-11-30T08:31:00Z")
+        code, out = self.t("stop", "--reason", "owner")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DO NOW    CronDelete the check-in job, and the timers 5b1f20c4", out)
+        self.assertIn("send each worker an :approve prompt", out)
+        g = self.guard()
+        self.assertTrue(g["stopped"])
+        self.assertIsNone(g["yes_until"])
+        self.assertEqual({r["state"] for r in g["roster"]}, {"expired"})
+
+    def test_message_refused_after_stop_until_resume(self):
+        self.t("stop", "--reason", "owner")
+        code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
+        self.assertEqual(code, 3, out)
+        self.t("handover", "--resume")
+        self.t("roster", "yes", "--names", WA, "--words", "go again")
+        code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
+        self.assertEqual(code, 0, out)
+
+
+class TeamSweep(Scenario):
+    def test_sweep_deletes_only_old_or_stopped_registrations_never_creates(self):
+        old = self.register("cccccccccccc", sid="old-session")
+        data = json.loads(old.read_text(encoding="utf-8"))
+        data["registered_at"] = "2026-11-01T08:00:00Z"
+        old.write_text(json.dumps(data), encoding="utf-8")
+        fresh = self.register("dddddddddddd", sid="fresh-session")
+        data = json.loads(fresh.read_text(encoding="utf-8"))
+        data["registered_at"] = "2026-11-30T07:00:00Z"
+        fresh.write_text(json.dumps(data), encoding="utf-8")
+        before = sorted(p.name for p in (self.home / "teams" / "_registry").iterdir())
+        code, out = self.t("sweep")
+        self.assertEqual(code, 0, out)
+        after = sorted(p.name for p in (self.home / "teams" / "_registry").iterdir())
+        self.assertEqual(sorted(set(before) - set(after)), ["old-session.json"])
+        self.assertTrue(set(after) <= set(before))
+
+
+class TeamDryRun(Scenario):
+    def test_every_subcommand_dry_run_writes_nothing(self):
+        def snapshot():
+            return {p.relative_to(self.home).as_posix(): (p.stat().st_mtime_ns, p.stat().st_size)
+                    for p in self.home.rglob("*") if p.is_file()}
+        self.send("OR-04")
+        before = snapshot()
+        calls = [("init", "--pe-name", PE, "--pe-nonce", NONCE), ("roster", "add", "--name", "Orchard : W9", "--ref", "abcdef"),
+                 ("queue", "add", "--unit", "OR-99", "--worker", WA, "--size", "Delta", "--title", "x"),
+                 ("message", "--unit", "OR-03", "--to", WA, "--file", self.file),
+                 ("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file, "--result", "delivered"),
+                 ("report", "--unit", "OR-04", "--from", WA, "--status", "done", "--head", "abc1234"),
+                 ("decide", "ask", "--qid", "Q-9", "--question", "q?", "--options", "a|b"),
+                 ("status", "--tick"), ("handover", "--resume"), ("stop", "--reason", "pause"), ("sweep",)]
+        for call in calls:
+            code, out = self.t(call[0], *call[1:], "--dry-run")
+            self.assertIn(code, (0, 1, 3), (call, out))
+        self.assertEqual(snapshot(), before)
+
+
+class TeamCli(unittest.TestCase):
+    def test_usage_and_unknown_subcommand(self):
+        code, out = run_tool(TEAM_PY, "frobnicate", "--team", "x", "--repo", ".")
+        self.assertEqual(code, 2, out)
+        code, out = run_tool(TEAM_PY)
+        self.assertEqual(code, 2, out)
+
+
+class TeamFailedTwice(Scenario):
+    def test_status_flags_a_unit_that_failed_twice(self):
+        self.send()
+        self.at(10)
+        self.report(status="partial")
+        self.at(20)
+        self.send()
+        self.at(30)
+        self.report(status="blocked")
+        code, out = self.t("status")
+        self.assertIn("Failed twice: OR-03 (partial 10:10, blocked 10:30): do not send it again unchanged; use "
+                      ":investigate, another worker, or ask the owner", out)
+
+
 if __name__ == "__main__":
     unittest.main()

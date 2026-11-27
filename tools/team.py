@@ -1,6 +1,8 @@
 """genprompt team state: the event log, the roster and the owner's yes, and the guard's snapshot.
 
 Usage:  python tools/team.py <subcommand> --team <name> --repo <path> [arguments] [--dry-run]
+        subcommands: init, roster, queue, message, sent, report, verify, decide, status, handover,
+        stop, sweep (`python tools/team.py <subcommand> --help` lists each one's arguments)
 
 The Prompt Engineer of a team (/genprompt:prompt-engineer) runs this tool through Bash; the model
 computes no state, table or time itself. The send guard hook imports carrier() from this file.
@@ -50,6 +52,10 @@ REGISTRATION_LIFE_S = 7 * 86400    # ruling 2: a registration lives 7 days, neve
 REF_RE = re.compile(r"^[0-9a-f]{6}$")
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
+# Ruling 2 (2026-11-27; the owner: "You decide all but money and sign-in"): the question timer never
+# decides these classes; no answer means no. `spend` is money past a cap (a spend inside the cap is
+# `none`), `account` is a sign-in or logout, the rest are outward or irreversible actions.
+NEVER_AUTO = ("push", "merge", "release", "deploy", "spend", "install", "account", "destructive")
 
 _cache: dict[str, object] = {}
 
@@ -251,7 +257,8 @@ def fold(events: list[dict]) -> dict:
     """The team's state from its events, in seq order."""
     st: dict = {"init": None, "registration": None, "roster": {}, "stopped": False, "paused": False,
                 "last_event": None, "seq": 0, "yes_at": None, "units": {}, "order": [],
-                "questions": {}, "events": events}
+                "questions": {}, "since": {}, "confirm_at": {}, "last_tick": None, "last_tables": None,
+                "events": events}
     for e in sorted(events, key=lambda x: x.get("seq", 0)):
         st["seq"] = max(st["seq"], e.get("seq", 0))
         st["last_event"] = e
@@ -298,8 +305,60 @@ def fold(events: list[dict]) -> dict:
 
 
 def _fold_work(st: dict, e: dict) -> None:
-    """Units and questions (BU-04 reads them; nothing here in the core)."""
-    return None
+    """Units, questions, ticks, and when each session was last heard of."""
+    kind, units = e.get("ev"), st["units"]
+    stamp = (e["ts"], e["tz"])
+    if kind == "roster" or kind in ("confirm_again", "unreachable"):
+        st["since"][e["name"]] = stamp
+        if kind == "confirm_again":
+            st["confirm_at"][e["name"]] = stamp
+    elif kind == "queued":
+        u = units.setdefault(e["unit"], {"unit": e["unit"], "failures": [], "sends": 0})
+        u.update(title=e.get("title", ""), worker=e.get("worker"), size=e.get("size"),
+                 depends=list(e.get("depends") or []), milestone=e.get("milestone") or "-", status="queued")
+        if e["unit"] not in st["order"]:
+            st["order"].append(e["unit"])
+    elif kind == "sent":
+        u = units.get(e.get("unit"))
+        m = ADDRESS_RE.match(e.get("to", ""))
+        if m:
+            st["since"][m["name"]] = stamp
+        if u is not None and e.get("result") in ("delivered", "copy"):
+            u.update(status="inflight", sent=stamp, to=e.get("to"), file=e.get("file"), base=e.get("base", "-"),
+                     report=None)
+            u["sends"] += 1
+    elif kind == "report":
+        st["since"][e.get("from", "")] = stamp
+        u = units.get(e.get("unit"))
+        if u is not None:
+            u.update(report=e, reported=stamp)
+            if e.get("status") in ("partial", "blocked"):
+                u["failures"].append((e["status"], stamp))
+                u["status"] = "failed"
+            else:
+                u["status"] = "reported"
+    elif kind == "verified":
+        u = units.get(e.get("unit"))
+        if u is not None:
+            if e.get("result") == "flagged":
+                u["failures"].append(("flagged", stamp))
+                u["status"] = "flagged"
+            else:
+                u["status"], u["failures"] = "verified", []       # Q-7: an ok verify clears it
+    elif kind == "blocked":
+        u = units.get(e.get("unit"))
+        if u is not None:
+            u.update(status="blocked", blocked_by=e.get("by_unit", "-"))
+    elif kind == "asked":
+        st["questions"][e["qid"]] = dict(e, open=True)
+    elif kind == "decided":
+        q = st["questions"].get(e["qid"])
+        if q is not None:
+            q.update(open=False, decided=e)
+    elif kind == "tick":
+        st["last_tick"] = e
+        if e.get("printed") == "tables":
+            st["last_tables"] = e
 
 
 def yes_until(st: dict) -> str | None:
@@ -611,7 +670,343 @@ def first_error_line(err: str) -> str:
     return re.split(r"\s*Did you mean", line, maxsplit=1)[0].strip()
 
 
-# --- status (BU-03: --where only) ---------------------------------------------------------------
+# --- estimates: samples, sources, one range for several units (design part 4) -------------------
+
+TIERS = ("Delta", "Focused", "Slice", "Program")
+MIN_GAP_MIN, MAX_GAP_MIN = 1, 24 * 60       # the bounds of PLAN.md F-8: a rule, not a measurement
+NEED = {"this run": 3, "this repo": 5, "the archive": 5}
+REPLACED_AFTER_S = 60                        # mtime this long after creation: rewritten (--replace)
+
+
+def tier_of(letters: str) -> str | None:
+    """doctor's tier of an archetype label; the largest tier for a hybrid (tier_cap's rule)."""
+    found = [doctor().TIER_OF.get(x) for x in (letters or "").split("+")]
+    found = [t for t in found if t]
+    return max(found, key=TIERS.index) if found else None
+
+
+def run_samples(st: dict) -> tuple[dict[str, list[float]], int]:
+    """This run: minutes from a unit's send to its report, by size. Second item: negative gaps
+    seen (a clock set back), which are dropped, never counted as zero."""
+    out: dict[str, list[float]] = {}
+    neg = 0
+    for u in st["units"].values():
+        if u.get("sent") and u.get("reported"):
+            gap = (epoch(u["reported"][0]) - epoch(u["sent"][0])) / 60
+            if gap < 0:
+                neg += 1
+            elif MIN_GAP_MIN <= gap <= MAX_GAP_MIN and u.get("size") in TIERS:
+                out.setdefault(u["size"], []).append(gap)
+    return out, neg
+
+
+def archive_samples(home: Path, key: str | None) -> dict[str, list[float]]:
+    """Archive gaps from a prompt to the prompt whose `follows` names it (never the next file in a
+    shard: wrong pairing 810 times in 1,041, measured), by the parent's size. File times are mtime;
+    a file rewritten after creation (Windows: mtime more than 60 s after creation) is left out, and
+    so are gaps under 1 minute, over 24 hours, negative, or across folders."""
+    root = home / "generated-prompts"
+    if not root.is_dir():
+        return {}
+    folders = [root / key] if key else [d for d in root.iterdir() if d.is_dir() and d.name != "by-repo"]
+    out: dict[str, list[float]] = {}
+    for folder in folders:
+        files = {}
+        for f in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+            try:
+                with f.open(encoding="utf-8", errors="replace") as h:
+                    meta, _problems = doctor().parse_header(h.readline().rstrip("\n"))
+                stt = f.stat()
+            except OSError:
+                continue
+            if meta is None:
+                continue
+            replaced = os.name == "nt" and stt.st_mtime - stt.st_ctime > REPLACED_AFTER_S
+            files[f.name] = (meta, stt.st_mtime, replaced)
+        for name, (meta, t, replaced) in files.items():
+            parent = files.get(meta.get("follows", "-"))
+            if parent is None or replaced or parent[2]:
+                continue
+            gap = (t - parent[1]) / 60
+            size = tier_of(parent[0].get("archetype", ""))
+            if size and MIN_GAP_MIN <= gap <= MAX_GAP_MIN:
+                out.setdefault(size, []).append(gap)
+    return out
+
+
+def pick(size: str, run: dict, repo: dict, arch: dict) -> tuple[str, list[float]] | None:
+    """The first source with enough samples for this size (PLAN.md §4.5 order), else None."""
+    for name, pool in (("this run", run), ("this repo", repo), ("the archive", arch)):
+        if len(pool.get(size, [])) >= NEED[name]:
+            return name, pool[size]
+    return None
+
+
+def dist(minutes: list[float]) -> dict[int, float]:
+    """Equal-weight distribution over whole minutes (at least 1)."""
+    out: dict[int, float] = {}
+    for m in minutes:
+        k = max(1, int(round(m)))
+        out[k] = out.get(k, 0.0) + 1.0 / len(minutes)
+    return out
+
+
+def convolve(a: dict[int, float], b: dict[int, float]) -> dict[int, float]:
+    out: dict[int, float] = {}
+    for x, p in a.items():
+        for y, q in b.items():
+            out[x + y] = out.get(x + y, 0.0) + p * q
+    return out
+
+
+def cdf(d: dict[int, float]) -> list[tuple[int, float]]:
+    acc, out = 0.0, []
+    for x in sorted(d):
+        acc += d[x]
+        out.append((x, acc))
+    return out
+
+
+def quantile(d: dict[int, float], q: float) -> int:
+    """The smallest value whose CDF is at least q (design 4.3)."""
+    for x, c in cdf(d):
+        if c >= q - 1e-9:
+            return x
+    return max(d)
+
+
+def max_of(dists: list[dict[int, float]]) -> dict[int, float]:
+    """The distribution of the latest of several independent finishes: CDF = product of CDFs."""
+    xs = sorted({x for d in dists for x in d})
+    cdfs = [dict(cdf(d)) for d in dists]
+    out, prev = {}, 0.0
+
+    def at(c: dict[int, float], x: int) -> float:
+        below = [v for k, v in c.items() if k <= x]
+        return max(below) if below else 0.0
+
+    for x in xs:
+        f = 1.0
+        for c in cdfs:
+            f *= at(c, x)
+        if f - prev > 1e-12:
+            out[x] = f - prev
+        prev = f
+    return out
+
+
+def remaining(minutes: list[float], elapsed: float) -> list[float] | None:
+    """A unit in flight: only samples longer than its elapsed time, minus it; None if overdue."""
+    left = [m - elapsed for m in minutes if m > elapsed]
+    return left or None
+
+
+# --- the two tables (design 4.1) ----------------------------------------------------------------
+
+def fmt_at(t: float, tz: str, today: str) -> str:
+    return local_hhmm(iso(t), tz, today)
+
+
+def today_of(t: float, tz: str) -> str:
+    sign = -1 if tz.startswith("-") else 1
+    hh, _, mm = tz.lstrip("+-").partition(":")
+    return time.strftime("%Y-%m-%d", time.gmtime(t + sign * (int(hh or 0) * 3600 + int(mm or 0) * 60)))
+
+
+def worker_units(st: dict, worker: str) -> tuple[dict | None, list[dict]]:
+    """(the unit in flight, the queued units in order) for one worker."""
+    units = [st["units"][u] for u in st["order"] if st["units"][u].get("worker") == worker]
+    inflight = next((u for u in units if u["status"] == "inflight"), None)
+    return inflight, [u for u in units if u["status"] == "queued"]
+
+
+def blocker(st: dict, u: dict) -> str | None:
+    for d in u.get("depends") or []:
+        if st["units"].get(d, {}).get("status") != "verified":
+            return d
+    return None
+
+
+def never_decided(q: dict) -> bool:
+    """Ruling 2: the timer never decides a question of a class in NEVER_AUTO, whatever its source."""
+    return q.get("class", "none") in NEVER_AUTO
+
+
+def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
+    today = today_of(t_now, tz)
+    rows = []
+    for r in st["roster"].values():
+        if r.get("state") == "removed":
+            continue
+        name = r["name"]
+        inflight, queued = worker_units(st, name)
+        state = r.get("state")
+        if state == "confirm_again":
+            at = st["confirm_at"].get(name)
+            text = "confirm again: new process" + (f" since {local_hhmm(at[0], at[1], today)}" if at else "")
+        elif state == "unreachable":
+            text = "unreachable"
+        elif state == "expired":
+            text = "expired: the owner's yes ended"
+        elif state == "proposed":
+            text = "waiting for the owner's go"
+        elif inflight:
+            text = "working"
+        else:
+            q = next((q for q in st["questions"].values() if q["open"] and q.get("source") == f"report:{name}"),
+                     None)
+            b = blocker(st, queued[0]) if queued else None
+            if q:
+                text = f"idle: waiting on your decision {q['qid']}"
+            elif b:
+                text = f"idle: blocked by {b}"
+            elif not queued:
+                text = "idle: end of its work"
+            else:
+                text = f"idle: NO REASON (assign {queued[0]['unit']})"
+        doing = f"{inflight['unit']} {inflight['title']} ({inflight['size']})" if inflight else "-"
+        since = st["since"].get(name)
+        rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-",
+                     queued[0]["unit"] if queued else "-"])
+    return rows
+
+
+def milestone_rows(st: dict, home: Path, t_now: float, tz: str) -> list[list[str]]:
+    key = (st["init"] or {}).get("key")
+    run, _neg = run_samples(st)
+    repo = archive_samples(home, key) if key else {}
+    arch = archive_samples(home, None)
+    today = today_of(t_now, tz)
+    order = []
+    for u in st["order"]:
+        m = st["units"][u].get("milestone", "-")
+        if m not in order:
+            order.append(m)
+    rows = []
+    for m in order:
+        left = [st["units"][u] for u in st["order"]
+                if st["units"][u].get("milestone") == m and st["units"][u]["status"] in ("queued", "inflight")]
+        if not left:
+            continue
+        inflight_n = sum(1 for u in left if u["status"] == "inflight")
+        units_cell = f"{len(left)}" + (f" ({inflight_n} in flight)" if inflight_n else "")
+        rows.append([m, units_cell, *estimate_cells(st, m, run, repo, arch, t_now, tz, today)])
+    if not rows:
+        rows.append(["all", "0", "done", "-"])
+    return rows
+
+
+def estimate_cells(st, m, run, repo, arch, t_now, tz, today) -> list[str]:
+    used: dict[str, dict[str, int]] = {}
+    per_worker = []
+    for worker in dict.fromkeys(st["units"][u]["worker"] for u in st["order"]):
+        inflight, queued = worker_units(st, worker)
+        chain = ([inflight] if inflight else []) + queued
+        last = max((i for i, u in enumerate(chain) if u.get("milestone") == m), default=-1)
+        if last < 0:
+            continue
+        total: dict[int, float] | None = {0: 1.0}
+        for u in chain[:last + 1]:
+            src = pick(u.get("size"), run, repo, arch)
+            if src is None:
+                size = u.get("size")
+                return ["no data yet", f"{size}: {len(run.get(size, []))} in this run, {len(repo.get(size, []))} "
+                                       f"in this repo, {len(arch.get(size, []))} in the archive (needs 5)"]
+            used.setdefault(src[0], {})[u["size"]] = len(src[1])
+            pool = src[1]
+            if u["status"] == "inflight":
+                pool = remaining(pool, (t_now - epoch(u["sent"][0])) / 60)
+                if pool is None:
+                    return [f"after {fmt_at(t_now, tz, today)}: {u['unit']} is past every sample",
+                            basis(used)]
+            total = convolve(total, dist(pool))
+        per_worker.append(total)
+    if not per_worker:
+        return ["no data yet", "-"]
+    d = max_of(per_worker) if len(per_worker) > 1 else per_worker[0]
+    lo, mid, hi = (quantile(d, q) for q in (0.25, 0.5, 0.75))
+    return [f"{fmt_at(t_now + lo * 60, tz, today)}-{fmt_at(t_now + hi * 60, tz, today)}, likely "
+            f"{fmt_at(t_now + mid * 60, tz, today)}", basis(used)]
+
+
+def basis(used: dict[str, dict[str, int]]) -> str:
+    return "; ".join(f"{src}: " + ", ".join(f"{n} {size}" for size, n in sizes.items())
+                     for src, sizes in used.items()) or "-"
+
+
+def waiting_lines(c: "Ctx", t_now: float, tz: str) -> list[str]:
+    st, today = c.st, today_of(t_now, tz)
+    out = []
+    for q in st["questions"].values():
+        if not q["open"]:
+            continue
+        opts = " ".join(f"{i + 1}. {o}" for i, o in enumerate(q.get("options", [])))
+        asked = local_hhmm(q["ts"], q["tz"], today)
+        src, cls = q.get("source", "plan"), q.get("class", "none")
+        if cls != "none":
+            out.append(f"- {q['qid']} (asked {asked}): {q['question']} {cls.capitalize()} is yours: it waits.")
+        else:
+            origin = (", from a worker's report" if src.startswith("report:")
+                      else ", from repo text" if src.startswith("repo:") else "")
+            due = q.get("due", "-")
+            tail = f" Decides itself at {local_hhmm(due, tz, today)} if unanswered." if due != "-" else ""
+            out.append(f"- {q['qid']} (asked {asked}{origin}): {q['question']} {opts}.{tail}")
+    for r in st["roster"].values():
+        if r.get("state") == "confirm_again":
+            at = st["confirm_at"].get(r["name"])
+            out.append(f"- {r['name']} restarted" + (f" at {local_hhmm(at[0], at[1], today)}" if at else "")
+                       + ": confirm it again? (yes / no)")
+        elif r.get("state") == "expired":
+            out.append(f"- {r['name']}: the owner's yes ended; say go again before any send")
+    return out
+
+
+def table(head: list[str], rows: list[list[str]]) -> list[str]:
+    return (["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
+            + ["| " + " | ".join(cell.replace("|", "/") for cell in r) + " |" for r in rows])
+
+
+def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
+    """(the printed lines, the digest of what changes: the tables without their time columns)."""
+    st = c.st
+    srows = session_rows(st, t_now, tz)
+    mrows = milestone_rows(st, c.home, t_now, tz)
+    waiting = waiting_lines(c, t_now, tz)
+    today = today_of(t_now, tz)
+    lines = []
+    stops = stop_files(c.home, c.folder)
+    if stops:
+        at = stops[0].stat().st_mtime
+        lines.append(f"STOPPED by the owner's file at {fmt_at(at, tz, today)}: no prompt is sent until it is removed")
+        lines.append("")
+    lines += table(["Session", "State", "Doing now", "Since", "Next"], srows) + [""]
+    lines += table(["Milestone", "Units left", "Estimated finish", "Basis"], mrows) + [""]
+    lines += ["Waiting on you:", *waiting] if waiting else ["Waiting on you: nothing"]
+    for q in st["questions"].values():
+        d = q.get("decided")
+        if d and d.get("by") == "pe":
+            choice = (q.get("options") or ["?"])[d.get("choice", 0)]
+            lines.append(f"Decided by the Prompt Engineer at {local_hhmm(d['ts'], d['tz'], today)}: "
+                         f"{q['qid']} -> {choice} (recommended; no answer in time)")
+    for u in (st["units"][x] for x in st["order"]):
+        if len(u["failures"]) >= 2:
+            done = ", ".join(f"{k} {local_hhmm(s[0], s[1], today)}" for k, s in u["failures"][:2])
+            lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
+                         f":investigate, another worker, or ask the owner")
+    stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
+    digest = hashlib.sha256(json.dumps([stable, waiting], ensure_ascii=False).encode("utf-8")).hexdigest()
+    return lines, digest
+
+
+# --- status, queue, message, sent, report, verify, decide, handover, stop, sweep ----------------
+
+def expire_if_idle(c: "Ctx", t_now: float) -> list[tuple[str, str, dict]]:
+    until = yes_until(c.st)
+    if until and epoch(until) < t_now:
+        names = [f"{r['name']} [{r.get('ref')}]" for r in c.st["roster"].values() if r.get("state") == "confirmed"]
+        return [("yes_expired", "tool", {"names": names, "reason": "idle"})]
+    return []
+
 
 def cmd_status(c: Ctx) -> int:
     if c.args.where:
@@ -620,8 +1015,553 @@ def cmd_status(c: Ctx) -> int:
         reg_path = find_registration(c.home, nonce)[0] if nonce else None
         say(f"registry {reg_path.as_posix() if reg_path else 'none'}")
         return EXIT_OK
-    say("FAIL  input  status without --where is not built yet")
-    return EXIT_INPUT
+    if not c.need_state():
+        return EXIT_INPUT
+    rc = report_damage(c.damaged, seq_gaps(c.events))
+    t_now, tz = now()
+    new = expire_if_idle(c, t_now)
+    lines, digest = build_tables(c, t_now, tz)
+    if c.args.tick:
+        last = c.st["last_tick"]
+        quiet = last is not None and last.get("digest") == digest and c.st["last_tables"] is not None
+        if quiet:
+            lt = c.st["last_tables"]
+            say(f"no news since {local_hhmm(lt['ts'], lt['tz'], today_of(t_now, tz))}")
+        else:
+            for ln in lines:
+                say(ln)
+        say("CHECK-IN  run CronList; re-create the 10-minute job if it is missing")
+        until = yes_until(c.st)
+        if until and not new:
+            say(f"EXPIRY    the yes for {c.team} ends at {local_hhmm(until, tz, today_of(t_now, tz))} with no activity")
+        new.append(("tick", "tool", {"digest": digest, "printed": "quiet" if quiet else "tables"}))
+    else:
+        for ln in lines:
+            say(ln)
+    if new:
+        try:
+            emit(c.write(new), c.dry, c.home, c.folder)
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
+    return rc
+
+
+def lane_prefix(glob: str) -> str:
+    return re.split(r"[*?\[]", glob, maxsplit=1)[0]
+
+
+def lanes_overlap(a: list[str], b: list[str]) -> list[str]:
+    hits = []
+    for x in a:
+        for y in b:
+            px, py = lane_prefix(x), lane_prefix(y)
+            if px.startswith(py) or py.startswith(px):
+                hits.append(x)
+    return sorted(set(hits))
+
+
+def cmd_queue(c: Ctx) -> int:
+    a, st = c.args, c.st
+    if not c.need_state():
+        return EXIT_INPUT
+    if a.action == "show":
+        for w in dict.fromkeys(st["units"][u]["worker"] for u in st["order"]):
+            inflight, queued = worker_units(st, w)
+            say(f"QUEUE     {w}: " + ", ".join(([f"{inflight['unit']} (in flight)"] if inflight else [])
+                                              + [u["unit"] for u in queued]) or "-")
+        if not st["order"]:
+            say("QUEUE     empty")
+        return EXIT_OK
+    if a.action == "next":
+        return queue_next(c)
+    if not a.unit or not a.worker or a.size not in TIERS:
+        say("FAIL  input  queue add needs --unit, --worker and --size Delta|Focused|Slice|Program")
+        return EXIT_INPUT
+    if a.unit in st["units"]:
+        say(f"FAIL  input  unit {a.unit} is already queued")
+        return EXIT_INPUT
+    if a.worker not in st["roster"]:
+        say(f"FAIL  input  {a.worker} is not on the roster")
+        return EXIT_INPUT
+    depends = [d.strip() for d in (a.depends or "").split(",") if d.strip()]
+    lane = st["roster"][a.worker].get("lane") or []
+    for other in other_active_teams(c.home, (st["init"] or {}).get("key", ""), c.folder):
+        ost = fold(read_events(teams_root(c.home) / f"{other}@{st['init']['key']}")[0])
+        hits = lanes_overlap(lane, [g for r in ost["roster"].values() for g in r.get("lane") or []])
+        for g in hits:
+            say(f"WARN  lanes  {g} is also owned by team {other} (active)")
+    fields = {"unit": a.unit, "title": a.title, "worker": a.worker, "size": a.size, "depends": depends,
+              "milestone": a.milestone or "-"}
+    try:
+        lines = c.write([("queued", "pe", fields)])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say(f"QUEUED    {a.unit}  {a.title} ({a.size}) -> {a.worker}")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def queue_next(c: Ctx) -> int:
+    st, w = c.st, c.args.worker
+    if w not in st["roster"]:
+        say(f"FAIL  input  {w} is not on the roster")
+        return EXIT_INPUT
+    inflight, queued = worker_units(st, w)
+    if inflight:
+        say(f"NEXT      none: {inflight['unit']} is in flight")
+        return EXIT_OK
+    for u in queued:
+        b = blocker(st, u)
+        if b:
+            say(f"SKIPPED   {u['unit']}  blocked by {b}")
+            continue
+        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue)")
+        return EXIT_OK
+    running = [g for x in st["order"] if st["units"][x]["status"] == "inflight"
+               for g in st["roster"].get(st["units"][x]["worker"], {}).get("lane") or []]
+    others = sorted({st["units"][x]["worker"] for x in st["order"]} - {w},
+                    key=lambda o: -len(worker_units(st, o)[1]))
+    for o in others:
+        for u in worker_units(st, o)[1]:
+            own_lane = st["roster"].get(o, {}).get("lane") or []
+            if not blocker(st, u) and not lanes_overlap(own_lane, running):
+                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue)")
+                return EXIT_OK
+    coming = next((st["units"][x] for x in st["order"] if st["units"][x]["status"] == "queued"), None)
+    say(f"NEXT      audit: {coming['unit']} (a read-only readiness check)" if coming else "NEXT      nothing")
+    return EXIT_OK
+
+
+def archive_file(c: Ctx, file: str) -> Path:
+    return c.home / "generated-prompts" / (c.st["init"] or {}).get("key", "") / file
+
+
+def check_archive(c: Ctx, file: str) -> tuple[str | None, str | None]:
+    """(the fenced block, None) when the archive file is clean; (None, why) otherwise (PE-E7)."""
+    if "/" in file or "\\" in file:
+        return None, "the file is a bare archive file name, never a path"
+    path = archive_file(c, file)
+    if not path.is_file():
+        return None, f"no archive file {file} for {(c.st['init'] or {}).get('key')}"
+    text = path.read_text(encoding="utf-8")
+    meta, problems = doctor().parse_header(text.splitlines()[0] if text else "")
+    if meta is None:
+        return None, f"{file} has no genprompt v3 line-1 header"
+    shard = c.home / "generated-prompts" / "by-repo" / f"{c.st['init']['key']}.tsv"
+    lines = shard.read_text(encoding="utf-8").splitlines() if shard.is_file() else []
+    sep = doctor().shard_separator(lines)
+    if not any(len(f := doctor().split_row(ln, sep)) >= 4 and f[3] == file
+               for ln in lines if ln.strip() and not ln.startswith("#")):
+        return None, f"{file} has no shard row"
+    fails = [f"{chk}: {det}" for chk, s, det in
+             archive().archive_checks(text, file, {"path": meta.get("path", "")}, doctor().cmd_map())
+             if s == doctor().FAIL]
+    if fails:
+        return None, f"{file} did not archive clean (" + "; ".join(fails[:3]) + ")"
+    block = fenced_block(text)
+    if block is None:
+        return None, f"{file} has no fenced prompt"
+    return block, None
+
+
+def recipient(c: Ctx, name: str) -> tuple[str | None, str | None]:
+    r = c.st["roster"].get(name)
+    if r is None:
+        return None, f"{name} is not on the roster"
+    if r.get("state") != "confirmed":
+        return None, f"{name} is {r.get('state')}, not confirmed"
+    until = yes_until(c.st)
+    if until is None or epoch(until) < now()[0]:
+        return None, "the owner's yes has expired; ask him again"
+    return f"{name} [{r['ref']}]", None
+
+
+def cmd_message(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    stops = stop_files(c.home, c.folder)
+    if stops or c.st["stopped"] or c.st["paused"]:
+        say("REFUSED stop file present" if stops else "REFUSED the team is stopped: handover --resume first")
+        return EXIT_REFUSED
+    to, why = recipient(c, a.to)
+    if to is None:
+        say(f"REFUSED {why}")
+        return EXIT_REFUSED
+    u = c.st["units"].get(a.unit)
+    if u is None:
+        say(f"FAIL  input  unit {a.unit} is not queued")
+        return EXIT_INPUT
+    if u["status"] == "inflight" and not u.get("report") and not a.again:
+        at = local_hhmm(u["sent"][0], u["sent"][1])
+        say(f"REFUSED {a.unit} was delivered at {at} and has no report: add --again to send it again")
+        return EXIT_REFUSED
+    block, why = check_archive(c, a.file)
+    if block is None:
+        say(f"REFUSED {why}")
+        return EXIT_REFUSED
+    init = c.st["init"]
+    if c.dry:
+        say("DRY RUN: nothing written")
+    sys.stdout.write(carrier(a.file, init["key"], init["repo_path"], init["pe_name"]) + block + "\n")
+    sys.stderr.write(f"TO  {to}\n")
+    return EXIT_OK
+
+
+def cmd_sent(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    m = ADDRESS_RE.match(a.to)
+    if not m:
+        say("FAIL  input  --to must be exactly 'name [ref]'")
+        return EXIT_INPUT
+    if a.unit not in c.st["units"]:
+        say(f"FAIL  input  unit {a.unit} is not queued")
+        return EXIT_INPUT
+    init = c.st["init"]
+    sha = "-"
+    path = archive_file(c, a.file)
+    if path.is_file():
+        block = fenced_block(path.read_text(encoding="utf-8"))
+        if block:
+            text = carrier(a.file, init["key"], init["repo_path"], init["pe_name"]) + block
+            sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    base = git(c.repo, "rev-parse", "--short", "HEAD") or "-"
+    new = [("sent", "pe", {"unit": a.unit, "to": a.to, "file": a.file, "key": init["key"], "carrier_sha256": sha,
+                           "result": a.result, "msg_id": a.msg_id or "-", "base": base})]
+    if a.result == "refused" and a.error.strip().startswith("No agent named"):
+        new.append(("unreachable", "pe", {"name": m["name"], "ref": m["ref"], "how": "send-refused",
+                                          "error": first_error_line(a.error)}))
+    try:
+        lines = c.write(new)
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say(f"SENT      {a.unit} -> {a.to}  ({a.file})  {a.result}")
+    if len(new) > 1:
+        say(f"ROSTER    {m['name']}: unreachable (the send was refused)")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def cmd_report(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    r = c.st["roster"].get(a.sender)
+    if r is None or r.get("state") != "confirmed":
+        say(f"REFUSED {a.sender} is not a confirmed roster session; its report is data for the owner")
+        return EXIT_REFUSED
+    u = c.st["units"].get(a.unit)
+    if u is None or not u.get("sent"):
+        say(f"REFUSED no send of {a.unit} is recorded; a report is taken only for a unit that was sent")
+        return EXIT_REFUSED
+    commits = [x.strip() for x in (a.commits or "").split(",") if x.strip()]
+    new = [("report", "pe", {"unit": a.unit, "from": a.sender, "status": a.status, "branch": a.branch,
+                             "head": a.head, "commits": commits, "header": a.header})]
+    try:
+        lines = c.write(new)
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say(f"REPORT    {a.unit} from {a.sender}: {a.status}, {a.branch} @ {a.head}, {len(commits)} commits listed")
+    say(f"NEXT      run: verify --unit {a.unit}")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def in_lane(path: str, lane: list[str]) -> bool:
+    import fnmatch
+    for g in lane:
+        g = g + "**" if g.endswith("/") else g
+        if fnmatch.fnmatchcase(path, g) or (not any(ch in g for ch in "*?[") and path.startswith(g.rstrip("/") + "/")):
+            return True
+    return False
+
+
+def cmd_verify(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    u = c.st["units"].get(a.unit)
+    if u is None or not u.get("report"):
+        say(f"FAIL  input  {a.unit} has no report to verify")
+        return EXIT_INPUT
+    rep = u["report"]
+    base = a.base or (u.get("base") if u.get("base") not in (None, "-") else c.st["init"].get("base"))
+    head = rep.get("head")
+    if git(c.repo, "rev-parse", "--is-inside-work-tree") != "true":
+        say("FAIL  git    not a git work tree, or git is not available")
+        return EXIT_INPUT
+    worker = rep.get("from")
+    lane = c.st["roster"].get(worker, {}).get("lane") or []
+    fails, files, outside = [], set(), []
+    say(f"VERIFY    {a.unit}  base {base} .. head {head}  ({len(rep.get('commits', []))} reported commits)")
+    for sha in rep.get("commits", []):
+        if git(c.repo, "cat-file", "-e", f"{sha}^{{commit}}") is None:
+            fails.append(f"FAIL  commit {sha} does not exist")
+            continue
+        inside = (git(c.repo, "rev-parse", sha) != git(c.repo, "rev-parse", base)      # base..head excludes base
+                  and git(c.repo, "merge-base", "--is-ancestor", base, sha) is not None
+                  and git(c.repo, "merge-base", "--is-ancestor", sha, head) is not None)
+        if not inside:
+            fails.append(f"FAIL  commit {sha} is not between base and head")
+            continue
+        for f in (git(c.repo, "show", "--name-only", "--format=", sha) or "").splitlines():
+            if f.strip():
+                files.add(f.strip())
+    for f in sorted(files):
+        if not in_lane(f, lane):
+            outside.append(f)
+    listed = (git(c.repo, "rev-list", f"{base}..{head}") or "").split()
+    rep_full = [git(c.repo, "rev-parse", s) or s for s in rep.get("commits", [])]
+    unattributed = [s[:7] for s in listed if s not in rep_full]
+    say(f"FILES     {len(files)} changed by the reported commits")
+    for f in outside:
+        say(f"FLAGGED   {f}  (outside {worker}'s lane: {', '.join(lane) or 'none'})")
+    for s in unattributed:
+        say(f"WARN      unattributed: {s} (in range, not in the report; another worker's?)")
+    for f in fails:
+        say(f)
+    result = "flagged" if outside or fails else "ok"
+    if result == "ok":
+        say(f"VERIFIED  ok")
+    new = [("verified", "tool", {"unit": a.unit, "base": base, "head": head, "commits_checked": rep.get("commits", []),
+                                 "files": len(files), "outside_lane": outside, "unattributed": unattributed,
+                                 "result": result})]
+    try:
+        emit(c.write(new), c.dry, c.home, c.folder)
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    return EXIT_ERRORS if result == "flagged" else EXIT_OK
+
+
+SOURCE_RE = re.compile(r"^(plan|report:.+|repo:.+)$")
+CLASSES = ("none", *NEVER_AUTO)
+
+
+def cmd_decide(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    qs = c.st["questions"]
+    t_now, tz = now()
+    if a.action == "ask":
+        options = [o.strip() for o in (a.options or "").split("|") if o.strip()]
+        if (not a.qid or not a.question or len(options) < 2 or not SOURCE_RE.match(a.source or "")
+                or a.cls not in CLASSES or not 0 <= a.recommended < len(options)):
+            say("FAIL  input  ask needs --qid, --question, 2+ --options (a|b), --recommended <index>, "
+                "--source plan|report:<name>|repo:<path>, --class " + "|".join(CLASSES))
+            return EXIT_INPUT
+        if a.qid in qs:
+            say(f"FAIL  input  {a.qid} was already asked")
+            return EXIT_INPUT
+        q = {"qid": a.qid, "source": a.source, "class": a.cls}
+        if never_decided(q) and a.timer:
+            say(f"REFUSED {a.qid} is never decided for the owner (class: {a.cls}); no timer: delete "
+                f"the timer job {a.timer} with CronDelete")
+            return EXIT_REFUSED
+        fields = {"qid": a.qid, "question": a.question, "options": options, "recommended": a.recommended,
+                  "source": a.source, "class": a.cls, "timer": a.timer or "-", "due": a.due or "-"}
+        try:
+            lines = c.write([("asked", "pe", fields)])
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
+        if never_decided(q):
+            say(f"NEVER     {a.qid} waits for the owner: {a.cls} is his")
+        else:
+            at = local_hhmm(a.due, tz, today_of(t_now, tz)) if a.due else "the timer"
+            say(f"AUTO      {a.qid} decides itself at {at} if unanswered (recommended: {options[a.recommended]})")
+        emit(lines, c.dry, c.home, c.folder)
+        return EXIT_OK
+    q = qs.get(a.qid)
+    if q is None:
+        say(f"FAIL  input  no question {a.qid}")
+        return EXIT_INPUT
+    if a.action == "answer":
+        if not 0 <= a.choice < len(q["options"]) or not (a.words or "").strip():
+            say("FAIL  input  answer needs --choice <index> and --words (the owner's words, verbatim)")
+            return EXIT_INPUT
+        if not q["open"]:
+            say(f"ALREADY   {a.qid} was decided at {local_hhmm(q['decided']['ts'], q['decided']['tz'])}")
+            return EXIT_OK
+        try:
+            lines = c.write([("decided", "owner", {"qid": a.qid, "choice": a.choice, "words": a.words})])
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
+        say(f"DECIDED   by the owner: {a.qid} -> {q['options'][a.choice]}")
+        if q.get("timer", "-") != "-":
+            say(f"DO NOW    CronDelete {q['timer']} (the timer)")
+        emit(lines, c.dry, c.home, c.folder)
+        return EXIT_OK
+    # due: the timer fired
+    if not q["open"]:
+        d = q["decided"]
+        who = "the owner" if d.get("by") == "owner" else "the Prompt Engineer"
+        say(f"ALREADY   {a.qid} answered by {who} at {local_hhmm(d['ts'], d['tz'], today_of(t_now, tz))}")
+        return EXIT_OK
+    if never_decided(q):
+        say(f"REFUSED {a.qid} is never decided for the owner (class: {q['class']}); no answer means no")
+        return EXIT_REFUSED
+    try:
+        lines = c.write([("decided", "pe", {"qid": a.qid, "choice": q["recommended"], "words": "-"})])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say(f"DECIDED   Decided by the Prompt Engineer at {local_hhmm(iso(t_now), tz)}: {a.qid} -> "
+        f"{q['options'][q['recommended']]} (recommended; no answer in 5 min)")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def cmd_handover(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    st, init = c.st, c.st["init"]
+    t_now, tz = now()
+    today = today_of(t_now, tz)
+    if a.resume and stop_files(c.home, c.folder):
+        say("REFUSED stop file present: the owner removes it before the team runs again")
+        return EXIT_REFUSED
+    last = st["last_event"]
+    say(f"TEAM      {init['team']} on {init['key']}, base {init['branch']} @ {init['base']}, PE {init['pe_name']}"
+        f" (last seen {local_hhmm(last['ts'], last['tz'], today)})")
+    say("ROSTER    " + " · ".join(f"{r['name']} [{r.get('ref')}] {r.get('state')}" for r in st["roster"].values()
+                                  if r.get("state") != "removed") + "  (refs change on restart: confirm again)")
+    for u in (st["units"][x] for x in st["order"] if st["units"][x]["status"] == "inflight"):
+        say(f"INFLIGHT  {u['unit']} -> {u['worker']} since {local_hhmm(u['sent'][0], u['sent'][1], today)}  ({u['file']})")
+    for w in dict.fromkeys(st["units"][x]["worker"] for x in st["order"]):
+        q = worker_units(st, w)[1]
+        if q:
+            say(f"QUEUE     {w}: " + ", ".join(u["unit"] + (f" (blocked by {blocker(st, u)})" if blocker(st, u) else "")
+                                              for u in q))
+    for q in st["questions"].values():
+        if q["open"]:
+            say(f"OPEN      {q['qid']}" + (" never decided for the owner" if never_decided(q) else
+                                          f" decides itself at {q.get('due', '-')}"))
+    say("CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: the check-in line of utilities/prompt-engineer.md")
+    say("NEXT      1. ListAgents roll call  2. roster seen for each  3. the owner's yes for confirm_again rows")
+    if not a.resume:
+        return EXIT_OK
+    reg = None
+    if a.pe_nonce:
+        reg = find_registration(c.home, a.pe_nonce)[1]
+        if reg is None:
+            say("REFUSED no Prompt Engineer registration has this nonce")
+            return EXIT_REFUSED
+    reconfirm = [r["name"] for r in st["roster"].values() if r.get("state") in ("confirmed", "expired")]
+    new = [("resume", "pe", {"nonce": a.pe_nonce or init["pe_nonce"], "reconfirm": reconfirm})]
+    if reg is not None:
+        new.append(("registration", "hook", {"nonce": a.pe_nonce, "registered_at": reg.get("registered_at", "-"),
+                                             "mode": reg.get("mode") or "unknown"}))
+    try:
+        lines = c.write(new)
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say("RECONFIRM roll call, then the owner's yes, before any send")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def cmd_stop(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    t_now, tz = now()
+    names = [f"{r['name']} [{r.get('ref')}]" for r in c.st["roster"].values() if r.get("state") == "confirmed"]
+    stopfile = "present" if stop_files(c.home, c.folder) else "absent"
+    new = [("stop", "owner" if a.reason == "owner" else "pe", {"reason": a.reason, "stopfile": stopfile})]
+    if names:
+        new.append(("yes_expired", "tool", {"names": names, "reason": "stop" if a.reason != "closeout" else "closeout"}))
+    try:
+        lines = c.write(new)
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    word = {"owner": "STOPPED", "closeout": "CLOSED", "pause": "PAUSED"}[a.reason]
+    say(f"{word:9} {c.team} on {c.st['init']['key']} at {local_hhmm(iso(t_now), tz)} ({a.reason})")
+    if names:
+        say(f"YES       ended for {len(names)} session(s)")
+    timers = [q["timer"] for q in c.st["questions"].values() if q["open"] and q.get("timer", "-") != "-"]
+    say("DO NOW    CronDelete the check-in job" + (f", and the timers {', '.join(timers)}" if timers else ""))
+    if a.reason in ("owner", "closeout"):
+        say("DO NOW    send each worker an :approve prompt: finish the current unit, commit by path, report")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def cmd_sweep(c: Ctx) -> int:
+    a = c.args
+    t_now = now()[0]
+    gone, rc = [], EXIT_OK
+    reg = registry_dir(c.home)
+    teams = {}
+    root = teams_root(c.home)
+    for d in sorted(root.glob("*@*")) if root.is_dir() else []:
+        st = fold(read_events(d)[0])
+        if st["init"]:
+            teams[st["init"].get("pe_nonce")] = st
+    for p in sorted(reg.glob("*.json")) if reg.is_dir() else []:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        st = teams.get(data.get("nonce"))
+        if st is not None:
+            last = st["last_event"]
+            old = st["stopped"] or (last and t_now - epoch(last["ts"]) > REGISTRATION_LIFE_S)
+            why = "team stopped" if st["stopped"] else "no team activity for 7 days"
+        else:
+            try:
+                old = t_now - epoch(data.get("registered_at", "")) > REGISTRATION_LIFE_S
+            except (ValueError, TypeError):
+                old = False
+            why = "no team, registered over 7 days ago"
+        if old:
+            gone.append((p, why))
+    lock = c.folder / "events.lock"
+    if lock.exists() and time.time() - lock.stat().st_mtime > doctor().LOCK_STALE_S:
+        gone.append((lock, "stale lock"))
+    if c.dry:
+        say("DRY RUN: nothing written")
+    for p, why in gone:
+        if c.dry:
+            say(f"would delete  {shown(p, c.home)}  ({why})")
+            continue
+        try:
+            p.unlink()
+            say(f"DELETED   {shown(p, c.home)}  ({why})")
+        except OSError as exc:
+            say(f"FAIL  sweep  {shown(p, c.home)}: {exc}")
+            rc = EXIT_ERRORS
+    if a.repair and c.damaged:
+        path = c.folder / "events.jsonl"
+        raw = path.read_text(encoding="utf-8", errors="replace").split("\n")
+        bad = set(c.damaged)
+        if c.dry:
+            say(f"would move  {len(bad)} damaged line(s) to {shown(c.folder / 'events.damaged.jsonl', c.home)}")
+        else:
+            try:
+                with doctor().file_lock(c.folder / "events.lock", wait=lock_wait()):
+                    with (c.folder / "events.damaged.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+                        h.write("".join(raw[n - 1] + "\n" for n in sorted(bad)))
+                    keep = [ln for n, ln in enumerate(raw, 1) if n not in bad and ln.strip()]
+                    path.write_text("".join(ln + "\n" for ln in keep), encoding="utf-8", newline="\n")
+            except doctor().LockTimeout as exc:
+                say(f"BUSY  {exc}")
+                return EXIT_BUSY
+            say(f"REPAIRED  {len(bad)} damaged line(s) moved to {shown(c.folder / 'events.damaged.jsonl', c.home)}")
+    if not gone and not (a.repair and c.damaged):
+        say("SWEEP     nothing to do")
+    return rc
 
 
 # --- the command line ---------------------------------------------------------------------------
@@ -657,10 +1597,71 @@ def parser() -> argparse.ArgumentParser:
     s = common(sub.add_parser("status"))
     s.add_argument("--where", action="store_true")
     s.add_argument("--tick", action="store_true")
+
+    s = common(sub.add_parser("queue"))
+    s.add_argument("action", choices=("add", "next", "show"))
+    s.add_argument("--unit", default="")
+    s.add_argument("--worker", default="")
+    s.add_argument("--size", default="")
+    s.add_argument("--title", default="")
+    s.add_argument("--depends", default="")
+    s.add_argument("--milestone", default="")
+
+    s = common(sub.add_parser("message"))
+    s.add_argument("--unit", required=True)
+    s.add_argument("--to", required=True)
+    s.add_argument("--file", required=True)
+    s.add_argument("--again", action="store_true")
+
+    s = common(sub.add_parser("sent"))
+    s.add_argument("--unit", required=True)
+    s.add_argument("--to", required=True)
+    s.add_argument("--file", required=True)
+    s.add_argument("--result", required=True, choices=("delivered", "refused", "held", "copy"))
+    s.add_argument("--msg-id", default="")
+    s.add_argument("--error", default="")
+
+    s = common(sub.add_parser("report"))
+    s.add_argument("--unit", required=True)
+    s.add_argument("--from", dest="sender", required=True)
+    s.add_argument("--status", required=True, choices=("done", "partial", "blocked"))
+    s.add_argument("--branch", default="-")
+    s.add_argument("--head", required=True)
+    s.add_argument("--commits", default="")
+    s.add_argument("--header", default="")
+
+    s = common(sub.add_parser("verify"))
+    s.add_argument("--unit", required=True)
+    s.add_argument("--base", default="")
+
+    s = common(sub.add_parser("decide"))
+    s.add_argument("action", choices=("ask", "answer", "due"))
+    s.add_argument("--qid", required=True)
+    s.add_argument("--question", default="")
+    s.add_argument("--options", default="")
+    s.add_argument("--recommended", type=int, default=0)
+    s.add_argument("--source", default="plan")
+    s.add_argument("--class", dest="cls", default="none")
+    s.add_argument("--timer", default="")
+    s.add_argument("--due", default="")
+    s.add_argument("--choice", type=int, default=-1)
+    s.add_argument("--words", default="")
+
+    s = common(sub.add_parser("handover"))
+    s.add_argument("--resume", action="store_true")
+    s.add_argument("--pe-nonce", default="")
+
+    s = common(sub.add_parser("stop"))
+    s.add_argument("--reason", required=True, choices=("owner", "closeout", "pause"))
+
+    s = common(sub.add_parser("sweep"))
+    s.add_argument("--repair", action="store_true")
     return p
 
 
-COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status}
+COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
+            "message": cmd_message, "sent": cmd_sent, "report": cmd_report, "verify": cmd_verify,
+            "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep}
 
 
 def main(argv: list[str]) -> int:
