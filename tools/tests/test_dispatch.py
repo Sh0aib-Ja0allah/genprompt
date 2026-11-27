@@ -35,6 +35,18 @@ def section(text: str, head: str) -> str:
 
 
 class DispatchText(unittest.TestCase):
+    def test_every_checkin_cron_carries_the_tick_steps(self):
+        # F-BU621-1: the tick steps live in §10.9 item 8, which no command loads, so each
+        # CronCreate of the check-in (setup, re-create, resume) copies them into its prompt
+        spec = (ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8")
+        start = spec.index("- **Check-in:**")
+        bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
+        for part in ("Every CronCreate", "re-create", "`resume`", "§10.9 item 8", "in full",
+                     "without a Read"):
+            self.assertIn(part, bullet)
+        lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        self.assertIn("8. **The check-in**", lib)
+
     def test_generator_and_doctor_agree_on_the_tools(self):
         self.assertEqual({t.strip() for t in SHIMS.DISPATCH.split(",")}, DOC.DISPATCH_TOOLS)
 
