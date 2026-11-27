@@ -1099,6 +1099,34 @@ def waiting_lines(c: "Ctx", t_now: float, tz: str) -> list[str]:
     return out
 
 
+def faster_line(st: dict, srows: list[list[str]]) -> str:
+    """PE-E15 (DECIDE 5, ruled as recommended): the one change the state shows would free the most
+    work, from the first rule that fires. Computed, never guessed; it names no outward action."""
+    for name, text, *_ in srows:                            # 1. an owner answer frees an idle worker
+        m = re.match(r"idle: waiting on your decision (\S+)$", text)
+        if m:
+            return f"Faster: your answer on {m[1]} frees {name}"
+    for name, text, *_ in srows:                            # 2. an idle worker with nothing assigned
+        m = re.match(r"idle: NO REASON \(assign (\S+)\)$", text)
+        if m:
+            return f"Faster: assign {m[1]} to {name} now"
+    units = st["units"]
+    for uid in st["order"]:                                 # 3. a large unit others wait on
+        u = units[uid]
+        waiting = [x for x in st["order"] if uid in (units[x].get("depends") or [])
+                   and units[x]["status"] not in ("verified",)]
+        if u["status"] == "queued" and u.get("size") in ("Slice", "Program") and len(waiting) >= 2:
+            return f"Faster: split {uid} ({u['size']}): {len(waiting)} units wait on it"
+    working = [r for r in srows if r[1] == "working"]
+    if srows and len(working) == len(srows):               # 4. everyone busy, one lane crowded
+        best = max(st["roster"].values(), key=lambda r: len(worker_units(st, r["name"])[1]))
+        queued = len(worker_units(st, best["name"])[1])
+        lane = lane_prefix((best.get("lane") or ["-"])[0]) or "-"
+        if queued >= 3:
+            return f"Faster: a worker for lane {lane} ({queued} queued)"
+    return "Faster: nothing the state shows"
+
+
 def table(head: list[str], rows: list[list[str]]) -> list[str]:
     return (["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
             + ["| " + " | ".join(cell.replace("|", "/") for cell in r) + " |" for r in rows])
@@ -1131,6 +1159,7 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             done = ", ".join(f"{k} {local_hhmm(s[0], s[1], today)}" for k, s in u["failures"][:2])
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
+    lines.append(faster_line(st, srows))                  # PE-E15; not in the digest below
     stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
     digest = hashlib.sha256(json.dumps([stable, waiting], ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest

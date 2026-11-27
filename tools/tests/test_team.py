@@ -821,6 +821,7 @@ GOLDEN = """| Session | State | Doing now | Since | Next |
 
 Waiting on you:
 - Q-02 (asked 11:00): Redis or memory? 1. Redis (Recommended) 2. In memory. Decides itself at 10:31 if unanswered.
+Faster: nothing the state shows
 """
 
 
@@ -1378,6 +1379,58 @@ class TeamDraft(Scenario):
         self.assertEqual(code, 0, out)
         self.assertFalse(f.exists(), out)
         self.assertTrue(other.exists())                       # another team's draft is not this team's
+
+
+class TeamFaster(Scenario):
+    """1.6.0 PE-E15: one `Faster:` line under the tables, the first rule that fires (design §3)."""
+
+    def faster(self) -> str:
+        code, out = self.t("status")
+        lines = [ln for ln in out.splitlines() if ln.startswith("Faster:")]
+        self.assertEqual(len(lines), 1, out)
+        return lines[0]
+
+    def ask(self, qid: str, source: str, cls: str = "none") -> None:
+        code, out = self.t("decide", "ask", "--qid", qid, "--question", "q?", "--options", "a|b",
+                           "--source", source, "--class", cls)
+        self.assertEqual(code, 0, out)
+
+    def test_rule_1_an_owner_answer_that_frees_an_idle_worker(self):
+        self.ask("Q-3", f"report:{WB}")
+        self.assertEqual(self.faster(), f"Faster: your answer on Q-3 frees {WB}")
+
+    def test_rule_2_an_idle_worker_with_no_reason(self):
+        # The scenario's Worker A has a queue and nothing in flight.
+        self.assertEqual(self.faster(), f"Faster: assign OR-03 to {WA} now")
+
+    def test_rule_3_split_a_large_unit_others_wait_on(self):
+        self.send("OR-04")                                   # Worker A busy; OR-03 (Slice) still queued
+        self.t("queue", "add", "--unit", "OR-09", "--worker", WB, "--size", "Delta", "--title", "x",
+               "--depends", "OR-03")
+        self.t("queue", "add", "--unit", "OR-10", "--worker", WB, "--size", "Delta", "--title", "y",
+               "--depends", "OR-03")
+        self.assertEqual(self.faster(), "Faster: split OR-03 (Slice): 3 units wait on it")
+
+    def test_rule_4_a_worker_for_a_crowded_lane(self):
+        self.send("OR-03")
+        self.t("queue", "add", "--unit", "OR-06", "--worker", WB, "--size", "Delta", "--title", "w")
+        self.send("OR-06", to=WB, ref="d4e5f6")
+        for unit in ("OR-11", "OR-12"):
+            self.t("queue", "add", "--unit", unit, "--worker", WA, "--size", "Delta", "--title", unit)
+        self.assertEqual(self.faster(), "Faster: a worker for lane api/ (3 queued)")
+
+    def test_rule_5_nothing_the_state_shows(self):
+        self.send("OR-03")
+        self.assertEqual(self.faster(), "Faster: nothing the state shows")
+
+    def test_the_line_never_names_a_never_auto_action(self):
+        team = load_team("team_faster_words")
+        for i, cls in enumerate(team.NEVER_AUTO):
+            self.ask(f"Q-{i + 1}", f"report:{WB}", cls)
+        line = self.faster()
+        self.assertEqual(line, f"Faster: your answer on Q-1 frees {WB}")
+        for word in team.NEVER_AUTO:
+            self.assertNotIn(word, line.lower())
 
 
 class TeamCli(unittest.TestCase):
