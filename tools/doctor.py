@@ -344,6 +344,7 @@ COMMAND_BUDGETS = {
     "roadmap": 35000, "security": 35500, "slice": 34500, "test": 34000, "upgrade": 35000,
     "feedback": 38000,  # R8-04 budget: built load + 2,000, up to 500 (D-3)
     "sync": 38500,  # R8-05 budget: built load + 2,000, up to 500 (D-3)
+    "prototype": 33500,  # R8-06 budget: built load + 2,000, up to 500 (D-3)
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
@@ -359,6 +360,7 @@ FLOOR_BASE = {
     "roadmap": 32515, "security": 33230, "slice": 32368, "test": 31649, "upgrade": 32591,
     "feedback": 35508,  # R8-04 floor: its own load at build (D-4)
     "sync": 36155,  # R8-05 floor: its own load at build (D-4)
+    "prototype": 31410,  # R8-06 floor: its own load at build (D-4)
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
@@ -672,7 +674,7 @@ TIER_CAPS = {"Delta": 120, "Focused": 200, "Slice": 260, "Program": 350}
 # Keys are whole letters (lists, never a string: "AA" in a string would split into two "A").
 TIER_OF = {**dict.fromkeys(["E", "J"], "Delta"),
            **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X", "Y", "Z"], "Focused"),
-           "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T"], "Program")}
+           "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T", "AA"], "Program")}
 SLICE_MULTI_CAP = 320                                 # D with several checkpoints
 MEASURED_LARGE = 1.2                                  # +20% when self-check row 21 names it
 PLACEHOLDER_RE = re.compile(r"<(?![/!=\-])([^<>\n]{1,80})>")

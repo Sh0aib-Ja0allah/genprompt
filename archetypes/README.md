@@ -24,7 +24,7 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 
 | I want to… | Use | # | Autonomy | Length tier |
 |---|---|---|---|---|
-| understand an unfamiliar or empty repo, and draft its contract | `:onboard` | M | read-only + docs | Focused |
+| understand an unfamiliar repo, or map an empty one, and draft its contract only | `:onboard` | M | read-only + docs | Focused |
 | assess the state against the docs, and get a ranked backlog | `:audit` | B | read-only + 1 doc | Focused |
 | find the cause of a bug before fixing it | `:investigate` | X | read-only + scratch repro | Focused |
 | plan a unit or cross-repo work, without code | `:plan` | F | read-only + 1 doc | Program |
@@ -44,6 +44,7 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 | re-anchor a worker that lost its context | `:resume` | K | the resumed slice's | Focused |
 | answer a PR's review comments or failing checks | `:feedback` | Y | MODE or gate + approval per push | Focused |
 | catch a branch up with its base, resolve merge conflicts | `:sync` | Z | gate (or MODE) + approval per push | Focused |
+| start a new project or prototype with no reference repo | `:prototype` | AA | docs → gate → code | Program |
 
 ## Index
 
@@ -75,6 +76,7 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 | X | Investigate / root cause | `:investigate` | `X-investigate.md` |
 | Y | PR feedback | `:feedback` | `Y-feedback.md` |
 | Z | Branch sync | `:sync` | `Z-sync.md` |
+| AA | Prototype from nothing | `:prototype` | `AA-prototype.md` |
 
 Every archetype file has the same shape:
 1. a header table: use when · not when · autonomy · baseline delta · length tier · deliverable
@@ -84,7 +86,7 @@ Every archetype file has the same shape:
 5. traps, where they apply
 
 Common lifecycles (each arrow is a new prompt):
-- New repo: `onboard → plan → roadmap → review → commit → release`
+- New repo: `prototype → plan → roadmap → review → commit → release` (`onboard` first only to map it and draft its contract)
 - Feature: `slice → next → … → review → commit`
 - Bug report: `investigate → fix → commit` (`review → fix` when the bug arrived with a specific diff;
   `audit → roadmap` when the report is really "many things are wrong")

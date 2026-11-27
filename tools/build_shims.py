@@ -242,6 +242,10 @@ ARCHETYPES = [
          "Sync a branch with its base: resolve merge conflicts, finish a stuck merge (worker prompt)",
          "<branch> onto <base>  |  the conflicted merge or rebase in progress",
          SHIP, "catch a branch up with its base, conflicts resolved"),
+    Arch("AA", "prototype", "AA-prototype", "Prototype from nothing",
+         "Start a project or prototype with no reference repo: brief, then skeleton (worker prompt)",
+         "<what to build> [stack]",
+         BUILD, "new project, no reference: brief → skeleton"),
 ]
 
 UTILITIES = [

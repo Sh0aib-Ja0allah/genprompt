@@ -292,7 +292,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 | Delta | 120 | E, J (a mid-session ruling or continuation that inherits a running prompt's constraints) | Sonnet 5.5, effort medium |
 | Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y, Z | Opus 5.5, effort high, fast mode if attended |
 | Slice | 260 | D (320 for a multi-checkpoint slice) | Opus 5.5, effort high |
-| Program | 350 | F, G, I, N, Q, R, S, T | Opus 5.5, effort xhigh |
+| Program | 350 | F, G, I, N, Q, R, S, T, AA | Opus 5.5, effort xhigh |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and

@@ -156,7 +156,7 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 
 | Tier | Cap | Archetypes | Worker |
 |---|---|---|---|
-| Program | 350 | F, G, I, N, Q, R, S, T | Opus 5.5, effort xhigh |
+| Program | 350 | F, G, I, N, Q, R, S, T, AA | Opus 5.5, effort xhigh |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and
