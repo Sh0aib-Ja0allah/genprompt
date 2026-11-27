@@ -260,9 +260,10 @@ check-in with no change prints one line: `no news since HH:MM`.
 - Checks in every 10 minutes: an idle worker with a unit in flight and no new commits gets a
   `:resume` prompt on the second check-in.
 - Asks you what the plan does not answer, as numbered options with the recommended one first. If
-  you do not answer within about five minutes, it takes the recommended option and reports it as
-  `Decided by the Prompt Engineer at HH:MM: …`. Some questions always wait for you, however long:
-  push, merge, release, deploy, spending money, installs, accounts and destructive actions.
+  you do not answer within five minutes or a little more, it takes the recommended option and
+  reports it as `Decided by the Prompt Engineer at HH:MM: …`. Some questions always wait for you,
+  however long: push, merge, release, deploy, spending money, installs, accounts and destructive
+  actions.
 
 **What it never does**
 - Send plain text to a worker. The send guard refuses it (see "The hooks").
@@ -284,9 +285,10 @@ check-in with no change prints one line: `no news since HH:MM`.
 A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
 a check-in) never registers or renames a session.
 
-In every other session the hooks still start on each prompt, check one folder with shell
-built-ins and exit. No interpreter starts unless you typed a `prompt-engineer` command, and nothing
-is written.
+In every other session the hooks still start on each prompt, check your genprompt home with the
+shell and exit, writing nothing to your repos or your genprompt home. No interpreter starts unless
+you typed a `prompt-engineer` command, or a session sends a message while a team is registered on
+this machine; then the guard decides, and blocks the send if it cannot check.
 
 **Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
 own rules never name them to the model:

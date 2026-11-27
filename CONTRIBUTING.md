@@ -35,8 +35,9 @@ Rules for a pull request:
 - **Keep the generator read-only** on repos. A change that lets it write outside `~/.genprompt/`,
   or run builds, tests or mutating git, will not be merged.
 - **Hooks** (`hooks/`) run for every user of the plugin, so they exit before starting any
-  interpreter in a session that is not a registered Prompt Engineer and did not type the team
-  command. Doctor scans them for personal paths too.
+  interpreter unless the session typed the team command, is a registered Prompt Engineer, or sends
+  a message while a team is registered on this machine; then the guard decides, and blocks the
+  send if it cannot check. Doctor scans them for personal paths too.
 
 Where a lesson belongs is mapped in [guide/00-index.md](guide/00-index.md) §12.
 
