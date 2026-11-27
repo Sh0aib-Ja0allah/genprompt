@@ -284,5 +284,15 @@ section replaces items 1 to 4 for sessions on the confirmed roster.
    status` first". That text is genprompt's own: it names its source
    (`utilities/prompt-engineer.md`) and adds no rule, so it is not the hook noise of §11. The
    check-in carries the same line, which covers a session whose hook could not run.
+8. **The check-in** (the spec's recurring CronCreate job). Each tick:
+   - the roster against ListAgents and the team state;
+   - idle with a unit in flight and no report: look for activity first (new commits or changed
+     files in its lane, by read-only git); still nothing on the next tick: send `:resume`;
+   - idle, nothing in flight, a queue: assign now;
+   - not in the list: unreachable at once; back under a new ref: "confirm again" (item 3);
+   - a tick with no change prints one line, `no news since HH:MM`.
+
+   The job dies with the session and expires after some days, so re-create it whenever CronList
+   does not show it, and always on `resume`.
 
 ---
