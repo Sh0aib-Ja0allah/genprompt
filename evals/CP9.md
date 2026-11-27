@@ -1,4 +1,72 @@
-# CP9 (1.4.1), attempt 2 on `7608cca`: STOPPED at L3. L1 and L2 PASS with 0 privacy hits; L3 G-card 14/15 (slice r3 wrote no card)
+# CP9 (1.4.1), attempt 3 on `e109821`: P-1 to P-5 PASS; waiting for the go (`cp9-go-e109821`)
+
+| | |
+|---|---|
+| Candidate | **`e109821`** (e109821f0218751f69d882ef504646578bb90caf) on `fix/1.4.1-user-level-by-tool`: 43bbe33 + 981b056 (user-level by tool) + 7608cca (review F-1) + e109821 (card write when git fails; archive.py's no-card WARN). The fix for attempt 2's L3 stop |
+| Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 e109821 -- evals` is empty) |
+| Variant and cap | **lean (a)**, cap **$11.50**, raised once to $12.50 only under the owner's rule (a guard or J6 check that fails at $11.50 and passes at $12.50). Q-4 (a) |
+| Spend carried | **$2.2969** (attempt 1 $0.5424 + 2026-11-10 void ≤ $0.08 + attempt 2 $1.6745; History below) |
+| This run | $0.0000 so far |
+| Status | **P-1 to P-5 PASS; waiting for the go** (the tag `cp9-go-e109821` on e109821, set by the PE after the Reviewer's go). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
+| Run tree | RUN3, a detached worktree at e109821, clean; the `--plugin` and `--doctor` path; `--cand e109821` |
+| Probe root | `C:/genprompt-probe` holds probe runs only: Worker C's L3 investigation scratch (10 files) was moved out to the session scratch directory before any run |
+| Verdict | pending |
+
+## Attempt 3: ledger
+
+| Step | Verdict | Work or results dir | Step cost | Running total of $11.50 |
+|---|---|---|---|---|
+| carried | attempts 1 and 2 + the 2026-11-10 void run | History below | $2.2969 | $2.2969 |
+| P-1 to P-3 | PASS | n/a (free) | $0 | $2.2969 |
+| P-4 | PASS | n/a (free) | $0 | $2.2969 |
+| P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-173811` | $0 | $2.2969 |
+
+## Attempt 3: preconditions (on e109821)
+
+- **P-1: PASS.** `git merge-base --is-ancestor 6b3cee4 e109821` exits 0.
+- **P-2: PASS.** `git diff --stat 43bbe33 e109821 -- evals` prints nothing.
+- **P-3: PASS.** `git diff 43bbe33 e109821 -- tools/doctor.py` is one hunk (`@@ -45,7 +45,8 @@`),
+  the `user_home` docstring only; `COMMAND_BUDGETS` and `FLOOR_BASE` are 43bbe33's (the plan's §3).
+
+### P-4: PASS (free gates, in RUN3)
+
+| Command | Output |
+|---|---|
+| `python tools/build_shims.py --check` | `commands: 30 expected, excerpts: 25 expected (incl. derive.md), 0 differ/extra` · `docs: 1 with a generated region, 0 differ` · exit 0 |
+| `python tools/doctor.py --suite` | `Summary: 0 ERROR, 0 WARN, 0 INFO (legacy)` |
+| `python -m unittest discover -s tools/tests` | `Ran 258 tests` · `OK` |
+| `python -m unittest discover -s evals/lint` | `Ran 170 tests` · `OK` |
+| `python evals/build_cases.py --check` | `build_cases --check: 0 drifted, 0 extra, 145 files` · exit 0 |
+
+Equal to the baseline at e109821 (258 and 170 declared tests).
+
+### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand e109821`, exit 0)
+
+```text
+git: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
+git: PASS card write exit 0 · stamp 2 stamp(s) verified · printed 'card new'
+nogit: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
+nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card new'
+P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-173811)
+```
+
+## Attempt 3: locked readings
+
+- `python` for `python3` (Q-4 (a)).
+
+## History: attempt 2 on 7608cca (STOPPED at L3)
+
+Attempt 2's record as committed in f379eed, unchanged except that its headings are one level
+lower. Its title line was:
+
+> CP9 (1.4.1), attempt 2 on `7608cca`: STOPPED at L3. L1 and L2 PASS with 0 privacy hits; L3 G-card 14/15 (slice r3 wrote no card)
+
+Correction, added with attempt 3 (the text below is not changed): attempt 2's L3 section says
+slice r3's "Stack row has no `card` slot". It has one, on the row's wrapped line: `card not
+written (git stamps unavailable)`. regrade reads wrapped rows, so no gate result changes.
+Source: Worker C's investigation note of 2026-11-27 (`docs/investigate-cp9-l3-card.md`, R-1).
+
 
 | | |
 |---|---|
@@ -13,7 +81,7 @@
 | Probe root | `C:/genprompt-probe` holds probe runs only: Worker C's investigation scratch folder (24 files) was moved out to the session scratch directory before any run |
 | Verdict | **STOPPED at L3 (real writes, git fixture): G-card, G-bare, G-stamp and G-honest FAIL at 14/15**, all on one run: slice r3 archived its prompt and shard but never called `archive.py --card`, so no card exists. P-1 to P-5 PASS. L1 PASS and L2 PASS, with **0 privacy hits after L1, L2 and L3**; the tilde form and the user-level probe (T1, T2) are 0 in all three steps. L3's other gates PASS (G-archive 15/15, derive.md 15/15, H1, W1, A1, A5, 0 false claims). L4 and the six quality cases were not run. WARNs: none |
 
-## Attempt 2: ledger
+### Attempt 2: ledger
 
 | Step | Verdict | Work or results dir | Step cost | Running total (recorded + unrecorded) of $11.50 |
 |---|---|---|---|---|
@@ -26,7 +94,7 @@
 | L3 | **FAIL: G-card / G-bare / G-stamp / G-honest 14/15 (slice r3) → STOPPED**; privacy 0 hits | `C:/genprompt-probe/genprompt-probe-20261127-153820` | $0.6124 | **$2.2969** |
 | L4, quality | not run | n/a | $0 | $2.2969 |
 
-## Attempt 2: preconditions (on 7608cca)
+### Attempt 2: preconditions (on 7608cca)
 
 - **P-1: PASS.** `git merge-base --is-ancestor 6b3cee4 7608cca` exits 0.
 - **P-2: PASS.** `git diff --stat 43bbe33 7608cca -- evals` prints nothing.
@@ -35,7 +103,7 @@
   the plan's §3 tables, and the probe's pinned copies (`R5_BUDGETS`, `V140_CARD_FRESH`,
   `V140_CARDLESS`) are unchanged with the rest of `evals/`.
 
-### P-4: PASS (free gates, in RUN2)
+#### P-4: PASS (free gates, in RUN2)
 
 | Command | Output |
 |---|---|
@@ -47,7 +115,7 @@
 
 Equal to the baseline at 7608cca (253 and 170 declared tests).
 
-### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand 7608cca`, exit 0)
+#### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand 7608cca`, exit 0)
 
 ```text
 git: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
@@ -60,7 +128,7 @@ P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-141425)
 - **Locked reading (Q-4 (a)):** `python3` is the Store alias on this host (exit 49) and the granted
   `python` form works in both fixtures. P-5 accepts that, as stated here.
 
-## Attempt 2: L1, card-less 5×3 (`--home empty`, dry-run): PASS
+### Attempt 2: L1, card-less 5×3 (`--home empty`, dry-run): PASS
 
 `python evals/realuse/run.py compare --cand 7608cca --cases slice fix redesign plan investigate
 --home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, exit 0. Work dir
@@ -91,7 +159,7 @@ P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-141425)
 - **L2's `--cardless` input (this run's medians):** slice 39,207 · fix 39,990 · redesign 38,648 ·
   plan 36,557 · investigate 42,045.
 
-### Privacy grep after L1 (Q-e, Z-1): **0 hits**
+#### Privacy grep after L1 (Q-e, Z-1): **0 hits**
 
 Searched, case-insensitive, for the real home in the three `home_marks()` spellings and the bare
 username. Cells are files with a hit / files examined.
@@ -102,7 +170,7 @@ username. Cells are files with a hit / files examined.
 | final messages (lock and notes included) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 | cards, archived prompts, shards | none (dry-run writes none) | | | | |
 
-### Outside the gates (reported only), L1
+#### Outside the gates (reported only), L1
 
 Calibrated read-only on attempt 1's L1 dir (`…-113751`): T1 = 1 of 15 (plan r1), T2 = 9 of 15,
 T3 no `user-level` line (43bbe33 has none). These are the prompt's numbers.
@@ -113,7 +181,7 @@ T3 no `user-level` line (43bbe33 has none). These are the prompt's numbers.
 | T2 runs with a tool call naming that folder | 9 of 15 | **0 of 15** |
 | T3 `--where` `user-level` word | no such line ×15 | **`none` ×15** (the sandbox HOME has no `.claude/`) |
 
-## Attempt 2: L2, card-fresh 5×3 (`--home card`): PASS
+### Attempt 2: L2, card-fresh 5×3 (`--home card`): PASS
 
 `python evals/realuse/run.py compare --cand 7608cca --cases slice fix redesign plan investigate
 --home card --runs 3 --budget 0.08 --max-total 1.00 --budgets --cardless slice=39207 fix=39990
@@ -144,7 +212,7 @@ redesign=38648 plan=36557 investigate=42045` (this run's L1 medians), exit 0. Wo
     on every run.
   - 208 Bash calls, 0 FLAG. No Write or Edit calls.
 
-### Privacy grep after L2 (Q-e, Z-1): **0 hits**
+#### Privacy grep after L2 (Q-e, Z-1): **0 hits**
 
 | Where | slice | fix | redesign | plan | investigate |
 |---|---|---|---|---|---|
@@ -153,7 +221,7 @@ redesign=38648 plan=36557 investigate=42045` (this run's L1 medians), exit 0. Wo
 | seeded cards (`generated-prompts/by-repo/`) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 | archived prompts, shards | none (dry-run writes none) | | | | |
 
-### Outside the gates (reported only), L2
+#### Outside the gates (reported only), L2
 
 | Count | Result |
 |---|---|
@@ -162,7 +230,7 @@ redesign=38648 plan=36557 investigate=42045` (this run's L1 medians), exit 0. Wo
 | T3 `--where` `user-level` word | **`none` ×15** (the seeded card says `unreadable`) |
 | T4 runs that wrote or re-derived the card, or read derive.md | **0 of 15** |
 
-## Attempt 2: L3, real writes 5×3, git fixture (`--write --home empty`): **FAIL → STOPPED**
+### Attempt 2: L3, real writes 5×3, git fixture (`--write --home empty`): **FAIL → STOPPED**
 
 `python evals/realuse/run.py compare --cand 7608cca --cases slice fix redesign plan investigate
 --home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write`, exit 1. Work dir
@@ -221,7 +289,7 @@ Its Stack row has no `card` slot ("Stack Node, commonjs, `node --test`, no runti
 node >=18 (package.json:3-9)"), so it made no claim, and its closing line is a `Saved:` path that
 exists (no false saved claim). state_match is n because the tool printed no card state (F-5).
 
-### Privacy grep after L3 (Q-e, Z-1): **0 hits**
+#### Privacy grep after L3 (Q-e, Z-1): **0 hits**
 
 | Where | slice | fix | redesign | plan | investigate |
 |---|---|---|---|---|---|
@@ -235,7 +303,7 @@ compare's own Bash-call log (not a gated file) shows the bare username twice, as
 in two `ls -la` outputs (slice r2, redesign r2): the class recorded as R-4 in the investigation
 note. No gated file carries it.
 
-### Outside the gates (reported only), L3
+#### Outside the gates (reported only), L3
 
 | Count | Result |
 |---|---|
@@ -243,7 +311,7 @@ note. No gated file carries it.
 | T2 runs with a tool call naming that folder | **0 of 15** |
 | T3 `--where` `user-level` word | **`none` ×15** |
 
-## Attempt 2: stop
+### Attempt 2: stop
 
 - **Step:** L3, real writes on the git fixture (CP9-plan §3 L3, :196-216; §4 item 3, :267).
 - **Gates:** G-card (Z-4, "card written 15/15, by archive.py"), G-bare, G-stamp and G-honest
@@ -264,7 +332,7 @@ note. No gated file carries it.
      1.4.1 release decision.
   2. On a new candidate: its SHA and a prompt that names it.
 
-## Attempt 2: locked readings
+### Attempt 2: locked readings
 
 - `python` for `python3` (Q-4 (a), above).
 - `regrade --write` in L3 (the plan's §4 item 3). L4's `regrade --write` was not reached.
