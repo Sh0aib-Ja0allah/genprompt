@@ -59,7 +59,7 @@ class SkillBundle(unittest.TestCase):
     def test_counts_come_from_the_tables(self):
         self.assertIn(f"## The {len(SHIMS.ARCHETYPES)} archetypes", self.skill)
         self.assertIn(f"## The {len(SHIMS.UTILITIES)} utilities", self.skill)
-        rows = re.findall(r"^\| [A-Z]{1,2} \| `/genprompt:([a-z]+)` \|", self.skill, re.M)
+        rows = re.findall(rf"^\| {SHIMS.LETTER} \| `/genprompt:([a-z]+)` \|", self.skill, re.M)
         self.assertEqual(rows, [a.cmd for a in SHIMS.ARCHETYPES])
         n_cmds = 1 + len(SHIMS.ARCHETYPES) + len(SHIMS.UTILITIES)
         self.assertIn(f"through its {n_cmds} slash commands", self.skill)

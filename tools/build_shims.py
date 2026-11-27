@@ -31,6 +31,10 @@ COMMANDS = ROOT / "commands"
 PLUGIN_ROOT = "${CLAUDE_PLUGIN_ROOT}"                  # expanded by Claude Code at load time
 USER_HOME = "~/.genprompt"                             # archive + personal rules
 ENTRY = "auto"                                         # /genprompt:auto picks the archetype
+# An archetype letter: one or two capitals, A to X, then Y, Z, AA (guide/00-index.md §12; R8-03).
+# The one name for it: tier_letters and the tests use this; doctor keeps its own copy (it loads
+# build_shims lazily) and a test pins the two equal.
+LETTER = r"[A-Z]{1,2}"
 
 READ_ONLY_GIT = [
     "git status", "git log", "git diff", "git show", "git rev-parse", "git ls-files",
@@ -476,7 +480,7 @@ def tier_letters(cell: str) -> list[str]:
     """The archetype letters in a §4.21 tier row's letters cell: one or two capitals each (Y, Z,
     then AA; guide/00-index.md §12), read before any parenthesis, so a capitalised word in the
     row's gloss is never read as a letter. doctor's check_tiers reads the cell with this too."""
-    return re.findall(r"\b([A-Z]{1,2})\b", cell.split("(")[0])
+    return re.findall(rf"\b({LETTER})\b", cell.split("(")[0])
 
 
 def excerpt_section(r: Arch, sec: str, src: str) -> str:
