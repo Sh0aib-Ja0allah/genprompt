@@ -4,9 +4,10 @@ genprompt is designed to be **read-only on your repos**. Its commands pre-approv
 read-only git and listing commands, and writes under `~/.genprompt/`. It sends no data anywhere.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
-because an agent's `tools:` field takes tool names only, so outside the turn of the command that
-launched it, its limits (Bash for `archive.py` and read-only git, Write for its parts file) are
-stated in its text, not enforced: your session's permission rules and mode decide the rest.
+because an agent's `tools:` field takes tool names only. Its limits (Bash for `archive.py` and
+read-only git, Write for its parts file) are stated in its text, not enforced: your session's
+permission rules and mode decide each call, and in team mode, which runs in bypass mode, nothing
+restricts them.
 
 ## What counts as a vulnerability
 
