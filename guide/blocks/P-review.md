@@ -123,9 +123,9 @@ outside scope>.
 REPORT: start with this one line, filled in, before anything else (print it as one line):
 GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · HEAD: {short sha} ·
   Prompt: <archive file name> · Gates: {cmd → numbers; …} · Status: done|partial|blocked
-Then, per checkpoint: what you built; the decisions this prompt did not cover; the file list
-reconciled against `git status`; the gate numbers; any existing test you touched and why; and
-explicit confirmation of each DON'T.
+Then: `git log --oneline <base sha>..HEAD`; the files against `git status`; each gate's summary
+line as printed; what you built, and what you did not do and why; open decisions and questions,
+each with your recommendation; the next step; and confirmation of each DON'T.
 ```
 
 Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, including templates
@@ -135,6 +135,8 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
   it at a ` · `, §4.21). `Status:` `partial` = some checkpoints landed, `blocked` = stopped on
   the stop-list.
 - The fields are claims: verify `Branch`, `HEAD` and the gate numbers by artifact (Step 4).
+- You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
+  `none run`.
 
 ### 4.20 Situational blocks (with wording to copy)
 
@@ -237,7 +239,7 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 11 | Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes |
 | 12 | Git posture explicit, matching the contract (read-only: "no git writes", verbs listed) |
 | 13 | Stop-list of what must not be faked, each with what it blocks and what unblocks it |
-| 14 | Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled); negative confirmations; `git status` reconciled |
+| 14 | Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled), then base..HEAD commits; negative confirmations; `git status` reconciled |
 | 15 | A terminal imperative |
 | 16 | Exactly one fenced block (4 backticks if nested); every `<…>` filled, `[generator: …]` stripped, worker variables `{…}` |
 | 17 | Doc paths follow §2.7, or chat-only with the reason; nothing renamed or renumbered |

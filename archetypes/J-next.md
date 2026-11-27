@@ -38,6 +38,14 @@
   - the changed files, and the test files (count the test functions if the numbers matter)
 
   Label every number `verified by artifact (<what>)` or `reported, not confirmed`.
+- Check the report body item by item, by reading:
+  - commits: `git log --oneline <base>..HEAD` prints the same SHAs, with `<base>` from the prompt;
+  - files: `git diff --stat <base>..HEAD` and `git status --porcelain -uall` match the list;
+  - gates: a test count against `git grep -c` on the test files at HEAD; a summary line is
+    `reported, not confirmed`, because gates run only in the worker;
+  - each DON'T: the diff touches no OUT path and no file the prompt froze;
+  - what was not done, the questions and the suggested next step are claims: carry each question
+    and its recommendation to the user, and derive the next step yourself.
 - Confirm the previous instruction actually landed. Check the branch, not the report. An
   amendment that was never pasted is the most expensive failure on record.
 - If the report shows the previous prompt was wrong, lead with §4.16 corrections.

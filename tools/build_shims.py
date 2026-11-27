@@ -468,6 +468,10 @@ _SEC_REF = re.compile(r"§(4\.\d+)")
 _INSERT_REF = re.compile(r"\[INSERT §(4\.\d+)")
 _INSERT_414 = re.compile(r"\[INSERT §4\.14\b[^\]]*\]")   # body may span lines
 REPORT_INHERITED = ("J-next",)   # templates whose GENPROMPT-REPORT line comes from another's
+# IMP-14 (1.6.0): the 13 code-writing templates carry §4.30 WHEN STUCK. Read-only ones (B F H M N P
+# W X) run no code change; E and J inherit the running prompt's; T stops for an approval per action.
+STUCK_BLOCK = "4.30"
+STUCK_LETTERS = frozenset("ACDGIKLOQRSUV")
 
 # §4.20 is a table of situational blocks; an excerpt carries only the rows its archetype names.
 # Each row's bold name → how an archetype refers to it (case-insensitive, anywhere in its file).
@@ -580,8 +584,8 @@ CHECK_COMPACT = {
     11: "Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes",
     12: "Git posture explicit, matching the contract (read-only: \"no git writes\", verbs listed)",
     13: "Stop-list of what must not be faked, each with what it blocks and what unblocks it",
-    14: "Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled); negative "
-        "confirmations; `git status` reconciled",
+    14: "Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled), then "
+        "base..HEAD commits; negative confirmations; `git status` reconciled",
     15: "A terminal imperative",
     16: "Exactly one fenced block (4 backticks if nested); every `<…>` filled, `[generator: …]` "
         "stripped, worker variables `{…}`",
@@ -654,6 +658,13 @@ def excerpt_errors() -> list[str]:
         inserts = _INSERT_414.findall(text)
         if r.stem not in REPORT_INHERITED and not any("GENPROMPT-REPORT" in b for b in inserts):
             errors.append(f"archetypes/{r.stem}.md: no [INSERT §4.14 …] line names GENPROMPT-REPORT")
+        # IMP-14 (1.6.0): every code-writing template carries WHEN STUCK (§4.30).
+        if r.letter in STUCK_LETTERS and "[INSERT §4.30" not in text:
+            errors.append(f"archetypes/{r.stem}.md: a code-writing template has no [INSERT §4.30 WHEN STUCK]")
+    # IMP-14 T1: check_report_line judges the first block line holding GENPROMPT-REPORT, so the
+    # WHEN STUCK text must never contain it, or a prompt's report line would be read from it.
+    if "GENPROMPT-REPORT" in secs.get(STUCK_BLOCK, ""):
+        errors.append(f"guide/03-blocks.md §{STUCK_BLOCK} must not contain GENPROMPT-REPORT")
     return errors + checklist_errors()
 
 

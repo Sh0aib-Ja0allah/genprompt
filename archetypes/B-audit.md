@@ -60,6 +60,8 @@ STEP 4: write the doc, with this TOC:
         7. the recommended next slice (ONE pick). Describe it; do NOT build it.
 
 [INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+Then: the doc's path; the top of the ranked backlog; what you could not verify, and why;
+questions, each with your recommendation; the next step; and `git status` showing only the doc.
 Do not create commits. Be critical; a comfortable audit is a useless one.
 Start with STEP 1 now.
 ```
