@@ -385,6 +385,8 @@ class DryRunGuard(unittest.TestCase):
     # R11 (1.4.1) adds one lint row, "PASS  home-path ...", to every clean run on purpose. The guard
     # must add nothing else, so that row is the only line dropped before the byte comparison.
     HOME_PATH_ROW = re.compile(r"^PASS  home-path .*\r?\n", re.M)
+    # 1.4.1 (CP9 L1) adds one --where line, the user-level word, on purpose; dropped the same way.
+    USER_LEVEL_ROW = re.compile(r"^user-level (?:present|unreadable|none)\r?\n", re.M)
 
     def test_where_and_a_clean_dry_run_are_byte_identical_to_the_base(self):
         self.src.write_text(json.dumps(parts()), encoding="utf-8")
@@ -393,7 +395,10 @@ class DryRunGuard(unittest.TestCase):
                 base, new = self.run_base(*args), self.run_new(*args)
                 rows = len(self.HOME_PATH_ROW.findall(new[1]))
                 self.assertEqual(rows, 1 if args[0] == "--dry-run" else 0, new[1])
-                self.assertEqual((new[0], self.HOME_PATH_ROW.sub("", new[1])), base)
+                words = len(self.USER_LEVEL_ROW.findall(new[1]))
+                self.assertEqual(words, 1 if args[0] == "--where" else 0, new[1])
+                new_out = self.USER_LEVEL_ROW.sub("", self.HOME_PATH_ROW.sub("", new[1]))
+                self.assertEqual((new[0], new_out), base)
                 self.assertEqual(base[0], 0, base[1])
         self.assertFalse(self.home.exists())
 

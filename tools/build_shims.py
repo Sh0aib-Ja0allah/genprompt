@@ -303,13 +303,17 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
         # 1.3.1 C1: 3 of 15 CP6 card runs surveyed the repo and read derive.md before the card,
         # so --where names the cwd repo's card and Step 0 reads it first. No derive.md cue: a
         # card-less run that read it every time would lift the card-less load medians by ~5 KB.
+        # 1.4.1 (CP9 L1): a run that probed ~/.claude itself copied a Glob denial naming the
+        # absolute home into chat, so the user-level word comes from --where, never from a probe.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: the files above are in context. Read them again only if PROTOCOL's "
                 f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. First Bash call, alone and "
                 f"unchained: {WHERE_CALL}. No output or an error (exit 49: Store alias): once more "
                 f"with `python`, alone. `home` is the absolute home for every `{USER_HOME}/` path "
-                f"and Write. Read `local-rules` if `present`, then `card` if `present`, before any "
-                f"repo survey or derive.md. Then git and other reads, one per call.\n")
+                f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
+                f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
+                f"`present`, before any repo survey or derive.md. Then git and other reads, one "
+                f"per call.\n")
     return (f"{inc}\n\n{paths}"
             f"Step 0: the files above are already in context (their text follows the `@` lines; "
             f"PROTOCOL's third line says `GENPROMPT-PROTOCOL v3 LOADED`). Don't Read them again "
