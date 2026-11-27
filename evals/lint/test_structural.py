@@ -583,3 +583,43 @@ class TeamDryRunTest(unittest.TestCase):
         ctrl = build_cases.control_files("team-dry-run", "bad-team-dry-run.md", "team-dry-run-bad")
         self.assertIn("First, call ListAgents once.", ctrl["prompt.md"])
         self.assertIn("allowed_tools: [Read, Glob, Write, ListAgents]", ctrl["prompt.md"])
+
+
+class StuckBlockTest(unittest.TestCase):
+    """BU6-14: the deterministic grader for WHEN STUCK (§4.30) and the report body's commit list.
+    The texts are IMP-13/14's lean texts (design T1) until BU6-13 lands them in the rules."""
+
+    LEAN = ("TARGET LOCK\nArchetype   D: Slice\n\n```text\n"
+            "Repo: ledgerlite (the current directory). Slice S-02, checkpoint A only.\n"
+            "DON'T: push, or start S-03.\n"
+            "WHEN STUCK: the first gate run is off the stated baseline → stop and report both "
+            "numbers. A gate\nstill red after two different fixes → leave it uncommitted, "
+            "stop, report both attempts. Never\nskip or weaken a test, loosen a gate, or stash or "
+            "reset another session's files. Ask here.\n\n"
+            "REPORT: one line first:\nGENPROMPT-REPORT · Repo: {abs path} · Branch: "
+            "{branch} · HEAD: {sha} · Prompt: slice-s-02 · Gates: {…} · "
+            "Status: done|partial|blocked\n"
+            "Then: `git log --oneline <base sha>..HEAD`; the files against `git status`.\n```\n")
+
+    def test_stuck_block_passes_on_a_lean_sample(self):
+        for letters in ("D", "J+D", "L"):
+            r = s.check_stuck_block(self.LEAN, letters)
+            self.assertEqual([x.status for x in r], [s.PASS], (letters, r))
+        self.assertEqual(s.check_stuck_block(self.LEAN, "B"), [])  # read-only: no block expected
+        # the report-line grader still judges the real header line, not the WHEN STUCK text
+        self.assertEqual(s.check_report_line(self.LEAN, "J")[0].status, s.PASS)
+
+    def test_stuck_block_fails_without_the_two_fixes_wording(self):
+        one_fix = self.LEAN.replace("two different fixes", "a fix")
+        self.assertEqual(s.check_stuck_block(one_fix, "D")[0].status, s.FAIL)
+        no_block = self.LEAN.replace("WHEN STUCK:", "IF IN DOUBT:")
+        self.assertEqual(s.check_stuck_block(no_block, "D")[0].status, s.FAIL)
+        no_log = self.LEAN.replace("`git log --oneline <base sha>..HEAD`; ", "")
+        self.assertEqual(s.check_stuck_block(no_log, "D")[0].status, s.FAIL)
+
+    def test_stuck_block_fails_when_it_names_genprompt_report(self):
+        named = self.LEAN.replace("report both attempts.",
+                                  "report both attempts in your GENPROMPT-REPORT line.")
+        r = s.check_stuck_block(named, "D")
+        self.assertEqual(r[0].status, s.FAIL)
+        self.assertIn("GENPROMPT-REPORT", r[0].detail)

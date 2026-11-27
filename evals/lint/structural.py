@@ -387,6 +387,46 @@ def check_report_line(text: str, letters: str = "") -> list[Result]:
     return [Result("report-line", FAIL, "no GENPROMPT-REPORT line in the prompt block")]
 
 
+# BU6-14 (1.6.0, IMP-13/14): the code-writing archetypes carry §4.30 WHEN STUCK and the report
+# body names the commits since the base. Report-only in CP11, and not part of grade() until
+# BU6-13's texts land (today's samples predate the block). J+D outputs count through their D.
+CODE_LETTERS = set("ACDGIKLOQRSUV")
+STUCK_TWO_FIXES_RE = re.compile(r"two\s+different\s+fixes", re.I)
+REPORT_BODY_LOG_RE = re.compile(r"git log --oneline (?:<base(?: sha)?>|\S+)\.\.HEAD")
+
+
+def check_stuck_block(text: str, letters: str = "") -> list[Result]:
+    """stuck-block: the prompt block has a WHEN STUCK paragraph that says two different fixes
+    (N = 2) and never names GENPROMPT-REPORT (that string would make report-line judge the wrong
+    line, design T1), and the report body asks for `git log --oneline <base>..HEAD`. Only for
+    outputs whose letters include a code-writing archetype; [] otherwise."""
+    if not CODE_LETTERS & set(re.findall(r"[A-Z]", letters)):
+        return []
+    block, _ = prompt_block(text)
+    if block is None:
+        return [Result("stuck-block", FAIL, "no prompt block")]
+    lines = block["lines"]
+    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("WHEN STUCK")), None)
+    if start is None:
+        return [Result("stuck-block", FAIL, "no WHEN STUCK paragraph in the prompt block")]
+    para = [lines[start]]
+    for nxt in lines[start + 1:]:
+        if not nxt.strip() or re.match(r"^[A-Z][A-Z ,'/-]{3,}:", nxt.strip()):
+            break
+        para.append(nxt)
+    joined = " ".join(x.strip() for x in para)
+    if "GENPROMPT-REPORT" in joined:
+        return [Result("stuck-block", FAIL, "WHEN STUCK names GENPROMPT-REPORT")]
+    if not STUCK_TWO_FIXES_RE.search(joined):
+        return [Result("stuck-block", FAIL, "WHEN STUCK does not say two different fixes: "
+                       + joined[:80])]
+    if not any(REPORT_BODY_LOG_RE.search(ln) for ln in lines):
+        return [Result("stuck-block", FAIL,
+                       "no `git log --oneline <base>..HEAD` in the report body")]
+    return [Result("stuck-block", PASS, "WHEN STUCK with two different fixes; report body names "
+                   "base..HEAD")]
+
+
 def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
     if tool_uses is None:
         return Result("no-writes", SKIPPED, "no trace given")
