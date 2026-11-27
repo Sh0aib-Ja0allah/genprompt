@@ -114,6 +114,7 @@ CMD_FLAGS: dict[str, str] = {
     "security": "[--readonly-phase]",
     "perf": "[--readonly-phase]",
     "next": "[--from <session>]",                     # E-12: the report a worker pushed (§10.8)
+    "approve": "[--short]",                           # IMP-11: the short ruling (§4.29)
 }
 
 # Grammar groups (guide/08-grammar.md §8), in the order they are printed.
@@ -503,9 +504,15 @@ def archetype_text(r: Arch) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+# Blocks an archetype cites but never loads: read on demand, only when they apply (IMP-11).
+# Without this, E's pointer to §4.29 would pull its 4 KB into every :approve run.
+ON_DEMAND_BLOCKS = {"4.29"}
+
+
 def excerpt_ids(r: Arch) -> list[str]:
-    """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose)."""
-    ids = set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r)))
+    """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose), less the
+    blocks read on demand (ON_DEMAND_BLOCKS)."""
+    ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r)))) - ON_DEMAND_BLOCKS
     return sorted(ids, key=_sec_key)
 
 

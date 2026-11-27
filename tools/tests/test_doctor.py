@@ -359,7 +359,10 @@ class TeamKind(unittest.TestCase):
         self.assertEqual(missing, [])
         budget = self.doc.COMMAND_BUDGETS["prompt-engineer"]
         self.assertLessEqual(load, budget)
-        self.assertEqual(budget, -(-(load + 2000) // 500) * 500)        # the R5 formula, re-derived
+        # The R5 formula on the load the row was derived from (BU-07, 1.5.0), pinned like FLOOR_BASE,
+        # so later growth under the budget does not trip it.
+        derived_at = 37655
+        self.assertEqual(budget, -(-(derived_at + 2000) // 500) * 500)
         self.assertNotIn("prompt-engineer", self.doc.FLOOR_BASE)           # pinned at the 1.5.0 tag
 
     def test_team_command_counts_as_emitter(self):
