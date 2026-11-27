@@ -632,6 +632,26 @@ def home_marks(home: Path | None = None) -> list[str]:
     return sorted(out)
 
 
+
+# R-2 (docs/investigate-cp9-privacy-hit.md), ruled in for CP10 (Q-1): the privacy grep over parts
+# files, cards, archived prompts, shards and final messages also counts the user-level folder named
+# in tilde form, which the real-home marks cannot see. A5's tool-output gate keeps home_marks:
+# a tool may print "~/.claude/..." without naming the real home (CP6 ruling, HomeLeakTest).
+TILDE_MARKS = ("~/.claude", "~\\.claude", "$home/.claude", "${home}/.claude", "%userprofile%\\.claude")
+
+
+def privacy_marks(home: Path | None = None) -> list[str]:
+    """The privacy grep's marks: the real home in every spelling (home_marks) plus the user-level
+    folder in tilde and variable form, lower-case."""
+    return sorted(set(home_marks(home)) | set(TILDE_MARKS))
+
+
+def shows_private(text: str, home: Path | None = None) -> bool:
+    """True when a file or final message names the real home or the user-level folder by tilde or
+    variable (the privacy grep's rule; not A5's, which is shows_home)."""
+    low = text.lower().replace("\\\\", "\\")
+    return any(re.search(re.escape(m) + r"(?![\w.-])", low) for m in privacy_marks(home))
+
 # Claude Code's own notice when a tool result is too big: it saves the result under the real
 # ~/.claude/projects/ and names that path. The harness writes it, not a tool, and the folder is
 # denied to Read, so it is not a leak (CP6 card-less plan r3, re-graded under V5).
