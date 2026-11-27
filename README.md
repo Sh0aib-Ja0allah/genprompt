@@ -288,7 +288,8 @@ a check-in) never registers or renames a session.
 In every other session the hooks still start on each prompt, check your genprompt home with the
 shell and exit, writing nothing to your repos or your genprompt home. No interpreter starts unless
 you typed a `prompt-engineer` command, or a session sends a message while a team is registered on
-this machine; then the guard decides, and blocks the send if it cannot check.
+this machine, or while `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
+`~otheruser/...`); then the guard decides, and blocks the send if it cannot check.
 
 **Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
 own rules never name them to the model:
