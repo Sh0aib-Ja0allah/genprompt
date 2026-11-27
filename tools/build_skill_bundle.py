@@ -37,7 +37,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 TOP = "genprompt"                                         # the zip's single top-level folder
 EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "docs/",
-                    "hooks/")
+                    "generated-prompts/", "hooks/")
 EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md"}
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)                        # zip timestamps carry no build time
 FILE_MODE = 0o100644 << 16

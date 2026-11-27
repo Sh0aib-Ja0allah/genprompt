@@ -71,6 +71,33 @@ def write_atomic(path: Path, data: dict) -> None:
         raise
 
 
+def last_seq(log: Path, chunk: int = 65536) -> int | None:
+    """The seq of the last complete, readable line of events.jsonl, read from the end. A torn or
+    damaged last line is skipped, as team.py's read_events skips it, so the line before it counts.
+    None when no complete line holds a seq; OSError when the log cannot be read at all."""
+    with open(log, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        size = f.tell()
+        span = min(size, chunk)
+        while True:
+            f.seek(size - span)
+            data = f.read(span)
+            lines = data.split(b"\n")
+            lines.pop()                                  # after the last "\n": empty, or torn
+            if span < size:
+                lines = lines[1:]                        # the first piece may start mid-line
+            for raw in reversed(lines):
+                try:
+                    seq = json.loads(raw.decode("utf-8")).get("seq")
+                except (ValueError, AttributeError):
+                    continue
+                if isinstance(seq, int) and not isinstance(seq, bool):
+                    return seq
+            if span >= size:
+                return None
+            span = min(size, span * 2)
+
+
 class Hook:
     def __init__(self, team, home: Path, data: dict):
         self.team, self.home, self.data = team, home, data
@@ -158,6 +185,16 @@ class Hook:
                 return self.deny("a team guard file cannot be read.")
             return self.deny("there is no confirmed roster for this Prompt Engineer session yet.")
         name = g.get("team", "?")
+        # A guard.json behind its event log is stale (team.py failed to rewrite it): a removed
+        # worker could still read as confirmed, so the guard refuses until team.py rewrites it.
+        try:
+            logged = last_seq(folder / "events.jsonl")
+        except OSError:
+            return self.deny(f"team {name}'s event log cannot be read.")
+        seq = g.get("seq")
+        if logged is None or not isinstance(seq, int) or seq < logged:
+            return self.deny(f"team {name}'s guard.json is behind its event log (guard seq {seq}, "
+                             f"events seq {logged}); team.py has not rewritten it.")
         if self.team.stop_files(self.home, folder):
             return self.deny(f"the owner's STOP file exists for team {name}; no message is sent until "
                              "it is removed.")

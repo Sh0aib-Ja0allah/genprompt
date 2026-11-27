@@ -83,9 +83,15 @@ class Hooks(unittest.TestCase):
         (self.reg_dir / f"{sid}.json").write_text(json.dumps(reg), encoding="utf-8")
         return reg
 
-    def write_guard(self):
+    def write_guard(self, log_seq: int | None = None, torn: str = ""):
+        """guard.json, and beside it an events.jsonl whose last complete line has log_seq (default:
+        the guard's own seq, so the two agree), then `torn` with no newline."""
         self.team_dir.mkdir(parents=True, exist_ok=True)
         (self.team_dir / "guard.json").write_text(json.dumps(self.guard), encoding="utf-8")
+        last = self.guard["seq"] if log_seq is None else log_seq
+        lines = "".join(json.dumps({"v": 1, "seq": n, "ts": "2026-11-30T08:00:00Z", "tz": "+00:00",
+                                    "ev": "roster", "by": "tool"}) + "\n" for n in range(1, last + 1))
+        (self.team_dir / "events.jsonl").write_text(lines + torn, encoding="utf-8", newline="\n")
 
     def carrier(self) -> str:
         """The message team mode sends: team.carrier() plus the archived block, byte for byte."""
@@ -205,6 +211,16 @@ class Hooks(unittest.TestCase):
             self.assert_denied(self.send(self.carrier()), "STOP file")
             stop.unlink()
         self.assertEqual(self.send(self.carrier()), (0, "", ""))
+
+    def test_guard_refuses_when_guard_seq_behind_events(self):
+        self.register()
+        self.assertEqual(self.guard["seq"], 5)                    # the fixture's guard
+        self.write_guard(log_seq=6)
+        self.assert_denied(self.send(self.carrier()), "guard seq 5, events seq 6")
+        self.write_guard(log_seq=5, torn='{"v": 1, "seq": 6, "ts": "2026-11-30T08:0')
+        self.assertEqual(self.send(self.carrier()), (0, "", ""))  # a torn last line is skipped
+        (self.team_dir / "events.jsonl").unlink()
+        self.assert_denied(self.send(self.carrier()), "event log cannot be read")
 
     def test_guard_refuses_edited_header_line(self):
         self.register()
