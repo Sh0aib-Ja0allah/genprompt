@@ -1176,6 +1176,9 @@ def cmd_status(c: Ctx) -> int:
         quiet = last is not None and last.get("digest") == digest and c.st["last_tables"] is not None
         if quiet:
             lt = c.st["last_tables"]
+            guard = guard_off(c.home)
+            if guard:                                    # an off guard stays visible (BU-42, N-1)
+                say(f"Guard: OFF ({guard})")
             say(f"no news since {local_hhmm(lt['ts'], lt['tz'], today_of(t_now, tz))}")
         else:
             for ln in lines:

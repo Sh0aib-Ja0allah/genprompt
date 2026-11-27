@@ -1362,6 +1362,16 @@ class TeamGuardOff(Scenario):
         self.assertIn("Guard: OFF (a file in the genprompt home)", out)
         self.assertNotIn("no news since", out)
 
+    def test_quiet_ticks_keep_showing_an_off_guard(self):
+        # BU-42 (the Reviewer's N-1 on 98208d8): only a change reaches the digest, so while the
+        # switch stays on, every later quiet tick still says the guard is off, above its one line.
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        self.status("--tick")
+        for _ in range(2):
+            out = self.status("--tick")
+            self.assertTrue(out.startswith("Guard: OFF (a file in the genprompt home)\nno news since"), out)
+            self.assertNotIn("| Session |", out)
+
     def test_a_stop_file_made_between_two_ticks_shows_on_the_next_tick(self):
         # BU-42b: the STOPPED line was outside the digest, so a quiet tick hid a new STOP file.
         self.status("--tick")
