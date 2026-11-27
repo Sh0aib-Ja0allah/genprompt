@@ -414,6 +414,16 @@ class Hooks(unittest.TestCase):
             for switch in ("GENPROMPT_HOOKS", "hooks-off"):
                 self.assertNotIn(switch, text)
 
+    def test_no_loaded_text_names_the_off_switch(self):
+        # BU-41: the spec and every command are the model's instruction text, so they name no
+        # switch either; the glob takes in the team command when it lands, never skipping it
+        texts = [ROOT / "utilities" / "prompt-engineer.md"] + sorted((ROOT / "commands").glob("*.md"))
+        self.assertGreater(len(texts), 20)
+        for p in texts:
+            text = p.read_text(encoding="utf-8")
+            for switch in ("GENPROMPT_HOOKS", "hooks-off"):
+                self.assertNotIn(switch, text, p.name)
+
     def test_stdin_decoded_as_utf8(self):
         self.register()
         self.write_guard()

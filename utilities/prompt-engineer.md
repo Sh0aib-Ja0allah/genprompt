@@ -19,8 +19,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   bundle, which ships no hooks: say at activation that the guard is off here. Then the rename is
   the `/rename` line the owner types, and "prompts only" is this rule plus a count of plain
   messages sent, shown in every status table.
-- The owner can switch the hooks off with `GENPROMPT_HOOKS=off` or a `hooks-off` file in the
-  genprompt home; then this session runs as if the guard were off.
+- Only the owner may switch the hooks off; never do it yourself. If a hook blocks a send you
+  believe is right, tell the owner and wait. With the hooks off, run as if the guard were off.
 - Team mode runs in bypass permission mode only, in this version: a command's pre-approved tools
   hold only for the turn the owner typed it, so in any other mode a report or check-in turn stops
   on a prompt or is denied. In another mode, say so and print each prompt for copy and paste.
