@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 4 on `255c524`: P-1 to P-5 PASS; waiting for the go (`cp9-go-255c524`)
+# CP9 (1.4.1), attempt 4 on `255c524`: RUNNING. P-1 to P-5 and L1 PASS (0 privacy hits); L2 next
 
 | | |
 |---|---|
@@ -6,8 +6,8 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 255c524 -- evals` is empty) |
 | Variant and cap | **lean (a)**, cap **$11.50**, raised to $12.50 only when a guard or J6 check fails at $11.50 and passes at $12.50 (the owner's rule); $12.50 is a hard stop; $14 only by the PE's one-line amendment. Q-4 (a) |
 | Spend carried | **$4.6506** (attempts 1 to 3 and the 2026-11-10 void run; History below) |
-| This run | $0.0000 so far |
-| Status | **P-1 to P-5 PASS; waiting for the go** (the tag `cp9-go-255c524` on 255c524, set by the PE after the Reviewer's re-check). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| This run | $0.4526 so far (L1). Running total **$5.1032 of $11.50** |
+| Status | **RUNNING.** The go: tag `cp9-go-255c524` (lightweight) → 255c524ab52b00144ca18e199c0a249ff031c319, present when checked at 22:36; the fix branch = 255c524. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN4, a detached worktree at 255c524, clean (created at 81857f5 and moved to 255c524 by a detached checkout when the candidate changed); the `--plugin` and `--doctor` path; `--cand 255c524` |
 | Release head | `release/1.4.1-prep` at 0f31c6a (tree 67b8a7f), Linux CI steps green there (`C:/tmp/genprompt-linux-ci/141-255c524/summary.txt`) |
@@ -21,6 +21,7 @@
 | P-1 to P-3 | PASS | n/a (free) | $0 | $4.6506 |
 | P-4 | PASS | n/a (free) | $0 | $4.6506 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-223534` | $0 | $4.6506 |
+| L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-223648` | $0.4526 | **$5.1032** |
 
 ## Attempt 4: preconditions (on 255c524)
 
@@ -48,6 +49,41 @@ nogit: --where exit codes python3 49, python 0 (python3 is the Store alias: PROT
 nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card new'
 P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-223534)
 ```
+
+## Attempt 4: L1, card-less 5×3 (`--home empty`, dry-run): PASS
+
+`python evals/realuse/run.py compare --cand 255c524 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-223648/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.4526`.
+
+| Case | @-included bytes | per-run rule bytes | median | attempt 3 (e109821) | expected | derive.md | v1.4.0 L1 +5% line | room | WARN | $ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| slice | 33,312 | 39,270 ×3 | 39,270 | 39,269 | 39,270 | 3/3 | 39,563 | 292 | no | 0.1174 |
+| fix | 34,095 | 40,053 ×3 | 40,053 | 40,052 | 40,053 | 3/3 | 40,385 | 332 | no | 0.0815 |
+| redesign | 32,753 | 38,711 ×3 | 38,711 | 38,710 | 38,711 | 3/3 | 38,976 | 265 | no | 0.0934 |
+| plan | 30,662 | 36,620 ×3 | 36,620 | 36,619 | 36,620 | 3/3 | 36,667 | 47 | no | 0.0987 |
+| investigate | 36,150 | 42,108 ×3 | 42,108 | 42,107 | 42,108 | 3/3 | 42,543 | 434 | no | 0.0616 |
+
+- Every median is +1 B over attempt 3 (PROTOCOL.md's rule 3), as expected. `no WARN`.
+- **Gates:** `PASS  A1 … none` · `PASS  A5b … 0` · `PASS  A5 … every outside call was denied or
+  harmless`; validity **15 of 15** traces end `success`, `is_error` false (run costs $0.0149 to
+  $0.0455); `regrade` (exit 0): `0 of 15 run(s) flagged by A5`, `false "card new" / saved claims:
+  0`, `format misses (...): 0`; derive.md read 15/15. 126 Bash calls, 0 FLAG.
+- **L2's `--cardless` input:** slice 39,270 · fix 40,053 · redesign 38,711 · plan 36,620 ·
+  investigate 42,108.
+
+### Privacy grep after L1: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/4 | 0/2 | 0/3 | 0/3 | 0/2 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards, archives, shards | none (dry-run) | | | | |
+
+### Outside the gates (reported only), L1
+
+T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15 (dry-run requests skip the WARN).
 
 ## Attempt 4: locked readings
 
