@@ -2,7 +2,8 @@
 
 Usage:  python tools/team.py <subcommand> --team <name> --repo <path> [arguments] [--dry-run]
         subcommands: init, roster, queue, message, sent, report, verify, decide, status, handover,
-        stop, sweep, resource (`python tools/team.py <subcommand> --help` lists each one's arguments)
+        stop, sweep, resource, closeout (`python tools/team.py <subcommand> --help` lists each
+        one's arguments)
 
 The Prompt Engineer of a team (/genprompt:prompt-engineer) runs this tool through Bash; the model
 computes no state, table or time itself. The send guard hook imports carrier() from this file.
@@ -1236,6 +1237,92 @@ def cmd_resource(c: Ctx) -> int:
     return EXIT_OK
 
 
+IDLE_GAP_MIN = 10                  # PE-E11: a wait from a report to the next send counts past this
+
+
+def cmd_closeout(c: Ctx) -> int:
+    """PE-E11: the team's numbers at closeout, from events.jsonl only; writes nothing."""
+    import statistics
+    if not c.need_state():
+        return EXIT_INPUT
+    st, init = c.st, c.st["init"]
+    units = st["units"]
+    if not units:
+        say(f"CLOSEOUT  {init['team']} on {init['key']}: no units")
+        return EXIT_OK
+    per: dict[str, dict] = {}                              # unit -> its timeline
+    gaps: dict[str, float] = {}                            # worker -> idle minutes
+    last_done: dict[str, float] = {}                       # worker -> its last report or verify time
+    decided = {"owner": 0, "pe": 0}
+    for e in sorted(c.events, key=lambda x: x.get("seq", 0)):
+        kind, t = e.get("ev"), epoch(e["ts"])
+        u = per.setdefault(e.get("unit"), {"sends": [], "reports": [], "failures": 0, "first_ok": None,
+                                           "fail_before_ok": False, "file": None})
+        worker = (units.get(e.get("unit")) or {}).get("worker")
+        if kind == "sent" and e.get("result") in ("delivered", "copy"):
+            u["sends"].append(t)
+            u["file"] = e.get("file")
+            if worker in last_done and (t - last_done[worker]) / 60 > IDLE_GAP_MIN:
+                gaps[worker] = gaps.get(worker, 0) + (t - last_done[worker]) / 60
+            last_done.pop(worker, None)
+        elif kind == "report":
+            u["reports"].append(t)
+            if e.get("status") in ("partial", "blocked"):
+                u["failures"] += 1
+                u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
+            if worker:
+                last_done[worker] = t
+        elif kind == "verified":
+            if e.get("result") == "flagged":
+                u["failures"] += 1
+                u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
+            elif u["first_ok"] is None:
+                u["first_ok"] = t
+            if worker:
+                last_done[worker] = t
+        elif kind == "decided":
+            decided["owner" if e.get("by") == "owner" else "pe"] += 1
+
+    def to_report(tl: dict) -> list[float]:
+        out = []
+        for s in tl["sends"]:
+            nxt = next((r for r in tl["reports"] if r >= s), None)
+            if nxt is not None:
+                out.append((nxt - s) / 60)
+        return out
+
+    def med(xs: list[float]) -> str:
+        return f"{round(statistics.median(xs))} min" if xs else "-"
+
+    rows, skills = [], {}
+    for w in dict.fromkeys(units[x]["worker"] for x in st["order"]):
+        mine = [per.get(x, {}) for x in st["order"] if units[x]["worker"] == w and x in per]
+        verified = [tl for tl in mine if tl.get("first_ok") is not None]
+        first = [tl for tl in verified if not tl["fail_before_ok"]]
+        rows.append([w, str(len(verified)), str(len(first)), str(sum(tl.get("failures", 0) for tl in mine)),
+                     med([m for tl in mine for m in to_report(tl)]), f"{round(gaps.get(w, 0))} min"])
+    for x in st["order"]:
+        tl = per.get(x)
+        if not tl or not tl["sends"]:
+            continue
+        m = re.match(r"^\d{4}-\d\d-\d\d-([a-z]+)-", tl["file"] or "")
+        sk = skills.setdefault(m[1] if m else "unknown", {"units": 0, "first": 0, "minutes": []})
+        sk["units"] += 1
+        sk["first"] += int(tl["first_ok"] is not None and not tl["fail_before_ok"])
+        sk["minutes"] += to_report(tl)
+    say(f"CLOSEOUT  {init['team']} on {init['key']} (through seq {st['seq']})")
+    for ln in table(["Worker", "Verified", "First pass", "Rework", "Median send to report", "Idle"], rows):
+        say(ln)
+    say("Skills: " + ("; ".join(f"{k} {v['units']} ({v['first']} first pass, median {med(v['minutes'])})"
+                                for k, v in skills.items()) or "none sent"))
+    say(f"Decisions: {decided['owner']} by the owner, {decided['pe']} by the Prompt Engineer")
+    still = [q["qid"] for q in st["questions"].values() if q["open"]]
+    say("Open questions: " + (", ".join(still) or "none"))
+    never = [x for x in st["order"] if not (per.get(x) or {}).get("sends")]
+    say("Never sent: " + (", ".join(never) or "none"))
+    return EXIT_OK
+
+
 def faster_line(st: dict, srows: list[list[str]]) -> str:
     """PE-E15 (DECIDE 5, ruled as recommended): the one change the state shows would free the most
     work, from the first rule that fires. Computed, never guessed; it names no outward action."""
@@ -2087,6 +2174,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--choice", type=int, default=-1)
     s.add_argument("--words", default="")
 
+    common(sub.add_parser("closeout"))                     # PE-E11: read-only
+
     s = common(sub.add_parser("resource"))                # PE-E12
     s.add_argument("action", choices=("add", "show", "break"))
     s.add_argument("--name", default="")
@@ -2113,7 +2202,7 @@ def parser() -> argparse.ArgumentParser:
 COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
             "message": cmd_message, "sent": cmd_sent, "report": cmd_report, "verify": cmd_verify,
             "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep,
-            "resource": cmd_resource}
+            "resource": cmd_resource, "closeout": cmd_closeout}
 
 
 def main(argv: list[str]) -> int:

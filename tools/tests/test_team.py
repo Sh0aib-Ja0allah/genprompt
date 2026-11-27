@@ -1583,6 +1583,79 @@ class TeamResource(Scenario):
         self.assertEqual(len(won), 1)
 
 
+class TeamCloseout(Scenario):
+    """1.6.0 PE-E11: `team.py closeout`, from events only, read-only (design-IMP-09-10-E11 §4)."""
+
+    def unit_done(self, unit: str, sent_at: float, report_at: float, path: str) -> None:
+        self.at(sent_at)
+        self.send(unit)
+        self.at(report_at)
+        self.report(unit, commits=self.commit(path, f"{unit} work"))
+        code, out = self.t("verify", "--unit", unit)
+        self.assertEqual(code, 0, out)
+
+    def closeout(self) -> str:
+        before = (self.folder / "events.jsonl").read_bytes()
+        code, out = self.t("closeout")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)    # read-only
+        return out
+
+    def test_counts_per_worker_and_per_skill_from_the_log(self):
+        self.unit_done("OR-03", 0, 25, "api/a.py")
+        out = self.closeout()
+        self.assertIn("| Worker | Verified | First pass | Rework | Median send to report | Idle |", out)
+        self.assertIn(f"| {WA} | 1 | 1 | 0 | 25 min | 0 min |", out)
+        self.assertIn("Skills: slice 1 (1 first pass, median 25 min)", out)
+        self.assertIn("Never sent: OR-04, OR-05", out)
+
+    def test_first_pass_against_rework(self):
+        self.at(0)
+        self.send("OR-03")
+        self.at(20)
+        self.report("OR-03", status="partial")
+        self.unit_done("OR-03", 30, 40, "api/b.py")
+        out = self.closeout()
+        self.assertIn(f"| {WA} | 1 | 0 | 1 |", out)
+        self.assertIn("Skills: slice 1 (0 first pass,", out)
+
+    def test_median_send_to_report_minutes(self):
+        self.unit_done("OR-03", 0, 10, "api/c.py")
+        self.unit_done("OR-04", 15, 45, "api/d.py")
+        out = self.closeout()
+        self.assertIn(f"| {WA} | 2 | 2 | 0 | 20 min | 0 min |", out)        # (10 + 30) / 2; a 5-min gap is no idle
+
+    def test_idle_gaps_over_ten_minutes_across_midnight(self):
+        # 13:50 UTC is 23:50 at +10:00; the next send at 00:20 the next day is a 30-minute gap.
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + 5 * 3600},+10:00"
+        self.send("OR-03")
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + 5 * 3600 + 50 * 60},+10:00"
+        self.report("OR-03", commits=self.commit("api/e.py", "e"))
+        self.t("verify", "--unit", "OR-03")
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + 6 * 3600 + 20 * 60},+10:00"
+        self.send("OR-04")
+        out = self.closeout()
+        self.assertIn(f"| {WA} | 1 | 1 | 0 | 50 min | 30 min |", out)
+
+    def test_owner_and_prompt_engineer_decisions_are_counted_apart(self):
+        for qid in ("Q-1", "Q-2", "Q-3"):
+            self.t("decide", "ask", "--qid", qid, "--question", "q?", "--options", "a|b", "--class", "none")
+        self.t("decide", "due", "--qid", "Q-1")
+        self.t("decide", "answer", "--qid", "Q-2", "--choice", "1", "--words", "b, please")
+        out = self.closeout()
+        self.assertIn("Decisions: 1 by the owner, 1 by the Prompt Engineer", out)
+        self.assertIn("Open questions: Q-3", out)
+
+    def test_a_team_with_no_units_says_so(self):
+        team = "Pear"
+        self.register("bbbbbbbbbbbb")
+        self.t("init", "--pe-name", "Pear : Prompt Engineer", "--pe-nonce", "bbbbbbbbbbbb", "--other-team-ok",
+               "yes", team=team)
+        code, out = self.t("closeout", team=team)
+        self.assertEqual(code, 0, out)
+        self.assertIn("CLOSEOUT  Pear on shop-api: no units", out)
+
+
 class TeamCli(unittest.TestCase):
     def test_usage_and_unknown_subcommand(self):
         code, out = run_tool(TEAM_PY, "frobnicate", "--team", "x", "--repo", ".")
