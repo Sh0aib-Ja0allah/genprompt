@@ -15,6 +15,8 @@ Files, under the genprompt home (doctor.genprompt_home(), the one place the home
   teams/STOP                        the owner's stop file for every team on this machine
   teams/_registry/<session>.json    the hook's registration of a Prompt Engineer session; this
                                     tool reads it (and `sweep` deletes old ones), never writes it
+  tmp/next-<slug>@<key>-*.json      the PE's draft parts files (PE-E4); `queue draft` only records
+                                    them, and `sweep` deletes those of a stopped team
 <slug> is the team name, lowercased, every run of other characters turned into `-` (team-<hash>
 when nothing is left); <key> is the repo key of guide/06-library.md §10.1.
 
@@ -46,7 +48,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume")
+               "tick", "resume", "drafted")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -56,7 +58,7 @@ TS_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
-               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",)}
+               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file")}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
 # Ruling 2 (2026-11-27; the owner: "You decide all but money and sign-in"): the question timer never
@@ -395,6 +397,11 @@ def _fold_work(st: dict, e: dict) -> None:
             u.update(status="inflight", sent=stamp, to=e.get("to"), file=e.get("file"), base=e.get("base", "-"),
                      report=None)
             u["sends"] += 1
+            u.pop("draft", None)                                   # PE-E4: the draft went out
+    elif kind == "drafted":
+        u = units.get(e["unit"])
+        if u is not None:
+            u["draft"] = {"file": e["file"], "base": e.get("base", "-"), "ts": e["ts"]}
     elif kind == "report":
         st["since"][e.get("from", "")] = stamp
         u = units.get(e.get("unit"))
@@ -997,8 +1004,8 @@ def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
                 text = f"idle: NO REASON (assign {queued[0]['unit']})"
         doing = f"{inflight['unit']} {inflight['title']} ({inflight['size']})" if inflight else "-"
         since = st["since"].get(name)
-        rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-",
-                     queued[0]["unit"] if queued else "-"])
+        nxt = (queued[0]["unit"] + (" (draft ready)" if queued[0].get("draft") else "")) if queued else "-"
+        rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-", nxt])
     return rows
 
 
@@ -1206,6 +1213,8 @@ def cmd_queue(c: Ctx) -> int:
         return EXIT_OK
     if a.action == "next":
         return queue_next(c)
+    if a.action == "draft":
+        return queue_draft(c)
     if not a.unit or not a.worker or a.size not in TIERS:
         say("FAIL  input  queue add needs --unit, --worker and --size Delta|Focused|Slice|Program")
         return EXIT_INPUT
@@ -1234,6 +1243,56 @@ def cmd_queue(c: Ctx) -> int:
     return EXIT_OK
 
 
+def queue_draft(c: Ctx) -> int:
+    """PE-E4: record the next unit's draft parts file (in {home}/tmp/) and the HEAD it was grounded
+    on. The draft itself is never read or written here, and never sent: the guard compares every
+    message with an archive file."""
+    a, st = c.args, c.st
+    u = st["units"].get(a.unit)
+    if u is None:
+        say(f"FAIL  input  unit {a.unit or '-'} is not queued")
+        return EXIT_INPUT
+    if u["status"] in ("inflight", "verified"):
+        say(f"FAIL  input  {a.unit} is {'in flight' if u['status'] == 'inflight' else 'verified'}: a draft "
+            "is for a unit not yet sent")
+        return EXIT_INPUT
+    if not a.base:
+        say("FAIL  input  queue draft needs --base <the HEAD the draft was grounded on>")
+        return EXIT_INPUT
+    path = Path(a.file.replace("{home}", str(c.home))) if a.file else None
+    if path is not None and not path.is_absolute():
+        path = c.home / path
+    try:
+        inside = path is not None and bool(path.resolve().relative_to((c.home / "tmp").resolve()).parts)
+    except ValueError:
+        inside = False
+    if not inside:
+        say(f"FAIL  input  --file must be a parts file under {shown(c.home / 'tmp', c.home)}/")
+        return EXIT_INPUT
+    file = shown(path, c.home)
+    try:
+        lines = c.write([("drafted", "pe", {"unit": a.unit, "file": file, "base": a.base})])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say(f"DRAFTED   {a.unit}  base {a.base}  {file}")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def draft_lines(c: Ctx, u: dict) -> tuple[str, list[str]]:
+    """(the suffix for a NEXT line, the DRAFT line under it) when the unit has a draft."""
+    d = u.get("draft")
+    if not d:
+        return "", []
+    head = git(c.repo, "rev-parse", "HEAD")
+    base = str(d.get("base", "-"))
+    if head and base != "-" and head.startswith(base.lower()):
+        return "  draft ready", [f"DRAFT     base {base} = HEAD: archive it as it stands"]
+    now_at = head[:len(base)] if head and len(base) >= 4 else (head[:7] if head else "unknown")
+    return "  draft ready", [f"DRAFT     base {base}, HEAD now {now_at}: re-check the draft first"]
+
+
 def queue_next(c: Ctx) -> int:
     st, w = c.st, c.args.worker
     if w not in st["roster"]:
@@ -1248,7 +1307,10 @@ def queue_next(c: Ctx) -> int:
         if b:
             say(f"SKIPPED   {u['unit']}  blocked by {b}")
             continue
-        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue)")
+        tail, extra = draft_lines(c, u)
+        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue){tail}")
+        for ln in extra:
+            say(ln)
         return EXIT_OK
     running = [g for x in st["order"] if st["units"][x]["status"] == "inflight"
                for g in st["roster"].get(st["units"][x]["worker"], {}).get("lane") or []]
@@ -1258,7 +1320,10 @@ def queue_next(c: Ctx) -> int:
         for u in worker_units(st, o)[1]:
             own_lane = st["roster"].get(o, {}).get("lane") or []
             if not blocker(st, u) and not lanes_overlap(own_lane, running):
-                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue)")
+                tail, extra = draft_lines(c, u)
+                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue){tail}")
+                for ln in extra:
+                    say(ln)
                 return EXIT_OK
     coming = next((st["units"][x] for x in st["order"] if st["units"][x]["status"] == "queued"), None)
     say(f"NEXT      audit: {coming['unit']} (a read-only readiness check)" if coming else "NEXT      nothing")
@@ -1644,6 +1709,9 @@ def cmd_stop(c: Ctx) -> int:
     say("DO NOW    CronDelete the check-in job" + (f", and the timers {', '.join(timers)}" if timers else ""))
     if a.reason in ("owner", "closeout"):
         say("DO NOW    send each worker an :approve prompt: finish the current unit, commit by path, report")
+    drafts = [u for u in c.st["units"].values() if u.get("draft")]
+    if drafts:
+        say(f"DRAFTS    left in tmp/: {len(drafts)} (never archived; delete or reuse)")
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
 
@@ -1653,12 +1721,14 @@ def cmd_sweep(c: Ctx) -> int:
     t_now = now()[0]
     gone, rc = [], EXIT_OK
     reg = registry_dir(c.home)
-    teams = {}
+    teams, stopped = {}, []
     root = teams_root(c.home)
     for d in sorted(root.glob("*@*")) if root.is_dir() else []:
         st = fold(read_events(d)[0])
         if st["init"]:
             teams[st["init"].get("pe_nonce")] = st
+            if st["stopped"]:
+                stopped.append(st)
     for p in sorted(reg.glob("*.json")) if reg.is_dir() else []:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
@@ -1677,6 +1747,12 @@ def cmd_sweep(c: Ctx) -> int:
             why = "no team, registered over 7 days ago"
         if old:
             gone.append((p, why))
+    # DECIDE 4 (1.6.0, ruled as recommended): a stopped team's drafts (PE-E4) are never archived.
+    tmp = c.home / "tmp"
+    for st in stopped if tmp.is_dir() else []:
+        prefix = f"next-{st['init'].get('slug')}@{st['init'].get('key')}-"
+        gone += [(f, "draft of a stopped team") for f in sorted(tmp.glob("next-*.json"))
+                 if f.name.startswith(prefix)]
     # A stale events.lock is broken through doctor's serialized, text-checked break, never by a
     # plain unlink: a second, unserialized breaker could delete the next holder's lock (BU-31 N-2).
     lock = c.folder / "events.lock"
@@ -1754,13 +1830,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--tick", action="store_true")
 
     s = common(sub.add_parser("queue"))
-    s.add_argument("action", choices=("add", "next", "show"))
+    s.add_argument("action", choices=("add", "next", "show", "draft"))
     s.add_argument("--unit", default="")
     s.add_argument("--worker", default="")
     s.add_argument("--size", default="")
     s.add_argument("--title", default="")
     s.add_argument("--depends", default="")
     s.add_argument("--milestone", default="")
+    s.add_argument("--file", default="")                  # queue draft (PE-E4)
+    s.add_argument("--base", default="")
 
     s = common(sub.add_parser("message"))
     s.add_argument("--unit", required=True)

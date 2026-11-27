@@ -1303,6 +1303,83 @@ class TeamOwnerSafety(Scenario):
         self.assertEqual(g["pe_nonce"], "c0ffee000001")             # the guard follows the new PE
 
 
+class TeamDraft(Scenario):
+    """1.6.0 PE-E4: the next prompt drafted while the current unit runs (design-PE-ws-t-1-6-0 §2)."""
+
+    def draft_file(self, unit: str) -> Path:
+        f = self.home / "tmp" / f"next-orchard@shop-api-{unit}.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("{}", encoding="utf-8")
+        return f
+
+    def test_queue_draft_records_file_and_base_and_status_shows_it(self):
+        f = self.draft_file("OR-04")
+        code, out = self.t("queue", "draft", "--unit", "OR-04", "--file", str(f), "--base", self.base)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"DRAFTED   OR-04  base {self.base}  {{home}}/tmp/next-orchard@shop-api-OR-04.json", out)
+        ev = [e for e in self.events() if e["ev"] == "drafted"][-1]
+        self.assertEqual((ev["unit"], ev["base"], ev["by"]), ("OR-04", self.base, "pe"))
+        self.assertEqual(ev["file"], "{home}/tmp/next-orchard@shop-api-OR-04.json")
+        self.send("OR-03")                                   # OR-04 is now Worker A's next unit
+        code, out = self.t("status")
+        self.assertIn("| OR-04 (draft ready) |", out)
+
+    def test_a_draft_for_an_unqueued_or_in_flight_unit_or_outside_tmp_is_refused(self):
+        f = self.draft_file("OR-03")
+        code, out = self.t("queue", "draft", "--unit", "OR-99", "--file", str(f), "--base", self.base)
+        self.assertEqual(code, 2, out)
+        self.send("OR-03")
+        code, out = self.t("queue", "draft", "--unit", "OR-03", "--file", str(f), "--base", self.base)
+        self.assertEqual(code, 2, out)
+        self.assertIn("in flight", out)
+        outside = self.tmp / "elsewhere.json"
+        outside.write_text("{}", encoding="utf-8")
+        code, out = self.t("queue", "draft", "--unit", "OR-04", "--file", str(outside), "--base", self.base)
+        self.assertEqual(code, 2, out)
+        self.assertIn("tmp/", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "drafted"])
+
+    def test_queue_next_says_recheck_when_head_moved_past_the_base(self):
+        f = self.draft_file("OR-03")
+        self.t("queue", "draft", "--unit", "OR-03", "--file", str(f), "--base", self.base)
+        code, out = self.t("queue", "next", "--worker", WA)
+        self.assertIn("NEXT      OR-03  Unit OR-03  (Slice, own queue)  draft ready", out)
+        self.assertIn(f"DRAFT     base {self.base} = HEAD: archive it as it stands", out)
+        head = self.commit("api/moved.py", "moved on")
+        code, out = self.t("queue", "next", "--worker", WA)
+        self.assertIn(f"DRAFT     base {self.base}, HEAD now {head}: re-check the draft first", out)
+
+    def test_a_send_clears_the_draft(self):
+        f = self.draft_file("OR-03")
+        self.t("queue", "draft", "--unit", "OR-03", "--file", str(f), "--base", self.base)
+        self.assertIn("| OR-03 (draft ready) |", self.t("status")[1])
+        self.send("OR-03")
+        code, out = self.t("status")
+        self.assertNotIn("draft ready", out)
+        team = load_team("team_draft_fold")
+        st = team.fold(team.read_events(self.folder)[0])
+        self.assertNotIn("draft", st["units"]["OR-03"])
+
+    def test_stop_lists_drafts_and_sweep_deletes_a_stopped_teams_drafts(self):
+        # DECIDE 4 (ruled as recommended): stop lists them; sweep deletes the drafts of a stopped
+        # team, a write path team.py gains under {home}/tmp/ (its file list says so).
+        f = self.draft_file("OR-04")
+        other = self.home / "tmp" / "next-elsewhere@shop-api-X-1.json"
+        other.write_text("{}", encoding="utf-8")
+        self.t("queue", "draft", "--unit", "OR-04", "--file", str(f), "--base", self.base)
+        code, out = self.t("sweep")
+        self.assertTrue(f.exists(), out)                      # the team is not stopped yet
+        code, out = self.t("stop", "--reason", "owner")
+        self.assertIn("DRAFTS    left in tmp/: 1 (never archived; delete or reuse)", out)
+        code, out = self.t("sweep", "--dry-run")
+        self.assertIn("would delete  {home}/tmp/next-orchard@shop-api-OR-04.json  (draft of a stopped team)", out)
+        self.assertTrue(f.exists())
+        code, out = self.t("sweep")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(f.exists(), out)
+        self.assertTrue(other.exists())                       # another team's draft is not this team's
+
+
 class TeamCli(unittest.TestCase):
     def test_usage_and_unknown_subcommand(self):
         code, out = run_tool(TEAM_PY, "frobnicate", "--team", "x", "--repo", ".")
