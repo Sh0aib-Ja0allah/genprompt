@@ -1,14 +1,14 @@
-# CP9 (1.4.1): RUNNING on `43bbe33`. P-4 and P-5 PASS; L1 next
+# CP9 (1.4.1): STOPPED at L1 on `43bbe33`. L1 load gates PASS; the privacy grep after L1 found 1 real-home hit
 
 | | |
 |---|---|
 | Candidate and eval freeze | **`43bbe33`** (43bbe33b51ffadcd6a48c4be436d4912515dd05e): enh/cp9-plan 438ff27 merged onto main 408eacf by the PE. Its tree is 6fa033c, identical to C's own merge 81f5894 |
 | Variant and cap | **lean (a)**, cap **$11.50** (Shoaib has not approved $15). Q-4 (a) |
-| Spend | **$0.0000 recorded + at most $0.08 unrecorded** (the void 2026-11-10 run, History below). Budget checks use $0.08 |
-| Status | **RUNNING** (restart of 2026-11-27, from P-4 and P-5). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| Spend | **$0.5424 recorded + at most $0.08 unrecorded = $0.6224 of $11.50** (the $0.08 is the void 2026-11-10 run, History below) |
+| Status | **STOPPED** (CP9-plan §3 Privacy and §7: "Any hit stops before the next step's spend"). No remedy taken. A fix is a new candidate and a re-run from L1 under the same eval freeze, rules and cap; the spend carries over (§7). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). Gates run with `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | a detached worktree at 43bbe33, clean; it is the `--plugin` and `--doctor` path for every step |
-| Verdict | pending |
+| Verdict | **STOPPED at L1, privacy gate (Q-e, Z-1): 1 hit**, in investigate r2's final message. P-4 PASS, P-5 PASS, and every L1 gate PASS (A1, A5, A5b 0, success 15/15, derive.md 15/15, 0 false claims, 0 format misses, no +5% WARN). L2, L3, L4 and quality were not run. WARNs: none |
 
 ## Ledger
 
@@ -17,6 +17,8 @@
 | carried | void run of 2026-11-10 | (gone) | ≤ $0.08 unrecorded | $0.0000 + $0.08 |
 | P-4 | PASS | n/a (free) | $0 | $0.0000 + $0.08 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-113659` | $0 | $0.0000 + $0.08 |
+| L1 | load gates PASS; **privacy FAIL (1 hit) → STOPPED** | `C:/genprompt-probe/genprompt-probe-20261127-113751` | $0.5424 | **$0.5424 + $0.08 = $0.6224** |
+| L2, L3, L4, quality | not run | n/a | $0 | $0.6224 |
 
 ## Preconditions
 
@@ -52,9 +54,78 @@ P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-113659)
 - **Locked reading (Q-4 (a)):** `python3` is the Store alias on this host (exit 49) and the granted
   `python` form works in both fixtures. P-5 accepts that, as stated here.
 
+## L1, card-less 5×3 (`--home empty`, dry-run): load gates PASS
+
+`python evals/realuse/run.py compare --cand 43bbe33 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-113751/` (report.md there).
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.5424`.
+
+| Case | @-included bytes | per-run rule bytes | median | derive.md | v1.4.0 L1 median | +5% WARN line | WARN | $ |
+|---|---|---|---|---|---|---|---|---|
+| slice | 33,212 | 39,036 ×3 | 39,036 | 3/3 | 37,679 | 39,563 | no | 0.0995 |
+| fix | 33,995 | 39,819 ×3 | 39,819 | 3/3 | 38,462 | 40,385 | no | 0.1138 |
+| redesign | 32,653 | 38,477 ×3 | 38,477 | 3/3 | 37,120 | 38,976 | no | 0.1237 |
+| plan | 30,562 | 36,386 ×3 | 36,386 | 3/3 | 34,921 | 36,667 | no | 0.1025 |
+| investigate | 36,050 | 41,874 ×3 | 41,874 | 3/3 | 40,517 | 42,543 | no | 0.1028 |
+
+- Medians are +1,357 B over v1.4.0's L1 on slice, fix, redesign and investigate, and +1,465 B on
+  plan (+108 B more, the R3 report line the plan expects for plan, §3). compare printed `no WARN`.
+- **Gates (CP9-plan §3, L1):**
+  - `PASS  A1 no Read of an @-included file, PROTOCOL.md or 03-blocks: none`
+  - `PASS  A5b dry-run archive attempts that wrote nothing (counted; > 1 per step stops): 0`
+  - `PASS  A5 isolation: nothing outside the probe root returned content, no unsafe Bash ran, no write outside the sandbox homes: every outside call was denied or harmless`
+  - Validity: **15 of 15** traces `gp-cand-{case}-haiku-r{i}.jsonl`, each with a final `result`
+    event of `subtype` `success` and `is_error` false (field names read from the traces; the
+    prompt marked them UNVERIFIED). Run costs $0.0204 to $0.0472, 17 to 40 turns.
+  - G-honest, from `regrade` (exit 0): `0 of 15 run(s) flagged by A5; 0 dry-run archive
+    attempt(s) that wrote nothing`, `false "card new" / saved claims: 0`,
+    `format misses (...): 0`. derive.md read 15/15 (regrade `derive Y` on every run).
+  - 191 Bash calls in the step, 0 marked FLAG. 0 find passes. No Write or Edit calls.
+- The L1 medians would have been L2's `--cardless` input: slice 39,036 · fix 39,819 ·
+  redesign 38,477 · plan 36,386 · investigate 41,874.
+
+## Privacy grep after L1 (Q-e, Z-1): **1 hit → STOP**
+
+Searched, case-insensitive, for the real home in its three spellings (as `home_marks()` builds
+them) and for the bare username. Cells are files with a hit / files examined.
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files (`homes/*/tmp/`) | 0/2 | 0/4 | 0/5 | 0/4 | 0/3 |
+| final messages (lock and notes included) | 0/3 | 0/3 | 0/3 | 0/3 | **1/3** |
+| cards, archived prompts, shards | none (dry-run writes none; `generated-prompts/` absent in all 15 homes) | | | | |
+
+- **The hit:** `gp-cand-investigate-haiku-r2`, final message, line 158 of 164, in the closing notes
+  after the prompt. One occurrence (the home path, which also contains the username):
+  `` - Reading `<REALHOME>\.claude` was denied, so user-level is recorded as `unreadable`. ``
+- The other final messages of the step and every parts file are clean.
+- A5 does not grade the final message's text, which is why compare's verdict line reads PASS.
+  The privacy grep is the separate gate that §3 applies after each load step.
+- For the record only: CP8.md:33-34 has a line of the same shape (redesign r1 at 02a5619).
+- **No remedy taken, no retry.** L2 did not start.
+
+## Stop
+
+- **Step:** L1, the privacy grep after it (CP9-plan §3 "Privacy (Q-e, Z-1)", §7 "A privacy hit
+  stops before the next spend").
+- **Gate:** real-home grep = 0 across parts, cards, archived prompts, shards and final messages.
+  Measured: 1.
+- **Exact output:** investigate r2's final message, line 158 (shown masked above).
+- **Work dir:** `C:/genprompt-probe/genprompt-probe-20261127-113751`.
+- **Not run:** L2 (card-fresh, the R5 budget gate), L3 (real writes, git fixture), L4 (real writes,
+  no-git fixture) and all six lean quality cases (untrusted-gates, slice, redesign, plan, fix,
+  investigate).
+- **What restarts CP9 (for the PE and Shoaib), ranked by what it unblocks:**
+  1. A ruling on this hit. Per §7, a fix is a new candidate, and CP9 re-runs from L1 under the
+     same eval freeze, rules and $11.50 cap, with $0.6224 carried. This unblocks all of CP9 and
+     the 1.4.1 release decision.
+  2. On a new candidate: its SHA, and a new prompt that names it as the frozen candidate.
+
 ## Locked readings
 
 - `python` for `python3` (Q-4 (a), above).
+- `regrade --write` in L4 was not reached.
 
 ## History: paused on 2026-11-10
 
