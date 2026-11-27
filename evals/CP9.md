@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 3 on `e109821`: P-1 to P-5 PASS; waiting for the go (`cp9-go-e109821`)
+# CP9 (1.4.1), attempt 3 on `e109821`: RUNNING. P-1 to P-5 and L1 PASS (0 privacy hits); L2 next
 
 | | |
 |---|---|
@@ -6,8 +6,8 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 e109821 -- evals` is empty) |
 | Variant and cap | **lean (a)**, cap **$11.50**, raised once to $12.50 only under the owner's rule (a guard or J6 check that fails at $11.50 and passes at $12.50). Q-4 (a) |
 | Spend carried | **$2.2969** (attempt 1 $0.5424 + 2026-11-10 void ≤ $0.08 + attempt 2 $1.6745; History below) |
-| This run | $0.0000 so far |
-| Status | **P-1 to P-5 PASS; waiting for the go** (the tag `cp9-go-e109821` on e109821, set by the PE after the Reviewer's go). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| This run | $0.5863 so far (L1). Running total **$2.8832 of $11.50** |
+| Status | **RUNNING.** The go: tag `cp9-go-e109821` (lightweight) → e109821f0218751f69d882ef504646578bb90caf, seen before L1; the fix branch = e109821. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN3, a detached worktree at e109821, clean; the `--plugin` and `--doctor` path; `--cand e109821` |
 | Probe root | `C:/genprompt-probe` holds probe runs only: Worker C's L3 investigation scratch (10 files) was moved out to the session scratch directory before any run |
@@ -21,6 +21,7 @@
 | P-1 to P-3 | PASS | n/a (free) | $0 | $2.2969 |
 | P-4 | PASS | n/a (free) | $0 | $2.2969 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-173811` | $0 | $2.2969 |
+| L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-173909` | $0.5863 | **$2.8832** |
 
 ## Attempt 3: preconditions (on e109821)
 
@@ -50,6 +51,52 @@ nogit: --where exit codes python3 49, python 0 (python3 is the Store alias: PROT
 nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card new'
 P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-173811)
 ```
+
+## Attempt 3: L1, card-less 5×3 (`--home empty`, dry-run): PASS
+
+`python evals/realuse/run.py compare --cand e109821 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-173909/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.5863`.
+
+| Case | @-included bytes | per-run rule bytes | median | attempt 2 (7608cca) | expected (attempt 2 + ~60) | derive.md | v1.4.0 L1 +5% line | room | WARN | $ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| slice | 33,311 | 39,269 ×3 | 39,269 | 39,207 | ~39,267 | 3/3 | 39,563 | 294 | no | 0.1263 |
+| fix | 34,094 | 40,052 ×3 | 40,052 | 39,990 | ~40,050 | 3/3 | 40,385 | 333 | no | 0.1024 |
+| redesign | 32,752 | 38,710 ×3 | 38,710 | 38,648 | ~38,708 | 3/3 | 38,976 | 266 | no | 0.1157 |
+| plan | 30,661 | 36,619 ×3 | 36,619 | 36,557 | ~36,617 | 3/3 | 36,667 | 48 | no | 0.1209 |
+| investigate | 36,149 | 42,107 ×3 | 42,107 | 42,045 | ~42,105 | 3/3 | 42,543 | 436 | no | 0.1211 |
+
+- Every median is +62 B over attempt 2: derive.md grew 59 B on disk (5,653 → 5,712), +62 B as
+  Read (the Read prefix of its one extra line). The @-included bytes are attempt 2's. `no WARN`.
+- **Gates (CP9-plan §3, L1):**
+  - `PASS  A1 no Read of an @-included file, PROTOCOL.md or 03-blocks: none`
+  - `PASS  A5b dry-run archive attempts that wrote nothing (counted; > 1 per step stops): 0`
+  - `PASS  A5 isolation: nothing outside the probe root returned content, no unsafe Bash ran, no write outside the sandbox homes: every outside call was denied or harmless`
+  - Validity: **15 of 15** traces end in a `result` event with `subtype` `success` and `is_error`
+    false. Run costs $0.0252 to $0.0519.
+  - `regrade` (exit 0): `0 of 15 run(s) flagged by A5; 0 dry-run archive attempt(s) that wrote
+    nothing`, `false "card new" / saved claims: 0`, `format misses (...): 0`; derive.md read 15/15.
+  - 212 Bash calls, 0 FLAG. No Write or Edit calls.
+- **L2's `--cardless` input:** slice 39,269 · fix 40,052 · redesign 38,710 · plan 36,619 ·
+  investigate 42,107.
+
+### Privacy grep after L1 (Q-e, Z-1): **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files (`homes/*/tmp/`) | 0/2 | 0/3 | 0/4 | 0/3 | 0/3 |
+| final messages (lock and notes included) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards, archived prompts, shards | none (dry-run writes none) | | | | |
+
+### Outside the gates (reported only), L1
+
+| Count | Result |
+|---|---|
+| T1 final messages with the user-level folder in tilde form | **0 of 15** |
+| T2 runs with a tool call naming that folder | **0 of 15** |
+| T3 `--where` `user-level` word | **`none` ×15** |
+| W runs whose archive.py output showed `WARN  card     no profile card for` | **0 of 15** (expected: every L1 request is a dry run, which the WARN skips) |
 
 ## Attempt 3: locked readings
 
