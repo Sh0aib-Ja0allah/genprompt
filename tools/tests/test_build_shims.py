@@ -256,6 +256,18 @@ class BuildShims(unittest.TestCase):
         root = (ROOT / "commands" / f"{bs.ENTRY}.md").read_text(encoding="utf-8")
         self.assertNotIn("--split", root)
 
+    def test_wait_flag_on_every_archetype_hint(self):
+        # IMP-07 (1.6.0): every archetype (read-only ones too: they lock) and :auto offer --wait,
+        # PROTOCOL Step 3 says when a lock is `seen`, and the grammar's modifier table names it.
+        bs = load_build_shims()
+        for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
+            shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
+            hint = re.search(r"^argument-hint: (.*)$", shim, re.M).group(1)
+            self.assertIn("[--wait]", hint, cmd)
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn("act as `--go` (`lock=seen`), unless\n  `--wait`", proto)
+        self.assertIn("| `--wait` |", (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8"))
+
     def test_split_rules_are_on_demand_and_referenced(self):
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         self.assertIn("### 8.1 `--split <N>`", grammar)
