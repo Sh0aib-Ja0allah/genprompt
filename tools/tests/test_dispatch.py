@@ -51,6 +51,8 @@ class DispatchText(unittest.TestCase):
         self.assertIn("8. **The check-in**", lib)
         item8 = " ".join(lib[lib.index("8. **The check-in**"):].split("\n---", 1)[0].split())
         self.assertIn("while the team runs (not after `pause` or `stop`), re-create it whenever CronList", item8)
+        # A5': item 7 says the check-in carries "run team.py status first"; item 8's first step does
+        self.assertIn("- run `team.py status` first; the roster against ListAgents", item8)
 
     def test_generator_and_doctor_agree_on_the_tools(self):
         self.assertEqual({t.strip() for t in SHIMS.DISPATCH.split(",")}, DOC.DISPATCH_TOOLS)
