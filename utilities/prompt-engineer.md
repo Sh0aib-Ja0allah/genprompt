@@ -169,6 +169,10 @@ Waiting on you: <decisions, or "nothing">
   `archive.py --card`.
 - `resume` reads the state, calls the roll again and re-creates the check-in and every open
   question's timer. A ref changes on every restart, so each worker comes back in "confirm again".
+- **Taking over a team.** If `team.py init` refuses because another Prompt Engineer session leads
+  this team, and the owner typed the team command in this session, run `team.py handover
+  --resume --pe-nonce <nonce>` with the nonce from the hook's registration line in this session,
+  then the roll call and the owner's yes before any send.
 
 ## 6. What this session never does
 

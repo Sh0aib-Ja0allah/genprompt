@@ -46,6 +46,18 @@ class DispatchText(unittest.TestCase):
         bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
         self.assertIn("first created at the `go` that confirms the roster", bullet)
 
+    def test_a_new_session_takes_over_a_team_by_handover(self):
+        # BU-47: init refuses a team another PE session leads; the designed takeover is
+        # handover --resume with this session's nonce, then a fresh roll call and yes
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        start = spec.index("**Taking over a team.**")
+        rule = spec[start:spec.index(" - ", start)]
+        for part in ("`team.py init` refuses because another Prompt Engineer session leads",
+                     "the owner typed the team command in this session",
+                     "`team.py handover --resume --pe-nonce <nonce>`", "the hook's registration line",
+                     "the roll call and the owner's yes before any send"):
+            self.assertIn(part, rule)
+
     def test_protocol_has_one_pointer_and_no_rules(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         start = proto.index("- Send to another session only with `--send`, via §10.8")
