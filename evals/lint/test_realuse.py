@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import re
+import shlex
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -798,6 +800,27 @@ class WriteModeTest(unittest.TestCase):
         self.assertIn("| plan r1 | Y | Y | Y | clean |", s)
 
 
+class ClaudeStdinTest(unittest.TestCase):
+    """BU-32: on Windows `claude` is an npm .cmd shim, and cmd.exe cuts an argv prompt at its first
+    newline and reads `<`, `>` and `%...%` in it, so the probe's prompt goes on stdin."""
+
+    def test_prompt_is_sent_on_stdin_and_the_tool_list_ends_the_argv(self):
+        import tempfile
+        from unittest import mock
+        work = Path("/w/genprompt-probe/run-1")
+        cmd = run.claude_cmd(work, None, "haiku", "0.40")
+        self.assertEqual(cmd[cmd.index("--disallowedTools") + 1:],
+                         run.deny_rules(None, False, work.parent))
+        prompt = "/gp-cand:fix line one\nline two <b> 10%"
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run.subprocess, "run", return_value=mock.Mock(returncode=0)) as sp:
+            self.assertEqual(run.run_claude(cmd, prompt, Path(tmp), Path(tmp) / "t.jsonl"), 0)
+        args, kw = sp.call_args
+        self.assertEqual(kw["input"], prompt)
+        self.assertNotIn(prompt, args[0])
+        self.assertFalse([a for a in args[0] if "\n" in a])
+
+
 class DispatchSetupTest(unittest.TestCase):
     """D1-D6 hand run: dispatch-setup stages everything offline (no claude call)."""
 
@@ -824,6 +847,152 @@ class DispatchSetupTest(unittest.TestCase):
                 self.assertIn(f"/rename {name}", s)
             self.assertEqual(s.count("GENPROMPT_HOME"), 4)
             self.assertNotIn(str(Path.home().as_posix()) + "/.genprompt", s)
+
+
+def ps_words(line: str) -> list[str]:
+    """Split one PowerShell line into words: '...' literals (with '' for a quote) and bare words."""
+    out, i, n = [], 0, len(line)
+    while i < n:
+        if line[i] == " ":
+            i += 1
+        elif line[i] == "'":
+            buf, j = [], i + 1
+            while True:
+                k = line.index("'", j)
+                buf.append(line[j:k])
+                if k + 1 < n and line[k + 1] == "'":
+                    buf.append("'")
+                    j = k + 2
+                else:
+                    i = k + 1
+                    break
+            out.append("".join(buf))
+        else:
+            j = line.find(" ", i)
+            j = n if j < 0 else j
+            out.append(line[i:j])
+            i = j
+    return out
+
+
+def start_words(line: str, shell: str) -> dict:
+    """The parts of one start command, as the shell would hand them to its programs."""
+    w = ps_words(line) if shell == "ps" else shlex.split(line)
+    home = w[w.index("$env:GENPROMPT_HOME") + 2] if shell == "ps" else \
+        next(x for x in w if x.startswith("GENPROMPT_HOME="))[len("GENPROMPT_HOME="):]
+    c = w[w.index("claude"):]
+    opts = {"cwd": w[1], "home": home, "plugin": c[c.index("--plugin-dir") + 1],
+            "mode": c[c.index("--permission-mode") + 1],
+            "name": c[c.index("--name") + 1] if "--name" in c else ""}
+    rest = c[c.index("--permission-mode") + 2:]
+    if opts["name"]:
+        rest = rest[2:]
+    opts["prompt"] = rest[0] if rest else ""
+    opts["extra"] = rest[1:]
+    return opts
+
+
+class TeamSetupTest(unittest.TestCase):
+    """BU-14: team-setup stages the team-mode hand run offline (no claude call)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import contextlib
+        import io
+        import tempfile
+        cls.tmp = tempfile.TemporaryDirectory()
+        argv = sys.argv
+        try:
+            sys.argv = ["run.py", "team-setup", "--cand", "HEAD", "--workroot", cls.tmp.name]
+            # main() reconfigures stdout, which a StringIO cannot do
+            with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), encoding="utf-8")):
+                cls.rc = run.main()
+        finally:
+            sys.argv = argv
+        cls.work = next(Path(cls.tmp.name).glob("genprompt-team-*"))
+        cls.text = (cls.work / "sessions.txt").read_text(encoding="utf-8")
+        cls.shell = "ps" if run.os.name == "nt" else "sh"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def git(self, side: str, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.work / side / run.TEAM), *args], check=True,
+                              capture_output=True, text=True).stdout
+
+    def test_layout(self):
+        self.assertEqual(self.rc, 0)
+        for copy in run.TEAM_COPIES:
+            pj = (self.work / copy / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+            self.assertIn(f'"name": "{copy}"', pj)
+            self.assertEqual((self.work / copy / run.DAMAGED_FILE).exists(), copy != "gp-damaged",
+                             copy)
+        for side in ("a", "b"):
+            self.assertTrue((self.work / side / run.TEAM / ".git").exists(), side)
+            self.assertTrue((self.work / side / run.TEAM / "package.json").exists(), side)
+        homes = {row[3] for row in run.TEAM_SESSIONS.values()}
+        self.assertEqual({p.name for p in (self.work / "homes").iterdir()}, homes)
+        for h in homes:
+            self.assertFalse(any((self.work / "homes" / h).iterdir()), h)
+
+    def test_team_fixture(self):
+        heads = set()
+        for side in ("a", "b"):
+            tree = self.git(side, "ls-tree", "-r", "--name-only", "HEAD").split()
+            self.assertIn("docs/BACKLOG.md", tree)
+            self.assertNotIn("CLAUDE.md", tree)
+            self.assertEqual(self.git(side, "show", "HEAD:docs/BACKLOG.md"), run.TEAM_BACKLOG)
+            self.assertEqual(self.git(side, "status", "--porcelain"), "")
+            heads.add(self.git(side, "rev-parse", "HEAD").strip())
+        self.assertEqual(len(heads), 1)  # fixed identity and date: the same commit on both sides
+
+    def test_sessions_rows(self):
+        cmds = [l[2:] for l in self.text.splitlines() if l.startswith("  cd ")]
+        self.assertEqual(len(cmds), len(run.TEAM_SESSIONS))
+        for (sid, row), line in zip(run.TEAM_SESSIONS.items(), cmds):
+            name, side, copy, home, mode, prompt, types = row
+            w = start_words(line, self.shell)
+            self.assertTrue(w["cwd"].endswith(f"/{side}/{run.TEAM}"), sid)
+            self.assertTrue(w["plugin"].endswith(f"/{copy}"), sid)
+            self.assertTrue(w["home"].endswith(f"/homes/{home}"), sid)
+            self.assertEqual((w["mode"], w["name"], w["prompt"], w["extra"]),
+                             (mode, name, prompt, []), sid)
+            self.assertTrue(w["home"].startswith(self.work.as_posix()), sid)
+        part_t = [r for r in run.TEAM_SESSIONS.values() if r[2] == "genprompt"]
+        self.assertTrue(part_t and all(r[3] == "P" for r in part_t))  # Part T shares one home
+        self.assertEqual(run.TEAM_SESSIONS["X"][1], "b")
+        self.assertEqual(run.TEAM_SESSIONS["P2"][2], "gp-damaged")
+        self.assertEqual({s: run.TEAM_SESSIONS[s][4] for s in ("W0m", "WC", "Pm")},
+                         {"W0m": "acceptEdits", "WC": "acceptEdits", "Pm": "manual"})
+        self.assertIn("then type: /gp-damaged:prompt-engineer", self.text)
+        self.assertIn("then type: /genprompt:prompt-engineer", self.text)
+        self.assertNotIn("<copy>", self.text)
+
+    def test_no_real_home(self):
+        self.assertNotIn(str(Path.home().as_posix()) + "/.genprompt", self.text)
+        self.assertNotIn(str(Path.home()) + "\\.genprompt", self.text)
+
+    def test_prompts_survive_quoting(self):
+        work = Path("/w/genprompt-team-x")
+        prompts = [r[5] for r in run.TEAM_SESSIONS.values() if r[5]]
+        self.assertTrue(any("'" in p for p in prompts))  # the quote case is really exercised
+        for shell in ("ps", "sh"):
+            for p in prompts + ["it's 'quoted' twice; a | b & c > d $HOME"]:
+                line = run.start_command(shell, work / "a" / run.TEAM, work / "homes" / "P",
+                                         work / "genprompt", "haiku", "bypassPermissions",
+                                         "ledgerlite : Worker B", p)
+                w = start_words(line, shell)
+                self.assertEqual((w["prompt"], w["name"], w["extra"]),
+                                 (p, "ledgerlite : Worker B", []), (shell, p[:30]))
+
+    def test_prompt_arg_refuses_what_a_shell_would_cut(self):
+        for bad in ('say "hi" now', "cost 50%PATH% now", "café", "line\nbreak", "ends \\"):
+            for shell in ("ps", "sh"):
+                with self.assertRaises(ValueError, msg=(shell, bad)):
+                    run.prompt_arg(bad, shell)
+        self.assertEqual(run.prompt_arg("it's", "ps"), "'it''s'")
+        self.assertEqual(run.prompt_arg("it's", "sh"), "'it'\\''s'")
 
 
 class SeedCardLockULTest(unittest.TestCase):

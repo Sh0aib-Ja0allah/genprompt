@@ -545,8 +545,9 @@ def main(argv: list[str]) -> int:
             shard.write_text(shard_new, encoding="utf-8", newline="\n")
     except doctor.LockTimeout as exc:
         say(f"FAIL  shard-lock           {exc}")
-        say(f"ARCHIVED WITH ERRORS: {target if target is not None else 'nothing'} was written, but the "
-            f"shard row was not (the lock stayed busy). Re-run with --replace.")
+        say(f"ARCHIVED WITH ERRORS: {target} was written, but the shard row was not written (the lock "
+            f"stayed busy). Re-run with --replace." if target is not None else
+            "NOT ARCHIVED: the shard row was not written (the lock stayed busy). Re-run it.")
         return EXIT_ERRORS
 
     # 2. validate what is on disk: the file, and that the row parses back into the same 5 fields

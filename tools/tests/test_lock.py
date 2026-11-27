@@ -54,8 +54,30 @@ archive.new_shard_text = slow
 bad = 0
 for src in sys.argv[2:]:
     with contextlib.redirect_stdout(io.StringIO()):
-        bad += archive.main([src]) not in (0, 1)
+        bad += archive.main([src]) != 0
 sys.exit(1 if bad else 0)
+"""
+
+# An unremovable stale lock must still end in LockTimeout, not a busy loop (run in a subprocess, so a
+# spin is caught by the timeout instead of hanging the suite).
+SPIN = """
+import importlib.util, os, sys, time
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("doctor_spin", sys.argv[1])
+doctor = importlib.util.module_from_spec(spec); spec.loader.exec_module(doctor)
+lock = Path(sys.argv[2]); lock.parent.mkdir(parents=True, exist_ok=True)
+lock.write_text("99999 0\\n", encoding="ascii"); old = time.time() - 600; os.utime(lock, (old, old))
+real = Path.unlink
+def stuck(self, *a, **k):
+    if self == lock:
+        raise PermissionError(13, "held open by another program")
+    return real(self, *a, **k)
+Path.unlink = stuck
+try:
+    with doctor.file_lock(lock, wait=0.3, warn=lambda m: None):
+        print("ENTERED")
+except doctor.LockTimeout as exc:
+    print("TIMEOUT", exc)
 """
 
 
@@ -66,6 +88,89 @@ class FileLockUnit(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
+
+    def stale(self) -> None:
+        self.lock.parent.mkdir(parents=True, exist_ok=True)
+        self.lock.write_text("99999 0\n", encoding="ascii")
+        old = time.time() - 600
+        os.utime(self.lock, (old, old))
+
+    def test_two_breakers_of_one_stale_lock_never_both_hold_it(self):
+        # BU-25 B-1: B stats the stale lock; before B acts, A breaks it and takes a fresh one. B must
+        # not then delete A's fresh lock on the strength of its earlier stat.
+        self.stale()
+        a = DOC.file_lock(self.lock, wait=5, warn=lambda m: None)
+        b = DOC.file_lock(self.lock, wait=0.3, warn=lambda m: None)
+        real_stat, state = Path.stat, {"a_in": False, "a_text": None}
+
+        def stat_then_a_runs(path, *args, **kw):
+            st = real_stat(path, *args, **kw)
+            if path == self.lock and not state["a_in"]:
+                state["a_in"] = True
+                a.__enter__()                                  # A breaks L0 and holds L1
+                state["a_text"] = self.lock.read_text(encoding="ascii")
+            return st                                          # B keeps the stale L0 stat
+
+        with mock.patch.object(Path, "stat", stat_then_a_runs):
+            with self.assertRaises(DOC.LockTimeout):
+                with b:
+                    self.fail("B holds the lock while A holds it too")
+        self.assertEqual(self.lock.read_text(encoding="ascii"), state["a_text"])   # A's lock survived
+        a.__exit__(None, None, None)
+        self.assertFalse(self.lock.exists())
+
+    def test_unremovable_stale_lock_times_out_instead_of_spinning(self):
+        # BU-25 S-1: when the stale lock cannot be removed, the wait must still end.
+        proc = subprocess.run([sys.executable, "-c", SPIN, str(TOOLS / "doctor.py"), str(self.lock)],
+                              capture_output=True, encoding="utf-8", timeout=20, check=False)
+        self.assertIn("TIMEOUT", proc.stdout, proc.stdout + proc.stderr)
+
+    def test_a_holder_past_the_stale_limit_does_not_delete_the_next_holders_lock(self):
+        # BU-25 N-1: release unlinks only the lock this holder wrote.
+        first = DOC.file_lock(self.lock, wait=1, warn=lambda m: None)
+        first.__enter__()
+        old = time.time() - 600
+        os.utime(self.lock, (old, old))                        # the first holder hung past 60 s
+        with DOC.file_lock(self.lock, wait=1, warn=lambda m: None):
+            mine = self.lock.read_text(encoding="ascii")
+            first.__exit__(None, None, None)                   # the late holder lets go
+            self.assertTrue(self.lock.exists())
+            self.assertEqual(self.lock.read_text(encoding="ascii"), mine)
+        self.assertFalse(self.lock.exists())
+
+    def test_a_lock_replaced_between_the_age_read_and_the_unlink_survives(self):
+        # BU-31 N-1: the stale holder lets go and the next holder takes the lock after the breaker
+        # read the age; the breaker must see the text changed and leave the fresh lock alone.
+        self.stale()
+        fl = DOC.file_lock(self.lock, warn=lambda m: None)
+        real = DOC.FileLock._age
+
+        def age_then_replace(inst, now):
+            age = real(inst, now)
+            self.lock.unlink()
+            self.lock.write_text("4242 fresh\n", encoding="ascii")
+            return age
+
+        with mock.patch.object(DOC.FileLock, "_age", age_then_replace):
+            self.assertFalse(fl._break_stale())
+        self.assertEqual(self.lock.read_text(encoding="ascii"), "4242 fresh\n")
+        self.assertFalse(self.lock.with_name(self.lock.name + ".break").exists())
+
+    def test_two_holders_in_one_clock_tick_still_release_only_their_own_lock(self):
+        # time.time() ticks every 15.6 ms on Windows: a token of pid and time alone was the same
+        # for two holders in one process, and the late one deleted the next holder's lock.
+        with mock.patch("time.time", return_value=1796025600.0):
+            self.test_a_holder_past_the_stale_limit_does_not_delete_the_next_holders_lock()
+
+    def test_a_lock_that_cannot_be_created_says_so(self):
+        # BU-25 N-3: no lock file and still no way in is "cannot create", not "busy".
+        def refuse(path, flags, *a):
+            raise PermissionError(13, "folder is read-only")
+        with mock.patch.object(DOC.os, "open", refuse):
+            with self.assertRaises(DOC.LockTimeout) as ctx:
+                with DOC.file_lock(self.lock, wait=0.1):
+                    pass
+        self.assertIn("cannot create", str(ctx.exception))
 
     def test_permission_error_on_create_counts_as_busy(self):
         real_open, calls = os.open, []
@@ -163,3 +268,25 @@ class ArchiveUnderLock(unittest.TestCase):
         self.assertTrue(seen and seen[-1], f"the shard was not re-read under the lock: {seen}")
         self.assertEqual(len(self.rows()), 1)
         self.assertFalse(lock.exists())
+
+    def test_a_busy_shard_lock_is_archived_with_errors_and_adds_no_row(self):
+        # BU-25 S-2: the lock-timeout path of archive.py: exit 1, the FAIL line, the file written,
+        # no row added, and the --replace advice (there is a file to fix).
+        import functools
+        archive = load(TOOLS / "archive.py", "archive_timeout_test")
+        lock = self.shard.with_name(self.shard.name + ".lock")
+        lock.parent.mkdir(parents=True)
+        lock.write_text("4242 1.0\n", encoding="ascii")          # a live holder
+        said = []
+        src = self.write_parts("busy")
+        quick = functools.partial(archive.doctor.file_lock, wait=0.2)
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(archive.doctor, "file_lock", quick), \
+                mock.patch.object(archive, "say", lambda m="": said.append(m)):
+            code = archive.main([src])
+        self.assertEqual(code, 1)
+        self.assertTrue(any(m.startswith("FAIL  shard-lock           ") for m in said), said)
+        self.assertTrue(any("the shard row was not written" in m and "--replace" in m for m in said), said)
+        self.assertTrue((self.home / "generated-prompts" / "lock-demo" / "2026-10-07-slice-busy.md").is_file())
+        self.assertFalse(self.shard.exists())
+        self.assertEqual(lock.read_text(encoding="ascii"), "4242 1.0\n")

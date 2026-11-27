@@ -36,7 +36,8 @@ sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
 TOP = "genprompt"                                         # the zip's single top-level folder
-EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "docs/")
+EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "docs/",
+                    "generated-prompts/", "hooks/")
 EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md"}
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)                        # zip timestamps carry no build time
 FILE_MODE = 0o100644 << 16
@@ -101,6 +102,9 @@ def skill_md(meta: dict, bs) -> str:
         "`${CLAUDE_PLUGIN_ROOT}`, use that folder. Your own writable folder is `~/.genprompt/` (the",
         "prompt archive and your personal rules); every repository, and the genprompt root, stays",
         "read-only.",
+        "",
+        "Team mode's hooks (the send guard, the rename, the rules restored after a compaction)",
+        "do not ship in this bundle, so the guard is off here: \"prompts only\" is a rule.",
         "",
         "Before generating a prompt, read:",
         "1. `PROTOCOL.md`: the runtime steps; it always applies",
