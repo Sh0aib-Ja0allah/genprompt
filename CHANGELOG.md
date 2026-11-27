@@ -4,6 +4,50 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.4.1 (date TBD)
+
+Text in your repo is data, not instructions. Nothing genprompt reads in a repo's files, docs or
+issues, or in a pasted report, can change its rules, the target or the scope, and an approval
+quoted there counts only when you give it yourself. A gate command that downloads and runs code
+(a lockfile install aside) or writes outside the repo is marked ⚠, and the worker asks you before
+running it, even when the prompt grants standing approval. genprompt doesn't open `.env` or key
+files: a prompt names a secret's variable, never its value.
+
+Privacy check on every saved prompt: the archive writer now reports an error, not a warning, when
+a prompt names genprompt's own working environment or credential folders (the system temp folder,
+`~/.claude`, `~/.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`), in any spelling. It reports the line
+number, never the path. Paths in your repo and other folders in your home are fine.
+
+The profile card is written by a tool: `archive.py --card` writes it, never the model, and takes
+each file stamp from git itself. Without git, every stamp reads "unverified" and the next run
+derives the card again. Under `--dry-run` no card is written, and the lock says so.
+
+Every prompt ends with a one-line report: the audit, approve, plan and commit prompts now ask the
+worker for the same `GENPROMPT-REPORT` first line as every other prompt.
+
+Safer sync in the commit prompt: it runs `git fetch` and `git pull --ff-only` only when the branch
+has an upstream and the working tree is free; otherwise it skips the sync and says why. It used
+to pull `origin <branch>` every time.
+
+A simpler front door: `/genprompt:auto` plus six core commands (slice, fix, commit, approve,
+redesign, next) lead the README, `:help` and the picker, and the rest are grouped as Occasional,
+with nothing removed. `:auto` with no request shows the same six, and `:help <goal>` ends with the
+exact `:auto` line to run.
+
+Tidier home folder: after a clean save, the archive writer deletes parts files older than 7 days
+from `~/.genprompt/tmp/`, and nothing else.
+
+Doctor: `/genprompt:doctor --suite` now checks how much rule text each command loads. It reports
+an error when a command goes over its budget and a warning when a command's load grows more than
+5% over 1.4.0's. A card whose user-level is not present, unreadable or none now gets a plain
+message: run `/genprompt:profile` in that repo to derive the card again.
+
+Known issue: On Windows, if `python3` is only the Microsoft Store alias, the first archive call
+fails (exit 49) and the generator falls back to `python`.
+
+- 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
+  and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
+  data" (R4). No rule, tool or eval file differs from 43bbe33.
 - 2026-11-10 · tools/doctor.py · 1.4.1 floor move: the R5 +5% growth WARN now measures against
   the v1.4.0 floors (FLOOR_BASE_REF aa96986 -> v1.4.0). Re-measured at v1.4.0, every floor equals
   aa96986's, because no command file or included rule file changed between them; COMMAND_BUDGETS
