@@ -117,7 +117,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   defect in it. Switch to `:investigate`, give the unit to another worker, or ask the owner.
 - **Check-in:** one recurring CronCreate job, every 10 minutes unless the owner sets another
   interval, first created at the `go` that confirms the roster, with the steps below. Each tick:
-  - run `team.py status` first; the roster against ListAgents and the team state;
+  - run `team.py status --tick` first; the roster against ListAgents and the team state;
   - idle with a unit in flight and no report: look for activity first (new commits or changed
     files in its lane, by read-only git); still nothing on the next tick: send `:resume`;
   - idle, nothing in flight, a queue: assign now;

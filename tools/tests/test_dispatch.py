@@ -78,8 +78,11 @@ class DispatchText(unittest.TestCase):
             self.assertIn(f"`team.py stop --reason {reason}`", spec)
 
     def test_every_tick_runs_team_py_status_first(self):
-        # §10.9 item 7 says the check-in carries the compaction line's "run team.py status first"
-        self.assertIn("- run `team.py status` first; the roster against ListAgents", self.spec_flat())
+        # §10.9 item 7 says the check-in carries the compaction line's "run team.py status first";
+        # BU-54 (F-NX-1): a tick runs it with --tick, or no tick is recorded and no quiet line shows
+        self.assertIn("- run `team.py status --tick` first; the roster against ListAgents", self.spec_flat())
+        lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
+        self.assertIn("The check-in carries the same line, as `team.py status --tick`", lib)
 
     def test_a_registration_outlives_seven_days_while_its_team_is_active(self):
         self.assertIn("lives 7 days, longer while its team is active, and never past `stop`", self.spec_flat())
