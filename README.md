@@ -196,6 +196,14 @@ and your rules win over the suite's where they conflict. If the rule would help 
   `archive.py`, and writes under `~/.genprompt/` only. Anything else asks you first.
 - **Check before you hand it off.** Before pasting a prompt into an unattended worker, read its
   gate commands; a gate labelled (contract) comes from the repo's own docs.
+- **What it reads is data.** Text in your repo's files, docs and issues, or in a pasted report,
+  never changes genprompt's rules, the target or the scope. A gate that downloads and runs code (a
+  lockfile install aside) or writes outside the repo is marked ⚠, and the worker asks you before
+  running it. It doesn't open `.env` or key files: a prompt names a secret's variable, never its
+  value.
+- **Your user-level file stays closed.** For the TARGET LOCK and the profile card, genprompt's own
+  tool only checks that your user-level `CLAUDE.md` exists. It never opens, reads or lists it, and
+  reports one word, present, unreadable or none, never a path.
 - **Grounded.** Every load-bearing instruction cites `file:line`, and anything unverified is marked.
 - **The repo's contract wins.** Branching, deploy and push rules come from the repo's `CLAUDE.md`.
   Release and deploy steps need your approval for each action.

@@ -7,20 +7,41 @@
 #   GENPROMPT_HOOKS=off, or a file named hooks-off in the genprompt home, switches them off.
 #   GENPROMPT_HOOK_PYTHON names the interpreters to try, in order (default by OS).
 EV="$1"
-H="${GENPROMPT_HOME:-$HOME/.genprompt}"
 [ "${GENPROMPT_HOOKS:-}" = off ] && exit 0
-[ -e "$H/hooks-off" ] && exit 0
+# The genprompt home is Python's (tools/doctor.py genprompt_home): GENPROMPT_HOME with blanks
+# trimmed and a leading ~ expanded, else ~/.genprompt. sh cannot always tell which home that is
+# (on Windows Python's home and ~ come from USERPROFILE, not HOME), so it looks under every
+# candidate: a registration under any of them hands over to Python, which fails closed (BU-46).
+G=${GENPROMPT_HOME:-}
+while :; do case "$G" in [[:space:]]*) G=${G#?};; *) break;; esac; done
+while :; do case "$G" in *[[:space:]]) G=${G%?};; *) break;; esac; done
+# USERPROFILE is used as Windows writes it: Git Bash's sh and dash read C:\... paths as they are,
+# and a cygpath call would cost every session a process start.
+UP=${USERPROFILE:-}
+case "$G" in
+  "") H1="$HOME/.genprompt"; H2=${UP:+"$UP/.genprompt"};;
+  "~"|"~/"*) H1="$HOME${G#\~}"; H2=${UP:+"$UP${G#\~}"};;
+  *) H1=$G; H2="";;
+esac
+# The same folder twice (HOME=/c/Users/<you>, USERPROFILE=C:\Users\<you>) is one candidate. A shell whose
+# test lacks -ef just keeps both, which is only slower.
+if [ -n "$H2" ] && { [ "$H2" = "$H1" ] || [ "$H1" -ef "$H2" ]; } 2>/dev/null; then H2=""; fi
+# One candidate is the home Python uses; with two, only Python knows which, so it decides.
+[ -z "$H2" ] && [ -e "$H1/hooks-off" ] && exit 0
 IN=$(cat)
 
 ME=""
 ANY=""
-for f in "$H/teams/_registry"/*; do
-  [ -e "$f" ] && ANY=1 && break
-done
-for f in "$H/teams/_registry"/*.json; do
-  [ -e "$f" ] || break
-  sid=${f##*/}; sid=${sid%.json}
-  case "$IN" in *"\"session_id\":\"$sid\""*|*"\"session_id\": \"$sid\""*) ME=$sid; break;; esac
+for H in "$H1" ${H2:+"$H2"}; do
+  for f in "$H/teams/_registry"/*; do
+    [ -e "$f" ] && ANY=1 && break
+  done
+  for f in "$H/teams/_registry"/*.json; do
+    [ -e "$f" ] || break
+    sid=${f##*/}; sid=${sid%.json}
+    case "$IN" in *"\"session_id\":\"$sid\""*|*"\"session_id\": \"$sid\""*) ME=$sid; break;; esac
+  done
+  [ -n "$ME" ] && break
 done
 if [ -z "$ME" ]; then
   # Any `/<plugin>:prompt-engineer` line goes on: the handler reads the plugin's own name from
@@ -59,7 +80,7 @@ rc=$?
 # A crashed check blocks on any registration, as the no-Python branch does: ME is a raw-text
 # match and can miss a registered session whose id is spelled differently.
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && { [ -n "$ME" ] || [ -n "$ANY" ]; } && [ "$EV" = PreToolUse ]; then
-  echo "genprompt send guard: the check failed (exit $rc) while a Prompt Engineer registration exists, so this send is blocked." >&2
+  echo "genprompt's send guard could not run (exit $rc); a genprompt team is registered on this machine, so this send is blocked: tell the user." >&2
   exit 2
 fi
 exit "$rc"

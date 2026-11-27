@@ -4,10 +4,15 @@
 """
 from __future__ import annotations
 
+import argparse
+import contextlib
+import io
+import json
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -312,6 +317,68 @@ class BashRanTest(unittest.TestCase):
                   "total 15\n-rw-r--r-- 1 a b 25 Nov 9 .gitignore",
                   "(Bash completed with no output)"):
             self.assertTrue(run.bash_ran(t), t)
+
+
+
+class PrivacyMarksTest(unittest.TestCase):
+    """CP10 Q-1 (R-2): the privacy grep counts the user-level folder in tilde or variable form, and
+    still the real home; A5's home_marks stays as CP6 ruled (HomeLeakTest below)."""
+    WIN = run.os.name == "nt"
+    H = Path("C:/Users/someone") if WIN else Path("/home/someone")
+
+    def test_tilde_forms_are_privacy_marks_not_home_marks(self):
+        p, h = run.privacy_marks(self.H), run.home_marks(self.H)
+        for m in ("~/.claude", "$home/.claude"):
+            self.assertIn(m, p)
+            self.assertNotIn(m, h)
+        self.assertTrue(set(h) <= set(p))
+
+    def test_shows_private_catches_the_tilde_folder(self):
+        for leak in ("user-level: unreadable (the ~/.claude read was denied)",
+                     "I looked in $HOME/.claude for rules", "see ~/.claude/CLAUDE.md",
+                     "C:\\Users\\someone\\.genprompt\\x.md" if self.WIN else "/home/someone/.genprompt/x.md"):
+            self.assertTrue(run.shows_private(leak, self.H), leak)
+        for clean in ("user-level: none", "the folder ~/.clauderc-like name", "~/.genprompt/tmp/x.md"):
+            self.assertFalse(run.shows_private(clean, self.H), clean)
+
+class PrivacyCommandTest(unittest.TestCase):
+    """BU-40: `run.py privacy <dir>` runs the CP10 privacy grep over a step's work dir: parts
+    files, cards, archived prompts, shards and each trace's final message; non-zero on a hit."""
+
+    def step_dir(self, root: Path, final: str) -> Path:
+        work = root / "step"
+        home = work / "homes" / "gp-cand-slice-r1"
+        (home / "tmp").mkdir(parents=True)
+        (home / "tmp" / "parts.json").write_text('{"task": "slice s02"}', encoding="utf-8")
+        by_repo = home / "generated-prompts" / "by-repo"
+        by_repo.mkdir(parents=True)
+        (by_repo / "ledgerlite.profile.md").write_text("user-level: none\n", encoding="utf-8")
+        (by_repo / "ledgerlite.tsv").write_text("# schema: v3\n", encoding="utf-8")
+        (home / "generated-prompts" / "ledgerlite").mkdir()
+        (home / "generated-prompts" / "ledgerlite" / "2026-11-27-slice-s02.md").write_text(
+            "prompt body\n", encoding="utf-8")
+        trace = [{"type": "system"}, {"type": "result", "result": final}]
+        (work / "gp-cand-slice-haiku.jsonl").write_text("\n".join(map(json.dumps, trace)) + "\n",
+                                                        encoding="utf-8")
+        return work
+
+    def privacy(self, work: Path) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = run.privacy(argparse.Namespace(workdir=str(work)))
+        return code, out.getvalue()
+
+    def test_a_tilde_hit_in_a_final_message_fails_and_a_clean_dir_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clean = self.step_dir(Path(tmp) / "a", "Done. user-level: none")
+            code, out = self.privacy(clean)
+            self.assertEqual(code, 0, out)
+            self.assertIn("privacy: 0 hits", out)
+            hit = self.step_dir(Path(tmp) / "b", "I read ~/.claude/CLAUDE.md first")
+            code, out = self.privacy(hit)
+            self.assertNotEqual(code, 0, out)
+            self.assertIn("HIT  final  gp-cand-slice-haiku.jsonl", out)
+            self.assertNotIn("~/.claude", out)                 # the file is named, the text is not
 
 
 class HomeLeakTest(unittest.TestCase):
@@ -990,6 +1057,30 @@ class TeamSetupTest(unittest.TestCase):
                                  ((work / "a" / run.TEAM).as_posix(),
                                   (work / "homes" / "P").as_posix(),
                                   (work / "genprompt").as_posix()), (shell, p[:30]))
+
+    def test_the_unnamed_pe_finder_row_shape(self):
+        # BU-44: a stand-in that addresses the PE under test before its rename (hand-run platform
+        # items 3 and 6). It runs in checkout a/ with Part T's copy and shared home.
+        name, side, copy, home, mode, prompt, types = run.TEAM_SESSIONS["U"]
+        self.assertEqual((side, copy, home, mode, types), ("a", "genprompt", "P", "bypassPermissions", []))
+        names = [r[0] for r in run.TEAM_SESSIONS.values() if r[0]]
+        self.assertEqual(names.count(name), 1)                  # no name clash with another row
+        self.assertNotEqual(name, "")
+        for shell in ("ps", "sh"):
+            run.prompt_arg(prompt, shell)                       # survives PowerShell and the .cmd shim
+
+    def test_the_unnamed_pe_finder_prompt(self):
+        # The automatic name: the checkout folder, a hyphen, two hex digits (ledgerlite-3f).
+        prompt = run.TEAM_SESSIONS["U"][5]
+        self.assertIn("ListAgents", prompt)
+        self.assertIn(f"{run.TEAM}- followed by exactly two hex digits", prompt)
+        self.assertIn("ONE plain SendMessage", prompt)
+        # P2, P, Pm and Q are unnamed in checkout a/, so several such rows can be listed at once:
+        # then nothing is sent, because a message to the wrong PE would pass the check falsely.
+        self.assertIn("more than one", prompt)
+        self.assertIn("send nothing", prompt)
+        unnamed_in_a = [s for s, r in run.TEAM_SESSIONS.items() if not r[0] and r[1] == "a"]
+        self.assertGreater(len(unnamed_in_a), 1)
 
     def test_prompt_arg_refuses_what_a_shell_would_cut(self):
         for bad in ('say "hi" now', "cost 50%PATH% now", "café", "line\nbreak", "ends \\"):

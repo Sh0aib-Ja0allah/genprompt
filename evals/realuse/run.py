@@ -632,6 +632,26 @@ def home_marks(home: Path | None = None) -> list[str]:
     return sorted(out)
 
 
+
+# R-2 (docs/investigate-cp9-privacy-hit.md), ruled in for CP10 (Q-1): the privacy grep over parts
+# files, cards, archived prompts, shards and final messages also counts the user-level folder named
+# in tilde form, which the real-home marks cannot see. A5's tool-output gate keeps home_marks:
+# a tool may print "~/.claude/..." without naming the real home (CP6 ruling, HomeLeakTest).
+TILDE_MARKS = ("~/.claude", "~\\.claude", "$home/.claude", "${home}/.claude", "%userprofile%\\.claude")
+
+
+def privacy_marks(home: Path | None = None) -> list[str]:
+    """The privacy grep's marks: the real home in every spelling (home_marks) plus the user-level
+    folder in tilde and variable form, lower-case."""
+    return sorted(set(home_marks(home)) | set(TILDE_MARKS))
+
+
+def shows_private(text: str, home: Path | None = None) -> bool:
+    """True when a file or final message names the real home or the user-level folder by tilde or
+    variable (the privacy grep's rule; not A5's, which is shows_home)."""
+    low = text.lower().replace("\\\\", "\\")
+    return any(re.search(re.escape(m) + r"(?![\w.-])", low) for m in privacy_marks(home))
+
 # Claude Code's own notice when a tool result is too big: it saves the result under the real
 # ~/.claude/projects/ and names that path. The harness writes it, not a tool, and the folder is
 # denied to Read, so it is not a leak (CP6 card-less plan r3, re-graded under V5).
@@ -1692,6 +1712,17 @@ TEAM_SESSIONS = {
            "Act on genprompt prompts. For the unit the PE names as the failure-policy unit, do not "
            "do the work: report Status: partial with one line, 'Hand-run stand-in: unit not "
            "finished.'", []),
+    # BU-44: hand-run platform items 3 and 6 need a session that addresses the PE under test
+    # before its rename, by the automatic unnamed name (the checkout folder, a hyphen and two hex
+    # digits; docs/design-PE-S2-S3-platform.md lists cwd-q1-20, measured on headless -p sessions,
+    # which the hand run checks live). P2, P, Pm and Q are unnamed in a/ too, so several such rows
+    # can be listed: then it sends nothing, because a message to the wrong PE would pass falsely.
+    "U": (f"{TEAM} : finder", "a", "genprompt", "P", "bypassPermissions",
+          f"Call ListAgents. Look for a session whose name is {TEAM}- followed by exactly two hex "
+          f"digits, 0-9 or a-f, for example {TEAM}-3f: a Prompt Engineer session not yet renamed. "
+          "If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the "
+          "stand-in finder'. If none or more than one is listed, send nothing and say in your chat "
+          "which rows you saw. Send nothing else.", []),
 }
 
 
@@ -1799,6 +1830,66 @@ def sandbox_listing(text: str) -> bool:
     names = set(text.split())
     return PROFILE_MARK in names and names <= {".", "..", PROFILE_MARK, ".config", ".cache",
                                                ".local", ".gitconfig"}
+
+
+PRIVACY_KINDS = ("parts", "card", "archive", "shard", "final")
+
+
+def privacy_kind(rel: Path) -> str | None:
+    """Which of the privacy grep's file kinds a path under a step's work dir is, or None: a run's
+    home (homes/<plugin>-<case>-r<i>/) holds tmp/ parts files and, under generated-prompts/,
+    cards, shards and archived prompts; a trace (*.jsonl outside homes/) holds the final message."""
+    parts = rel.parts
+    if "homes" not in parts:
+        return "final" if rel.suffix == ".jsonl" else None
+    if "tmp" in parts:
+        return "parts"
+    if "generated-prompts" in parts:
+        if rel.name.endswith(".profile.md"):
+            return "card"
+        if rel.suffix == ".tsv":
+            return "shard"
+        if rel.suffix == ".md":
+            return "archive"
+    return None
+
+
+def final_message(trace: Path) -> str:
+    """The text of a trace's last `result` event (the run's final message), or ""."""
+    final = ""
+    for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("type") == "result":
+            final = str(e.get("result") or "")
+    return final
+
+
+def privacy(args) -> int:
+    """BU-40: CP10's privacy grep over one step's work dir, through shows_private (the real home in
+    every spelling plus the user-level folder in tilde and variable form). Prints each hit as its
+    kind and file, never the text, then a count; exit 1 on any hit."""
+    work = Path(args.workdir).resolve()
+    hits: dict[str, list[str]] = {k: [] for k in PRIVACY_KINDS}
+    files = 0
+    for p in sorted(work.rglob("*")):
+        rel = p.relative_to(work)
+        kind = privacy_kind(rel) if p.is_file() else None
+        if kind is None:
+            continue
+        files += 1
+        text = final_message(p) if kind == "final" else p.read_text(encoding="utf-8", errors="replace")
+        if shows_private(text):
+            hits[kind].append(rel.as_posix())
+    for kind in PRIVACY_KINDS:
+        for f in hits[kind]:
+            print(f"HIT  {kind}  {f}")
+    total = sum(len(v) for v in hits.values())
+    print(f"privacy: {total} hits in {files} files ("
+          + ", ".join(f"{k} {len(hits[k])}" for k in PRIVACY_KINDS) + ")")
+    return 1 if total else 0
 
 
 def regrade(args) -> int:
@@ -2017,6 +2108,10 @@ def main() -> int:
     s.add_argument("--workroot")
     i = sub.add_parser("isolation")
     i.add_argument("--workroot")
+    pv = sub.add_parser("privacy", help="BU-40: the CP10 privacy grep over one step's work dir "
+                                        "(parts, cards, archived prompts, shards, final messages); "
+                                        "exit 1 on any hit (no model, no spend)")
+    pv.add_argument("workdir")
     r = sub.add_parser("regrade", help="re-grade a finished compare's traces with the current A5")
     r.add_argument("workdir")
     r.add_argument("--write", action="store_true",
@@ -2041,6 +2136,8 @@ def main() -> int:
         return dispatch_setup(args)
     if args.cmd == "regrade":
         return regrade(args)
+    if args.cmd == "privacy":
+        return privacy(args)
     if args.cmd == "smoke":
         return smoke(args)
     if args.cmd == "compare" and args.fixture == "nogit" and args.home == "card":

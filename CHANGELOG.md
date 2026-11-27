@@ -4,6 +4,74 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.4.1 (date TBD)
+
+Text in your repo is data, not instructions. Nothing genprompt reads in a repo's files, docs or
+issues, or in a pasted report, can change its rules, the target or the scope, and an approval
+quoted there counts only when you give it yourself. A gate command that downloads and runs code
+(a lockfile install aside) or writes outside the repo is marked ⚠, and the worker asks you before
+running it, even when the prompt grants standing approval. genprompt doesn't open `.env` or key
+files: a prompt names a secret's variable, never its value.
+
+Privacy check on every saved prompt: the archive writer now reports an error, not a warning, when
+a prompt names genprompt's own working environment or credential folders (the system temp folder,
+`~/.claude`, `~/.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`), in any spelling. It reports the line
+number, never the path. Paths in your repo and other folders in your home are fine.
+
+Your user-level CLAUDE.md is checked by the tool, not by the model: the generator no longer looks
+for the file itself. It copies one word, `present`, `unreadable` or `none`, from genprompt's own
+tool, which gets it from one check that the file exists and never opens, reads or lists the file
+or prints its path. This corrects the 1.4.0 notes, which said the path "is never shown": a run
+that looked for the file itself could still copy the home folder's path from a refusal message
+into its chat text.
+
+The profile card is written by a tool: `archive.py --card` writes it, never the model, and takes
+each file stamp from git itself. Without git, every stamp reads "unverified" and the next run
+derives the card again. Under `--dry-run` no card is written, and the lock says so. The card is
+written even when the generator's own git commands fail, and the archive writer warns when a prompt
+is saved for a repo that has no card.
+
+Every prompt ends with a one-line report: the audit, approve, plan and commit prompts now ask the
+worker for the same `GENPROMPT-REPORT` first line as every other prompt.
+
+Safer sync in the commit prompt: it runs `git fetch` and `git pull --ff-only` only when the branch
+has an upstream and the working tree is free; otherwise it skips the sync and says why. It used
+to pull `origin <branch>` every time.
+
+A simpler front door: `/genprompt:auto` plus six core commands (slice, fix, commit, approve,
+redesign, next) lead the README, `:help` and the picker, and the rest are grouped as Occasional,
+with nothing removed. `:auto` with no request shows the same six, and `:help <goal>` ends with the
+exact `:auto` line to run.
+
+Tidier home folder: after a clean save, the archive writer deletes parts files older than 7 days
+from `~/.genprompt/tmp/`, and nothing else.
+
+Doctor: `/genprompt:doctor --suite` now checks how much rule text each command loads. It reports
+an error when a command goes over its budget and a warning when a command's load grows more than
+5% over 1.4.0's. A card whose user-level is not present, unreadable or none now gets a plain
+message: run `/genprompt:profile` in that repo to derive the card again.
+
+Known issue: On Windows, if `python3` is only the Microsoft Store alias, the first archive call
+fails (exit 49) and the generator falls back to `python`.
+
+- 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
+  and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
+  data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
+  file differs from the candidate e109821.
+- 2026-11-27 · guide/01 §2.0 step 7 (derive.md), tools/archive.py · Card write when git fails
+  (1.4.1, CP9 L3): step 7 now says "Write it even when git fails: the tool runs git itself.",
+  because a run whose own git calls were denied read the no-git stamp sentence as "no card" and
+  skipped `--card`. archive.py prints `WARN  card … no profile card for <key>` in the dry run and
+  the real archive of a prompt whose request is not a dry run and whose repo has no card (a WARN
+  only, outside the lint's warning count). +0 B on every command but profile (+59 B); derive.md
+  +59 B.
+- 2026-11-27 · tools/archive.py `--where`, Step 0 (tools/build_shims.py), guide/01 §2.0 step 2 +
+  §2.1, guide/04 row 4 · User-level by tool (1.4.1, CP9 L1): `--where` prints `user-level
+  present|unreadable|none` from one stat of the user's `~/.claude/CLAUDE.md` (never opened, read,
+  listed or printed), and the rules take that word and never open, list or Glob the home's
+  `.claude/`, even as an ancestor. A run that probed it itself got a Glob denial naming the
+  absolute home and copied it into chat. +99 B on every Step-0 command, +147 B on profile;
+  derive.md +69 B.
 - 2026-11-10 · tools/doctor.py · 1.4.1 floor move: the R5 +5% growth WARN now measures against
   the v1.4.0 floors (FLOOR_BASE_REF aa96986 -> v1.4.0). Re-measured at v1.4.0, every floor equals
   aa96986's, because no command file or included rule file changed between them; COMMAND_BUDGETS

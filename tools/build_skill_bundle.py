@@ -38,7 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TOP = "genprompt"                                         # the zip's single top-level folder
 EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "docs/",
                     "generated-prompts/", "hooks/", "agents/")
-EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md"}
+# tools/g6.py runs a contributor's gates; it is not part of the shipped generator (BU-39).
+EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md", "tools/g6.py"}
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)                        # zip timestamps carry no build time
 FILE_MODE = 0o100644 << 16
 

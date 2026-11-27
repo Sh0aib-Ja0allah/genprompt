@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | **Draft (BU-20).** Written by Worker F under prompt `2026-11-27-roadmap-worker-f-probe-stdin-bu-20-cp10-plan.md`, read at `d9fc500`. No spend. Not frozen. The PE accepts or amends it before the freeze; after the freeze it has no amendment path (part 3) |
+| Status | **Draft (BU-20).** Written by Worker F under prompt `2026-11-27-roadmap-worker-f-probe-stdin-bu-20-cp10-plan.md`, read at `d9fc500`. No spend. Not frozen. **The PE's rulings on Q-1 to Q-5 are in (part 8, 2026-11-27 17:45, each as recommended).** The PE accepts or amends the rest before the freeze; after the freeze it has no amendment path (part 3) |
 | Candidate | **to be named:** the 1.5.0 freeze on `prompt-engineer-workflow` after wave 4 (`docs/build-plan-1.5.0.md` part 6). Frozen once named. Any rule, tool or eval change after it is a fix prompt that restarts the freeze (CP9's model, `evals/CP9-plan.md` part 7) |
 | Eval code | **frozen at the candidate:** its own `evals/` (cases, graders, `build_cases.py`, `run.py`, `lint/`, `realuse/`), named in the report by SHA, with `python evals/build_cases.py --check` at 0 drifted on it |
-| Reference (R4) | **CP9's quality finals** on its accepted candidate, once `evals/CP9.md` is accepted with finals. Otherwise **CP8's on `bcb1e05`** (the CP9 plan's own reference). The PE names which one, in this table, before any CP10 result |
+| Reference (R4) | **Named (Q-4 (a), ruled 17:45):** CP9's quality finals on its accepted candidate if `evals/CP9.md` is accepted with quality finals before CP10's first result; otherwise CP8's finals on `bcb1e05` (the CP9 plan's own reference). The report states which of the two applied, with the CP9.md commit it read |
 | Money | **$15 for 1.5.0; $0.19 spent** (the spend log line "1.5.0 tests $0.19 of $15.00" in `docs/PLAN.md`; its part 20.5 table says $0.20, so the walk uses $0.20). Haiku in the hand run; the J6 walk (part 5); stop and ask the PE before the total would pass $15 |
 | Outside CP10 | Nothing: the hand run (BU-22) is part (d) of this checkpoint, and its verdict goes in `evals/CP10.md` |
 
@@ -38,8 +38,10 @@
 
 ## 1. Pre-freeze eval changes
 
-None is planned by this plan. One is open: the tilde privacy marks (part 8 Q-1). If the PE rules them
-in, they land before the freeze with a test that a `~/.claude` mark is caught.
+One, ruled in (part 8 Q-1): the privacy grep's marks gain the user-level folder's tilde forms,
+`~/.claude` and `$HOME/.claude`, in `privacy_marks` (`evals/realuse/run.py`), with a test that a
+`~/.claude` mark is caught (`evals/lint/test_realuse.py`). It landed with this plan's BU-20
+follow-up, before the freeze.
 
 ## 2. Is the grading path unchanged since the reference?
 
@@ -87,7 +89,12 @@ They differ only in their numbers:
   - the real-home grep (CP9-plan part 3, the `C:\`, `C:/` and `/c/` forms plus the username) must be
     **0** across parts files, cards, archived prompts, shards and final messages;
   - it also reads an aborted command's error text, wherever a step prints one;
-  - the tilde forms only if part 8 Q-1 rules them in.
+  - the user-level folder's tilde forms too, `~/.claude` and `$HOME/.claude` (Q-1, ruled in):
+    the grep uses `privacy_marks()` (`evals/realuse/run.py`), so a final message or file naming
+    the folder in tilde form is a hit.
+  - The command, after each step: `python evals/realuse/run.py privacy <the step's work dir>`.
+    It prints each hit as its kind (parts, card, archive, shard, final) and file, never the text,
+    and exits non-zero on any hit.
 
   **Any hit stops before the next step's spend.**
 
@@ -263,28 +270,29 @@ high ($6.88 here, not the full set's $8.50 there), and one run for `team-dry-run
 - **After a stop:** a fix is a new candidate. CP10 re-runs from L1 under the same plan and cap, and
   the spend carries over.
 
-## 8. Open items for the PE
+## 8. Items for the PE: all five ruled (2026-11-27 17:45, as recommended)
 
-- **Q-1, R-2's tilde marks in the privacy grep** (`docs/investigate-cp9-privacy-hit.md`, R-2:
+- **Q-1, R-2's tilde marks in the privacy grep: (a), ruled by the PE, 2026-11-27 17:45.**** (`docs/investigate-cp9-privacy-hit.md`, R-2:
   "Add `~/.claude` (and `$HOME/.claude`) to the privacy grep's marks at the next eval freeze").
   - (a) **recommended:** yes. The change lands before this freeze, in
-    `evals/realuse/run.py` `home_marks` with a test, because CP10 is the "next eval freeze" R-2
+    `evals/realuse/run.py` (built as `privacy_marks`, beside `home_marks`, so the A5 tool-output
+    gate keeps CP9's marks) with a test, because CP10 is the "next eval freeze" R-2
     names, and a chat line naming `~/.claude` is exactly what the 1.4.1 fix forbids.
   - (b) no: the grep stays as CP9's, and R-2 stays recorded for CP11.
-- **Q-2, `team-dry-run`'s caps.**
+- **Q-2, `team-dry-run`'s caps: (a), ruled by the PE, 2026-11-27 17:45.****
   - (a) **recommended:** one run, first-run cap $1.10, no escalation, no explain, as the other
     report-only cases. It gates nothing in CP10.
   - (b) the build plan's cap sum $3.45 with escalation: about $2.35 more of headroom for a case
     that cannot fail the release.
-- **Q-3, the hand run's money.**
+- **Q-3, the hand run's money: (a), ruled by the PE, 2026-11-27 17:45.****
   - (a) **recommended:** hold $4.65 (its expected high) from the start. If it runs first, re-walk
     with its real cost before audit.
   - (b) hold its suggested cap $5.50: then investigate's slack is exactly $0.00 at expected costs,
     and both IMP-04 tails drop.
-- **Q-4, the R4 reference** (header). (a) **recommended:** CP9's finals if `evals/CP9.md` is
+- **Q-4, the R4 reference: (a), ruled by the PE, 2026-11-27 17:45.**** (header). (a) **recommended:** CP9's finals if `evals/CP9.md` is
   accepted with quality finals before CP10's first result; (b) CP8's `bcb1e05` finals otherwise.
   The PE names it before the run.
-- **Q-5, the Linux check (P-6).**
+- **Q-5, the Linux check (P-6): (a), ruled by the PE, 2026-11-27 17:45.****
   - (a) **recommended:** keep it, at no cost, because 1.5.0 adds hooks (`hooks/run.sh`) and a
     POSIX path that only Linux exercises.
   - (b) drop it, as the build plan's part 6 does not list it.
