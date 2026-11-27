@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-27 · tools/archive.py (no-card WARN) · WARN wording (1.4.1, CP9 L4): the line now
+  ends "derive it and run archive.py --card now; no git is needed (PROTOCOL Step 2)". On the no-git
+  fixture two runs saw the first wording, said the card needs git stamps, and archived without
+  it. +0 B on every command.
 - 2026-11-27 · PROTOCOL.md Step 1 rule 3 · No-git cwd target (1.4.1, CP9 L4): the cwd counts if
   inside a git work tree or a no-git folder with a manifest (guide/01 §1 already calls such a
   folder legal). On the no-git fixture rule 3 never fired: 8 of 15 runs recorded `ask` and 2

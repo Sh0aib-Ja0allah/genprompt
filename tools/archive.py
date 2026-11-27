@@ -570,8 +570,9 @@ def main(argv: list[str]) -> int:
     repo_key = card_key(str(p.get("path") or ""))
     if target is not None and repo_key and "--dry-run" not in str(p.get("flags") or "").split() \
             and not (archive / "by-repo" / f"{repo_key}.profile.md").is_file():
+        # 1.4.1 (CP9 L4): two no-git runs read "first" as optional and the card as needing git
         say(f"WARN  card     no profile card for {repo_key}: derive it and run archive.py --card "
-            f"first (PROTOCOL Step 2)")
+            f"now; no git is needed (PROTOCOL Step 2)")
 
     if dry:
         say("DRY RUN: nothing written.")
