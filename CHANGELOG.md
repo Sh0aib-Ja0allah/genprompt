@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-27 · tools/archive.py `--where` · No-git card line, review S-1 and N-1 (1.4.1, CP9 L4):
+  a manifest alone makes a no-git folder a project, as rule 3 says (an agent contract alone no
+  longer does), and the user's ~/.claude or anything in it keeps `card none`, decided by path
+  before any file there is looked at, so the user-level folder is never probed. +0 B on every
+  command.
 - 2026-11-27 · tools/archive.py (no-card WARN) · WARN wording (1.4.1, CP9 L4): the line now
   ends "derive it and run archive.py --card now; no git is needed (PROTOCOL Step 2)". On the no-git
   fixture two runs saw the first wording, said the card needs git stamps, and archived without

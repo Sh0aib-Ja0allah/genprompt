@@ -176,11 +176,11 @@ class ToolsHonourTheOverride(unittest.TestCase):
 
     # CP9 L4 (1.4.1): in a no-git project folder --where said `card none`, the word used where no
     # card applies; 4 of 15 runs then skipped derive.md and the card, though archive.py writes and
-    # checks no-git cards by path. A no-git folder with a manifest or contract gets the card line.
+    # checks no-git cards by path. A no-git folder with a manifest (rule 3's word) gets the line.
     def test_where_names_the_card_of_a_no_git_project_folder(self):
         home, user = self.tmp / "gp-home", self.tmp / "user-home"
         user.mkdir()
-        for marker in ("package.json", "CLAUDE.md", "app.csproj"):
+        for marker in ("package.json", "app.csproj"):
             with self.subTest(marker=marker):
                 repo = self.tmp / f"No_Git {marker.replace('.', '-')}"
                 repo.mkdir()
@@ -207,7 +207,18 @@ class ToolsHonourTheOverride(unittest.TestCase):
         inside = home / "work"                                            # inside the genprompt home
         inside.mkdir(parents=True)
         (inside / "package.json").write_text("{}\n", encoding="utf-8")
-        for cwd in (user, empty, inside):
+        # Review N-1: a contract alone is not a manifest (rule 3, PROTOCOL Step 1)
+        contract = self.tmp / "contract-only"
+        contract.mkdir()
+        (contract / "CLAUDE.md").write_text("rules\n", encoding="utf-8")
+        # Review S-1: the user's own Claude folder and anything in it are never a project, even
+        # with a manifest there (the fake user home's, never the real one)
+        user_claude = user / ".claude"
+        user_claude_sub = user_claude / "plugins" / "some-plugin"
+        user_claude_sub.mkdir(parents=True)
+        for d in (user_claude, user_claude_sub):
+            (d / "package.json").write_text("{}\n", encoding="utf-8")
+        for cwd in (user, empty, inside, contract, user_claude, user_claude_sub):
             with self.subTest(cwd=cwd.name):
                 code, out = run_where(home, user, cwd=cwd)
                 self.assertEqual(code, 0, out)

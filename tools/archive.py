@@ -47,8 +47,8 @@ prints "dry-run signalled in parts: not written", then the dry-run output, and e
 GENPROMPT_HOME overrides the genprompt home (default ~/.genprompt), through doctor.genprompt_home().
 --where prints `home <absolute path>`, `local-rules <path> (present|absent)`, `user-level
 <present|unreadable|none>` and `card <path> (present|absent)` for the cwd's git work tree, or
-for a cwd with no git that holds a manifest or agent contract (`card none` elsewhere, in the
-user's home, or inside the genprompt root or home) and writes nothing, so the generator
+for a cwd with no git that holds a manifest (`card none` elsewhere, in the user's home or its
+~/.claude, or inside the genprompt root or home) and writes nothing, so the generator
 learns the home and reads a cached card before surveying the repo (E-21; 1.3.1 C1, card-first).
 The user-level word comes from one stat of the user's own ~/.claude/CLAUDE.md, which is never
 opened, read or listed, and its path is never printed, so the generator never probes it (1.4.1:
@@ -222,9 +222,9 @@ def say(msg: str = "") -> None:
     sys.stdout.write(f"{msg}\n")
 
 
-# A folder with no git still names its card when it holds one of these (PROTOCOL Step 1 rule 3):
-# the agent contracts and the stack matrix's detection files (stacks/stack-matrix.md).
-PROJECT_FILES = ("CLAUDE.md", "AGENTS.md", "package.json", "deno.json", "deno.jsonc",
+# A folder with no git still names its card when it holds a manifest (PROTOCOL Step 1 rule 3):
+# the stack matrix's detection files (stacks/stack-matrix.md). An agent contract alone does not.
+PROJECT_FILES = ("package.json", "deno.json", "deno.jsonc",
                  "composer.json", "pubspec.yaml", "go.mod", "pyproject.toml", "requirements.txt",
                  "Pipfile", "Gemfile", "mix.exs", "pom.xml", "build.gradle", "build.gradle.kts",
                  "Cargo.toml", "CMakeLists.txt", "Package.swift", "Pulumi.yaml")
@@ -232,7 +232,7 @@ PROJECT_GLOBS = ("*.csproj", "*.sln", "*.tf")
 
 
 def project_folder(d: Path) -> bool:
-    """A folder with a manifest or an agent contract of its own (not its parents')."""
+    """A folder with a manifest of its own (not its parents')."""
     return any((d / f).is_file() for f in PROJECT_FILES) or \
         any(next(d.glob(g), None) is not None for g in PROJECT_GLOBS)
 
@@ -241,16 +241,23 @@ def cwd_card(home: Path, cwd: Path | None = None) -> str:
     """The `card` line of --where: the profile card for the git work tree holding the cwd, with
     the key PROTOCOL Step 2 / derive.md step 7 uses (the top-level folder's name, lowercased, `_`
     and spaces turned into `-`). Found by walking up to a `.git` entry, so no git call is needed.
-    With no git, a cwd that is a project folder (a manifest or contract in it) names its own card
-    the same way, because --card writes no-git cards too (1.4.1, CP9 L4: `card none` there sent
-    runs past derive.md and the card). A cwd inside the genprompt root or home, the user's own
-    home, or a no-git folder with no manifest prints `card none` (PROTOCOL Step 1 rule 3)."""
+    With no git, a cwd that is a project folder (a manifest in it) names its own card the same
+    way, because --card writes no-git cards too (1.4.1, CP9 L4: `card none` there sent runs past
+    derive.md and the card). A cwd inside the genprompt root or home, the user's own home, the
+    user's ~/.claude or anything in it, or a no-git folder with no manifest prints `card none`
+    (PROTOCOL Step 1 rule 3). The ~/.claude test compares paths only, before any file in the cwd
+    is looked at, because the user-level folder is never probed (1.4.1)."""
     here = (cwd or Path.cwd()).resolve()
     top = next((d for d in (here, *here.parents) if (d / ".git").exists()), None)
     root = Path(__file__).resolve().parents[1]
     if top is None:
         user = doctor.user_home()
-        if (user is not None and here == user.resolve()) or not project_folder(here):
+        if user is not None:
+            user = user.resolve()
+            user_claude = user / ".claude"
+            if here == user or here == user_claude or user_claude in here.parents:
+                return "card none"
+        if not project_folder(here):
             return "card none"
         top = here
     if any(top == x or x in top.parents for x in (root, home.resolve())):
