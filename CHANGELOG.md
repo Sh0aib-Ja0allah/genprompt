@@ -4,6 +4,56 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
+  `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
+  anchored to the top level, so working notes can never fail a gate or ship (BU-00).
+- 2026-11-27 · tools/doctor.py, tools/archive.py · One shared write lock for every writer in the
+  genprompt home; archive.py writes its shard under it, because several sessions now archive at
+  once (BU-02). Its Reviewer fixes serialize breaking a stale lock, release only the holder's own
+  lock, test the timeout path (BU-25), make the lock token unique within a process, and check the
+  token before a stale break; team.py's sweep breaks through doctor (BU-31).
+- 2026-11-27 · tools/team.py (new) · Team state for team mode: an append-only event log per team
+  and repo, the roster with the owner's yes, and the snapshot the send guard reads, plus queue,
+  message, sent, report, verify (the own-files check), decide, status (the two tables, range
+  estimates, the quiet line), handover, stop and sweep; the model computes none of it (BU-03,
+  BU-04). Reviewer fixes: the guard write fails closed, refusals are decided under the lock, slugs
+  are ASCII (BU-26); the yes is measured from sends, timers have an allowlist, a question needs a
+  class, and resume needs a fresh registration (BU-26); the suite runs team.py in process (BU-30).
+- 2026-11-27 · utilities/prompt-engineer.md (new), guide/06-library.md §10.9, guide/03-blocks.md
+  §4.28, guide/07-environment.md, guide/00-index.md · The team command's spec, team dispatch (the
+  roster and one standing yes replace the yes per send), the team block, and hook messages from
+  genprompt's own team rules are not noise (BU-05).
+- 2026-11-27 · hooks/ (new), tools/build_skill_bundle.py · Three hooks behind one sh wrapper:
+  register and rename on the typed team command, the send guard (archived prompts to confirmed
+  sessions only), the rules restored after a compaction. They exit at once outside a team; off
+  switch `GENPROMPT_HOOKS=off` or a `hooks-off` file in the genprompt home; the skill bundle
+  leaves hooks/ out (BU-06). A dry run never registers, renames or lists sessions, and the hooks
+  answer to the plugin's own name (BU-27); the guard fails closed on an old or unparsable
+  registration (BU-29).
+- 2026-11-27 · guide/06-library.md, tools/build_skill_bundle.py · The promised count of plain
+  messages is dropped: the guard refuses plain messages to team members, so it would always be 0
+  (BU-34).
+- 2026-11-27 · evals/build_cases.py, evals/lint/structural.py, evals/README.md · Four new eval
+  cases (approve, review, audit, a plain next) with four negative controls, because four of the
+  most-used commands were ungraded; review outputs get the report-line check (BU-11). A control is
+  graded with its case's spec through one lookup, case_spec, in post_grade and regrade (BU-28),
+  and both call sites are now under test (BU-35).
+- 2026-11-27 · evals/lint/test_jmethod.py, evals/lint/test_realuse.py · evals/lint runs on Linux:
+  the auto-explain tests stub the claude CLI, and the home-leak tests use a POSIX fixture home
+  there (BU-24).
+- 2026-11-27 · evals/realuse/run.py · `run.py team-setup` stages the team-mode hand run offline:
+  three plugin copies, two checkouts with no contract and a two-lane backlog, sandbox homes, and
+  one quoted start command per session (BU-14); its quoting is now tested with a path that holds
+  a space (BU-35).
+- 2026-11-27 · evals/run.py, evals/realuse/run.py · `claude -p` prompts go on stdin, not argv: on
+  Windows the npm `.cmd` shim cut an argv prompt at its first newline and read `<` in it as a
+  redirect, so auto-explain never reached the model there (BU-32).
+- 2026-11-27 · evals/team-handrun.md (new) · The team-mode hand-run checklist (44 checks), every
+  name cited from the built code, version 1's must-refuse checks for `--send` kept (BU-15); its
+  beta-install and uninstall checks corrected after the beta-channel check (BU-15, BU-17).
+- 2026-11-27 · evals/CP10-plan.md (new) · The 1.5.0 checkpoint plan, its rules fixed before any
+  result; nothing run (BU-20).
+
 ## 1.4.1 (date TBD)
 
 Text in your repo is data, not instructions. Nothing genprompt reads in a repo's files, docs or
