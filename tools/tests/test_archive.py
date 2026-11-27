@@ -306,6 +306,24 @@ def full_table(verdict: str = "PASS", rows=range(1, 24)) -> str:
         f"| {n} | item {n} | {verdict} | model reason {n} |\n" for n in rows)
 
 
+class Landed(unittest.TestCase):
+    """IMP-09 (1.6.0): the parts' `landed` goes into line 1 after `lock`, and doctor counts it."""
+    setUp, tearDown, run_archive = ArchiveWriter.setUp, ArchiveWriter.tearDown, ArchiveWriter.run_archive
+
+    def test_archive_writes_landed_into_line_1(self):
+        code, out = self.run_archive(parts(landed="partial", follows="2026-10-06-plan-settings.md"))
+        self.assertEqual(code, 0, out)
+        first = self.file.read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn("| lock=accepted | landed=partial -->", first)
+        self.assertIn("PASS  header-vocab", out)
+
+    def test_archive_summary_counts_landed(self):
+        for slug, word in (("s02-a", "yes"), ("s02-b", "no"), ("s02-c", "yes")):
+            self.assertEqual(self.run_archive(parts(slug=slug, landed=word))[0], 0)
+        code, out = run_tool(DOCTOR, "--archive", home=self.home)
+        self.assertIn("landed: yes 2, no 1; first pass 67% landed (of 3 follow-ups)", out)
+
+
 class ToolRows(unittest.TestCase):
     """IMP-03 (1.6.0): archive.py decides rows 15, 16, 21 and 22 and writes them into the table."""
     HEAD = BODY.split("| # | Item |")[0]

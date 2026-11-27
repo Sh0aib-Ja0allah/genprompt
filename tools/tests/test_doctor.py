@@ -191,6 +191,25 @@ class SplitFlag(unittest.TestCase):
         self.assertEqual(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "seen"}), [])
         self.assertTrue(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "remembered"}))
 
+    def test_landed_is_an_optional_header_key_after_lock(self):
+        # IMP-09 (1.6.0): the lock's landed: word for the followed prompt, in line 1, after lock
+        doc = load_doctor()
+        base = ("<!-- genprompt v3: key=k | repo=r | path=/srv/r | date=2026-12-01 | archetype=L | "
+                "follows=2026-11-30-slice-x.md | flags=- | via=cwd | lock=seen")
+        meta, problems = doc.parse_header(base + " | landed=partial -->")
+        self.assertEqual((meta["landed"], problems), ("partial", []))
+        _meta, problems = doc.parse_header(base + " -->")                    # older files: no key
+        self.assertEqual(problems, [])
+        _meta, problems = doc.parse_header(base.replace(" | lock=seen", " | landed=yes | lock=seen") + " -->")
+        self.assertTrue(problems)                                           # order is fixed
+
+    def test_landed_vocabulary_warns_on_other_values(self):
+        doc = load_doctor()
+        ok = {"flags": "-", "via": "cwd", "lock": "accepted"}
+        for word in ("yes", "partial", "no", "-"):
+            self.assertEqual(doc.vocab_problems(dict(ok, landed=word)), [], word)
+        self.assertEqual(doc.vocab_problems(dict(ok, landed="mostly")), ["landed=mostly is not yes|partial|no|-"])
+
 
 class ReleaseSync(unittest.TestCase):
     """check_release against a temporary copy of the manifests and CHANGELOG."""
@@ -365,8 +384,11 @@ class TeamKind(unittest.TestCase):
         self.assertEqual(missing, [])
         budget = self.doc.COMMAND_BUDGETS["prompt-engineer"]
         self.assertLessEqual(load, budget)
-        self.assertEqual(budget, -(-(load + 2000) // 500) * 500)        # the R5 formula, re-derived
         self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.5.0 tag
+        # The R5 formula, re-derived from the load the row was set on (now its floor), not today's:
+        # a later release's growth is what the budget is there to catch, so no row moves with it.
+        floor = self.doc.FLOOR_BASE["prompt-engineer"]
+        self.assertEqual(budget, -(-(floor + 2000) // 500) * 500)
 
     def test_team_command_counts_as_emitter(self):
         # The team kind gets the emitters' write boundary and ListAgents even when the caller's
