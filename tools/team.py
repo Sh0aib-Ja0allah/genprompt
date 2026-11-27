@@ -36,6 +36,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import importlib.util
 import json
@@ -184,7 +185,9 @@ def iso(t: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
+@functools.lru_cache(maxsize=8192)
 def epoch(ts: str) -> float:
+    # Cached (BU6-31): every read validates every line's ts, and strptime is the slow part of a tick.
     import calendar
     return float(calendar.timegm(time.strptime(ts, "%Y-%m-%dT%H:%M:%SZ")))
 
@@ -204,11 +207,19 @@ def local_hhmm(ts: str, tz: str, today: str | None = None) -> str:
 
 def read_events(folder: Path) -> tuple[list[dict], list[int]]:
     """(events, line numbers that could not be read). A damaged line is skipped, never repaired."""
-    path = folder / "events.jsonl"
+    return parse_events(read_raw(folder))
+
+
+def read_raw(folder: Path) -> str:
+    """events.jsonl as text ("" when it does not exist), read with one open."""
+    try:
+        return (folder / "events.jsonl").read_bytes().decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return ""
+
+
+def parse_events(raw: str) -> tuple[list[dict], list[int]]:
     events, damaged = [], []
-    if not path.is_file():
-        return events, damaged
-    raw = path.read_bytes().decode("utf-8", errors="replace")
     for n, line in enumerate(raw.split("\n"), 1):
         if not line.strip():
             continue
@@ -281,31 +292,29 @@ def write_events(folder: Path, new: list[tuple[str, str, dict]], dry: bool,
     folder.mkdir(parents=True, exist_ok=True)
     try:
         with doctor().file_lock(folder / "events.lock", wait=lock_wait()):
-            events, _ = read_events(folder)
+            raw = read_raw(folder)                       # one read under the hold (BU6-31)
+            events, _ = parse_events(raw)
             why = check(fold(events)) if check else None
             if why:
                 raise Refused(why)
             last = max((e["seq"] for e in events if isinstance(e.get("seq"), int)), default=0)
             lines = [event_line(last + i + 1, ev, by, f, clock) for i, (ev, by, f) in enumerate(new)]
-            path = folder / "events.jsonl"
-            lead = ""
-            if path.is_file() and path.stat().st_size:
-                with path.open("rb") as h:
-                    h.seek(-1, os.SEEK_END)
-                    lead = "" if h.read(1) == b"\n" else "\n"     # a torn last line stays alone
-            with path.open("a", encoding="utf-8", newline="\n") as h:
+            lead = "" if not raw or raw.endswith("\n") else "\n"      # a torn last line stays alone
+            with (folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
                 h.write(lead + "".join(ln + "\n" for ln in lines))
-            guard_from_log(folder)
+            # The log as just written, without reading it again: what was read plus what was added.
+            guard_from_log(folder, events + [json.loads(ln) for ln in lines])
             return lines
     except doctor().LockTimeout as exc:
         raise Busy(str(exc)) from exc
 
 
-def guard_from_log(folder: Path) -> None:
+def guard_from_log(folder: Path, events: list[dict] | None = None) -> None:
     """Rewrite guard.json from the log (the caller holds the lock). If the replace still fails after
     its retry, say so and fail closed: guard.json keeps `seq` of the last event it was built from,
     so a reader that compares it with events.jsonl sees it is behind (the hook's half, BU-06)."""
-    events, _ = read_events(folder)
+    if events is None:
+        events, _ = read_events(folder)
     try:
         write_guard(folder, guard_snapshot(fold(events)))
     except OSError as exc:
@@ -2208,12 +2217,18 @@ COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue
             "resource": cmd_resource, "closeout": cmd_closeout}
 
 
+@functools.lru_cache(maxsize=1)
+def cached_parser() -> argparse.ArgumentParser:
+    """The parser, built once per process (BU6-31: building it was a third of a tick)."""
+    return parser()
+
+
 def main(argv: list[str]) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8")
     try:
-        args = parser().parse_args(argv)
+        args = cached_parser().parse_args(argv)
     except SystemExit as exc:                          # argparse: bad input, nothing written
         return EXIT_INPUT if exc.code else EXIT_OK
     if args.cmd == "roster" and args.action not in ("show", "yes") and not args.name:
