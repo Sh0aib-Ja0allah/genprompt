@@ -195,6 +195,30 @@ class TeamRoster(TeamCase):
         ca = [e for e in self.events() if e["ev"] == "confirm_again"][0]
         self.assertEqual((ca["old_ref"], ca["new_ref"], ca["seen"]), ("d4e5f6", "0c9b8a", "listing"))
 
+    def test_a_stated_model_is_kept_apart_from_the_sheets(self):
+        # 1.6.0 PE-E2: a report's model must not overwrite the team sheet's, or no mismatch shows.
+        self.assertEqual(self.init()[0], 0)
+        self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--model", "Opus 5.5")
+        code, out = self.t("roster", "seen", "--name", WA, "--ref", "a1b2c3", "--model", "haiku", "--seen", "report")
+        self.assertEqual(code, 0, out)
+        team = load_team("team_models")
+        r = team.fold(team.read_events(self.folder)[0])["roster"][WA]
+        self.assertEqual((r.get("model"), r.get("model_stated")), ("Opus 5.5", "haiku"))
+
+    def test_a_model_on_the_owners_hold_list_holds_the_session(self):
+        code, out = self.t("init", "--pe-name", PE, "--pe-nonce", NONCE, "--hold-model", "Fable,haiku")
+        self.assertEqual(code, 0, out)
+        self.t("roster", "add", "--name", WB, "--ref", "d4e5f6", "--model", "Opus 5.5")
+        self.t("roster", "yes", "--names", WB, "--words", "go")
+        code, out = self.t("roster", "seen", "--name", WB, "--ref", "d4e5f6", "--model", "Claude Haiku 5.5")
+        self.assertEqual(code, 0, out)
+        wb = next(r for r in self.guard()["roster"] if r["name"] == WB)
+        self.assertEqual(wb["state"], "held")                       # the guard sends only to confirmed
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | held: model Claude Haiku 5.5 on the hold list |", out)
+        self.t("roster", "yes", "--names", WB, "--words", "keep it")
+        self.assertEqual(next(r for r in self.guard()["roster"] if r["name"] == WB)["state"], "confirmed")
+
     def test_confirm_again_needs_the_owners_words(self):
         self.roll_call()
         self.t("roster", "yes", "--names", WB, "--words", "go")
@@ -923,6 +947,14 @@ class TeamStatus(Scenario):
         self.assertEqual(ev[-1]["reason"], "idle")
         self.assertEqual({r["state"] for r in self.guard()["roster"]}, {"expired"})
 
+    def test_a_model_mismatch_prints_under_the_tables(self):
+        # 1.6.0 PE-E2: the sheet said one model, the worker's first report another.
+        self.t("roster", "add", "--name", "Orchard : Worker C", "--ref", "c0c0c0", "--model", "Opus 5.5")
+        self.t("roster", "seen", "--name", "Orchard : Worker C", "--ref", "c0c0c0", "--model", "haiku")
+        code, out = self.t("status")
+        self.assertIn("Model: Orchard : Worker C runs haiku, the sheet says Opus 5.5", out)
+        self.assertNotIn("Model: Orchard : Worker A", out)                  # no stated model, no line
+
     def test_no_state(self):
         code, out = self.t("status", team="Nobody")
         self.assertEqual(code, 2, out)
@@ -1164,6 +1196,24 @@ class TeamSweep(Scenario):
         self.assertFalse(lock.exists(), out)
         self.assertIn("events.lock  (stale lock)", out)
         self.assertFalse(brk.exists())
+
+    def test_sweep_says_when_it_leaves_a_lock_retaken_in_between(self):
+        # BU-37 (the Reviewer's N-2 on 7c986fb): the lock looked stale, but break_stale() found it
+        # re-taken; sweep must say it left it, not print nothing.
+        lock = self.folder / "events.lock"
+        lock.write_text("99999 0\n", encoding="ascii")
+        old = time.time() - 600
+        os.utime(lock, (old, old))
+        team = load_team("team_sweep_retaken")
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team.doctor().FileLock, "break_stale", lambda self: False), \
+                contextlib.redirect_stdout(out):
+            code = team.main(["sweep", "--team", "Orchard", "--repo", str(self.repo)])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("SWEEP     lock in use, left", out.getvalue())
+        self.assertNotIn("DELETED", out.getvalue())
+        self.assertTrue(lock.exists())
 
 
 class TeamDryRun(Scenario):
@@ -1461,6 +1511,167 @@ class TeamFaster(Scenario):
         self.assertEqual(line, f"Faster: your answer on Q-1 frees {WB}")
         for word in team.NEVER_AUTO:
             self.assertNotIn(word, line.lower())
+
+
+class TeamResource(Scenario):
+    """1.6.0 PE-E12: resource locks, slot folders a worker takes with mkdir (design §5)."""
+
+    def res_dir(self) -> Path:
+        return self.home / "teams" / "_resources" / "db"
+
+    def hold(self, slot: int, who: str, unit: str, minutes_ago: float) -> Path:
+        d = self.res_dir() / f"slot-{slot}"
+        d.mkdir(parents=True)
+        owner = d / "owner.txt"
+        owner.write_text(f"{who}, {unit}, 2026-11-30T08:00Z\n", encoding="utf-8")
+        t = T0 - minutes_ago * 60
+        os.utime(owner, (t, t))
+        return d
+
+    def add(self, slots: str = "2") -> None:
+        code, out = self.t("resource", "add", "--name", "db", "--slots", slots, "--gate", "npm run e2e")
+        self.assertEqual(code, 0, out)
+
+    def test_add_creates_the_folder_and_show_lists_free_slots(self):
+        self.add()
+        self.assertTrue((self.res_dir() / "resource.json").is_file())
+        ev = [e for e in self.events() if e["ev"] == "resource"][-1]
+        self.assertEqual((ev["name"], ev["slots"], ev["gate"], ev["stale_min"], ev["action"]),
+                         ("db", 2, "npm run e2e", 60, "add"))
+        code, out = self.t("resource", "show")
+        self.assertIn("RESOURCE  db slot-1  free", out)
+        self.assertIn("RESOURCE  db slot-2  free", out)
+
+    def test_a_slot_with_an_owner_file_shows_as_held_with_its_name(self):
+        self.add()
+        self.send("OR-03")
+        self.hold(1, WA, "OR-03", 5)
+        code, out = self.t("resource", "show")
+        self.assertIn(f"RESOURCE  db slot-1  held by {WA} (OR-03) since 09:55", out)
+        code, out = self.t("status")
+        self.assertIn(f"| {WA} | working | OR-03 Unit OR-03 (Slice) (db) |", out)
+
+    def test_an_old_owner_file_shows_stale_and_waits_on_the_owner(self):
+        self.add()
+        self.hold(2, WB, "OR-05", 90)
+        code, out = self.t("resource", "show")
+        self.assertIn("RESOURCE  db slot-2  STALE since 08:30 (60 min)", out)
+        code, out = self.t("status")
+        self.assertIn("- resource db slot-2 is stale since 08:30 (held by Orchard : Worker B): "
+                      "break it with team.py resource break?", out)
+
+    def test_break_refuses_a_live_slot_and_removes_a_stale_one_with_an_event(self):
+        self.add()
+        live = self.hold(1, WA, "OR-03", 5)
+        code, out = self.t("resource", "break", "--name", "db", "--slot", "1", "--why", "hung")
+        self.assertEqual(code, 3, out)
+        self.assertTrue(live.exists())
+        stale = self.hold(2, WB, "OR-05", 90)
+        code, out = self.t("resource", "break", "--name", "db", "--slot", "2", "--why", "hung")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(stale.exists())
+        ev = [e for e in self.events() if e["ev"] == "resource"][-1]
+        self.assertEqual((ev["action"], ev["slot"], ev["by"]), ("break", 2, "pe"))
+        code, out = self.t("resource", "break", "--name", "db", "--slot", "1", "--why", "owner says",
+                           "--force", "--words", "free it")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(live.exists())
+        ev = [e for e in self.events() if e["ev"] == "resource"][-1]
+        self.assertEqual((ev["by"], ev["words"]), ("owner", "free it"))
+
+    def test_two_concurrent_mkdirs_of_one_slot_let_exactly_one_in(self):
+        # The atomicity a worker's `mkdir "<resource dir>/slot-<n>"` relies on.
+        import threading
+        self.add("1")
+        slot, gate, won = self.res_dir() / "slot-1", threading.Barrier(8), []
+
+        def take():
+            gate.wait()
+            try:
+                os.mkdir(slot)
+                won.append(1)
+            except FileExistsError:
+                pass
+
+        threads = [threading.Thread(target=take) for _ in range(8)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        self.assertEqual(len(won), 1)
+
+
+class TeamCloseout(Scenario):
+    """1.6.0 PE-E11: `team.py closeout`, from events only, read-only (design-IMP-09-10-E11 §4)."""
+
+    def unit_done(self, unit: str, sent_at: float, report_at: float, path: str) -> None:
+        self.at(sent_at)
+        self.send(unit)
+        self.at(report_at)
+        self.report(unit, commits=self.commit(path, f"{unit} work"))
+        code, out = self.t("verify", "--unit", unit)
+        self.assertEqual(code, 0, out)
+
+    def closeout(self) -> str:
+        before = (self.folder / "events.jsonl").read_bytes()
+        code, out = self.t("closeout")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)    # read-only
+        return out
+
+    def test_counts_per_worker_and_per_skill_from_the_log(self):
+        self.unit_done("OR-03", 0, 25, "api/a.py")
+        out = self.closeout()
+        self.assertIn("| Worker | Verified | First pass | Rework | Median send to report | Idle |", out)
+        self.assertIn(f"| {WA} | 1 | 1 | 0 | 25 min | 0 min |", out)
+        self.assertIn("Skills: slice 1 (1 first pass, median 25 min)", out)
+        self.assertIn("Never sent: OR-04, OR-05", out)
+
+    def test_first_pass_against_rework(self):
+        self.at(0)
+        self.send("OR-03")
+        self.at(20)
+        self.report("OR-03", status="partial")
+        self.unit_done("OR-03", 30, 40, "api/b.py")
+        out = self.closeout()
+        self.assertIn(f"| {WA} | 1 | 0 | 1 |", out)
+        self.assertIn("Skills: slice 1 (0 first pass,", out)
+
+    def test_median_send_to_report_minutes(self):
+        self.unit_done("OR-03", 0, 10, "api/c.py")
+        self.unit_done("OR-04", 15, 45, "api/d.py")
+        out = self.closeout()
+        self.assertIn(f"| {WA} | 2 | 2 | 0 | 20 min | 0 min |", out)        # (10 + 30) / 2; a 5-min gap is no idle
+
+    def test_idle_gaps_over_ten_minutes_across_midnight(self):
+        # 13:50 UTC is 23:50 at +10:00; the next send at 00:20 the next day is a 30-minute gap.
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + 5 * 3600},+10:00"
+        self.send("OR-03")
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + 5 * 3600 + 50 * 60},+10:00"
+        self.report("OR-03", commits=self.commit("api/e.py", "e"))
+        self.t("verify", "--unit", "OR-03")
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + 6 * 3600 + 20 * 60},+10:00"
+        self.send("OR-04")
+        out = self.closeout()
+        self.assertIn(f"| {WA} | 1 | 1 | 0 | 50 min | 30 min |", out)
+
+    def test_owner_and_prompt_engineer_decisions_are_counted_apart(self):
+        for qid in ("Q-1", "Q-2", "Q-3"):
+            self.t("decide", "ask", "--qid", qid, "--question", "q?", "--options", "a|b", "--class", "none")
+        self.t("decide", "due", "--qid", "Q-1")
+        self.t("decide", "answer", "--qid", "Q-2", "--choice", "1", "--words", "b, please")
+        out = self.closeout()
+        self.assertIn("Decisions: 1 by the owner, 1 by the Prompt Engineer", out)
+        self.assertIn("Open questions: Q-3", out)
+
+    def test_a_team_with_no_units_says_so(self):
+        team = "Pear"
+        self.register("bbbbbbbbbbbb")
+        self.t("init", "--pe-name", "Pear : Prompt Engineer", "--pe-nonce", "bbbbbbbbbbbb", "--other-team-ok",
+               "yes", team=team)
+        code, out = self.t("closeout", team=team)
+        self.assertEqual(code, 0, out)
+        self.assertIn("CLOSEOUT  Pear on shop-api: no units", out)
 
 
 class TeamCli(unittest.TestCase):
