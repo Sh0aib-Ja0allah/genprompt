@@ -415,9 +415,12 @@ class Hooks(unittest.TestCase):
                 self.assertNotIn(switch, text)
 
     def test_no_loaded_text_names_the_off_switch(self):
-        # BU-41: the spec and every command are the model's instruction text, so they name no
-        # switch either; the glob takes in the team command when it lands, never skipping it
-        texts = [ROOT / "utilities" / "prompt-engineer.md"] + sorted((ROOT / "commands").glob("*.md"))
+        # BU-41: everything a command loads is the model's instruction text (PROTOCOL.md and the
+        # rules the commands @-include), so it names no switch either; recursive globs take in
+        # the team command and any new rule file when they land. README.md and SECURITY.md are
+        # the owner's docs and stay out.
+        texts = [ROOT / "PROTOCOL.md"] + sorted(p for d in ("commands", "guide", "utilities", "archetypes",
+                                                            "stacks") for p in (ROOT / d).rglob("*.md"))
         self.assertGreater(len(texts), 20)
         for p in texts:
             text = p.read_text(encoding="utf-8")
