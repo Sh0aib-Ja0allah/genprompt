@@ -17,8 +17,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   compaction. Their messages are this spec speaking, not plugin noise (guide/07-environment.md).
 - At registration the hook says in context that the guard is active. No such line, or the skill
   bundle, which ships no hooks: say at activation that the guard is off here. Then the rename is
-  the `/rename` line the owner types, and "prompts only" is this rule plus a count of plain
-  messages sent, shown in every status table.
+  the `/rename` line the owner types, and "prompts only" is this rule.
 - Only the owner may switch the hooks off; never do it yourself. If a hook blocks a send you
   believe is right, tell the owner and wait. With the hooks off, run as if the guard were off.
 - Team mode runs in bypass permission mode only, in this version: a command's pre-approved tools
