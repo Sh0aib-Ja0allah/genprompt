@@ -39,7 +39,9 @@ TOP = "genprompt"                                         # the zip's single top
 EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "docs/",
                     "generated-prompts/", "hooks/", "agents/")
 # tools/g6.py runs a contributor's gates; it is not part of the shipped generator (BU-39).
-EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md", "tools/g6.py"}
+# IMP-05 (1.6.0): a bundle has no Claude Code Bash host, so it keeps the plain `python` calls and
+# leaves the launcher out (the PE's ruling, PLAN.md 24.5).
+EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md", "tools/g6.py", "tools/genprompt-archive"}
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)                        # zip timestamps carry no build time
 FILE_MODE = 0o100644 << 16
 

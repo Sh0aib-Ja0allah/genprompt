@@ -30,7 +30,8 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
   (the archive.py parts file).
 - The one exception: after showing the diff, `/genprompt:learn` may edit `~/.genprompt/local-rules.md`.
 - Never edit the genprompt root or run a **mutating git command** anywhere.
-- Run `archive.py` alone and bare (no `cd`, pipe or `&&`); if a call is denied, retry it once bare.
+- Run `archive.py` as Step 0's launcher call shows, alone and bare (no `cd`, pipe or `&&`); if a
+  call is denied, retry it once bare.
 
 **Every worker repo is read-only to you.**
 - Allowed: Read, Glob, Grep and read-only git (`status`, `log`, `diff`, `show`, `grep`, …).
@@ -181,9 +182,9 @@ Reply "go" to accept, or correct any line.
      - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the user
        said go, changed nothing) or `corrected` (the user changed a lock line).
    - Under a `--dry-run` request the dry run is the only run. Run
-     `python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py" --dry-run <parts.json>` first (`python` if
-     `python3` fails). Cite its PASS/WARN/FAIL lines as the evidence for rows 8, 15, 16, 21 and 22
-     instead of grading them by eye. Then run it without `--dry-run` to archive.
+     `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Cite its
+     PASS/WARN/FAIL lines as the evidence for rows 8, 15, 16, 21 and 22 instead of grading them by
+     eye. Then run it without `--dry-run` to archive.
    - archive.py builds the file name, line 1 and the shard row.
    - No python: say so and mark row 22 FAIL.
 3. Print in chat, prompt first, in this order:
