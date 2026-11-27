@@ -310,9 +310,10 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
                 f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. First Bash call, alone and "
                 f"unchained: {WHERE_CALL}. No output or an error (exit 49: Store alias): once more "
                 f"with `python`, alone. `home` is the absolute home for every `{USER_HOME}/` path "
-                f"and Write. Copy `user-level` into the lock and card, and never look for that file "
-                f"yourself. Read `local-rules` if `present`, then `card` if `present`, before any "
-                f"repo survey or derive.md. Then git and other reads, one per call.\n")
+                f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
+                f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
+                f"`present`, before any repo survey or derive.md. Then git and other reads, one "
+                f"per call.\n")
     return (f"{inc}\n\n{paths}"
             f"Step 0: the files above are already in context (their text follows the `@` lines; "
             f"PROTOCOL's third line says `GENPROMPT-PROTOCOL v3 LOADED`). Don't Read them again "

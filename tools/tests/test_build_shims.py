@@ -16,7 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import ROOT, run_tool  # noqa: E402
 
 BUILD = ROOT / "tools" / "build_shims.py"
-USER_LEVEL_STEP0 = "Copy `user-level` into the lock and card, and never look for that file yourself."
+USER_LEVEL_STEP0 = ("Copy `user-level` into the lock, and into a card you write, and never look for "
+                    "that file yourself.")
 
 
 def load_build_shims():
