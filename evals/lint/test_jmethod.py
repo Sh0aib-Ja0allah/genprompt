@@ -89,6 +89,33 @@ class MajorityTest(unittest.TestCase):
         self.assertEqual(er.majority([row(fail=("gates-exist",))])["gates-exist"]["verdict"],
                          "FAIL")
 
+    # R8-07 (the PE's ruling): a SKIPPED gated grader (gates-exist with no manifest, the empty
+    # variant) leaves the majority instead of counting as FAIL, and never buys an escalation.
+    @staticmethod
+    def skipped(r, g="gates-exist"):
+        for s in r["structural"]:
+            if s["name"] == g:
+                s["status"] = "SKIPPED"
+        return r
+
+    def test_a_skipped_gated_grader_neither_escalates_nor_votes(self):
+        self.assertFalse(er.needs_escalation([self.skipped(row())]))
+        m = er.majority([self.skipped(row())])
+        self.assertEqual(m["gates-exist"], {"runs": ["SKIPPED"], "verdict": "SKIPPED"})
+        self.assertEqual(m["cites-real"]["verdict"], "PASS")
+        m = er.majority([self.skipped(row()), row(), row(fail=("gates-exist",))])
+        self.assertEqual(m["gates-exist"], {"runs": ["SKIPPED", "PASS", "FAIL"], "verdict": "FAIL"})
+        m = er.majority([self.skipped(row()), row()])
+        self.assertEqual(m["gates-exist"]["verdict"], "PASS")
+
+    def test_an_errored_run_still_counts_as_fail(self):
+        # run.py's errored-run row is one "all" SKIPPED line: every gated grader is missing
+        r = row()
+        r["eval_graders"] = []
+        r["structural"] = [{"name": "all", "status": "SKIPPED", "detail": "no trace"}]
+        self.assertTrue(er.needs_escalation([r]))
+        self.assertEqual(er.majority([r])["gates-exist"]["verdict"], "FAIL")
+
 
 class EscalateTest(unittest.TestCase):
     def run_escalate(self, first, more, a=None):
