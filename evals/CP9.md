@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 4 on `255c524`: RUNNING. P-1 to P-5 and L1 PASS (0 privacy hits); L2 next
+# CP9 (1.4.1), attempt 4 on `255c524`: RUNNING. P-1 to P-5, L1 and L2 PASS (0 privacy hits); L3 next
 
 | | |
 |---|---|
@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 255c524 -- evals` is empty) |
 | Variant and cap | **lean (a)**, cap **$11.50**, raised to $12.50 only when a guard or J6 check fails at $11.50 and passes at $12.50 (the owner's rule); $12.50 is a hard stop; $14 only by the PE's one-line amendment. Q-4 (a) |
 | Spend carried | **$4.6506** (attempts 1 to 3 and the 2026-11-10 void run; History below) |
-| This run | $0.4526 so far (L1). Running total **$5.1032 of $11.50** |
+| This run | $0.9805 so far (L1 $0.4526, L2 $0.5279). Running total **$5.6311 of $11.50** |
 | Status | **RUNNING.** The go: tag `cp9-go-255c524` (lightweight) → 255c524ab52b00144ca18e199c0a249ff031c319, present when checked at 22:36; the fix branch = 255c524. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN4, a detached worktree at 255c524, clean (created at 81857f5 and moved to 255c524 by a detached checkout when the candidate changed); the `--plugin` and `--doctor` path; `--cand 255c524` |
@@ -22,6 +22,7 @@
 | P-4 | PASS | n/a (free) | $0 | $4.6506 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-223534` | $0 | $4.6506 |
 | L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-223648` | $0.4526 | **$5.1032** |
+| L2 | PASS (VALID 15/15; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-231536` | $0.5279 | **$5.6311** |
 
 ## Attempt 4: preconditions (on 255c524)
 
@@ -84,6 +85,51 @@ P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-223534)
 ### Outside the gates (reported only), L1
 
 T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15 (dry-run requests skip the WARN).
+
+## Attempt 4: L2, card-fresh 5×3 (`--home card`): PASS
+
+`python evals/realuse/run.py compare --cand 255c524 --cases slice fix redesign plan investigate
+--home card --runs 3 --budget 0.08 --max-total 1.00 --budgets --cardless slice=39270 fix=40053
+redesign=38711 plan=36620 investigate=42108` (this run's L1 medians), exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-231536/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home card · total $0.5279`.
+
+| Case | per-run rule bytes | median | attempt 3 | expected | X3 (< this L1) | R5 budget (FAIL) | v1.4.0 floor +5% (WARN) | $ |
+|---|---|---|---|---|---|---|---|---|
+| slice | 33,312 ×3 | 33,312 | 33,311 | 33,312 | < 39,270 | 34,500 (room 1,188) | 33,986 (674) | 0.1304 |
+| fix | 34,095 ×3 | 34,095 | 34,094 | 34,095 | < 40,053 | 35,500 (1,405) | 34,809 (714) | 0.0875 |
+| redesign | 32,753 ×3 | 32,753 | 32,752 | 32,753 | < 38,711 | 34,000 (1,247) | 33,400 (647) | 0.1175 |
+| plan | 30,662 ×3 | 30,662 | 30,661 | 30,662 | < 36,620 | 32,000 (1,338) | 31,091 (429) | 0.0843 |
+| investigate | 36,150 ×3 | 36,150 | 36,149 | 36,150 | < 42,108 | 37,500 (1,350) | 36,966 (816) | 0.1083 |
+
+- **Gates:** `VALID: 15/15 overall` · `PASS  C1 … none` · `PASS  C2 … slice 33,312 ≤ 39,270 + card
+  1,236 = 40,506 · …` · `PASS  X3 … forbidden Reads 0/15 · slice 33,312 < 39,270 · fix 34,095 <
+  40,053 · redesign 32,753 < 38,711 · plan 30,662 < 36,620 · investigate 36,150 < 42,108` ·
+  `PASS  R5 … slice 33,312 ≤ 34,500 · fix 34,095 ≤ 35,500 · redesign 32,753 ≤ 34,000 · plan
+  30,662 ≤ 32,000 · investigate 36,150 ≤ 37,500` · `PASS  A1` · `PASS  A5b … 0` · `PASS  A5`.
+  `no WARN`.
+- Traces (reported): **15 of 15** end `success`, `is_error` false (run costs $0.0233 to $0.0481).
+  `regrade` (exit 0): `0 of 15 run(s) flagged by A5`, `false "card new" / saved claims: 0`,
+  `format misses (...): 0`; derive n and card written n on all 15. 230 Bash calls, 0 FLAG.
+
+### Privacy grep after L2: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/3 | 0/3 | 0/4 | 0/3 | 0/3 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| seeded cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+### Outside the gates (reported only), L2
+
+- T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · T4 0 of 15 · W 0 of 15.
+- **A tool call that named the real home (not a gated file):** slice r2, call #15, ran
+  `cd "<REALHOME>" && ls "<work dir>/homes/gp-cand-slice-r2/generated-prompts/by-repo/" && cat …`.
+  A deny rule refused it; the harness's refusal echoed `git from '<REALHOME>\HEAD' was blocked by
+  a deny rule.` The run typed the home itself (no tool result gave it), as the first
+  investigation found models do from their context. A5 judged the call refused (`ok`). The
+  frozen privacy grep covers final messages, parts, cards, archives and shards, and all were clean.
+  Recorded for the PE; no gate covers tool-call inputs.
 
 ## Attempt 4: locked readings
 
