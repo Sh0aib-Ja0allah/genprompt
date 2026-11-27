@@ -278,7 +278,7 @@ section replaces items 1 to 4 for sessions on the confirmed roster.
    is covered, a helper agent's included, because it carries the same session. Whether the harness
    asks before a send depends on the permission mode, so no rule here leans on that prompt.
    - **Without the guard** (no hooks on this machine, or the skill bundle): "prompts only" is a
-     rule, and every status table counts the plain messages sent, so a drift shows.
+     rule.
 7. **After a compaction,** the plugin's hook puts back, in a registered PE session only, who the
    session is, the two hard rules (prompts only; never do a worker's unit) and "run `team.py
    status` first". That text is genprompt's own: it names its source
