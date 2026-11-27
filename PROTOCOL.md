@@ -112,6 +112,8 @@ Reply "go" to accept, or correct any line.
 
 - `--go` skips the wait, not the facts: print the lock first in the preamble and continue. It
   applies when the request contains it, or the user said this session to stop confirming.
+- A lock for this repo accepted earlier in this chat: act as `--go` (`lock=seen`), unless
+  `--wait`, an Unknown, a Step 1 conflict or a new Occupancy.
 - Auto-go is opt-in: only with the line `auto-go: on` in `~/.genprompt/local-rules.md`. When it
   is on and all four hold (target from an explicit argument, card fresh by its stamps, no
   Unknown section, no Step 1 conflict), act as `--go`, add the line
@@ -180,7 +182,7 @@ Reply "go" to accept, or correct any line.
        `--repo` and `--follows` without values), or `-`.
      - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
      - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the user
-       said go, changed nothing) or `corrected` (the user changed a lock line).
+       said go, changed nothing), `corrected` (the user changed a lock line) or `seen`.
    - Under a `--dry-run` request the dry run is the only run. Run
      `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Cite its
      PASS/WARN/FAIL lines as the evidence for rows 8, 15, 16, 21 and 22 instead of grading them by

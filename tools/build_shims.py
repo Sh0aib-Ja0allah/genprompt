@@ -102,7 +102,8 @@ EXTRA_FM: dict[str, list[str]] = {
     cmd: ["disable-model-invocation: true"]
     for cmd in ("doctor", "learn", "history", "profile", "prompt-engineer")
 }
-FLAGS = ("[--repo <name|path>] [--go] [--attended|--unattended] [--dry-run] [--brief] "
+# IMP-07 (1.6.0): --wait forces the TARGET LOCK wait after a lock accepted earlier in the chat.
+FLAGS = ("[--repo <name|path>] [--go] [--wait] [--attended|--unattended] [--dry-run] [--brief] "
          "[--follows <file>] [--send <session>] [--verbose]")
 # Read-only archetypes (Autonomy "N/A") omit --attended/--unattended: the flag does nothing there.
 FLAGS_RO = FLAGS.replace("[--attended|--unattended] ", "")

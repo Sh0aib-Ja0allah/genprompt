@@ -76,7 +76,7 @@ class DispatchText(unittest.TestCase):
             "compared case-sensitively with the lock's repo key",   # exact key, case-sensitive
             "No fuzzy, substring or prefix match",
             "A name without ` : ` is a mismatch",                   # missing prefix = mismatch
-            "Under `--go`, auto-go or `lock=auto`, stop anyway",    # auto-go never covers a send
+            "Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway",   # never covers a send
             "Only an explicit `yes` sends. No answer, `no` or anything else: no send",
             "printed for copy/paste as always",                    # the fallback
             '`"sent": "copy"` otherwise; without `--send`, no\n   `sent` field',

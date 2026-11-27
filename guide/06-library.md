@@ -182,7 +182,7 @@ row reads `Send to     skipped (--dry-run)`.
      `Send to <name> [ref]? (yes/no)` and wait.
    - Project differs or is unknown: ask
      `Send the <repo key> prompt to <name>, whose project is <key | unknown>? (yes/no)` and wait.
-   - Under `--go`, auto-go or `lock=auto`, stop anyway, before composing, with
+   - Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway, before composing, with
      `Send to <name> [ref]? (yes/no)` (or the mismatch question). They skip confirming facts,
      never an outward action.
    - Only an explicit `yes` sends. No answer, `no` or anything else: no send. The prompt is
