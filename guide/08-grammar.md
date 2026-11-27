@@ -48,6 +48,7 @@ it in the TARGET LOCK.
 /genprompt:next       <paste the worker's report, or nothing if it is already in the chat>  J  the next prompt
 /genprompt:resume     <unit/slice the worker was mid-way through>     K  re-anchor after compaction
 /genprompt:release    <version | environment | handover>              T  release/deploy, approval per action
+/genprompt:feedback   PR #<n> (paste the threads and failing checks, or let the worker read them with gh)  Y  answer a PR's review threads and failing checks
 ```
 
 ### Utilities (they emit no worker prompt)

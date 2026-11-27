@@ -265,6 +265,10 @@ ARCHETYPES = [
          "Find the root cause of a bug with unknown cause: repro, trace, path:line (worker prompt)",
          "<symptom: what happens vs expected, and how to trigger it>",
          UNDERSTAND, "unknown-cause bug → root cause, hand-off to :fix", read_only=True),
+    Arch("Y", "feedback", "Y-feedback", "PR feedback",
+         "Answer PR review comments and failing checks: fix, reply or decline each (worker prompt)",
+         "PR #<n> (paste the threads and failing checks, or let the worker read them with gh)",
+         SHIP, "answer a PR's review threads and failing checks"),
 ]
 
 UTILITIES = [

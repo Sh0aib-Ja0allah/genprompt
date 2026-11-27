@@ -188,7 +188,7 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 
 | Tier | Cap | Archetypes |
 |---|---|---|
-| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X |
+| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and
