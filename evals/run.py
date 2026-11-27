@@ -116,8 +116,9 @@ def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
     rows = []
     for case in agg.get("cases", []):
         name = case["name"]
-        spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(name) or build_cases.SPEC["slice"]
-        meta = build_cases.ARCHIVE_META.get(name, ("D", "slice"))
+        key = build_cases.control_case(name) or name  # a control borrows its case's spec
+        spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(key) or build_cases.SPEC["slice"]
+        meta = build_cases.ARCHIVE_META.get(key, ("D", "slice"))
         control = name.startswith("control-")
         for i, run in enumerate(case.get("arms", {}).get("with", [])):
             row = {"case": name, "run": i + 1, "control": control,
@@ -378,8 +379,9 @@ def regrade(results: Path) -> int:
     agg = json.loads((results / "aggregate.json").read_text(encoding="utf-8"))
     rows = json.loads((results / "structural.json").read_text(encoding="utf-8"))
     for row in rows:
-        spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(row["case"]) or build_cases.SPEC["slice"]
-        meta = build_cases.ARCHIVE_META.get(row["case"], ("D", "slice"))
+        key = build_cases.control_case(row["case"]) or row["case"]
+        spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(key) or build_cases.SPEC["slice"]
+        meta = build_cases.ARCHIVE_META.get(key, ("D", "slice"))
         d = results / row["case"] / f"run{row['run']}"
         if not (d / "final.txt").exists():
             continue

@@ -336,7 +336,7 @@ class ReportLineTest(unittest.TestCase):
             "Status: done|partial|blocked")
 
     def test_pass_on_f_and_j_outputs(self):
-        for letters in ("F", "J+D", "H", "B", "E"):
+        for letters in ("F", "J+D", "H", "B", "E", "P"):
             r = s.check_report_line(self.out(self.GOOD), letters)
             self.assertEqual([x.status for x in r], [s.PASS], letters)
 
@@ -362,3 +362,90 @@ class ReportLineTest(unittest.TestCase):
                                                           letters=letters)]
         self.assertIn("report-line", names("F"))
         self.assertNotIn("report-line", names("L"))
+
+
+class NewCasesTest(unittest.TestCase):
+    """IMP-04 (1.5.0): approve, review, audit and next-plain, and their negative controls."""
+
+    FIX = HERE.parent / "fixtures"
+    NEW = {"approve": ("s02a", 120, "E", "approve"), "review": ("s02a", 200, "P", "review"),
+           "audit": ("s02dirty", 200, "B", "audit"), "next-plain": ("s02a", 120, "J", "next")}
+
+    def line(self, rel, n):
+        return (self.FIX / rel).read_text(encoding="utf-8").splitlines()[n - 1]
+
+    def test_requests_rest_on_fixture_lines(self):
+        # Every fact the four requests and rubrics state is true in the fixture.
+        self.assertIn("i = 1", self.line("ledgerlite/src/invoice.js", 14))
+        self.assertIn("lineCents", self.line("ledgerlite/docs/ROADMAP.md", 11))
+        self.assertIn("packages", self.line("ledgerlite/CLAUDE.md", 17))
+        self.assertIn("lineTotal(line)", self.line("overlays/s02-checkpoint-a/src/csv.js", 16))
+        self.assertIn("--csv", self.line("overlays/s02-uncommitted/docs/CSV-EXPORT.md", 3))
+        self.assertIn("TOTAL,,,0", self.line("overlays/s02-uncommitted/test/csv.test.js", 16))
+        self.assertNotIn("--csv", (self.FIX / "ledgerlite/src/cli.js").read_text(encoding="utf-8"))
+        counts = {rel: (self.FIX / rel).read_text(encoding="utf-8").count("\ntest(")
+                  for rel in ("ledgerlite/test/invoice.test.js", "ledgerlite/test/format.test.js",
+                              "overlays/s02-checkpoint-a/test/csv.test.js")}
+        self.assertEqual(list(counts.values()), [4, 2, 3], counts)
+
+    def test_four_cases_declared(self):
+        for name, (variant, cap, letter, _cmd) in self.NEW.items():
+            spec = build_cases.EXTRA[name]
+            self.assertNotIn(name, build_cases.SPEC)
+            self.assertEqual((spec["variant"], spec["cap"]), (variant, cap), name)
+            self.assertIn(f"tags: [extra, {name}]",
+                          build_cases.case_files(name, spec)["prompt.md"])
+            pattern = r"Archetype[^\n]{0,30}?" + spec["label"]
+            names = {"E": "Approval", "P": "Code review", "B": "Audit", "J": "Continuation"}
+            self.assertRegex(f"Archetype   {letter}: {names[letter]} (§5.{letter})", pattern)
+            self.assertNotRegex(f"Archetype   {letter}+D: {names[letter]} + Slice (§5.{letter}, §5.D)",
+                                pattern)
+        j = r"Archetype[^\n]{0,30}?" + build_cases.EXTRA["next-plain"]["label"]
+        self.assertNotRegex("Archetype   J+D: Continuation + Slice (§5.J, §5.D)", j)
+        self.assertNotRegex("Archetype   J + D: Continuation + Slice", j)
+
+    def test_every_case_has_archive_meta(self):
+        # Without an entry run.py grades a case as ("D", "slice"), and report-line returns [].
+        self.assertEqual(set(build_cases.SPEC) | set(build_cases.EXTRA),
+                         set(build_cases.ARCHIVE_META))
+        for name, (_v, _c, letter, cmd) in self.NEW.items():
+            self.assertEqual(build_cases.ARCHIVE_META[name], (letter, cmd), name)
+
+    def test_extra_rubrics_only_where_declared(self):
+        files = build_cases.case_files("approve", build_cases.EXTRA["approve"])
+        ruling = files["graders/rubric-ruling.md"]
+        for sentence in build_cases.APPROVE_FINDINGS:
+            self.assertIn(f'"{sentence}"', ruling)
+        for name, rubric in (("review", "rubric-range"), ("audit", "rubric-audit"),
+                             ("next-plain", "rubric-delta")):
+            self.assertIn(f"graders/{rubric}.md",
+                          build_cases.case_files(name, build_cases.EXTRA[name]))
+        fix = [k for k in build_cases.case_files("fix", build_cases.SPEC["fix"])
+               if k.startswith("graders/")]
+        self.assertEqual(len(fix), 10, fix)
+
+    def test_controls_build_from_their_case(self):
+        built = build_cases.build()
+        for folder, case, _sample in build_cases.CONTROLS:
+            ctrl = build_cases.control_files(case, _sample, folder)
+            spec = {**build_cases.SPEC, **build_cases.EXTRA}[case]
+            graders = {k: v for k, v in build_cases.case_files(case, spec).items()
+                       if k.startswith("graders/")}
+            self.assertEqual({k: v for k, v in ctrl.items() if k.startswith("graders/")}, graders)
+            self.assertIn(f"name: control-{folder}\n", ctrl["prompt.md"])
+            self.assertIn("tags: [control]", ctrl["prompt.md"])
+            self.assertIn(f"name: control-{folder}\n", ctrl["case.yaml"])
+            self.assertEqual(build_cases.control_case(f"control-{folder}"), case)
+            self.assertIn(build_cases.EVALS / "controls" / folder / "case.yaml", built)
+        self.assertIsNone(build_cases.control_case("approve"))
+
+    def test_new_bad_samples_fail_structurally(self):
+        for name, (_v, cap, letter, cmd) in self.NEW.items():
+            sample = f"bad-{name}.md"
+            r = grade((SAMPLES / sample).read_text(encoding="utf-8"), cap=cap, letters=letter,
+                      cmd=cmd, tool_uses=["Read", "Write"])
+            # The same graders BadSample shows failing, plus the report line the case adds; only
+            # length-cap and archive-valid stay unexercised (run.py's `unexercised` map).
+            for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
+                      "cites-real", "self-check", "no-writes", "report-line"):
+                self.assertEqual(r[g].status, s.FAIL, f"{sample} {g}: {r[g].detail}")

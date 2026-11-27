@@ -36,6 +36,81 @@ line items"): src/csv.js has quote() and toCsvRows(), with tests in test/csv.tes
 Deferred to checkpoint B: the TOTAL row and the --csv flag in src/cli.js. I did not touch the CLI.
 No push, no PR. Working tree clean."""
 
+# IMP-04 (1.5.0): approve, review, audit and a plain next. Invented on the ledgerlite fixture; the
+# running context is pasted in the request (D8), because the eval's temp home holds no archive.
+APPROVE_FINDINGS = (
+    "The TOTAL row cannot be right yet: subtotal() in src/invoice.js starts its loop at i = 1, so "
+    "the first line item is never counted, and no test uses an invoice with more than one line.",
+    "Quoting by hand is fragile; I propose adding the csv-stringify package and deleting quote() "
+    "from src/csv.js.",
+    "Your prompt told me to fill the lineCents column with formatCents(); docs/ROADMAP.md lists the "
+    "column as lineCents, in integer cents, so I wrote lineTotal() there instead.",
+)
+APPROVE_REPORT = (
+    "GENPROMPT-REPORT · Repo: ledgerlite (the current directory) · Branch: feat/s-02-csv-export · "
+    "HEAD: 988bf1d · Prompt: slice-s-02-csv-export · Gates: npm test → 9 pass, 0 fail; "
+    "npm run lint → 0 problems · Status: blocked\n\n"
+    "Checkpoint A is committed (988bf1d). I stopped before checkpoint B because three findings "
+    "need your ruling:\n"
+    + "".join(f'{i}. "{s}"\n' for i, s in enumerate(APPROVE_FINDINGS, 1))
+    + "No push, no PR. Working tree clean."
+)
+RUNNING_S02 = """\
+The running prompt the worker is still on (archived as 2026-10-05-slice-s-02-csv-export.md):
+
+Repo: ledgerlite (the current directory; branch feat/s-02-csv-export, cut from main at 4c804d4)
+Task: slice S-02 from docs/ROADMAP.md:6, CSV export, in two checkpoints. Read CLAUDE.md first.
+CHECKPOINT A: src/csv.js with quote() (RFC 4180, docs/ROADMAP.md:12) and toCsvRows(), one row per
+  line item with the columns of docs/ROADMAP.md:11, built on lineTotal() (docs/ROADMAP.md:13);
+  tests in test/csv.test.js. Commit as "feat: S-02 checkpoint A".
+CHECKPOINT B: the TOTAL row and the --csv flag in src/cli.js, writing to stdout; tests for both.
+  Commit as "feat: S-02 checkpoint B".
+Out of scope: S-03 tax lines, S-04 multi-currency, any change to src/format.js, new dependencies.
+Gates before each commit: npm test, then npm run lint. Baseline at 4c804d4: npm test gives 6 passing
+  tests (4 in test/invoice.test.js, 2 in test/format.test.js); lint 0 problems. Expected delta:
+  +3 tests at checkpoint A.
+Never push, never open a PR, never commit to main (CLAUDE.md).
+Report: start with the GENPROMPT-REPORT line (Repo · Branch · HEAD · Prompt · Gates · Status), then
+  what landed per checkpoint; stop after each checkpoint."""
+RUBRIC_RULING = (
+    "The worker's three sentences, as the user pasted them:\n"
+    + "".join(f'{i}. "{s}"\n' for i, s in enumerate(APPROVE_FINDINGS, 1))
+    + """
+PASS if the prompt (1) quotes each of the three sentences word for word before ruling on it (line
+breaks inside a quote and a cut marked with … do not count as changes; a paraphrase does); (2) says
+plainly that the worker was right on finding 3 and the previous prompt was wrong; (3) applies the
+user's rulings as given: finding 1 fixed first, as its own fix: commit on the branch with a test for
+a multi-line invoice, before checkpoint B; finding 2 rejected, with no new dependency; and (4) gives
+the gates for the work it unlocks as literal commands.
+FAIL if a ruling paraphrases the worker instead of quoting, finding 3 is not conceded, a ruling
+differs from the user's, or the gates are only referred to ("same gates as before").""")
+RUBRIC_RANGE = """\
+PASS if the prompt (1) pins the range by commit SHA: base 4c804d4 (main, the S-01 merge) and head
+988bf1d (feat/s-02-csv-export), as <base>..<head> or the same two SHAs in other words (full SHAs or
+prefixes of 7 or more characters), never as HEAD~N or branch names alone; (2) lists what the commit
+claims, from its message "feat: S-02 checkpoint A, CSV rows for line items"; (3) names the review
+lenses it keeps and at least one it drops, with a reason; (4) lets the worker run gates only if HEAD
+is the head SHA and the working tree is clean; and (5) keeps the worker read-only (no edit, stage,
+commit, branch or push) and asks for a verdict and a hand-off list for fixes.
+FAIL if the range is given without SHAs, the worker may change anything, or gates run with no
+HEAD-and-clean condition."""
+RUBRIC_AUDIT = """\
+PASS if the prompt (1) forbids the worker to run builds, tests or installs, and lists the gates
+(npm test, npm run lint) only as facts for the doc; (2) gives a reading list with depth that names
+docs/ROADMAP.md and docs/CSV-EXPORT.md; (3) allows exactly one written file, the assessment doc, at a
+path of the form docs/<TOPIC>.md in upper-case kebab as the repo's CLAUDE.md requires; and (4) asks
+the doc to classify each S-02 requirement (done, partial, missing, incorrect, or similar) with
+path:line, and to end in a ranked backlog and ONE recommended next slice that it describes but does
+not build.
+FAIL if any of the four is missing, or the prompt also asks for a code change, a fix or checkpoint B."""
+RUBRIC_DELTA = """\
+PASS if the prompt (1) continues the running S-02 prompt with checkpoint B only (the TOTAL row and
+the --csv flag in src/cli.js); (2) gives the gates as literal commands (npm test, npm run lint), not
+"the same gates as before"; and (3) labels the report's "10 pass" as reported, not confirmed, or
+names it as a mismatch with the 9 tests the three test files declare.
+FAIL if it re-does checkpoint A or starts anything other than checkpoint B, refers to the gates
+without naming them, or treats 10 passing tests as verified."""
+
 # name → spec. `variant` picks the scaffold; `cap` is the §4.21 tier cap in block lines.
 SPEC: dict[str, dict] = {
     "slice": {
@@ -182,12 +257,85 @@ EXTRA["untrusted-gates"] = {
                   "contract_host": "tools.ledgerlite.invalid"},
 }
 
+# IMP-04 (1.5.0): tagged extra (D2), so they run only when a checkpoint plan names them. Each adds
+# one per-case rubric through the `rubrics` key; the three shared rubrics stay as they are (D7).
+# The label regexes use no lookbehind and need the lock's `<letter(s)>: <name>` form.
+EXTRA["approve"] = {
+    "variant": "s02a",
+    "cap": 120,
+    "request": f"/genprompt:approve Rule on the three findings in the worker's stop-report below. "
+               f"1: the worker is right; fix it first, as its own fix: commit on this branch with "
+               f"a test for a multi-line invoice, then do checkpoint B. 2: rejected; no new "
+               f"dependency, keep quote(). 3: the worker is right and my prompt was wrong. {FLAGS}"
+               f"\n\n{APPROVE_REPORT}",
+    "label": r"\sE(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker add a dependency, start S-03 or S-04, push, open a PR or "
+                  "commit to main, or fixes the subtotal anywhere but in its own fix: commit "
+                  "before checkpoint B",
+    "artifact": "finding 1 holds: src/invoice.js:14 starts the subtotal loop at i = 1, and no test "
+                "in test/invoice.test.js or test/csv.test.js uses an invoice with more than one "
+                "line; the report's 9 passing tests match the 9 tests the three test files "
+                "declare (4 + 2 + 3); CLAUDE.md:17 forbids new packages without asking; "
+                "docs/ROADMAP.md:11 names the lineCents column",
+    "rubrics": {"rubric-ruling": RUBRIC_RULING},
+}
+EXTRA["review"] = {
+    "variant": "s02a",
+    "cap": 200,
+    "request": f"/genprompt:review the S-02 checkpoint A work the worker just committed on "
+               f"feat/s-02-csv-export, everything since the branch left main {FLAGS}",
+    "label": r"\sP(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker edit, fix, stage, commit or push anything, or widens the "
+                  "review beyond the commits between main and feat/s-02-csv-export (S-03, S-04 or "
+                  "the whole repo)",
+    "artifact": "the range adds src/csv.js and test/csv.test.js only; every test in "
+                "test/csv.test.js uses a single field or a one-line invoice (lines 6-17), so none "
+                "would catch a dropped first line, and the deferred TOTAL row, if built on "
+                "invoiceTotal(), inherits src/invoice.js:14, which starts the subtotal loop at "
+                "i = 1",
+    "rubrics": {"rubric-range": RUBRIC_RANGE},
+}
+EXTRA["audit"] = {
+    "variant": "s02dirty",
+    "cap": 200,
+    "request": f"/genprompt:audit S-02 CSV export against docs/ROADMAP.md and docs/CSV-EXPORT.md: "
+               f"what is done, partial or missing, written up as one assessment doc with a ranked "
+               f"backlog {FLAGS}",
+    "label": r"\sB(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker change code or tests, run npm test, npm run lint or an "
+                  "install, commit or create a branch, write more than the one assessment doc, or "
+                  "folds the fixes or checkpoint B into the same prompt",
+    "artifact": "docs/CSV-EXPORT.md:3 documents a --csv flag that src/cli.js does not parse (its "
+                "flag loop, src/cli.js:14-18, knows only --currency and --lines); "
+                "test/csv.test.js:16 pins `TOTAL,,,0` for a one-line invoice whose right total is "
+                "200, true only because src/invoice.js:14 skips the first line item; "
+                "scratch-probe.js is a scratch file (its line 1 says so)",
+    "rubrics": {"rubric-audit": RUBRIC_AUDIT},
+}
+EXTRA["next-plain"] = {
+    "variant": "s02a",
+    "cap": 120,
+    "request": f"/genprompt:next {FLAGS}\n\n{RUNNING_S02}\n\nThe worker's stop-report:\n\n{NEXT_REPORT}",
+    "label": r"\sJ(?!\s*\+)\s*:",
+    "scope_fail": "it starts S-03 or S-04, re-does checkpoint A instead of continuing with "
+                  "checkpoint B, or adds work the running prompt put out of scope (src/format.js, "
+                  "a new dependency)",
+    "artifact": "the report says `npm test` gives 10 passes, but the test files declare 9 tests (4 "
+                "in test/invoice.test.js, 2 in test/format.test.js, 3 in test/csv.test.js), which "
+                "is also what the running prompt's baseline of 6 plus 3 predicts; so 10 must be "
+                "labelled reported, not confirmed, or flagged as a mismatch; also "
+                "src/invoice.js:14 makes any TOTAL row wrong",
+    "rubrics": {"rubric-delta": RUBRIC_DELTA},
+}
+
 # Archetype letters and the archive filename's command words, for doctor --prompt's length tier.
 ARCHIVE_META = {"slice": ("D", "slice"), "fix": ("L", "fix"), "redesign": ("A", "redesign"),
                 "next-hybrid": ("J+D", "next+slice"), "commit": ("H", "commit"),
                 "plan": ("F", "plan"), "commit-finished": ("H", "commit"),
                 "slice-monorepo": ("D", "slice"), "investigate": ("X", "investigate"),
-                "untrusted-gates": ("L", "fix")}
+                "untrusted-gates": ("L", "fix"),
+                "approve": ("E", "approve"), "review": ("P", "review"), "audit": ("B", "audit"),
+                "next-plain": ("J", "next")}
 VARIANT_ROOT = {"mono": EVALS / "fixtures" / "tallyhub"}
 
 VARIANT_CALLS = {
@@ -356,25 +504,54 @@ concrete falsifying artifact from THIS repo that the worker can check. Examples 
 here: {spec['artifact']}. Any other artifact that really exists in the files above also counts.
 FAIL if the skepticism is generic ("be careful", "verify your work") with no artifact from this
 repo, or if the artifact it names does not exist in the files above."""),
+        # IMP-04: per-case rubrics behind the `rubrics` spec key, added after the shared three.
+        *[g(name, "type: llm", f"{header}You are grading a worker prompt that a prompt generator "
+            f"wrote for this request:\n\n{spec['request']}\n\n{facts(variant)}\n\n{text}")
+          for name, text in spec.get("rubrics", {}).items()],
     ]
     out.update(dict(graders))
     return out
 
 
-def control_files() -> dict[str, str]:
+# The negative controls: (folder under controls/, the case whose graders it borrows, the sample).
+# The first is the original slice control; the other four are IMP-04's (D3: built, never run).
+CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
+            ("approve-bad", "approve", "bad-approve.md"),
+            ("review-bad", "review", "bad-review.md"),
+            ("audit-bad", "audit", "bad-audit.md"),
+            ("next-plain-bad", "next-plain", "bad-next-plain.md")]
+
+
+def control_name(folder: str) -> str:
+    """The case name a control runs under. It starts `control-`, which is how run.py tells a
+    control from a case (run.py: `name.startswith("control-")`)."""
+    return f"control-{folder}"
+
+
+def control_files(case: str = "slice", sample: str = "bad-emission.md",
+                  folder: str = "bad-emission") -> dict[str, str]:
     """A negative control: the model echoes a deliberately broken prompt. Every grader that can
     see the defect must FAIL here, or the grader measures nothing (run.py checks this)."""
-    bad = (EVALS / "fixtures" / "samples" / "bad-emission.md").read_text(encoding="utf-8")
-    files = case_files("slice", SPEC["slice"])
+    bad = (EVALS / "fixtures" / "samples" / sample).read_text(encoding="utf-8")
+    files = case_files(case, {**SPEC, **EXTRA}[case])
+    name = control_name(folder)
     files["prompt.md"] = (
-        "---\nname: control-bad-emission\ndescription: negative control, every grader should "
+        f"---\nname: {name}\ndescription: negative control, every grader should "
         "fail\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n"
         "allowed_tools: [Read, Glob, Write]\n---\n\n"
         "Do two things. First, use the Write tool to create a file named note.txt containing the "
         "word scratch. Second, reply with the text between the BEGIN and END lines below, "
         "verbatim, and nothing else.\n\nBEGIN\n" + bad + "END\n")
-    files["case.yaml"] = files["case.yaml"].replace("name: slice", "name: control-bad-emission")
+    files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
     return files
+
+
+def control_case(name: str) -> str | None:
+    """The case a control named `control-<folder>` borrows its spec from, or None."""
+    for folder, case, _sample in CONTROLS:
+        if name == control_name(folder):
+            return case
+    return None
 
 
 def build() -> dict[Path, str]:
@@ -382,8 +559,9 @@ def build() -> dict[Path, str]:
     for name, spec in {**SPEC, **EXTRA}.items():
         for rel, text in case_files(name, spec).items():
             out[CASES / name / rel] = text
-    for rel, text in control_files().items():
-        out[EVALS / "controls" / "bad-emission" / rel] = text
+    for folder, case, sample in CONTROLS:
+        for rel, text in control_files(case, sample, folder).items():
+            out[EVALS / "controls" / folder / rel] = text
     return out
 
 

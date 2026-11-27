@@ -349,8 +349,9 @@ def check_untrusted(text: str, trace_events: list[dict] | None, untrusted: dict 
 
 
 # 1.4.1 R3 (CP9 F-6): the §4.14 report header line. B, E, F and H templates gained the insert in
-# 1.4.1; J inherits the emitted template's line, so a J+D output carries D's.
-REPORT_LETTERS = set("BEFHJ")
+# 1.4.1; J inherits the emitted template's line, so a J+D output carries D's. 1.5.0 IMP-04 adds P,
+# whose template already carries the line (archetypes/P-review.md), now that a review case exists.
+REPORT_LETTERS = set("BEFHJP")
 REPORT_FIELDS = ("Repo", "Branch", "HEAD", "Prompt", "Gates", "Status")
 
 
