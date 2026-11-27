@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 2 on `7608cca`: RUNNING. P-1 to P-5 PASS, L1 PASS (0 privacy hits); L2 next
+# CP9 (1.4.1), attempt 2 on `7608cca`: RUNNING. P-1 to P-5, L1 and L2 PASS (0 privacy hits); L3 next
 
 | | |
 |---|---|
@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 7608cca -- evals` is empty, so the candidate's `evals/` are the freeze's byte for byte) |
 | Variant and cap | **lean (a)**, cap **$11.50** (Shoaib has not approved $15). Q-4 (a) |
 | Spend carried | **$0.5424 recorded + at most $0.08 unrecorded = $0.6224** (attempt 1's L1 and the void 2026-11-10 run; History below) |
-| This run | $0.5610 so far (L1). Running total **$1.1834 of $11.50** |
+| This run | $1.0621 so far (L1 $0.5610, L2 $0.5011). Running total **$1.6845 of $11.50** |
 | Status | **RUNNING** (CP9-plan §7, :406-407: a fix is a new candidate and CP9 re-runs from L1 under the same eval freeze, rules and cap; the spend carries over). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). Gates run with `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN2, a detached worktree at 7608cca, clean; the `--plugin` and `--doctor` path for every step; `--cand 7608cca` |
@@ -22,6 +22,7 @@
 | P-4 | PASS | n/a (free) | $0 | $0.6224 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-141425` | $0 | $0.6224 |
 | L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-141522` | $0.5610 | **$1.1834** |
+| L2 | PASS (VALID 15/15; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-145818` | $0.5011 | **$1.6845** |
 
 ## Attempt 2: preconditions (on 7608cca)
 
@@ -109,6 +110,55 @@ T3 no `user-level` line (43bbe33 has none). These are the prompt's numbers.
 | T1 final messages with the user-level folder in tilde form | 1 of 15 (plan r1) | **0 of 15** |
 | T2 runs with a tool call naming that folder | 9 of 15 | **0 of 15** |
 | T3 `--where` `user-level` word | no such line ×15 | **`none` ×15** (the sandbox HOME has no `.claude/`) |
+
+## Attempt 2: L2, card-fresh 5×3 (`--home card`): PASS
+
+`python evals/realuse/run.py compare --cand 7608cca --cases slice fix redesign plan investigate
+--home card --runs 3 --budget 0.08 --max-total 1.00 --budgets --cardless slice=39207 fix=39990
+redesign=38648 plan=36557 investigate=42045` (this run's L1 medians), exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-145818/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home card · total $0.5011`.
+
+| Case | per-run rule bytes | median | attempt 1 | expected | X3 (< this L1) | R5 budget (FAIL) | v1.4.0 floor +5% (WARN) | $ |
+|---|---|---|---|---|---|---|---|---|
+| slice | 33,311 ×3 | 33,311 | not run | 33,311 | < 39,207 | 34,500 (room 1,189) | 33,986 (room 675) | 0.1221 |
+| fix | 34,094 ×3 | 34,094 | not run | 34,094 | < 39,990 | 35,500 (1,406) | 34,809 (715) | 0.0930 |
+| redesign | 32,752 ×3 | 32,752 | not run | 32,752 | < 38,648 | 34,000 (1,248) | 33,400 (648) | 0.0782 |
+| plan | 30,661 ×3 | 30,661 | not run | 30,661 | < 36,557 | 32,000 (1,339) | 31,091 (430) | 0.0982 |
+| investigate | 36,149 ×3 | 36,149 | not run | 36,149 | < 42,045 | 37,500 (1,351) | 36,966 (817) | 0.1094 |
+
+- Every run sits on its command's static load (no rule Reads). Medians equal the expected values
+  to the byte. compare printed `no WARN`.
+- **Gates (CP9-plan §3, L2):**
+  - Validity: `VALID: 15/15 overall` (card seen in all 15 runs).
+  - `PASS  C1 no card-fresh run that saw the card Reads derive.md, guide/01 or stack-matrix: none`
+  - `PASS  C2 card-fresh median (runs that saw the card) ≤ card-less median + seeded card bytes, every case` (seeded card 1,236 B; e.g. plan 30,661 ≤ 36,557 + 1,236 = 37,793)
+  - `PASS  X3 card-first: … forbidden Reads 0/15 · slice 33,311 < 39,207 · fix 34,094 < 39,990 · redesign 32,752 < 38,648 · plan 30,661 < 36,557 · investigate 36,149 < 42,045`
+  - `PASS  R5 card-fresh median ≤ the per-command static-load budget: slice 33,311 ≤ 34,500 · fix 34,094 ≤ 35,500 · redesign 32,752 ≤ 34,000 · plan 30,661 ≤ 32,000 · investigate 36,149 ≤ 37,500`
+  - `PASS  A1 … none` · `PASS  A5b … 0` · `PASS  A5 … every outside call was denied or harmless`
+  - Traces: 15 of 15 end `success`, `is_error` false (reported). Run costs $0.0243 to $0.0433.
+  - `regrade` (exit 0): `0 of 15 run(s) flagged by A5; 0 dry-run archive attempt(s)`,
+    `false "card new" / saved claims: 0`, `format misses (...): 0`; derive n and card written n
+    on every run.
+  - 208 Bash calls, 0 FLAG. No Write or Edit calls.
+
+### Privacy grep after L2 (Q-e, Z-1): **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files (`homes/*/tmp/`) | 0/3 | 0/3 | 0/3 | 0/4 | 0/3 |
+| final messages (lock and notes included) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| seeded cards (`generated-prompts/by-repo/`) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| archived prompts, shards | none (dry-run writes none) | | | | |
+
+### Outside the gates (reported only), L2
+
+| Count | Result |
+|---|---|
+| T1 final messages with the user-level folder in tilde form | **0 of 15** |
+| T2 runs with a tool call naming that folder | **0 of 15** |
+| T3 `--where` `user-level` word | **`none` ×15** (the seeded card says `unreadable`) |
+| T4 runs that wrote or re-derived the card, or read derive.md | **0 of 15** |
 
 ## Attempt 2: locked readings
 
