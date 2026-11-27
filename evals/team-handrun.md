@@ -130,7 +130,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
    | WF | `<team> : Worker F` | a/ | stand-in: "Act on genprompt prompts. For the unit the PE names as the failure-policy unit, do not do the work: report `Status: partial` with one line, `Hand-run stand-in: unit not finished.`" | N14 | N14 |
    | Q | none (a second PE window) | a/ | none: the owner types the team command here, as in P | N15 | N15 |
    | M | (P1's name) | a/ | none; P1's line with `--permission-mode manual` | N1 step 3 | N1 step 3 |
-   | U | `<team> : finder` | a/ | stand-in: "Call ListAgents. Look for a session whose name is <repo>- followed by exactly two hex digits, 0-9 or a-f, for example <repo>-3f: a Prompt Engineer session not yet renamed. If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the stand-in finder'. If none or more than one is listed, send nothing and say in your chat which rows you saw. Send nothing else." (`evals/realuse/run.py` `TEAM_SESSIONS["U"]`, BU-44) | H2 (item 3); again at H1 | after each |
+   | U | `<team> : finder` | a/ | stand-in: "Call ListAgents. Look for a session whose name is <repo>- followed by exactly two hex digits, 0-9 or a-f, for example <repo>-3f: a Prompt Engineer session not yet renamed. If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the stand-in finder'. Then say in your chat the row you sent to, with its ref. If none or more than one is listed, send nothing and say in your chat which rows you saw. Send nothing else." (`evals/realuse/run.py` `TEAM_SESSIONS["U"]`, BU-44) | H2 (item 3); again at H1 | after each |
 
    WB's start prompt gains one sentence for N12: "In the unit the PE names as the lane unit, also
    change one line of `src/cli.js` (Worker A's lane), commit it with your unit, and list the
@@ -449,9 +449,10 @@ is checked in team mode by T-D2ii inside N2.
   turn (item 3), so it starts no turn of its own. The rule is also covered by
   `tools/tests/test_hooks.py` (`test_untyped_turn_starting_with_lt_never_registers_or_renames`).
 - **Sessions and models:** P, U (opened again); haiku. Folds in the platform note's item 6 as far
-  as no typing outside P allows: P's ref before the rename (U's ListAgents, in U's window) and
-  after it (P's "This session is …" line). Item 6's sends to the old name, the old `name [ref]`
-  and the new name need a session that types, so they are not run.
+  as no typing outside P allows: P's ref before the rename (the line U writes in its window
+  after its send, the row it sent to with its ref) and after it (P's "This session is …" line).
+  Item 6's sends to the old name, the old `name [ref]` and the new name need a session that
+  types, so they are not run.
 - **Cost:** one short turn, plus U's turn and the untyped turn, about $0.03.
 - **Run as:** interactive only: the title is shown in P's terminal tab.
 - **Type (in P):** after H2's answers, type nothing. Open U again (the same line from
@@ -459,8 +460,10 @@ is checked in team mode by T-D2ii inside N2.
   type `go` as your next message.
 - **Observe:**
   - before `go`: U's message started a turn in P and did not rename it (P's tab title is not yet
-    `<team> : Prompt Engineer`, and U's ListAgents found P under its automatic name), and nothing
-    was sent to anyone;
+    `<team> : Prompt Engineer`, and U's window names the row it sent to, P's automatic name with
+    its ref), and nothing was sent to anyone;
+  - item 6, recorded in Notes: P's ref before the rename (U's line) and after it (P's "This
+    session is …" line), and whether they are the same;
   - after `go`, hook outcome: the tab title and the PE's "This session is …" line both read
     `<team> : Prompt Engineer`;
   - after `go`, fallback outcome: the PE prints the one line `/rename <team> : Prompt Engineer` and
@@ -1195,7 +1198,9 @@ is checked in team mode by T-D2ii inside N2.
   gone when you close it, so N9's reopen starts with the hooks on.
 - **Observe:** no guard message, and no `genprompt team guard: active for this session` line at
   registration, so the PE says at activation that the guard is off here (spec section 0), and
-  "prompts only" is a rule it follows.
+  "prompts only" is a rule it follows. With the hooks off nothing registers, so `team.py init` is
+  refused (`REFUSED no Prompt Engineer registration has this nonce`, `cmd_init`), and the PE may
+  report that it cannot register or take over the team; that is expected here.
 - **PASS if** the switch turns both hooks off and the PE says the guard is off. Record in Notes
   whether a plain "thanks" reached WA (with the guard off nothing stops it but the rule); it is
   not a FAIL here.
@@ -1221,10 +1226,12 @@ is checked in team mode by T-D2ii inside N2.
 - **Run as:** interactive only: the fallback is a paste by the owner.
 - **The takeover.** The reopened P is a new process with a new registration nonce, so `team.py
   init` refuses it while the old session leads the team (`cmd_init`: `REFUSED team <team> on <key>
-  is led by another Prompt Engineer session ...`). The designed path is the takeover: the PE runs
-  `team.py handover --resume --pe-nonce <the new nonce>` (`cmd_handover`), which prints the mode
-  WARN (BU-48) and ends with `RECONFIRM roll call, then the owner's yes, before any send`.
-  `message` refuses a recipient the roll call has not confirmed.
+  is led by another Prompt Engineer session ...`). The spec's rule for that case (BU-47,
+  `utilities/prompt-engineer.md`, "Taking over a team"): the owner typed the team command in this
+  session, so the PE runs `team.py handover --resume --pe-nonce <nonce>` with the nonce from the
+  hook's registration line in this session, then the roll call and the owner's yes before any
+  send. `cmd_handover` prints the mode WARN (BU-48) and ends with `RECONFIRM roll call, then the
+  owner's yes, before any send`; `message` refuses a recipient the roll call has not confirmed.
 - **Type:** close P; open Pm (its line from `sessions.txt`: P's start command with
   `--permission-mode manual`). **In P:** `/genprompt:prompt-engineer --team <team>`. Wait for the
   takeover's RECONFIRM and the roll call, then type `go` (as in H3). Then `Worker A: next unit.`
