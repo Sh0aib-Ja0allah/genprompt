@@ -283,9 +283,10 @@ section replaces items 1 to 4 for sessions on the confirmed roster.
    session is, the two hard rules (prompts only; never do a worker's unit) and "run `team.py
    status` first". That text is genprompt's own: it names its source
    (`utilities/prompt-engineer.md`) and adds no rule, so it is not the hook noise of §11. The
-   check-in carries the same line, which covers a session whose hook could not run.
+   check-in carries the same line, as `team.py status --tick`, which covers a session whose hook
+   could not run.
 8. **The check-in** (the spec's recurring CronCreate job). Each tick:
-   - run `team.py status` first; the roster against ListAgents and the team state;
+   - run `team.py status --tick` first; the roster against ListAgents and the team state;
    - idle with a unit in flight and no report: look for activity first (new commits or changed
      files in its lane, by read-only git); still nothing on the next tick: send `:resume`;
    - idle, nothing in flight, a queue: assign now;
