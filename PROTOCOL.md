@@ -54,7 +54,7 @@ Use the first rule that fires, and record which one fired:
 2. Continuation: a pasted worker report or prior prompt anchors a repo: its `GENPROMPT-REPORT`
    `Repo:` field (§4.14), else a free-form `Repo:` line, else the prior prompt's line-1 header.
    Source = `continuation`. The header is a claim: the lock still shows the real branch and HEAD.
-3. cwd: the working directory, if inside a git work tree (`git rev-parse --show-toplevel`).
+3. cwd: the working directory, if inside a git work tree or a no-git folder with a manifest.
    Source = `cwd`. A cwd inside the genprompt root or home never counts unless named explicitly.
 4. Ask: nothing named and no usable cwd repo.
    Offer the five shards whose last data row is newest. Source = `ask`.

@@ -292,8 +292,10 @@ class CardWarn(unittest.TestCase):
     card now prints one WARN line (exit code and writes unchanged), unless the request is a dry run
     (`--dry-run` in `flags`) or the record is a status row."""
 
-    WARN = ("WARN  card     no profile card for lint-demo: derive it and run archive.py --card first "
-            "(PROTOCOL Step 2)")
+    # CP9 L4 (1.4.1): two no-git runs saw the first wording, judged the card to need git stamps
+    # and skipped it; the line now says the card is due now and needs no git.
+    WARN = ("WARN  card     no profile card for lint-demo: derive it and run archive.py --card now; "
+            "no git is needed (PROTOCOL Step 2)")
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

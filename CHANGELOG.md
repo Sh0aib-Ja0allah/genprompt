@@ -58,6 +58,25 @@ fails (exit 49) and the generator falls back to `python`.
   and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
   data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
   file differs from the candidate e109821.
+- 2026-11-27 · tools/archive.py `--where` · No-git card line, review S-1 and N-1 (1.4.1, CP9 L4):
+  a manifest alone makes a no-git folder a project, as rule 3 says (an agent contract alone no
+  longer does), and the user's ~/.claude or anything in it keeps `card none`, decided by path
+  before any file there is looked at, so the user-level folder is never probed. +0 B on every
+  command.
+- 2026-11-27 · tools/archive.py (no-card WARN) · WARN wording (1.4.1, CP9 L4): the line now
+  ends "derive it and run archive.py --card now; no git is needed (PROTOCOL Step 2)". On the no-git
+  fixture two runs saw the first wording, said the card needs git stamps, and archived without
+  it. +0 B on every command.
+- 2026-11-27 · PROTOCOL.md Step 1 rule 3 · No-git cwd target (1.4.1, CP9 L4): the cwd counts if
+  inside a git work tree or a no-git folder with a manifest (guide/01 §1 already calls such a
+  folder legal). On the no-git fixture rule 3 never fired: 8 of 15 runs recorded `ask` and 2
+  stopped without a prompt. The `git rev-parse` hint goes; `--where` now names that folder's card.
+  +1 B on every command that loads PROTOCOL.
+- 2026-11-27 · tools/archive.py `--where` · No-git card line (1.4.1, CP9 L4): a cwd with no git
+  that holds a manifest or agent contract now gets `card <path> (absent|present)`, keyed as
+  `--card` keys it, instead of `card none`; the user's home, a folder with no manifest and the
+  genprompt root and home keep `card none`. On the no-git fixture `card none` led 4 of 15 runs past
+  derive.md and the card. +0 B on every command.
 - 2026-11-27 · guide/01 §2.0 step 7 (derive.md), tools/archive.py · Card write when git fails
   (1.4.1, CP9 L3): step 7 now says "Write it even when git fails: the tool runs git itself.",
   because a run whose own git calls were denied read the no-git stamp sentence as "no card" and
