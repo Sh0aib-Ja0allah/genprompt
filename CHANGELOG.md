@@ -19,7 +19,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   the shard back for its row check inside the lock, so a parallel writer can no longer cause a
   false ARCHIVED WITH ERRORS (BU-50). A real archive no longer reads the index outside the lock at
   all (BU-50b), and an index file that cannot be read or decoded stops the archive before anything
-  is written: one NOT ARCHIVED line names the file and how to fix it (BU-50c).
+  is written: one NOT ARCHIVED line names the file and how to fix it (BU-50c). On Windows, an
+  index file another program holds open (an editor, antivirus) is reported as in use, not broken:
+  close what holds it and run again (BU-50d).
 - 2026-11-27 · tools/team.py (new) · Team state for team mode: an append-only event log per team
   and repo, the roster with the owner's yes, and the snapshot the send guard reads, plus queue,
   message, sent, report, verify (the own-files check), decide, status (the two tables, range
@@ -35,7 +37,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   (BU-42). A takeover by `handover --resume --pe-nonce` prints the same mode warning as `init`
   (BU-48). The code's texts agree with the rules: `init`'s refusal says how to take the team over
   in this session, a paused or stopped team's tick prints no re-create line, and the guard's
-  no-Python block messages end "tell the user" (BU-53).
+  no-Python block messages end "tell the user" (BU-53). `Guard: OFF` also shows, with its reason,
+  when a running team's Prompt Engineer has no registration file, because the hooks then let a send
+  through unchecked (BU-57).
 - 2026-11-27 · utilities/prompt-engineer.md (new), guide/06-library.md §10.9, guide/03-blocks.md
   §4.28, guide/07-environment.md, guide/00-index.md · The team command's spec, team dispatch (the
   roster and one standing yes replace the yes per send), the team block, and hook messages from
@@ -60,7 +64,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   registration (BU-29) and when its check crashes (BU-36), and a block message never names an off
   switch (BU-38). The hooks look for a registration in every genprompt home Python might use, so
   a home that differs between the shell and Python (on Windows, `~` is the user profile folder)
-  no longer lets a send through (BU-46).
+  no longer lets a send through (BU-46). The guard also checks that the file it sends was really
+  archived: a v3 header on line 1 and a row naming it in the repo's index, so a file written
+  straight into the archive folder is refused (BU-56).
 - 2026-11-27 · tools/build_shims.py, tools/doctor.py, commands/prompt-engineer.md (new),
   guide/08-grammar.md · The team kind: `/genprompt:prompt-engineer [goal | plan doc] [--repo]
   [--team] [--dry-run]`, generated like the other commands, granting the archive writer, team.py,
