@@ -1474,7 +1474,11 @@ class TeamReviewFixes(TeamCase):
                 opened.append(mode)
             return real_open(path, mode, *a, **k)
 
-        with mock.patch.object(team.os, "replace", flaky), mock.patch.object(Path, "open", spy_open):
+        # BU-51: the retry is what is pinned here, not the 50 ms window: under load one retry pause
+        # outlasted it (2 of 24 runs at 8 copies), so the window is widened for this test only.
+        # Running out of the window is test_guard_write_failure_fails_closed's case.
+        with mock.patch.object(team.os, "replace", flaky), mock.patch.object(Path, "open", spy_open), \
+                mock.patch.object(team, "REPLACE_RETRY_S", 30.0):
             code, out = self.run_main(team, "roster", "add", "--team", "Orchard", "--repo", str(self.repo),
                                       "--name", "Orchard : Worker C", "--ref", "c0c0c0")
         self.assertEqual(code, 0, out)
