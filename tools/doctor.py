@@ -322,6 +322,11 @@ def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
         if text is None:
             continue
         got, want = write_grants_of(text), expected_write_grants(p.stem, emitters)
+        # R7-23: a scoped Write grant needs its Edit twin, because in default permission mode it is
+        # the scoped Edit grant that covers a file write; a Write(path) alone is inert there.
+        for g in sorted(g for g in got if g.startswith("Write(") and "Edit" + g[5:] not in got):
+            add("ERROR", "suite", f"commands/{p.name}: write grant {g} has no Edit{g[5:]} twin, so "
+                                  f"the write it is there for is not pre-approved in default mode")
         for g in sorted(got - want):
             add("ERROR", "suite", f"commands/{p.name}: write grant {g} is outside PROTOCOL's write "
                                   f"boundary for :{p.stem} (allowed: {', '.join(sorted(want)) or 'none'})")
@@ -382,7 +387,8 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
         fm = text.split("\n---", 1)[0] if text.startswith("---") else ""
         field = agent_tools_field(fm)
         if field is None or not re.search(r"[A-Za-z]", field):      # empty may count as omitted
-            add("ERROR", "suite", f"agents/{p.name}: no tools: line, so the agent may call every tool, "
+            what = "no tools: line" if field is None else "no tools named in the tools: field"
+            add("ERROR", "suite", f"agents/{p.name}: {what}, so the agent may call every tool, "
                                   f"{', '.join(sorted(AGENT_NEVER_GRANTED))} included")
             continue
         if re.search(r"(?:^|[\s,\[])\*\w", field):                 # token-initial only: not Edit(~/x/**)
