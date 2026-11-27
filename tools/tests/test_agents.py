@@ -61,6 +61,29 @@ class AgentGrants(unittest.TestCase):
         # only the tools: entries count, never a word elsewhere in the frontmatter
         self.assertEqual(self.errors(self.agent("Read", description="An Agent that never calls ListAgents")), [])
 
+    def test_every_list_spelling_of_a_denied_name_is_an_error(self):
+        # F-0835-1: a flow list, a column-0 list, a quoted entry and a flow list over two lines
+        # hide nothing, for each of the three names
+        forms = ("[{n}, Read]", "\n- Read\n- {n}", 'Read, "{n}"', "[Read,\n  {n}]")
+        for name in ("SendMessage", "ListAgents", "Agent"):
+            for form in forms:
+                with self.subTest(name=name, form=form):
+                    errs = self.errors(self.agent(form.format(n=name)))
+                    self.assertEqual(len(errs), 1, errs)
+                    self.assertIn(f"agents/probe.md: {name} must never", errs[0])
+
+    def test_a_denied_name_in_lower_or_upper_case_is_an_error(self):
+        # F-0835-3: tool names are compared case-blind on the deny side
+        for tools in ("Read, agent", "Read, AGENT", "Read, sendmessage"):
+            with self.subTest(tools=tools):
+                self.assertEqual(len(self.errors(self.agent(tools))), 1)
+
+    def test_the_missing_field_error_names_every_denied_tool(self):
+        # F-0835-4
+        errs = self.errors(self.agent(None))
+        for name in ("SendMessage", "ListAgents", "Agent"):
+            self.assertIn(name, errs[0])
+
     def test_tools_as_a_yaml_list_are_read(self):
         errs = self.errors(self.agent("\n  - Read\n  - ListAgents"))
         self.assertEqual(len(errs), 1, errs)

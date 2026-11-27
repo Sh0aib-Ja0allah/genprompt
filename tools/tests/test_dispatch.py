@@ -175,6 +175,20 @@ class DoctorDispatchGuard(unittest.TestCase):
         self.assertEqual(len(errs), 2, errs)
         self.assertTrue(all("SendMessage must never be pre-approved" in e for e in errs), errs)
 
+    def test_preapproved_send_in_any_case_is_an_error(self):
+        # BU6-22 (F-0835 probe): the deny side is case-blind, so `sendmessage` is caught too
+        self.edit("history", "Read, Glob", "Read, sendmessage, Glob")
+        errs = self.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("must never be pre-approved", errs[0])
+
+    def test_lower_case_listagents_does_not_count_as_the_dispatch_grant(self):
+        # the presence check stays exact: `listagents` grants nothing, so an emitter still lacks it
+        self.edit("plan", ", ListAgents", ", listagents")
+        errs = self.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("dispatch grant ListAgents is missing for :plan", errs[0])
+
     def test_utility_with_listagents_is_an_error(self):
         self.edit("history", "Read, Glob", "Read, ListAgents, Glob")
         errs = self.errors()
