@@ -380,6 +380,21 @@ class PrivacyCommandTest(unittest.TestCase):
             self.assertIn("HIT  final  gp-cand-slice-haiku.jsonl", out)
             self.assertNotIn("~/.claude", out)                 # the file is named, the text is not
 
+    def test_one_hit_in_each_kind_is_counted_in_its_kind(self):
+        # The Reviewer's N-1 on BU-40: a hit planted in every kind, so a regression in how one
+        # kind is recognised fails here, not only in the final message.
+        with tempfile.TemporaryDirectory() as tmp:
+            work = self.step_dir(Path(tmp), "see ~/.claude/CLAUDE.md")
+            home = work / "homes" / "gp-cand-slice-r1"
+            gp = home / "generated-prompts"
+            for f in (home / "tmp" / "parts.json", gp / "by-repo" / "ledgerlite.profile.md",
+                      gp / "by-repo" / "ledgerlite.tsv", gp / "ledgerlite" / "2026-11-27-slice-s02.md"):
+                f.write_text(f.read_text(encoding="utf-8") + "\nread ~/.claude/rules first\n", encoding="utf-8")
+            code, out = self.privacy(work)
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("privacy: 5 hits in 5 files (parts 1, card 1, archive 1, shard 1, final 1)", out)
+        self.assertNotIn("~/.claude", out)
+
 
 class HomeLeakTest(unittest.TestCase):
     """CP6 ruling: A5 flags any tool output that names the real home. home_marks resolves the
