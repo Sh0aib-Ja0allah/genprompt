@@ -296,7 +296,12 @@ def main(argv: list[str]) -> int:
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     doctor = load("genprompt_doctor_for_hook", ROOT / "tools" / "doctor.py")
     team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
-    hook = Hook(team, doctor.genprompt_home(), data)
+    home = doctor.genprompt_home()
+    # run.sh honours the home's switch only when it can tell Python's home; otherwise it lands
+    # here, and the switch counts under the home Python uses (BU-46), as the status tables say.
+    if team.guard_off(home):
+        return 0
+    hook = Hook(team, home, data)
     return {"UserPromptSubmit": hook.user_prompt, "PreToolUse": hook.pre_tool_use,
             "SessionStart": hook.session_start}.get(ev, lambda: 0)()
 
