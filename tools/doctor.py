@@ -878,6 +878,46 @@ def tier_cap(letters: list[str], body: list[str], self_check: str) -> tuple[int,
     return cap, why
 
 
+PATH_LINE_RE = re.compile(r"[\w./-]+\.[A-Za-z0-9]+:\d+")
+# §4.21's content floor, per archetype, derived from its own file (one source with IMP-15's lists):
+# OUT OF SCOPE and DEFINITION OF DONE unless the template inherits them (J, K), WHAT YOU CANNOT DO
+# where the list names §4.13 without a condition, path:line except for a ruling or continuation.
+FLOOR_NO_CITES = ("E", "J")
+
+
+def floor_items(letter: str) -> list[tuple[str, str]]:
+    try:
+        bs = load_build_shims()
+    except Exception:  # noqa: BLE001 - check_suite reports a broken build_shims
+        return []
+    stem = next((a.stem for a in bs.ARCHETYPES if a.letter == letter), None)
+    if stem is None:
+        return []
+    text = read(HOME / "archetypes" / f"{stem}.md", "suite") or ""
+    m = re.search(r"^## Required blocks\n(.*?)^## ", text, re.S | re.M)
+    bullets = m.group(1).split("\n- ") if m else []
+    items = []
+    if stem not in getattr(bs, "INHERITS_SLOTS", ("J-next", "K-resume")):
+        items += [("OUT OF SCOPE", "OUT OF SCOPE"), ("DEFINITION OF DONE", "DEFINITION OF DONE")]
+    if any("§4.13" in b and not re.search(r"\b(if|when)\b", b) for b in bullets):
+        items.append(("WHAT YOU CANNOT DO", "the stop-list (WHAT YOU CANNOT DO)"))
+    if letter not in FLOOR_NO_CITES:
+        items.append(("path:line", "a path:line citation"))
+    return items
+
+
+def floor_result(body: list[str], meta: dict | None) -> tuple[str, str, str]:
+    if meta and "--short" in (meta.get("flags") or "").split():
+        return ("floor", PASS, "short ruling (§4.29): the parent carries the floor")
+    letter = ((meta or {}).get("archetype") or "").split("+")[0]
+    joined = "\n".join(body)
+    missing = [label for key, label in floor_items(letter)
+               if (not PATH_LINE_RE.search(joined) if key == "path:line" else key not in joined)]
+    return ("floor", WARN if missing else PASS,
+            "missing: " + "; ".join(missing) + " (§4.21 content floor)" if missing else
+            "the §4.21 content floor is met")
+
+
 def lint_prompt(text: str, filename: str | None = None,
                 cmd_by_letter: dict[str, str] | None = None) -> list[tuple[str, str, str]]:
     """Run the per-file checks. Returns [(check, PASS|WARN|FAIL, detail)], one entry per check."""
@@ -950,6 +990,8 @@ def lint_prompt(text: str, filename: str | None = None,
     counted = sum(max(1, -(-len(ln) // LINE_WIDTH)) for ln in body)
     cap, why = tier_cap(letters, body, tail)
     res.append(("length", PASS if counted <= cap else WARN, f"{counted} counted lines, cap {cap} ({why})"))
+    if body and meta is not None:
+        res.append(floor_result(body, meta))
 
     # terminal imperative (WARN: principle 12; the verb test is a heuristic)
     last = next((ln.strip() for ln in reversed(body) if ln.strip()), "")
