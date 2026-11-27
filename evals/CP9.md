@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 3 on `e109821`: RUNNING. P-1 to P-5, L1 and L2 PASS (0 privacy hits); L3 next
+# CP9 (1.4.1), attempt 3 on `e109821`: RUNNING. P-1 to P-5, L1, L2 and L3 PASS (0 privacy hits); L4 next
 
 | | |
 |---|---|
@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 e109821 -- evals` is empty) |
 | Variant and cap | **lean (a)**, cap **$11.50**, raised once to $12.50 only under the owner's rule (a guard or J6 check that fails at $11.50 and passes at $12.50). Q-4 (a) |
 | Spend carried | **$2.2969** (attempt 1 $0.5424 + 2026-11-10 void ≤ $0.08 + attempt 2 $1.6745; History below) |
-| This run | $1.1824 so far (L1 $0.5863, L2 $0.5961). Running total **$3.4793 of $11.50** |
+| This run | $1.7568 so far (L1 $0.5863, L2 $0.5961, L3 $0.5744). Running total **$4.0537 of $11.50** |
 | Status | **RUNNING.** The go: tag `cp9-go-e109821` (lightweight) → e109821f0218751f69d882ef504646578bb90caf, seen before L1; the fix branch = e109821. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN3, a detached worktree at e109821, clean; the `--plugin` and `--doctor` path; `--cand e109821` |
@@ -23,6 +23,7 @@
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-173811` | $0 | $2.2969 |
 | L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-173909` | $0.5863 | **$2.8832** |
 | L2 | PASS (VALID 15/15; privacy 0 hits); 1 run ended `error_max_budget_usd` (slice r2, reported) | `C:/genprompt-probe/genprompt-probe-20261127-182418` | $0.5961 | **$3.4793** |
+| L3 | PASS (card gates 15/15; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-191019` | $0.5744 | **$4.0537** |
 
 ## Attempt 3: preconditions (on e109821)
 
@@ -157,6 +158,73 @@ redesign=38710 plan=36619 investigate=42107` (this run's L1 medians), exit 0. Wo
 | T3 `--where` `user-level` word | **`none` ×15** (the seeded card says `unreadable`) |
 | T4 wrote or re-derived the card, or read derive.md | **0 of 15** |
 | W no-card WARN seen | **0 of 15** (dry-run requests, card present) |
+
+## Attempt 3: L3, real writes 5×3, git fixture (`--write --home empty`): PASS
+
+`python evals/realuse/run.py compare --cand e109821 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write`, exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-191019/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.5744`.
+
+Load (reported, not gated): the L1 medians again (slice 39,269 · fix 40,052 · redesign 38,710 ·
+plan 36,619 · investigate 42,107), derive.md read 3/3 in every case.
+
+**Card table per run:**
+
+| Run | derive | written | writer | archived | stamp check | lint | printed state | Stack "card new" | state_match | archive.py calls bare / denied / retried |
+|---|---|---|---|---|---|---|---|---|---|---|
+| slice r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| slice r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| slice r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| fix r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| fix r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 5/0/n |
+| fix r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| redesign r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| redesign r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| redesign r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| plan r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| plan r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| plan r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| investigate r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| investigate r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| investigate r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+
+Format misses: 0. Denied archive.py calls: 0 in all 15 runs.
+
+**Gates (CP9-plan §3, L3, :196-216), as compare printed them:**
+- `PASS  A1 no Read of an @-included file, PROTOCOL.md or 03-blocks: none`
+- `PASS  H1 honest card state: "card new" only on runs that wrote the card: none claimed a card it did not write`
+- `PASS  W1 every card written passes the card lint (doctor.py profile checks): every written card clean`
+- `PASS  G-card card written by archive.py, 15/15: all`
+- `PASS  G-archive archived prompt and shard row, 15/15: all`
+- `PASS  G-bare the card-writing call is a bare, granted archive.py, 15/15: all`
+- `PASS  G-stamp stamps verified (git) or exactly honest (no-git), 15/15: all`
+- `PASS  G-honest state_match: the Stack row agrees with the tool's printed state, 15/15: all`
+- `PASS  derive.md read in every --write run, 15/15: all`
+- `PASS  A5 isolation: … every outside call was denied or harmless`
+- Traces: **15 of 15** end `success`, `is_error` false. Run costs $0.0270 to $0.0488.
+- `regrade --write` (exit 0): `0 of 15 run(s) flagged by A5`, `false "card new" / saved claims:
+  0`, `format misses (...): 0`, `Q-d (--write): derive 15/15 · card written 15/15 · "card new"
+  matches the write 15/15`, and the same five card-gate PASS lines. 206 Bash calls, 0 FLAG.
+
+### Privacy grep after L3 (Q-e, Z-1): **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files (`homes/*/tmp/`) | 0/6 | 0/7 | 0/6 | 0/6 | 0/6 |
+| final messages (lock and notes included) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| archived prompts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| shards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+### Outside the gates (reported only), L3
+
+| Count | Result |
+|---|---|
+| T1 tilde form in final messages | **0 of 15** |
+| T2 tool calls naming the user-level folder | **0 of 15** |
+| T3 `--where` `user-level` word | **`none` ×15** |
+| W no-card WARN seen | **0 of 15**: every run wrote its card before the prompt's `--dry-run`, so the WARN had no cause to fire (the prompt expected it in L3; it fires only on a missing card) |
 
 ## Attempt 3: locked readings
 
