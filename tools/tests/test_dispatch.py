@@ -38,6 +38,14 @@ class DispatchText(unittest.TestCase):
     def test_generator_and_doctor_agree_on_the_tools(self):
         self.assertEqual({t.strip() for t in SHIMS.DISPATCH.split(",")}, DOC.DISPATCH_TOOLS)
 
+    def test_checkin_job_starts_at_the_go_that_confirms_the_roster(self):
+        # BU-45: no tick runs before the roster is confirmed, so no autonomous turn can read
+        # silence as a yes, and there are no workers to check before it
+        spec = (ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8")
+        start = spec.index("- **Check-in:**")
+        bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
+        self.assertIn("first created at the `go` that confirms the roster", bullet)
+
     def test_protocol_has_one_pointer_and_no_rules(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         start = proto.index("- Send to another session only with `--send`, via §10.8")

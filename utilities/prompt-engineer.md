@@ -114,7 +114,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   unchanged. Failed means the report's status was partial or blocked, or verification found a
   defect in it. Switch to `:investigate`, give the unit to another worker, or ask the owner.
 - **Check-in:** one recurring CronCreate job, every 10 minutes unless the owner sets another
-  interval. Each tick:
+  interval, first created at the `go` that confirms the roster, with the steps below. Each tick:
   - the roster against ListAgents and the team state;
   - idle with a unit in flight and no report: look for activity first (new commits or changed
     files in its lane, by read-only git); still nothing on the next tick: send `:resume`;
