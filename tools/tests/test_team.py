@@ -57,6 +57,7 @@ def run_in_process(home: Path, *argv: str) -> tuple[int, str]:
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(home)}), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        os.environ.pop("GENPROMPT_HOOKS", None)          # BU-42: a set switch would add a line
         try:
             code = team.main(list(argv))
         except SystemExit as exc:                      # what the process would exit with
@@ -1319,6 +1320,54 @@ class TeamOwnerSafety(Scenario):
         g = self.guard()
         self.assertFalse(g["stopped"])
         self.assertEqual(g["pe_nonce"], "c0ffee000001")             # the guard follows the new PE
+
+
+class TeamGuardOff(Scenario):
+    """BU-42: while either hooks off switch is set, every status table says the guard is off, in
+    words that name neither switch (the PE's model reads this output before the owner does)."""
+
+    def status(self, *extra: str, **env: str) -> str:
+        team = _IN_PROCESS.get("team") or _IN_PROCESS.setdefault("team", load_team("team_in_process"))
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home), **env}), \
+                contextlib.redirect_stdout(out):
+            if "GENPROMPT_HOOKS" not in env:
+                os.environ.pop("GENPROMPT_HOOKS", None)
+            team.main(["status", *extra, "--team", "Orchard", "--repo", str(self.repo)])
+        return out.getvalue()
+
+    def test_the_environment_switch_shows_the_line(self):
+        out = self.status(GENPROMPT_HOOKS="off")
+        self.assertIn("Guard: OFF (set in the environment)", out)
+        self.assertLess(out.index("Guard: OFF"), out.index("| Session |"))
+
+    def test_the_file_in_the_home_shows_the_line(self):
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        self.assertIn("Guard: OFF (a file in the genprompt home)", self.status())
+        (self.home / "hooks-off").unlink()
+        (self.home / "hooks-off").mkdir()                        # run.sh's -e: a folder counts too
+        self.assertIn("Guard: OFF (a file in the genprompt home)", self.status())
+
+    def test_neither_switch_shows_nothing(self):
+        self.assertNotIn("Guard:", self.status())
+        for near in ("OFF", " off", "off ", "0"):               # run.sh compares `= off` exactly
+            self.assertNotIn("Guard:", self.status(GENPROMPT_HOOKS=near), near)
+
+    def test_a_switch_set_between_two_ticks_shows_on_the_next_tick(self):
+        self.status("--tick")
+        quiet = self.status("--tick")
+        self.assertIn("no news since", quiet)
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        out = self.status("--tick")
+        self.assertIn("Guard: OFF (a file in the genprompt home)", out)
+        self.assertNotIn("no news since", out)
+
+    def test_the_line_names_neither_switch(self):
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        for out in (self.status(), self.status(GENPROMPT_HOOKS="off")):
+            self.assertIn("Guard: OFF (", out)
+            self.assertNotIn("GENPROMPT_HOOKS", out)
+            self.assertNotIn("hooks-off", out)
 
 
 class TeamCli(unittest.TestCase):

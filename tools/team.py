@@ -1105,6 +1105,9 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
     waiting = waiting_lines(c, t_now, tz)
     today = today_of(t_now, tz)
     lines = []
+    guard = guard_off(c.home)
+    if guard:                                            # BU-42: the owner must see an off guard
+        lines += [f"Guard: OFF ({guard})", ""]
     stops = stop_files(c.home, c.folder)
     if stops:
         at = stops[0].stat().st_mtime
@@ -1125,8 +1128,21 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
     stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
-    digest = hashlib.sha256(json.dumps([stable, waiting], ensure_ascii=False).encode("utf-8")).hexdigest()
+    # The guard state is in the digest, so a switch set between two ticks prints the tables.
+    digest = hashlib.sha256(json.dumps([stable, waiting, guard], ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest
+
+
+def guard_off(home: Path) -> str | None:
+    """Why the hooks are off, as hooks/run.sh decides it, or None. run.sh exits before any handler
+    when GENPROMPT_HOOKS is exactly `off`, or when anything (file or folder) exists at
+    <home>/hooks-off. The reason names neither switch: the PE's model reads this output first, and
+    only the owner switches the hooks off (BU-38, BU-41)."""
+    if os.environ.get("GENPROMPT_HOOKS", "") == "off":
+        return "set in the environment"
+    if (home / "hooks-off").exists():
+        return "a file in the genprompt home"
+    return None
 
 
 # --- status, queue, message, sent, report, verify, decide, handover, stop, sweep ----------------
