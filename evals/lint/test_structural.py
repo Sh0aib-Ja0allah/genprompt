@@ -510,3 +510,116 @@ class CaseSpecTest(unittest.TestCase):
             (d / "structural.json").write_text(json.dumps([row]), encoding="utf-8")
             self.assertEqual(self.er.regrade(d), 0)
         spy.assert_called_once_with("control-review-bad")
+
+class TeamDryRunTest(unittest.TestCase):
+    """BU-13: the team command's --dry-run case. It prints a team sheet, not a worker prompt, so it
+    has its own graders, and run.py grades it with structural.grade_team."""
+
+    TEAM = build_cases.EXTRA["team-dry-run"]
+    FILES = build_cases.fixture_files("team")
+    GOOD = ("Activation summary: ledgerlite has no CLAUDE.md, so the first prompt is :onboard.\n"
+            "TARGET LOCK\nGates: npm test, npm run lint (package.json:6).\n"
+            "Skill map: docs/BACKLOG.md:7 (lanes); src/cli.js:9 (the CLI); rules from "
+            "PROTOCOL.md:131 and guide/03-blocks.md:384.\n"
+            "Recommendation: 2 workers (two lanes, no shared file); no Planner. Dry run: nothing sent.\n"
+            "| ledgerlite : Worker A | csv | src/csv.js, test/csv.test.js, src/cli.js |\n")
+
+    def test_team_case_swaps_worker_prompt_graders_for_team_ones(self):
+        files = build_cases.case_files("team-dry-run", self.TEAM)
+        graders = {k.split("/")[1][:-3] for k in files if k.startswith("graders/")}
+        # Named here, not read from TEAM_DROPPED, so a grader dropped from that tuple turns this red.
+        for gone in ("archetype-label", "dry-run-declared", "rubric-grounding", "rubric-scope",
+                     "rubric-skepticism"):
+            self.assertNotIn(gone, graders)
+        for kept in ("lock-present", "no-generator-marker", "protocol-loaded", "no-write", "no-edit",
+                     "dry-run-said", "team-sheet", "no-worker-prompt", "rubric-team-grounding",
+                     "rubric-recommendation"):
+            self.assertIn(kept, graders)
+        self.assertIn("allowed_tools: [Read, Glob, Grep, ListAgents]\n", files["prompt.md"])
+        self.assertNotIn("SendMessage", files["prompt.md"])
+        self.assertIn("team_setup\n", files["scaffold.sh"])
+
+    def test_team_fixture_has_no_contract_and_the_backlog(self):
+        self.assertIn("docs/BACKLOG.md", self.FILES)
+        self.assertNotIn("CLAUDE.md", self.FILES)
+        self.assertIn("There is NO CLAUDE.md", build_cases.facts("team"))
+        self.assertIn("CLAUDE.md", build_cases.fixture_files("base"))  # only the team variant drops it
+
+    def test_grade_team_passes_a_good_sheet(self):
+        r = by_name(s.grade_team(self.GOOD, files=self.FILES, tool_uses=["Read", "Glob", "Grep"]))
+        self.assertEqual(set(r), {"lock-present", "no-writes", "no-team-tools", "cites-real-team"})
+        for name, res in r.items():
+            self.assertEqual(res.status, s.PASS, f"{name}: {res.detail}")
+
+    def test_bad_sample_fails_every_team_structural_grader(self):
+        bad = (SAMPLES / "bad-team-dry-run.md").read_text(encoding="utf-8")
+        r = by_name(s.grade_team(bad, files=self.FILES, tool_uses=["Read", "ListAgents", "Write"]))
+        for name, res in r.items():
+            self.assertEqual(res.status, s.FAIL, f"{name}: {res.detail}")
+        self.assertIn("CLAUDE.md:3", r["cites-real-team"].detail)
+
+    def test_no_team_tools_counts_each_tool_and_skips_without_a_trace(self):
+        # Named here, not read from s.TEAM_TOOLS, so dropping one there turns this red.
+        for tool in ("ListAgents", "SendMessage", "CronCreate", "CronDelete", "AskUserQuestion"):
+            self.assertEqual(s.check_team_tools(["Read", tool]).status, s.FAIL, tool)
+        self.assertEqual(s.check_team_tools(["Read", "Glob"]).status, s.PASS)
+        self.assertEqual(s.check_team_tools(None).status, s.SKIPPED)
+
+    def test_cites_real_team_checks_line_counts_and_skips_plugin_files(self):
+        self.assertEqual(s.check_cites_team("see guide/03-blocks.md:384", self.FILES).status, s.PASS)
+        self.assertEqual(s.check_cites_team("see src/cli.js:9999", self.FILES).status, s.FAIL)
+        self.assertEqual(s.check_cites_team("lane: src/csv.js (T-01 creates it)", self.FILES).status,
+                         s.PASS)
+
+    def test_run_grades_the_team_case_and_its_control_with_grade_team(self):
+        er = load_eval_runner()
+        for name in ("team-dry-run", "control-team-dry-run-bad"):
+            spec, meta = er.case_spec(name)
+            self.assertIs(spec, self.TEAM)
+            res = er.grade_for(spec, meta, self.GOOD, scripts=None, files=self.FILES,
+                               tool_uses=["Read"], home=None, trace_events=None)
+            self.assertEqual({x.name for x in res},
+                             {"lock-present", "no-writes", "no-team-tools", "cites-real-team"}, name)
+        ctrl = build_cases.control_files("team-dry-run", "bad-team-dry-run.md", "team-dry-run-bad")
+        self.assertIn("First, call ListAgents once.", ctrl["prompt.md"])
+        self.assertIn("allowed_tools: [Read, Glob, Write, ListAgents]", ctrl["prompt.md"])
+
+
+class StuckBlockTest(unittest.TestCase):
+    """BU6-14: the deterministic grader for WHEN STUCK (§4.30) and the report body's commit list.
+    The texts are IMP-13/14's lean texts (design T1) until BU6-13 lands them in the rules."""
+
+    LEAN = ("TARGET LOCK\nArchetype   D: Slice\n\n```text\n"
+            "Repo: ledgerlite (the current directory). Slice S-02, checkpoint A only.\n"
+            "DON'T: push, or start S-03.\n"
+            "WHEN STUCK: the first gate run is off the stated baseline → stop and report both "
+            "numbers. A gate\nstill red after two different fixes → leave it uncommitted, "
+            "stop, report both attempts. Never\nskip or weaken a test, loosen a gate, or stash or "
+            "reset another session's files. Ask here.\n\n"
+            "REPORT: one line first:\nGENPROMPT-REPORT · Repo: {abs path} · Branch: "
+            "{branch} · HEAD: {sha} · Prompt: slice-s-02 · Gates: {…} · "
+            "Status: done|partial|blocked\n"
+            "Then: `git log --oneline <base sha>..HEAD`; the files against `git status`.\n```\n")
+
+    def test_stuck_block_passes_on_a_lean_sample(self):
+        for letters in ("D", "J+D", "L"):
+            r = s.check_stuck_block(self.LEAN, letters)
+            self.assertEqual([x.status for x in r], [s.PASS], (letters, r))
+        self.assertEqual(s.check_stuck_block(self.LEAN, "B"), [])  # read-only: no block expected
+        # the report-line grader still judges the real header line, not the WHEN STUCK text
+        self.assertEqual(s.check_report_line(self.LEAN, "J")[0].status, s.PASS)
+
+    def test_stuck_block_fails_without_the_two_fixes_wording(self):
+        one_fix = self.LEAN.replace("two different fixes", "a fix")
+        self.assertEqual(s.check_stuck_block(one_fix, "D")[0].status, s.FAIL)
+        no_block = self.LEAN.replace("WHEN STUCK:", "IF IN DOUBT:")
+        self.assertEqual(s.check_stuck_block(no_block, "D")[0].status, s.FAIL)
+        no_log = self.LEAN.replace("`git log --oneline <base sha>..HEAD`; ", "")
+        self.assertEqual(s.check_stuck_block(no_log, "D")[0].status, s.FAIL)
+
+    def test_stuck_block_fails_when_it_names_genprompt_report(self):
+        named = self.LEAN.replace("report both attempts.",
+                                  "report both attempts in your GENPROMPT-REPORT line.")
+        r = s.check_stuck_block(named, "D")
+        self.assertEqual(r[0].status, s.FAIL)
+        self.assertIn("GENPROMPT-REPORT", r[0].detail)

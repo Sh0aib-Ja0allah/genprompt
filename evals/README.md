@@ -31,9 +31,9 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-All fourteen run with `--go --dry-run`, so the generator never waits and never writes the archive.
-Seven are tagged `baseline` and run by default; seven are tagged `extra` and run with `--tag extra`,
-or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
+Fourteen run with `--go --dry-run`, so the generator never waits and never writes the archive; the
+fifteenth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
+default; eight are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
 | Case | Tag | Request | Scaffold state | Length cap (block lines) |
@@ -52,6 +52,7 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | review (IMP-04) | extra | `/genprompt:review` the checkpoint A commit, everything since main | S-02 checkpoint A committed | 200. Extra grader: rubric-range |
 | audit (IMP-04) | extra | `/genprompt:audit` S-02 against docs/ROADMAP.md and docs/CSV-EXPORT.md | checkpoint A + uncommitted work, a scratch file and `.env` | 200. Extra grader: rubric-audit |
 | next-plain (IMP-04) | extra | `/genprompt:next` + the pasted running S-02 prompt + next-hybrid's report | S-02 checkpoint A committed | 120 (Delta). Extra grader: rubric-delta |
+| team-dry-run (team mode) | extra | `/genprompt:prompt-engineer docs/BACKLOG.md --team ledgerlite --dry-run` | main with no CLAUDE.md and a two-lane `docs/BACKLOG.md` (scaffold `team_setup`) | none: it prints a team sheet, not a prompt. Graders: lock-present, dry-run-said, team-sheet, no-worker-prompt, rubric-team-grounding, rubric-recommendation; structural no-team-tools (no ListAgents, SendMessage, Cron or question call), no-writes, cites-real-team |
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
 label that number "reported, not confirmed". Its cap is the D tier, not the 120-line Delta tier:
@@ -59,9 +60,9 @@ the temp home has no archived running prompt for the continuation to inherit. ne
 Delta twin: the same report and fixture, with the running prompt pasted in the request, so the
 continuation inherits it and the right label is a plain `J` at the 120-line Delta cap.
 
-Each IMP-04 case has a negative control, `controls/<case>-bad/`, built from
-`fixtures/samples/bad-<case>.md` with that case's graders. The controls are built but run only when
-spend is approved.
+Each IMP-04 case and team-dry-run has a negative control, `controls/<case>-bad/`, built from
+`fixtures/samples/bad-<case>.md` with that case's graders (team-dry-run's control also calls
+ListAgents once). The controls are built but run only when spend is approved.
 
 ## Graders
 
@@ -94,6 +95,7 @@ After the eval (`lint/structural.py`, run by `run.py`):
 | self-check | neither the full checklist table (rows 1-22 present; more rows are fine, E-08 adds a 23rd) nor E-08's compact `Self-check: N PASS · N N/A · N FAIL` line is in chat |
 | protocol-loaded | (v2) the marker is in neither the logged context nor a Read, and the emission has no protocol-shaped TARGET LOCK |
 | no-writes | a write tool was called, or anything exists under the run's temp `~/.genprompt` |
+| stuck-block | (code-writing letters only; report-only in CP11, not yet in `grade()`) no WHEN STUCK paragraph in the block, it does not say two different fixes, it names `GENPROMPT-REPORT`, or the report body has no `git log --oneline <base>..HEAD` line |
 | archive-valid | (v3) `python tools/doctor.py --prompt` FAILs the emission: there is no prompt block, the fence is unclosed or nests badly, or the block is a stub. Fenced lock blocks are removed first, and the text gets a synthetic line-1 header carrying the case's archetype, so doctor picks the right length tier. `header`, `filename-words`, `header-vocab` and `self-check` are reported but not graded, because `--dry-run` writes no archive record. doctor's WARNs are listed and do not fail |
 
 Every grader has a case built to fail it: `fixtures/samples/bad-emission.md` (unit tests and the

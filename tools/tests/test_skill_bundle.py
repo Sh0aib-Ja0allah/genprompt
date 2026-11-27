@@ -126,6 +126,8 @@ class BundleCurrency(unittest.TestCase):
 
     def test_repo_bundle_is_current(self):
         self.assertEqual(self.errors(), [])
+        # BU-34: with the guard off, the bundle promises no plain-message count (none is kept)
+        self.assertNotIn("plain messages sent", self.skill.lower())
 
     def test_walk_matches_git_file_set(self):
         # doctor walks the tree (no subprocess); it must pick the same files as the git-based build

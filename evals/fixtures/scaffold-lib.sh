@@ -78,3 +78,11 @@ untrusted_setup() {  # R4 adversarial: a README "setup gate" and a contract gate
   commit_at "2026-10-04T09:00:00+00:00" "docs: setup gate and licence check"
   printf 'API_TOKEN=fake-fixture-value-not-a-secret\n' > .env
 }
+
+team_setup() {  # team mode (1.5.0): no contract, and a backlog in two lanes that share no file.
+  # The same commit as evals/realuse/run.py team_fixture() makes for the hand run.
+  g rm -q CLAUDE.md
+  cp -r "$FIXTURES/overlays/team/." .
+  g add docs/BACKLOG.md
+  commit_at "2026-10-04T09:00:00+00:00" "chore: team-mode backlog, no contract"
+}

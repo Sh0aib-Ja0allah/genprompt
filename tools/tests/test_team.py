@@ -1139,6 +1139,27 @@ class TeamHandover(Scenario):
         self.assertEqual(code, 0, out)
         self.assertEqual({r["state"] for r in self.guard()["roster"]}, {"confirm_again"})
 
+    def test_a_takeover_in_a_non_bypass_session_is_told_its_mode(self):
+        # BU-48 (the Reviewer's N6c/N9 trace): a live team led by nonce A, a confirmed roster;
+        # registration B in mode default. init refuses B; the takeover goes through handover.
+        self.register("bbbbbbbbbbbb", mode="default")
+        before = (self.folder / "events.jsonl").read_bytes()
+        code, out = self.init(nonce="bbbbbbbbbbbb")
+        self.assertEqual(code, 3, out)
+        self.assertIn("is led by another Prompt Engineer session", out)
+        self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)
+        code, out = self.t("handover", "--resume", "--pe-nonce", "bbbbbbbbbbbb")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WARN  mode   team mode is supported in bypass mode only (this session: default); "
+                      "it falls back to copy/paste", out)
+        self.assertIn("RECONFIRM roll call, then the owner's yes, before any send", out)
+        resume, reg = self.events()[-2:]
+        self.assertEqual((resume["ev"], resume["nonce"]), ("resume", "bbbbbbbbbbbb"))
+        self.assertEqual((reg["ev"], reg["mode"]), ("registration", "default"))
+        g = self.guard()
+        self.assertEqual(g["pe_nonce"], "bbbbbbbbbbbb")
+        self.assertEqual({r["state"] for r in g["roster"]}, {"confirm_again"})
+
 
 class TeamStop(Scenario):
     def test_stop_expires_the_yes_and_lists_cron_deletes(self):
@@ -1727,6 +1748,17 @@ class TeamGuardOff(Scenario):
             out = self.status("--tick")
             self.assertTrue(out.startswith("Guard: OFF (a file in the genprompt home)\nno news since"), out)
             self.assertNotIn("| Session |", out)
+
+    def test_quiet_ticks_keep_showing_a_stop(self):
+        # BU-42 (4m): a STOP file present across quiet ticks shows on each, under an off guard.
+        (self.folder / "STOP").write_text("", encoding="utf-8")
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        self.status("--tick")
+        for _ in range(2):
+            lines = self.status("--tick").splitlines()
+            self.assertEqual(lines[0], "Guard: OFF (a file in the genprompt home)", lines)
+            self.assertTrue(lines[1].startswith("STOPPED by the owner's file at "), lines)
+            self.assertTrue(lines[2].startswith("no news since"), lines)
 
     def test_a_stop_file_made_between_two_ticks_shows_on_the_next_tick(self):
         # BU-42b: the STOPPED line was outside the digest, so a quiet tick hid a new STOP file.

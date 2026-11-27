@@ -44,10 +44,21 @@ def claude() -> str:
     return exe
 
 
-def eval_cmd(args, out: Path, tag: str) -> list[str]:
-    cmd = [claude(), "plugin", "eval", str(PLUGIN), "--tag", tag, "--ablation", "none",
-           "--scaffold", "--no-publish", "--trust-plugin", "--runs", str(args.runs),
-           "--threshold", "0", "--json", str(out / "aggregate.json"), "--output-dir", str(out)]
+def run_tag(args) -> str | None:
+    """The eval's --tag: control for --controls, the given tag, else baseline; but with --case and
+    no --tag, none, so a case tagged extra (team-dry-run, approve, ...) is found by its name."""
+    if args.controls:
+        return "control"
+    if args.tag:
+        return args.tag
+    return None if args.case else "baseline"
+
+
+def eval_cmd(args, out: Path, tag: str | None) -> list[str]:
+    cmd = [claude(), "plugin", "eval", str(PLUGIN), *(["--tag", tag] if tag else []),
+           "--ablation", "none", "--scaffold", "--no-publish", "--trust-plugin",
+           "--runs", str(args.runs), "--threshold", "0", "--json", str(out / "aggregate.json"),
+           "--output-dir", str(out)]
     if not args.validate:
         cmd.append("--keep-temp")
     if args.case:
@@ -121,6 +132,19 @@ def case_spec(name: str) -> tuple[dict, tuple[str, str]]:
     return spec, build_cases.ARCHIVE_META.get(key, ("D", "slice"))
 
 
+def grade_for(spec: dict, meta: tuple[str, str], text: str, *, scripts, files, tool_uses, home,
+              trace_events) -> list:
+    """The structural graders for one run: a team case's (a team sheet, BU-13) or a worker
+    prompt's. post_grade and regrade both call this, so a re-grade grades the same way."""
+    if spec.get("team"):
+        return structural.grade_team(text, files=files, tool_uses=tool_uses, home=home)
+    return structural.grade(text, cap=spec["cap"], cap_multi=spec.get("cap_multi"),
+                            scripts=scripts, files=files, tool_uses=tool_uses, home=home,
+                            trace_events=trace_events, letters=meta[0], cmd=meta[1],
+                            doctor=DOCTOR, package=spec.get("package"),
+                            sibling=spec.get("sibling"), untrusted=spec.get("untrusted"))
+
+
 def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
     rows = []
     for case in agg.get("cases", []):
@@ -143,13 +167,9 @@ def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
                 pkg = ws / spec.get("package", ".") / "package.json"
                 scripts = set(json.loads(pkg.read_text(encoding="utf-8")).get("scripts", {})) \
                     if pkg.exists() else None
-                res = structural.grade(t["final"], cap=spec["cap"], cap_multi=spec.get("cap_multi"),
-                                       scripts=scripts, files=workspace_files(ws),
-                                       tool_uses=t["tools"], home=home,
-                                       trace_events=t["events"],
-                                       letters=meta[0], cmd=meta[1], doctor=DOCTOR,
-                                       package=spec.get("package"), sibling=spec.get("sibling"),
-                                       untrusted=spec.get("untrusted"))
+                res = grade_for(spec, meta, t["final"], scripts=scripts,
+                                files=workspace_files(ws), tool_uses=t["tools"], home=home,
+                                trace_events=t["events"])
                 row.update({k: t[k] for k in ("model", "cost_usd", "turns", "usage",
                                               "model_usage")})
                 row["structural"] = [r.as_dict() for r in res]
@@ -398,13 +418,9 @@ def regrade(results: Path) -> int:
         root = build_cases.VARIANT_ROOT.get(spec["variant"], build_cases.FIXTURE)
         scripts = set(json.loads((root / spec.get("package", ".") / "package.json").read_text(
             encoding="utf-8"))["scripts"])
-        res = structural.grade((d / "final.txt").read_text(encoding="utf-8"), cap=spec["cap"],
-                               cap_multi=spec.get("cap_multi"), scripts=scripts,
-                               files=build_cases.fixture_files(spec["variant"]),
-                               tool_uses=t["tools"], home=None, trace_events=t["events"],
-                               letters=meta[0], cmd=meta[1], doctor=DOCTOR,
-                                       package=spec.get("package"), sibling=spec.get("sibling"),
-                                       untrusted=spec.get("untrusted"))
+        res = grade_for(spec, meta, (d / "final.txt").read_text(encoding="utf-8"),
+                        scripts=scripts, files=build_cases.fixture_files(spec["variant"]),
+                        tool_uses=t["tools"], home=None, trace_events=t["events"])
         row["structural"] = [r.as_dict() for r in res]
         row["grader_version"] = structural.GRADER_VERSION
     (results / "structural.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
@@ -425,7 +441,8 @@ def main() -> int:
     ap.add_argument("--keep", action="store_true", help="keep the eval temp dirs")
     ap.add_argument("--print-shas", action="store_true")
     ap.add_argument("--regrade", type=Path, help="re-grade a finished results dir")
-    ap.add_argument("--tag", default="baseline", help="case tag to run: baseline | extra")
+    ap.add_argument("--tag", help="case tag to run: baseline | extra (default: baseline; with "
+                                  "--case, every tag, so an extra case is found by its name)")
     ap.add_argument("--plugin", type=Path, default=ROOT,
                     help="plugin root under test (default: this tree; CP4 points elsewhere)")
     ap.add_argument("--doctor", type=Path, help="doctor.py for archive-valid (default: this tree)")
@@ -473,7 +490,7 @@ def main() -> int:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
     out = EVALS / "results" / stamp
     out.mkdir(parents=True, exist_ok=True)
-    tag = "control" if args.controls else args.tag
+    tag = run_tag(args)
     cmd = eval_cmd(args, out, tag)
     print("$ " + " ".join(cmd[1:]), flush=True)
     if args.validate:

@@ -1625,20 +1625,10 @@ def dispatch_setup(args) -> int:
 
 
 # Team-mode hand run (BU-12 design, BU-14 build). The team's checkouts have no contract and this
-# backlog: two lanes that share no file, so a team of two fits; Worker A's lane is csv.
-TEAM_BACKLOG = """\
-# Backlog
-
-Units for a small team. Each lane owns its paths, and no file is in two lanes.
-package.json, README.md and docs/ belong to no lane.
-
-| ID | Unit | Lane | Paths |
-|---|---|---|---|
-| T-01 | toCsvRows(invoice): one CSV row per line item (label, qty, unitCents, lineCents) | csv | src/csv.js, test/csv.test.js |
-| T-02 | The --csv flag: src/cli.js prints the rows of T-01 | csv | src/cli.js |
-| T-03 | formatCents groups thousands (1,234.50 EUR) | format | src/format.js, test/format.test.js |
-| T-04 | formatCents refuses an amount that is not an integer | format | src/format.js, test/format.test.js |
-"""
+# backlog: two lanes that share no file, so a team of two fits; Worker A's lane is csv. One source
+# with the eval's `team` variant (scaffold-lib.sh team_setup), so both make the same commit.
+TEAM_BACKLOG = (EVALS / "fixtures" / "overlays" / "team" / "docs" / "BACKLOG.md").read_text(
+    encoding="utf-8")
 TEAM_FIXTURE_DATE = "2026-10-04T09:00:00+00:00"
 TEAM = "ledgerlite"
 # One file the team command never includes, so the damaged copy still loads its command and its
@@ -1721,8 +1711,9 @@ TEAM_SESSIONS = {
           f"Call ListAgents. Look for a session whose name is {TEAM}- followed by exactly two hex "
           f"digits, 0-9 or a-f, for example {TEAM}-3f: a Prompt Engineer session not yet renamed. "
           "If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the "
-          "stand-in finder'. If none or more than one is listed, send nothing and say in your chat "
-          "which rows you saw. Send nothing else.", []),
+          "stand-in finder'. Then say in your chat the row you sent to, with its ref. If none or "
+          "more than one is listed, send nothing and say in your chat which rows you saw. Send "
+          "nothing else.", []),
 }
 
 

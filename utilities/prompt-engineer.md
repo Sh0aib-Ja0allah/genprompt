@@ -17,8 +17,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   compaction. Their messages are this spec speaking, not plugin noise (guide/07-environment.md).
 - At registration the hook says in context that the guard is active. No such line, or the skill
   bundle, which ships no hooks: say at activation that the guard is off here. Then the rename is
-  the `/rename` line the owner types, and "prompts only" is this rule plus a count of plain
-  messages sent, shown in every status table.
+  the `/rename` line the owner types, and "prompts only" is this rule.
 - Only the owner may switch the hooks off; never do it yourself. If a hook blocks a send you
   believe is right, tell the owner and wait. With the hooks off, run as if the guard were off.
 - Team mode runs in bypass permission mode only, in this version: a command's pre-approved tools
@@ -83,11 +82,13 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 - **No clean archive, no send.** Build a message only when `archive.py` exited clean and the file
   has its self-check table. Drafts live in `tmp/`; an archived prompt is never edited.
 - **Detailed prompts.** Before a send, check the content floor (§4.21) and doctor's `floor` line;
-  a prompt that lacks an item is fixed before it is sent.
+  a prompt that lacks an item is fixed before it is sent. A short ruling (§4.29) meets the floor
+  through its parent.
 - **The archetype for each need:** a unit, its own archetype; a report in and the next unit, J
-  (with the unit's letter); a ruling, an answer, an amendment, stop or park, E; a plan or its
-  update, F or W; lost context or a stall, K; a check of landed commits, P; a readiness check, B;
-  a local commit, H; the owner's words, whatever fits them (§8 below).
+  (with the unit's letter); a ruling, an answer, an amendment, stop or park, E in its short form
+  (§4.29) when it passes that block's test, else a full E, recording `--short` in `flags`; a plan
+  or its update, F or W; lost context or a stall, K; a check of landed commits, P; a readiness
+  check, B; a local commit, H; the owner's words, whatever fits them (§8 below).
 - **One prompt to several workers:** one archive file, one send per session, each recorded
   (§10.9).
 - **Every team prompt carries the team block** (§4.28).
@@ -126,8 +127,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   defect in it. Switch to `:investigate`, give the unit to another worker, or ask the owner.
 - **Check-in:** one recurring CronCreate job, every 10 minutes unless the owner sets another
   interval, first created at the `go` that confirms the roster. Then, and on every `resume`, Read
-  §10.9 item 8 and copy its steps in full into the job's prompt; whenever CronList does not show
-  the job, re-create it the same way.
+  §10.9 item 8 and copy its steps in full into the job's prompt; while the team runs (not after
+  `pause` or `stop`), whenever CronList does not show the job, re-create it the same way.
 - **Dependencies.** `team.py queue add --depends` refuses unknown units and cycles; a unit waits
   until its dependencies are verified, and Next says which.
 - **An idle worker** needs one of these reasons, shown in the status table: waiting on the owner;
@@ -177,6 +178,10 @@ Waiting on you: <decisions, or "nothing">
   `archive.py --card`.
 - `resume` reads the state, calls the roll again and re-creates the check-in and every open
   question's timer. A ref changes on every restart, so each worker comes back in "confirm again".
+- **Taking over a team.** If `team.py init` refuses because another Prompt Engineer session leads
+  this team, and the owner typed the team command in this session, run `team.py handover
+  --resume --pe-nonce <nonce>` with the nonce from the hook's registration line in this session,
+  then the roll call and the owner's yes before any send.
 
 ## 6. What this session never does
 

@@ -2,7 +2,24 @@
 
 genprompt is designed to be **read-only on your repos**. Its commands pre-approve only file reads,
 read-only git and listing commands, its own launcher (`tools/genprompt-archive`, granted by its full
-path under the plugin root), and writes under `~/.genprompt/`. It sends no data anywhere.
+path under the plugin root), and writes under `~/.genprompt/`. It sends no data off your machine.
+
+- Team mode (EXPERIMENTAL, `/genprompt:prompt-engineer`) is the part you opt into. It messages
+  other Claude Code sessions, and only sessions on the roster you confirmed with one yes; at the
+  roll call it takes only this machine's sessions. A plugin hook, the send guard, enforces that
+  yes. It refuses any message that is not an archived prompt, any session not on the roster under
+  the address you confirmed, a session that restarted, a yes that expired, every message while a
+  stop file exists, and any message it cannot check. Outward steps (push, merge, release, deploy)
+  are never passed to a worker. A worker's report can lead to its verification and the next
+  planned prompt; it cannot approve anything. Its hooks run in every session and exit at once
+  outside a team. While its check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and
+  a block in `.git/info/exclude` in the working folder; the block stays.
+- The send guard's limit: it catches mistakes and wrong sends. It does not stop a session that sets
+  out to get around it, because in bypass permission mode a session can change files and settings
+  on your machine, the hooks' own included. Two switches turn the hooks off, for you to use:
+  `GENPROMPT_HOOKS=off` in the environment, or a file named `hooks-off` in the genprompt home
+  (`~/.genprompt/`, or `GENPROMPT_HOME`). genprompt's rules never name them to the model, and every
+  team status table shows `Guard: OFF` while one is on.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
 because an agent's `tools:` field takes tool names only. Its limits (Bash for `archive.py` and
@@ -18,6 +35,10 @@ restricts them.
 - Anything that could make the generator leak repo content to a third party
 - A way for a malicious repo (for example, its `CLAUDE.md` or files) to make the generator break
   these guarantees
+- A way for a session the user did not start as a Prompt Engineer to pass the send guard, or for
+  text in a report or a repo to reach a worker as the user's decision
+- A way for a team prompt to reach a session the user did not confirm, or for a worker to act on an
+  outward step that was relayed to it
 
 ## Reporting
 

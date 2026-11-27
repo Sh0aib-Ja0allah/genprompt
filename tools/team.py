@@ -703,13 +703,21 @@ def cmd_init(c: Ctx) -> int:
     say(f"STOP FILE {shown(c.folder / 'STOP', c.home)}  (create it by hand to halt the team)")
     if others:
         say(f"WARN  lanes  another team works on {key}: {', '.join(others)} (the owner said yes)")
-    if mode == "unknown":
-        say("WARN  mode   unknown: team mode needs bypass mode")
-    elif mode != "bypassPermissions":
-        say(f"WARN  mode   team mode is supported in bypass mode only (this session: {mode}); "
-            "it falls back to copy/paste")
+    for ln in mode_warn(mode):
+        say(ln)
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
+
+
+def mode_warn(mode: str) -> list[str]:
+    """The mode line for a registration's permission mode: nothing in bypass mode. init and a
+    takeover (handover --resume --pe-nonce) print the same words (BU-48)."""
+    if mode == "unknown":
+        return ["WARN  mode   unknown: team mode needs bypass mode"]
+    if mode != "bypassPermissions":
+        return [f"WARN  mode   team mode is supported in bypass mode only (this session: {mode}); "
+                "it falls back to copy/paste"]
+    return []
 
 
 # --- roster -------------------------------------------------------------------------------------
@@ -1383,9 +1391,7 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
         lines += [f"Guard: OFF ({guard})", ""]
     stops = stop_files(c.home, c.folder)
     if stops:
-        at = stops[0].stat().st_mtime
-        lines.append(f"STOPPED by the owner's file at {fmt_at(at, tz, today)}: no prompt is sent until it is removed")
-        lines.append("")
+        lines += [stopped_line(stops, tz, today), ""]
     lines += table(["Session", "State", "Doing now", "Since", "Next"], srows) + [""]
     lines += table(["Milestone", "Units left", "Estimated finish", "Basis"], mrows) + [""]
     lines += ["Waiting on you:", *waiting] if waiting else ["Waiting on you: nothing"]
@@ -1412,6 +1418,12 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
     digest = hashlib.sha256(json.dumps([stable, waiting, guard, stopped],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest
+
+
+def stopped_line(stops: list[Path], tz: str, today: str) -> str:
+    """The one STOPPED line, for the tables and for a quiet tick (BU-42), with the file's time."""
+    at = stops[0].stat().st_mtime
+    return f"STOPPED by the owner's file at {fmt_at(at, tz, today)}: no prompt is sent until it is removed"
 
 
 def guard_off(home: Path) -> str | None:
@@ -1457,6 +1469,9 @@ def cmd_status(c: Ctx) -> int:
             guard = guard_off(c.home)
             if guard:                                    # an off guard stays visible (BU-42, N-1)
                 say(f"Guard: OFF ({guard})")
+            stops = stop_files(c.home, c.folder)
+            if stops:                                    # and so does a stop (BU-42, 4m)
+                say(stopped_line(stops, tz, today_of(t_now, tz)))
             say(f"no news since {local_hhmm(lt['ts'], lt['tz'], today_of(t_now, tz))}")
         else:
             for ln in lines:
@@ -2005,6 +2020,9 @@ def cmd_handover(c: Ctx) -> int:
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
+    if reg is not None:                                  # a takeover is told its mode, as init is
+        for ln in mode_warn(reg.get("mode") or "unknown"):
+            say(ln)
     say("RECONFIRM roll call, then the owner's yes, before any send")
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
