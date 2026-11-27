@@ -94,7 +94,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   beta-install and uninstall checks corrected after the beta-channel check (BU-15, BU-17); its
   waiting marks closed once the command, the short ruling and the README landed (BU-15). Every
   owner step names the exact words, the window and the order, and the results table follows the
-  run order (BU-43).
+  run order (BU-43). N9 follows the takeover a new session needs (`handover --resume`, then the
+  roll call and the owner's `go`), N6c expects no registration while the hooks are off, and the
+  finder stand-in's reported row is hand-run item 6's "before" (BU-43).
 - 2026-11-27 · evals/CP10-plan.md (new), evals/realuse/run.py · The 1.5.0 checkpoint plan, its
   rules fixed before any result; nothing run (BU-20). The privacy grep covers the tilde forms of
   the user-level folder (BU-20) and runs as one command, `python evals/realuse/run.py privacy
@@ -108,7 +110,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   Engineer does and never does, the hooks and how to switch them off, a session that comes back,
   pause, resume and stop, what Claude Code writes in your folder, what it costs, uninstalling, the
   optional CLAUDE.md line), a help line, SECURITY's limits of the send guard, and CONTRIBUTING's
-  note on the hooks (BU-18).
+  note on the hooks (BU-18). The hooks text now follows `hooks/run.sh`: in any session a send
+  starts the guard while a team is registered on the machine, or while `GENPROMPT_HOME` is set to
+  a form the shell cannot resolve; and an unanswered question is decided after five minutes or a
+  little more (BU-18).
 
 ## 1.4.1 (date TBD)
 
