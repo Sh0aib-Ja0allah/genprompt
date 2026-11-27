@@ -404,7 +404,7 @@ class TeamKind(unittest.TestCase):
         self.assertEqual(missing, [])
         budget = self.doc.COMMAND_BUDGETS["prompt-engineer"]
         self.assertLessEqual(load, budget)
-        self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.5.0 tag
+        self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned since the 1.5.0 tag
         # The R5 formula, re-derived from the load the row was set on (BU-07 measured the built shim
         # at 37,655 B), never today's load or a later floor: a later release's growth is what the
         # budget is there to catch, so the row moves only by a recorded ruling (Q-4).
