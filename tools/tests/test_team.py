@@ -3,7 +3,9 @@ subcommands, tables and estimates built on them (BU-04). Every write goes to a t
 GENPROMPT_HOME; every team, session and repo name here is made up."""
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -11,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -31,6 +34,37 @@ def load_team(name: str = "team_under_test"):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+_IN_PROCESS: dict = {}
+
+
+def rmtree(path: Path) -> None:
+    """shutil.rmtree that also removes git's read-only object files on Windows."""
+    def writable_then_retry(func, p, _exc):
+        os.chmod(p, 0o700)
+        func(p)
+    shutil.rmtree(path, onerror=writable_then_retry)
+
+
+def run_in_process(home: Path, *argv: str) -> tuple[int, str]:
+    """team.py's main() in this process, returning what run_tool would (exit code, stdout then
+    stderr) without starting Python per call (BU-30). team.py reads the home and the clock from
+    the environment on every call, so nothing is cached between calls. The command line itself
+    stays covered by the subprocess tests (the two writers, the init race, the import probe,
+    UTF-8 stdout, message's stdout/stderr split, usage)."""
+    team = _IN_PROCESS.get("team") or _IN_PROCESS.setdefault("team", load_team("team_in_process"))
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(home)}), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = team.main(list(argv))
+        except SystemExit as exc:                      # what the process would exit with
+            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        except Exception:                              # noqa: BLE001 - a crash is exit 1 + traceback
+            traceback.print_exc()
+            code = 1
+    return code, out.getvalue() + err.getvalue()
 
 
 class TeamCase(unittest.TestCase):
@@ -60,8 +94,7 @@ class TeamCase(unittest.TestCase):
         return p
 
     def t(self, *args: str, team: str = "Orchard") -> tuple[int, str]:
-        return run_tool(TEAM_PY, args[0], "--team", team, "--repo", str(self.repo), *args[1:],
-                        home=self.home)
+        return run_in_process(self.home, args[0], "--team", team, "--repo", str(self.repo), *args[1:])
 
     def init(self, team: str = "Orchard", nonce: str = NONCE) -> tuple[int, str]:
         return self.t("init", "--pe-name", f"{team} : Prompt Engineer", "--pe-nonce", nonce, team=team)
@@ -240,9 +273,15 @@ class TeamGuardContract(TeamCase):
 
 
 WRITER = """
-import importlib.util, io, contextlib, sys
+import importlib.util, io, contextlib, sys, time
 spec = importlib.util.spec_from_file_location("team_writer", sys.argv[1])
 team = importlib.util.module_from_spec(spec); spec.loader.exec_module(team)
+real = team.read_events
+def slow(*a, **k):                     # a slow disk: widens the read-to-write window (BU-26 S-3)
+    out = real(*a, **k)
+    time.sleep(0.02)
+    return out
+team.read_events = slow
 bad = 0
 for i in range(int(sys.argv[3])):
     with contextlib.redirect_stdout(io.StringIO()):
@@ -382,7 +421,7 @@ class TeamUnicode(TeamCase):
         self.assertEqual(code, 0, out)
         name = "Équipe : Worker Ä"
         self.assertEqual(self.t("roster", "add", "--name", name, "--ref", "a1b2c3", team="Équipe")[0], 0)
-        folder = self.home / "teams" / "quipe@shop-api"
+        folder = self.home / "teams" / "equipe@shop-api"
         g = json.loads((folder / "guard.json").read_text(encoding="utf-8"))
         self.assertEqual((g["team"], g["roster"][0]["name"]), ("Équipe", name))
         self.assertIn(name, (folder / "events.jsonl").read_text(encoding="utf-8"))     # literal UTF-8
@@ -454,9 +493,8 @@ class Scenario(TeamCase):
         code, out = run_tool(ROOT / "tools" / "archive.py", str(src), home=self.home)
         return code, f"2026-11-30-slice-{slug}.md"
 
-    def setUp(self):
-        super().setUp()
-        git(self.repo, "init", "-q")
+    def build(self) -> None:
+        git(self.repo, "init", "-q", "--template=")         # no sample hooks: fewer files to copy
         self.base = self.commit("README.md", "base")
         self.at(0)
         self.roll_call()
@@ -468,6 +506,46 @@ class Scenario(TeamCase):
             self.assertEqual(code, 0, out)
         code, self.file = self.archive("login-rate-limit")
         self.assertEqual(code, 0)
+
+    # BU-30: the scenario is built once per run, at one fixed path, and kept as a template; every
+    # test starts from a fresh copy put back at that same path. The archive, the shard, events.jsonl
+    # and guard.json store the repo's absolute path, so a copy anywhere else would point at the
+    # template; at the same path nothing a test reads or writes is shared with another test.
+    @staticmethod
+    def _template() -> dict:
+        if "scenario" not in _IN_PROCESS:
+            base = Path(tempfile.mkdtemp(prefix="team-scenario-"))
+            unittest.addModuleCleanup(rmtree, base)
+            b = Scenario()
+            b.tmp = base / "work-copy"
+            b.home, b.repo = b.tmp / "home", b.tmp / "work" / Scenario.repo_name
+            b.repo.mkdir(parents=True)
+            b.register(NONCE)
+            with mock.patch.dict(os.environ, {"GENPROMPT_TEAM_CLOCK": CLOCK}):
+                b.build()
+            shutil.copytree(b.tmp, base / "template")
+            for f in (base / "template").rglob("*"):         # nothing may point at the template
+                if f.is_file() and ".git" not in f.parts:
+                    text = f.read_text(encoding="utf-8", errors="replace")
+                    assert str(base / "template") not in text and (base / "template").as_posix() not in text, f
+            _IN_PROCESS["scenario"] = {"work": b.tmp, "template": base / "template", "base": b.base,
+                                       "file": b.file}
+        return _IN_PROCESS["scenario"]
+
+    def setUp(self):
+        s = self._template()
+        self.tmp = s["work"]
+        if self.tmp.exists():
+            rmtree(self.tmp)
+        shutil.copytree(s["template"], self.tmp)
+        self.home, self.repo = self.tmp / "home", self.tmp / "work" / self.repo_name
+        self.base, self.file = s["base"], s["file"]
+        self.clock = mock.patch.dict(os.environ, {"GENPROMPT_TEAM_CLOCK": CLOCK})
+        self.clock.start()
+        self.at(0)
+
+    def tearDown(self):
+        self.clock.stop()
 
     def send(self, unit: str = "OR-03", to: str = WA, ref: str = "a1b2c3", result: str = "delivered") -> None:
         code, out = self.t("sent", "--unit", unit, "--to", f"{to} [{ref}]", "--file", self.file, "--result", result)
@@ -764,7 +842,7 @@ class TeamStatus(Scenario):
         self.at(60)
         self.send("OR-04")
         self.t("decide", "ask", "--qid", "Q-02", "--question", "Redis or memory?", "--options",
-               "Redis (Recommended)|In memory", "--recommended", "0", "--timer", "5b1f20c4",
+               "Redis (Recommended)|In memory", "--recommended", "0", "--class", "none", "--timer", "5b1f20c4",
                "--due", "2026-11-30T08:31:00Z")
         self.at(65)
 
@@ -949,7 +1027,8 @@ class TeamPrivacy(Scenario):
         outs = [self.t("status")[1], self.t("queue", "show")[1], self.t("roster", "show")[1],
                 self.t("handover")[1], self.t("sweep", "--dry-run")[1]]
         self.send()
-        outs += [self.t("decide", "ask", "--qid", "Q-1", "--question", "q?", "--options", "a|b")[1],
+        outs += [self.t("decide", "ask", "--qid", "Q-1", "--question", "q?", "--options", "a|b",
+                        "--class", "none")[1],
                  self.t("stop", "--reason", "pause")[1]]
         for out in outs:
             self.assertNotIn(self.home.as_posix(), out)
@@ -996,7 +1075,8 @@ class TeamHandover(Scenario):
 
 class TeamStop(Scenario):
     def test_stop_expires_the_yes_and_lists_cron_deletes(self):
-        self.t("decide", "ask", "--qid", "Q-2", "--question", "q?", "--options", "a|b", "--timer", "5b1f20c4",
+        self.t("decide", "ask", "--qid", "Q-2", "--question", "q?", "--options", "a|b", "--class", "none",
+               "--timer", "5b1f20c4",
                "--due", "2026-11-30T08:31:00Z")
         code, out = self.t("stop", "--reason", "owner")
         self.assertEqual(code, 0, out)
@@ -1011,7 +1091,8 @@ class TeamStop(Scenario):
         self.t("stop", "--reason", "owner")
         code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
         self.assertEqual(code, 3, out)
-        self.t("handover", "--resume")
+        self.register("c0ffee000002")                  # BU-26 N-3: a stopped team resumes on a fresh one
+        self.t("handover", "--resume", "--pe-nonce", "c0ffee000002")
         self.t("roster", "yes", "--names", WA, "--words", "go again")
         code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
         self.assertEqual(code, 0, out)
@@ -1034,6 +1115,25 @@ class TeamSweep(Scenario):
         self.assertEqual(sorted(set(before) - set(after)), ["old-session.json"])
         self.assertTrue(set(after) <= set(before))
 
+    def test_sweep_breaks_a_stale_lock_only_through_the_serialized_break(self):
+        # BU-31 N-2: while another breaker holds events.lock.break, sweep leaves the lock alone;
+        # with the break free it removes the stale lock the same way a writer would.
+        lock, brk = self.folder / "events.lock", self.folder / "events.lock.break"
+        lock.write_text("99999 0\n", encoding="ascii")
+        old = time.time() - 600
+        os.utime(lock, (old, old))
+        brk.write_text("", encoding="ascii")
+        code, out = self.t("sweep")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(lock.exists(), out)
+        self.assertNotIn("stale lock", out)
+        brk.unlink()
+        code, out = self.t("sweep")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(lock.exists(), out)
+        self.assertIn("events.lock  (stale lock)", out)
+        self.assertFalse(brk.exists())
+
 
 class TeamDryRun(Scenario):
     def test_every_subcommand_dry_run_writes_nothing(self):
@@ -1047,12 +1147,160 @@ class TeamDryRun(Scenario):
                  ("message", "--unit", "OR-03", "--to", WA, "--file", self.file),
                  ("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file, "--result", "delivered"),
                  ("report", "--unit", "OR-04", "--from", WA, "--status", "done", "--head", "abc1234"),
-                 ("decide", "ask", "--qid", "Q-9", "--question", "q?", "--options", "a|b"),
+                 ("decide", "ask", "--qid", "Q-9", "--question", "q?", "--options", "a|b", "--class", "none"),
                  ("status", "--tick"), ("handover", "--resume"), ("stop", "--reason", "pause"), ("sweep",)]
         for call in calls:
             code, out = self.t(call[0], *call[1:], "--dry-run")
             self.assertIn(code, (0, 1, 3), (call, out))
         self.assertEqual(snapshot(), before)
+
+
+class TeamOwnerSafety(Scenario):
+    """BU-26, the Reviewer's findings on BU-04: the yes and the timer fail closed."""
+
+    def tick(self, team, minutes: float) -> int:
+        self.at(minutes)
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team, "say", lambda m="": None):
+            return team.main(["status", "--tick", "--team", "Orchard", "--repo", str(self.repo)])
+
+    def states(self) -> set:
+        return {r["state"] for r in self.guard()["roster"]}
+
+    def append_asked(self, qid: str, **cls) -> None:
+        seq = self.events()[-1]["seq"] + 1
+        line = {"v": 1, "seq": seq, "ts": "2026-11-30T08:00:00Z", "tz": "+02:00", "ev": "asked", "by": "pe",
+                "qid": qid, "question": "q?", "options": ["a", "b"], "recommended": 0, "source": "plan",
+                "timer": "-", "due": "-", **cls}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+            h.write(json.dumps(line) + "\n")
+
+    def test_ticks_alone_never_keep_the_yes_alive(self):
+        team = load_team("team_ticks")
+        self.send()
+        for m in range(10, 9 * 60 + 1, 10):                     # the check-in, 54 ticks over 9 h
+            self.assertIn(self.tick(team, m), (0, 1))
+        self.assertEqual(self.states(), {"expired"})
+        self.assertIsNone(self.guard()["yes_until"])
+        expired = [e for e in self.events() if e["ev"] == "yes_expired"]
+        self.assertEqual(len(expired), 1)
+        self.assertEqual(expired[0]["ts"], "2026-11-30T16:10:00Z")   # the first tick past 8 h
+
+    def test_a_send_at_7h_keeps_the_yes_to_15h(self):
+        team = load_team("team_send_7h")
+        self.send()
+        for m in range(10, 7 * 60, 10):
+            self.tick(team, m)
+        self.at(7 * 60)
+        self.send("OR-04")
+        self.assertEqual(self.guard()["yes_until"], "2026-11-30T23:00:00Z")
+        for m in range(7 * 60 + 10, 15 * 60, 10):
+            self.tick(team, m)
+        self.assertEqual(self.states(), {"confirmed"})
+        self.tick(team, 15 * 60 + 10)
+        self.assertEqual(self.states(), {"expired"})
+        self.assertIsNone(self.guard()["yes_until"])
+
+    def test_a_delivered_send_recorded_after_the_yes_ran_out_does_not_revive_it(self):
+        # BU-33 S-1: the yes from T0 lapsed at T0+8h; a send logged at T0+9h, before any call wrote
+        # yes_expired, must not extend it (written into the log, as a racing or older writer would).
+        seq = self.events()[-1]["seq"] + 1
+        line = {"v": 1, "seq": seq, "ts": "2026-11-30T17:00:00Z", "tz": "+02:00", "ev": "sent", "by": "pe",
+                "unit": "OR-03", "to": f"{WA} [a1b2c3]", "file": self.file, "key": "shop-api",
+                "carrier_sha256": "-", "result": "delivered", "msg_id": "-", "base": "-"}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+            h.write(json.dumps(line) + "\n")
+        self.at(9 * 60)
+        code, out = self.t("status")
+        self.assertIn(code, (0, 1), out)
+        self.assertEqual(self.states(), {"expired"})
+        self.assertIsNone(self.guard()["yes_until"])
+
+    def test_sent_delivered_is_refused_once_the_yes_has_ended(self):
+        # BU-33 S-1: `sent --result delivered` after the yes ran out is refused under the lock;
+        # refused, held and copy are still recorded.
+        self.at(9 * 60)
+        code, out = self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file,
+                           "--result", "delivered")
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED the yes has ended; ask the owner again", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "sent"])
+        code, out = self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file,
+                           "--result", "copy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([e["result"] for e in self.events() if e["ev"] == "sent"], ["copy"])
+
+    def test_a_yes_built_before_a_new_ref_is_refused(self):
+        # BU-33 N-1: a `roster seen` with a new ref lands between the yes's read and its write; the
+        # yes must not re-confirm the dead process's old ref.
+        team = load_team("team_stale_yes")
+        real, fired = team.write_events, []
+
+        def seen_first(folder, new, dry, check=None):
+            if not fired and new and new[0][0] == "yes":
+                fired.append(1)
+                real(folder, [("confirm_again", "pe", {"name": WA, "old_ref": "a1b2c3", "new_ref": "fff000",
+                                                       "seen": "listing"})], dry)
+            return real(folder, new, dry, check)
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team, "write_events", seen_first), contextlib.redirect_stdout(out):
+            code = team.main(["roster", "yes", "--team", "Orchard", "--repo", str(self.repo), "--names", WA,
+                              "--words", "go"])
+        self.assertEqual(code, 3, out.getvalue())
+        self.assertIn("changed", out.getvalue())
+        wa = next(r for r in self.guard()["roster"] if r["name"] == WA)
+        self.assertEqual((wa["ref"], wa["state"]), ("fff000", "confirm_again"))
+
+    def test_ask_with_a_class_off_the_list_exits_2(self):
+        code, out = self.t("decide", "ask", "--qid", "Q-5", "--question", "q?", "--options", "a|b",
+                           "--class", "Push")
+        self.assertEqual(code, 2, out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "asked"])
+
+    def test_ask_without_a_class_exits_2(self):
+        code, out = self.t("decide", "ask", "--qid", "Q-6", "--question", "q?", "--options", "a|b")
+        self.assertEqual(code, 2, out)
+        self.assertIn("--class", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "asked"])
+
+    def test_due_refuses_a_class_team_py_did_not_write(self):
+        self.append_asked("Q-7", **{"class": "deployment"})
+        self.append_asked("Q-8")                                 # no class at all
+        for qid in ("Q-7", "Q-8"):
+            code, out = self.t("decide", "due", "--qid", qid)
+            self.assertEqual(code, 3, (qid, out))
+            self.assertIn("no answer means no", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "decided"])
+
+    def test_the_timer_decides_class_none_and_refuses_every_never_auto_class(self):
+        team = load_team("team_classes")
+        for i, cls in enumerate(("none", *team.NEVER_AUTO)):
+            qid = f"Q-{20 + i}"
+            code, out = self.t("decide", "ask", "--qid", qid, "--question", "q?", "--options", "a|b",
+                               "--class", cls)
+            self.assertEqual(code, 0, (cls, out))
+            code, out = self.t("decide", "due", "--qid", qid)
+            self.assertEqual(code, 0 if cls == "none" else 3, (cls, out))
+        decided = [e["qid"] for e in self.events() if e["ev"] == "decided"]
+        self.assertEqual(decided, ["Q-20"])
+
+    def test_resume_after_stop_needs_a_fresh_registration(self):
+        self.assertEqual(self.t("stop", "--reason", "owner")[0], 0)
+        code, out = self.t("handover", "--resume")
+        self.assertEqual(code, 3, out)
+        self.assertIn("fresh registration", out)
+        code, out = self.t("handover", "--resume", "--pe-nonce", NONCE)
+        self.assertEqual(code, 3, out)
+        self.assertIn("fresh registration", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "resume"])
+        self.register("c0ffee000001")
+        code, out = self.t("handover", "--resume", "--pe-nonce", "c0ffee000001")
+        self.assertEqual(code, 0, out)
+        g = self.guard()
+        self.assertFalse(g["stopped"])
+        self.assertEqual(g["pe_nonce"], "c0ffee000001")             # the guard follows the new PE
 
 
 class TeamCli(unittest.TestCase):
@@ -1061,6 +1309,122 @@ class TeamCli(unittest.TestCase):
         self.assertEqual(code, 2, out)
         code, out = run_tool(TEAM_PY)
         self.assertEqual(code, 2, out)
+
+
+INIT_RACE = """
+import importlib.util, io, contextlib, sys, time
+spec = importlib.util.spec_from_file_location("team_init_race", sys.argv[1])
+team = importlib.util.module_from_spec(spec); spec.loader.exec_module(team)
+real = team.read_events
+def slow(*a, **k):
+    out = real(*a, **k)
+    time.sleep(0.3)                    # both PEs read an empty folder before either writes
+    return out
+team.read_events = slow
+with contextlib.redirect_stdout(io.StringIO()):
+    code = team.main(["init", "--team", "Orchard", "--repo", sys.argv[2], "--pe-name", "Orchard : Prompt Engineer",
+                      "--pe-nonce", sys.argv[3]])
+sys.exit(code)
+"""
+
+
+class TeamReviewFixes(TeamCase):
+    """BU-26: the Reviewer's findings on BU-03, each test seen failing on 501cded's code first."""
+
+    def run_main(self, team, *argv: str) -> tuple[int, str]:
+        said = []
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team, "say", lambda m="": said.append(m)):
+            code = team.main(list(argv))
+        return code, "\n".join(said)
+
+    def test_guard_replace_retries_a_permission_error(self):
+        self.roll_call()
+        team = load_team("team_replace_retry")
+        real, calls, opened = os.replace, [], []
+
+        def flaky(src, dst):
+            calls.append(dst)
+            if len(calls) <= 2:
+                raise PermissionError(13, "a reader holds guard.json")
+            return real(src, dst)
+
+        real_open = Path.open
+
+        def spy_open(path, mode="r", *a, **k):
+            if path.name == "guard.json" and any(ch in mode for ch in "wa+"):
+                opened.append(mode)
+            return real_open(path, mode, *a, **k)
+
+        with mock.patch.object(team.os, "replace", flaky), mock.patch.object(Path, "open", spy_open):
+            code, out = self.run_main(team, "roster", "add", "--team", "Orchard", "--repo", str(self.repo),
+                                      "--name", "Orchard : Worker C", "--ref", "c0c0c0")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(opened, [])                                    # never written in place
+        self.assertEqual(self.guard()["seq"], self.events()[-1]["seq"])
+
+    def test_guard_write_failure_fails_closed(self):
+        self.roll_call()
+        old_seq = self.guard()["seq"]
+        team = load_team("team_fail_closed")
+        with mock.patch.object(team.os, "replace", side_effect=PermissionError(13, "held")):
+            code, out = self.run_main(team, "roster", "remove", "--team", "Orchard", "--repo", str(self.repo),
+                                      "--name", WB)
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL  guard  guard.json not rewritten (", out)
+        self.assertIn("the next locked call rebuilds it", out)
+        self.assertEqual(self.guard()["seq"], old_seq)                  # stale, and its seq says so
+        self.assertGreater(self.events()[-1]["seq"], old_seq)
+        self.assertEqual(list(self.folder.glob("*.tmp")), [])
+
+    def test_two_pes_running_init_at_once_one_is_refused(self):
+        self.register("bbbbbbbbbbbb")
+        env = dict(os.environ, GENPROMPT_HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1")
+        procs = [subprocess.Popen([sys.executable, "-c", INIT_RACE, str(TEAM_PY), str(self.repo), nonce], env=env)
+                 for nonce in (NONCE, "bbbbbbbbbbbb")]
+        codes = sorted(p.wait(timeout=120) for p in procs)
+        self.assertEqual(codes, [0, 3])
+        inits = [e for e in self.events() if e["ev"] == "init"]
+        self.assertEqual(len(inits), 1)
+
+    def test_a_line_missing_its_kind_fields_is_damaged_not_a_crash(self):
+        self.roll_call()
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8") as h:
+            h.write('{"v":1,"seq":5,"ts":"2026-11-30T08:00:00Z","tz":"+02:00","ev":"roster","by":"pe"}\n')
+            h.write('{"v":1,"seq":"6","ts":"2026-11-30T08:00:00Z","tz":"+02:00","ev":"tick","by":"tool"}\n')
+        code, out = self.t("roster", "show")
+        self.assertEqual(code, 1, out)
+        self.assertIn("WARN  state  line 5 unreadable, skipped", out)
+        self.assertIn("WARN  state  line 6 unreadable, skipped", out)
+        code, out = self.t("status")
+        self.assertEqual(code, 1, out)
+        self.assertIn("| Session |", out)
+
+    def test_init_refused_when_the_nonces_team_is_stopped(self):
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.t("stop", "--reason", "owner")[0], 0)
+        code, out = self.init()
+        self.assertEqual(code, 3, out)
+        self.assertIn("type the command again", out)
+
+    def test_init_refused_for_an_old_registration_with_no_team(self):
+        reg = self.register("eeeeeeeeeeee")
+        data = json.loads(reg.read_text(encoding="utf-8"))
+        data["registered_at"] = "2026-11-20T08:00:00Z"                  # 10 days before the clock
+        reg.write_text(json.dumps(data), encoding="utf-8")
+        code, out = self.init(nonce="eeeeeeeeeeee")
+        self.assertEqual(code, 3, out)
+        self.assertIn("older than 7 days", out)
+        self.assertFalse(self.folder.exists())
+
+    def test_slug_keeps_accented_letters_and_hashes_lost_ones(self):
+        team = load_team("team_slug")
+        self.assertEqual(team.slugify("Équipe"), "equipe")
+        self.assertEqual(team.slugify("Équipe Été"), "equipe-ete")
+        self.assertRegex(team.slugify("Bjørn"), r"^bj-rn-[0-9a-f]{8}$")     # ø has no ASCII form
+        self.assertNotEqual(team.slugify("Bjørn"), team.slugify("Bjrn"))
+        self.assertRegex(team.slugify("チーム"), r"^team-[0-9a-f]{8}$")
 
 
 class TeamFailedTwice(Scenario):

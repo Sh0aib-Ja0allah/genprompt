@@ -154,13 +154,14 @@ class LocalNotes(unittest.TestCase):
         doc = load_doctor()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for rel in ("docs/x.md", "guide/x.md", "evals/fixtures/app/docs/y.md"):
+            for rel in ("docs/x.md", "guide/x.md", "guide/docs/x.md"):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text("See §99.9 for the rule.\n", encoding="utf-8")
             doc.HOME = root
             scanned = {p.relative_to(root).as_posix() for p in doc.runtime_md()}
         self.assertNotIn("docs/x.md", scanned)
         self.assertIn("guide/x.md", scanned)
+        self.assertIn("guide/docs/x.md", scanned)          # top level only: a nested docs/ is scanned
 
 
 class Separator(unittest.TestCase):

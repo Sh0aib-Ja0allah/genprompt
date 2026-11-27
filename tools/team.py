@@ -38,6 +38,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 EXIT_OK, EXIT_ERRORS, EXIT_INPUT, EXIT_REFUSED, EXIT_BUSY = 0, 1, 2, 3, 4
@@ -47,9 +48,15 @@ EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "ve
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
                "tick", "resume")
 BY = ("pe", "owner", "hook", "tool")
-YES_IDLE_S = 8 * 3600              # ruling 1: the yes ends after 8 h with no team event
+YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
+YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
 REGISTRATION_LIFE_S = 7 * 86400    # ruling 2: a registration lives 7 days, never past stop
 REF_RE = re.compile(r"^[0-9a-f]{6}$")
+TS_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
+# Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
+KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
+               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",)}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
 # Ruling 2 (2026-11-27; the owner: "You decide all but money and sign-in"): the question timer never
@@ -106,8 +113,17 @@ def fenced_block(text: str) -> str | None:
 # --- names, keys, folders, clock ----------------------------------------------------------------
 
 def slugify(team: str) -> str:
-    s = re.sub(r"[^a-z0-9]+", "-", team.lower()).strip("-")
-    return s or "team-" + hashlib.sha256(team.encode("utf-8")).hexdigest()[:8]
+    """ASCII folder name: accents and case fold away ("Équipe" -> "equipe"), so two names that
+    differ only in accents or case share a folder (init's lead check still refuses a second Prompt
+    Engineer there). When a letter has no ASCII form, or nothing is left, a short hash of the name
+    is added, so such a name does not collide with its letters-dropped spelling."""
+    flat = "".join(ch for ch in unicodedata.normalize("NFKD", team) if not unicodedata.combining(ch))
+    s = re.sub(r"[^a-z0-9]+", "-", flat.lower()).strip("-")
+    tag = hashlib.sha256(team.encode("utf-8")).hexdigest()[:8]
+    if not s:
+        return "team-" + tag
+    lost = any(ch.isalnum() and not ch.isascii() for ch in flat)
+    return f"{s}-{tag}" if lost else s
 
 
 def repo_key(repo: str) -> str:
@@ -191,11 +207,27 @@ def read_events(folder: Path) -> tuple[list[dict], list[int]]:
         except ValueError:
             damaged.append(n)
             continue
-        if not isinstance(obj, dict) or any(k not in obj for k in FIXED_KEYS):
+        if not well_formed(obj):
             damaged.append(n)
             continue
         events.append(obj)
     return events, damaged
+
+
+def well_formed(obj) -> bool:
+    """The six fixed keys with their types, and the fields fold() needs for the event's kind."""
+    if not isinstance(obj, dict) or any(k not in obj for k in FIXED_KEYS):
+        return False
+    seq, ts, tz, ev = obj["seq"], obj["ts"], obj["tz"], obj["ev"]
+    if not isinstance(seq, int) or isinstance(seq, bool) or seq < 1 or not isinstance(ev, str):
+        return False
+    if not (isinstance(ts, str) and TS_RE.match(ts) and isinstance(tz, str) and TZ_RE.match(tz)):
+        return False
+    try:
+        epoch(ts)
+    except ValueError:                                 # e.g. month 13
+        return False
+    return all(isinstance(obj.get(k), str) for k in KIND_FIELDS.get(ev, ()))
 
 
 def seq_gaps(events: list[dict]) -> list[int]:
@@ -215,18 +247,34 @@ class Busy(Exception):
     pass
 
 
-def write_events(folder: Path, new: list[tuple[str, str, dict]], dry: bool) -> list[str]:
+class Refused(Exception):
+    """A refusal decided under the lock, from the state as it is when the events would be written."""
+
+
+GUARD_STALE: list[str] = []        # set when guard.json could not be rewritten; main() exits 1
+
+
+def write_events(folder: Path, new: list[tuple[str, str, dict]], dry: bool,
+                 check=None) -> list[str]:
     """Append events under the lock, then rewrite guard.json; returns the lines written. Under
-    --dry-run nothing is locked or written and the lines that would be appended are returned."""
+    --dry-run nothing is locked or written and the lines that would be appended are returned.
+    `check(state)` runs on the log as read under the hold and returns a refusal or None: a refusal
+    decided on a read taken before the lock lets two callers both pass (two PEs running init)."""
     clock = now()
     if dry:
         events, _ = read_events(folder)
+        why = check(fold(events)) if check else None
+        if why:
+            raise Refused(why)
         last = max((e["seq"] for e in events if isinstance(e.get("seq"), int)), default=0)
         return [event_line(last + i + 1, ev, by, f, clock) for i, (ev, by, f) in enumerate(new)]
     folder.mkdir(parents=True, exist_ok=True)
     try:
         with doctor().file_lock(folder / "events.lock", wait=lock_wait()):
             events, _ = read_events(folder)
+            why = check(fold(events)) if check else None
+            if why:
+                raise Refused(why)
             last = max((e["seq"] for e in events if isinstance(e.get("seq"), int)), default=0)
             lines = [event_line(last + i + 1, ev, by, f, clock) for i, (ev, by, f) in enumerate(new)]
             path = folder / "events.jsonl"
@@ -237,18 +285,29 @@ def write_events(folder: Path, new: list[tuple[str, str, dict]], dry: bool) -> l
                     lead = "" if h.read(1) == b"\n" else "\n"     # a torn last line stays alone
             with path.open("a", encoding="utf-8", newline="\n") as h:
                 h.write(lead + "".join(ln + "\n" for ln in lines))
-            events, _ = read_events(folder)
-            write_guard(folder, guard_snapshot(fold(events)))
+            guard_from_log(folder)
             return lines
     except doctor().LockTimeout as exc:
         raise Busy(str(exc)) from exc
 
 
+def guard_from_log(folder: Path) -> None:
+    """Rewrite guard.json from the log (the caller holds the lock). If the replace still fails after
+    its retry, say so and fail closed: guard.json keeps `seq` of the last event it was built from,
+    so a reader that compares it with events.jsonl sees it is behind (the hook's half, BU-06)."""
+    events, _ = read_events(folder)
+    try:
+        write_guard(folder, guard_snapshot(fold(events)))
+    except OSError as exc:
+        GUARD_STALE.append(str(exc))
+        say(f"FAIL  guard  guard.json not rewritten ({exc.strerror or exc}); "
+            "the next locked call rebuilds it")
+
+
 def rebuild_guard(folder: Path) -> None:
     """Rewrite guard.json from the log under the lock (every locked call does it)."""
     with doctor().file_lock(folder / "events.lock", wait=lock_wait()):
-        events, _ = read_events(folder)
-        write_guard(folder, guard_snapshot(fold(events)))
+        guard_from_log(folder)
 
 
 # --- folding the log into state -----------------------------------------------------------------
@@ -256,7 +315,7 @@ def rebuild_guard(folder: Path) -> None:
 def fold(events: list[dict]) -> dict:
     """The team's state from its events, in seq order."""
     st: dict = {"init": None, "registration": None, "roster": {}, "stopped": False, "paused": False,
-                "last_event": None, "seq": 0, "yes_at": None, "units": {}, "order": [],
+                "last_event": None, "seq": 0, "yes_at": None, "last_send": None, "units": {}, "order": [],
                 "questions": {}, "since": {}, "confirm_at": {}, "last_tick": None, "last_tables": None,
                 "events": events}
     for e in sorted(events, key=lambda x: x.get("seq", 0)):
@@ -295,8 +354,17 @@ def fold(events: list[dict]) -> dict:
         elif kind == "stop":
             st["stopped"] = e.get("reason") != "pause"
             st["paused"] = e.get("reason") == "pause"
+        elif kind == "sent":
+            # A send extends the yes only while the yes is in force (BU-33 S-1): one recorded after
+            # it lapsed, before any call wrote yes_expired, must not revive it without the owner.
+            marks = [epoch(ts) for ts in (st["yes_at"], st["last_send"]) if ts]
+            if (e.get("result") in YES_SEND_RESULTS and st["yes_at"]
+                    and epoch(e["ts"]) <= max(marks) + YES_IDLE_S):
+                st["last_send"] = e["ts"]
         elif kind == "resume":
             st["stopped"] = st["paused"] = False
+            if st["init"] and isinstance(e.get("nonce"), str) and e["nonce"]:
+                st["init"] = dict(st["init"], pe_nonce=e["nonce"])     # the guard follows the new PE
             for r in st["roster"].values():
                 if r.get("state") in ("confirmed", "expired"):
                     r["state"] = "confirm_again"
@@ -362,11 +430,13 @@ def _fold_work(st: dict, e: dict) -> None:
 
 
 def yes_until(st: dict) -> str | None:
-    """Ruling 1: the yes ends 8 h after the last team event (and at stop and closeout)."""
+    """Ruling 1 (§10.9 item 2): the yes ends 8 h after the later of the owner's last yes and the
+    last delivered send, and at stop and closeout. No other event extends it: the check-in's ticks
+    would otherwise keep it alive forever."""
     if st["stopped"] or not any(r.get("state") == "confirmed" for r in st["roster"].values()):
         return None
-    last = st["last_event"]
-    return iso(epoch(last["ts"]) + YES_IDLE_S) if last else None
+    marks = [epoch(ts) for ts in (st["yes_at"], st["last_send"]) if ts]
+    return iso(max(marks) + YES_IDLE_S) if marks else None
 
 
 def guard_snapshot(st: dict) -> dict:
@@ -487,8 +557,8 @@ class Ctx:
             return False
         return True
 
-    def write(self, new: list[tuple[str, str, dict]]) -> list[str]:
-        return write_events(self.folder, new, self.dry)
+    def write(self, new: list[tuple[str, str, dict]], check=None) -> list[str]:
+        return write_events(self.folder, new, self.dry, check)
 
 
 # --- init ---------------------------------------------------------------------------------------
@@ -509,6 +579,39 @@ def other_active_teams(home: Path, key: str, own: Path) -> list[str]:
     return out
 
 
+def nonce_teams(home: Path, nonce: str) -> list[tuple[str, dict]]:
+    """(team name, state) of every team whose current Prompt Engineer is this registration."""
+    root = teams_root(home)
+    if not root.is_dir():
+        return []
+    out = []
+    for d in sorted(root.glob("*@*")):
+        if d.is_dir():
+            st = fold(read_events(d)[0])
+            if st["init"] and st["init"].get("pe_nonce") == nonce:
+                out.append((st["init"].get("team") or d.name, st))
+    return out
+
+
+def stale_registration(home: Path, nonce: str, reg: dict) -> str | None:
+    """Ruling 2, literally: "a registration lives 7 days, never past stop". Shared by init and
+    handover --resume. A `registered_at` that is missing or unreadable is not aged."""
+    led = nonce_teams(home, nonce)
+    for name, st in led:
+        if st["stopped"]:
+            return (f"team {name} stopped, and a registration never outlives stop: type the command "
+                    "again for a fresh registration")
+    reg_ts = reg.get("registered_at")
+    try:
+        age = now()[0] - epoch(reg_ts) if isinstance(reg_ts, str) else None
+    except ValueError:
+        age = None
+    if not led and age is not None and age > REGISTRATION_LIFE_S:
+        return (f"this registration ({reg_ts}) is older than 7 days and leads no team: type the "
+                "command again for a fresh registration")
+    return None
+
+
 def cmd_init(c: Ctx) -> int:
     a = c.args
     key, slug = repo_key(c.repo), slugify(c.team)
@@ -520,12 +623,25 @@ def cmd_init(c: Ctx) -> int:
         say("REFUSED no Prompt Engineer registration has this nonce: the hook registers a session "
             "when the owner types the command")
         return EXIT_REFUSED
-    init = c.st["init"]
-    last = c.st["last_event"]
-    if (init and init.get("pe_nonce") != a.pe_nonce and not c.st["stopped"] and last
-            and now()[0] - epoch(last["ts"]) < REGISTRATION_LIFE_S):
-        say(f"REFUSED team {c.team} on {key} is led by another Prompt Engineer session (since "
-            f"{local_hhmm(init['ts'], init['tz'])}); run handover there, or stop it first")
+    why = stale_registration(c.home, a.pe_nonce, reg)
+    if why:
+        say(f"REFUSED {why}")
+        return EXIT_REFUSED
+
+    def refusal(st: dict) -> str | None:
+        init, last = st["init"], st["last_event"]
+        if init and init.get("pe_nonce") == a.pe_nonce and st["stopped"]:
+            return (f"team {c.team} stopped, and a registration never outlives stop: type the command "
+                    "again for a fresh registration")
+        if (init and init.get("pe_nonce") != a.pe_nonce and not st["stopped"] and last
+                and now()[0] - epoch(last["ts"]) < REGISTRATION_LIFE_S):
+            return (f"team {c.team} on {key} is led by another Prompt Engineer session (since "
+                    f"{local_hhmm(init['ts'], init['tz'])}); run handover there, or stop it first")
+        return None
+
+    why = refusal(c.st)
+    if why:
+        say(f"REFUSED {why}")
         return EXIT_REFUSED
     others = other_active_teams(c.home, key, c.folder)
     if others and not a.other_team_ok:
@@ -544,7 +660,7 @@ def cmd_init(c: Ctx) -> int:
            ("registration", "hook", {"nonce": a.pe_nonce, "registered_at": reg.get("registered_at", "-"),
                                      "mode": mode})]
     try:
-        lines = c.write(new)
+        lines = c.write(new, check=refusal)
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
@@ -581,6 +697,7 @@ def cmd_roster(c: Ctx) -> int:
         return rc
     name = a.name
     new: list[tuple[str, str, dict]] = []
+    check = None                                       # a refusal re-decided under the lock
     if a.action == "add":
         if not a.ref or not REF_RE.match(a.ref):
             say(f"FAIL  input  --ref must be the 6-hex ref ListAgents shows (got {a.ref!r})")
@@ -639,6 +756,19 @@ def cmd_roster(c: Ctx) -> int:
                                      "until": iso(t_now + YES_IDLE_S)}))
         msg = "\n".join(f"ROSTER    {n}: {roster[n].get('state')} -> confirmed [{roster[n].get('ref')}]"
                         for n in names)
+        built = {n: (roster[n].get("ref"), roster[n].get("state")) for n in names}
+
+        def check(st: dict) -> str | None:
+            if st["stopped"]:
+                return "the team is stopped: run handover --resume first"
+            # BU-33 N-1: the addresses were built from the roster read before the lock; a `roster
+            # seen` (a new ref) since then must not let this yes confirm a dead process's old ref.
+            moved = [n for n in names if (st["roster"].get(n, {}).get("ref"),
+                                          st["roster"].get(n, {}).get("state")) != built[n]]
+            if moved:
+                return (f"the roster changed since this yes was built ({', '.join(moved)}): show the "
+                        "roster again and ask the owner for the new refs")
+            return None
     elif a.action == "unreachable":
         if name not in roster:
             say(f"FAIL  input  {name} is not on the roster")
@@ -655,7 +785,7 @@ def cmd_roster(c: Ctx) -> int:
     else:                                              # argparse limits the choices
         return EXIT_INPUT
     try:
-        lines = c.write(new)
+        lines = c.write(new, check)
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
@@ -828,8 +958,9 @@ def blocker(st: dict, u: dict) -> str | None:
 
 
 def never_decided(q: dict) -> bool:
-    """Ruling 2: the timer never decides a question of a class in NEVER_AUTO, whatever its source."""
-    return q.get("class", "none") in NEVER_AUTO
+    """Ruling 2: the timer decides only a question of class exactly "none"; a class in NEVER_AUTO,
+    an unknown one or none at all waits for the owner, because no answer means no."""
+    return q.get("class") != "none"
 
 
 def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
@@ -1235,8 +1366,17 @@ def cmd_sent(c: Ctx) -> int:
     if a.result == "refused" and a.error.strip().startswith("No agent named"):
         new.append(("unreachable", "pe", {"name": m["name"], "ref": m["ref"], "how": "send-refused",
                                           "error": first_error_line(a.error)}))
+
+    def yes_ended(st: dict) -> str | None:
+        # BU-33 S-1, decided under the lock: a yes_expired or stop written after this call's read
+        # must not slip past. refused, held and copy are still recorded.
+        if a.result not in YES_SEND_RESULTS:
+            return None
+        until = yes_until(st)
+        return "the yes has ended; ask the owner again" if until is None or epoch(until) < now()[0] else None
+
     try:
-        lines = c.write(new)
+        lines = c.write(new, yes_ended)
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
@@ -1352,6 +1492,7 @@ def cmd_decide(c: Ctx) -> int:
     t_now, tz = now()
     if a.action == "ask":
         options = [o.strip() for o in (a.options or "").split("|") if o.strip()]
+        # --class has no default: a forgotten one must not fail toward the timer (BU-26 N-1).
         if (not a.qid or not a.question or len(options) < 2 or not SOURCE_RE.match(a.source or "")
                 or a.cls not in CLASSES or not 0 <= a.recommended < len(options)):
             say("FAIL  input  ask needs --qid, --question, 2+ --options (a|b), --recommended <index>, "
@@ -1407,7 +1548,8 @@ def cmd_decide(c: Ctx) -> int:
         say(f"ALREADY   {a.qid} answered by {who} at {local_hhmm(d['ts'], d['tz'], today_of(t_now, tz))}")
         return EXIT_OK
     if never_decided(q):
-        say(f"REFUSED {a.qid} is never decided for the owner (class: {q['class']}); no answer means no")
+        say(f"REFUSED {a.qid} is never decided for the owner (class: {q.get('class', 'missing')}); "
+            "no answer means no")
         return EXIT_REFUSED
     try:
         lines = c.write([("decided", "pe", {"qid": a.qid, "choice": q["recommended"], "words": "-"})])
@@ -1451,10 +1593,18 @@ def cmd_handover(c: Ctx) -> int:
     if not a.resume:
         return EXIT_OK
     reg = None
+    if st["stopped"] and not a.pe_nonce:
+        say("REFUSED the team stopped, and a registration never outlives stop: type the command "
+            "again for a fresh registration, then resume with its --pe-nonce")
+        return EXIT_REFUSED
     if a.pe_nonce:
         reg = find_registration(c.home, a.pe_nonce)[1]
         if reg is None:
             say("REFUSED no Prompt Engineer registration has this nonce")
+            return EXIT_REFUSED
+        why = stale_registration(c.home, a.pe_nonce, reg)
+        if why:
+            say(f"REFUSED {why}")
             return EXIT_REFUSED
     reconfirm = [r["name"] for r in st["roster"].values() if r.get("state") in ("confirmed", "expired")]
     new = [("resume", "pe", {"nonce": a.pe_nonce or init["pe_nonce"], "reconfirm": reconfirm})]
@@ -1527,11 +1677,16 @@ def cmd_sweep(c: Ctx) -> int:
             why = "no team, registered over 7 days ago"
         if old:
             gone.append((p, why))
+    # A stale events.lock is broken through doctor's serialized, text-checked break, never by a
+    # plain unlink: a second, unserialized breaker could delete the next holder's lock (BU-31 N-2).
     lock = c.folder / "events.lock"
-    if lock.exists() and time.time() - lock.stat().st_mtime > doctor().LOCK_STALE_S:
-        gone.append((lock, "stale lock"))
+    stale_lock = lock.exists() and time.time() - lock.stat().st_mtime > doctor().LOCK_STALE_S
     if c.dry:
         say("DRY RUN: nothing written")
+        if stale_lock:
+            say(f"would break  {shown(lock, c.home)}  (stale lock)")
+    elif stale_lock and doctor().FileLock(lock, warn=lambda msg: None).break_stale():
+        say(f"DELETED   {shown(lock, c.home)}  (stale lock)")
     for p, why in gone:
         if c.dry:
             say(f"would delete  {shown(p, c.home)}  ({why})")
@@ -1559,7 +1714,7 @@ def cmd_sweep(c: Ctx) -> int:
                 say(f"BUSY  {exc}")
                 return EXIT_BUSY
             say(f"REPAIRED  {len(bad)} damaged line(s) moved to {shown(c.folder / 'events.damaged.jsonl', c.home)}")
-    if not gone and not (a.repair and c.damaged):
+    if not gone and not stale_lock and not (a.repair and c.damaged):
         say("SWEEP     nothing to do")
     return rc
 
@@ -1641,7 +1796,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--options", default="")
     s.add_argument("--recommended", type=int, default=0)
     s.add_argument("--source", default="plan")
-    s.add_argument("--class", dest="cls", default="none")
+    s.add_argument("--class", dest="cls", default="")     # required on ask, checked there
     s.add_argument("--timer", default="")
     s.add_argument("--due", default="")
     s.add_argument("--choice", type=int, default=-1)
@@ -1675,8 +1830,14 @@ def main(argv: list[str]) -> int:
     if args.cmd == "roster" and args.action not in ("show", "yes") and not args.name:
         say("FAIL  input  --name is required")
         return EXIT_INPUT
+    GUARD_STALE.clear()
     c = Ctx(args)
-    return COMMANDS[args.cmd](c)
+    try:
+        rc = COMMANDS[args.cmd](c)
+    except Refused as exc:
+        say(f"REFUSED {exc}")
+        return EXIT_REFUSED
+    return EXIT_ERRORS if GUARD_STALE and rc == EXIT_OK else rc
 
 
 if __name__ == "__main__":

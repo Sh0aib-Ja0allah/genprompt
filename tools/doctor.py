@@ -1488,14 +1488,70 @@ class LockTimeout(Exception):
 
 class FileLock:
     """Exclusive-create lock file (team-tool design 1.6; measured on Windows: 0 lost updates).
-    The holder writes `<pid> <time>`; leaving the `with` block unlinks it, also on an exception.
-    FileExistsError and PermissionError both mean busy, because Windows raises PermissionError
-    while the holder is deleting the lock. A lock older than `stale` seconds is a crashed holder's:
-    it is broken and `warn` (default: one stderr line) is told."""
+    The holder writes `<pid> <time>`; leaving the `with` block unlinks it, also on an exception,
+    but only while the file still holds what this holder wrote. FileExistsError and PermissionError
+    both mean busy, because Windows raises PermissionError while the holder is deleting the lock.
+    A lock older than `stale` seconds is a crashed holder's. Breakers take `<lock>.break` one at a
+    time and re-check the age under it, so two waiters never both break and both hold (BU-25 B-1);
+    `warn` (default: one stderr line) is told of each break."""
 
     def __init__(self, lock: Path, wait: float = LOCK_WAIT_S, stale: float = LOCK_STALE_S, warn=None):
         self.lock, self.wait, self.stale = Path(lock), wait, stale
         self.warn = warn or (lambda msg: sys.stderr.write(msg + "\n"))
+        self.token = ""
+
+    def _age(self, now: float) -> float | None:
+        try:
+            return now - self.lock.stat().st_mtime
+        except OSError:
+            return None                                # gone: try to create it again
+
+    def _text(self) -> str | None:
+        try:
+            return self.lock.read_text(encoding="ascii", errors="replace")
+        except OSError:
+            return None
+
+    def break_stale(self) -> bool:
+        """Remove the lock if it is stale, through the same serialized, text-checked break the
+        writers use (team.py's sweep calls this; BU-31 N-2). True when it was removed."""
+        import time
+        age = self._age(time.time())
+        return age is not None and age > self.stale and self._break_stale()
+
+    def _break_stale(self) -> bool:
+        """True when the stale lock was removed. One breaker at a time; the age is re-read under
+        the break token, so a lock someone just broke and re-took is never removed again. The
+        text read with the age must still be there at the unlink (BU-31 N-1): a live holder past
+        the limit may let go and the next holder take the lock between the two."""
+        import time
+        brk = self.lock.with_name(self.lock.name + ".break")
+        try:
+            os.close(os.open(str(brk), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except (FileExistsError, PermissionError):
+            try:                                       # a breaker that crashed holding the token
+                if time.time() - brk.stat().st_mtime > self.stale:
+                    brk.unlink()
+            except OSError:
+                pass
+            return False
+        try:
+            seen = self._text()
+            age = self._age(time.time())
+            if age is None:
+                return True
+            if age <= self.stale or seen is None or self._text() != seen:
+                return False
+            self.lock.unlink()
+            self.warn(f"WARN  lock  broke a stale lock ({age:.0f} s old): {self.lock.name}")
+            return True
+        except OSError:
+            return False                               # cannot remove it: wait, then time out
+        finally:
+            try:
+                brk.unlink()
+            except OSError:
+                pass
 
     def __enter__(self) -> Path:
         import time
@@ -1504,31 +1560,30 @@ class FileLock:
         while True:
             try:
                 fd = os.open(str(self.lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except (FileExistsError, PermissionError):
-                try:
-                    age = time.time() - self.lock.stat().st_mtime
-                except OSError:
-                    age = 0.0
-                if age > self.stale:
-                    try:
-                        self.lock.unlink()
-                        self.warn(f"WARN  lock  broke a stale lock ({age:.0f} s old): {self.lock.name}")
-                    except OSError:
-                        pass
+            except (FileExistsError, PermissionError) as exc:
+                age = self._age(time.time())
+                if age is not None and age > self.stale and self._break_stale():
                     continue
                 if time.monotonic() >= deadline:
+                    if not self.lock.exists():
+                        raise LockTimeout(f"cannot create {self.lock.name} ({exc.strerror or exc}); "
+                                          f"nothing written") from exc
                     raise LockTimeout(f"{self.lock.name} stayed busy for {self.wait:g} s; nothing written")
                 time.sleep(LOCK_RETRY_S)
                 continue
+            # pid and time for a reader, plus random bytes: time.time() ticks every 15.6 ms on
+            # Windows, so two holders in one process could otherwise write the same token.
+            self.token = f"{os.getpid()} {time.time():.6f} {os.urandom(8).hex()}\n"
             try:
-                os.write(fd, f"{os.getpid()} {time.time():.3f}\n".encode("ascii"))
+                os.write(fd, self.token.encode("ascii"))
             finally:
                 os.close(fd)
             return self.lock
 
     def __exit__(self, *exc) -> bool:
         try:
-            self.lock.unlink()
+            if self.lock.read_text(encoding="ascii") == self.token:     # still ours (BU-25 N-1)
+                self.lock.unlink()
         except OSError:
             pass
         return False
