@@ -65,8 +65,8 @@ Confirm which files you read, then resolve the target and ask me what prompt I w
   |---|---|
   | Understand | `:onboard :audit :review :security` |
   | Decide | `:plan :design :approve` |
-  | Build | `:slice :roadmap :fix :redesign :greenfield :kickoff :test :perf :upgrade :cleanup :hotfix :docs` |
-  | Ship | `:commit :release` |
+  | Build | `:slice :roadmap :fix :redesign :greenfield :prototype :kickoff :test :perf :upgrade :cleanup :hotfix :docs` |
+  | Ship | `:commit :release :feedback :sync` |
   | Continue | `:next :resume` |
   | Utilities | `:help :history :doctor :profile :learn` |
 
