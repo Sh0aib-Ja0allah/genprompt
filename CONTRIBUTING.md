@@ -20,6 +20,7 @@ cd genprompt
 python tools/build_shims.py
 python tools/doctor.py --suite       # must report 0 ERROR
 claude plugin validate .
+(cd tools && python g6.py)           # all six gates at once, as CI runs them (local runs)
 claude --plugin-dir .                # try your copy without installing it
 ```
 

@@ -20,7 +20,9 @@ from _util import ROOT  # noqa: E402
 
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "tools" / "tests" / "fixtures" / "team"
-SH = shutil.which("sh") or shutil.which("bash")
+# GENPROMPT_TEST_SH runs the suite under another shell, e.g. dash, which is Ubuntu's sh (CI).
+SH = os.environ.get("GENPROMPT_TEST_SH") or shutil.which("sh") or shutil.which("bash")
+WINDOWS = os.name == "nt"
 FENCE = "`" * 3
 ARCHIVE_NAME = "2026-11-27-fix-demo-unit.md"
 
@@ -326,6 +328,62 @@ class Hooks(unittest.TestCase):
         rc, out, _ = self.run_hook("UserPromptSubmit", {"session_id": "s-x", "prompt": "/genprompt:prompt-engineer"})
         self.assertEqual(out, "")
         self.assertFalse((self.reg_dir / "s-x.json").exists())
+
+    # --- BU-46: run.sh looks under every home Python might use -------------------------------
+    def apart(self) -> tuple[Path, Path]:
+        """HOME and USERPROFILE set apart (made-up folders); returns (sh's home, Python's home):
+        on Windows Python's Path.home() and `~` read USERPROFILE, elsewhere HOME."""
+        self.sh_user, self.py_user = self.tmp / "sh-user", self.tmp / "py-user"
+        self.sh_user.mkdir()
+        self.py_user.mkdir()
+        return self.sh_user, (self.py_user if WINDOWS else self.sh_user)
+
+    def send_as(self, home: Path | None, user_sh: Path, user_py: Path, message: str = "plain text", **env):
+        gp = {} if home is None else {"GENPROMPT_HOME": str(home)}
+        e = dict(HOME=str(user_sh), USERPROFILE=str(user_py), **gp, **env)
+        if home is None and "GENPROMPT_HOME" not in env:
+            e["GENPROMPT_HOME"] = ""                         # unset as far as both rules go
+        return self.send(message, **e)
+
+    def register_in(self, home: Path, sid: str = "s-pe"):
+        self.reg_dir = home / "teams" / "_registry"
+        self.register(sid)
+
+    @unittest.skipUnless(WINDOWS, "Python reads USERPROFILE only on Windows")
+    def test_a_registry_under_python_home_reaches_python_when_home_differs(self):
+        # The fail-open case: gp_hook.py registered under USERPROFILE's home; sh looked only under
+        # $HOME's, saw nothing and let the send through with no interpreter.
+        sh_user, py_user = self.apart()
+        self.register_in(py_user / ".genprompt")
+        self.assert_denied(self.send_as(None, sh_user, self.py_user),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    def test_a_blank_genprompt_home_resolves_as_doctor_does(self):
+        self.register_in(self.user / ".genprompt")              # doctor strips "  ", then defaults
+        self.assert_denied(self.send_as(None, self.user, self.user, GENPROMPT_HOME="  "),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    def test_a_tilde_genprompt_home_resolves_as_doctor_does(self):
+        self.register_in(self.user / "gp-tilde")                # doctor expands ~ to the user's home
+        self.assert_denied(self.send_as(None, self.user, self.user, GENPROMPT_HOME="~/gp-tilde"),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    @unittest.skipUnless(WINDOWS, "HOME and USERPROFILE name one home elsewhere")
+    def test_hooks_off_under_the_other_home_is_not_honoured(self):
+        sh_user, py_user = self.apart()
+        (sh_user / ".genprompt").mkdir()
+        (sh_user / ".genprompt" / "hooks-off").write_text("", encoding="utf-8")
+        self.register_in(py_user / ".genprompt")
+        self.assert_denied(self.send_as(None, sh_user, self.py_user),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    @unittest.skipUnless(WINDOWS, "HOME and USERPROFILE name one home elsewhere")
+    def test_hooks_off_under_python_home_is_honoured_by_python(self):
+        # sh sees two homes, so it leaves the switch to Python (team.guard_off on Python's home).
+        sh_user, py_user = self.apart()
+        self.register_in(py_user / ".genprompt")
+        (py_user / ".genprompt" / "hooks-off").write_text("", encoding="utf-8")
+        self.assertEqual(self.send_as(None, sh_user, self.py_user), (0, "", ""))
 
     def test_guard_retries_permission_error_then_fails_closed(self):
         gp = load("gp_hook_retry_test", HOOKS / "gp_hook.py")
