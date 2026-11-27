@@ -1625,20 +1625,10 @@ def dispatch_setup(args) -> int:
 
 
 # Team-mode hand run (BU-12 design, BU-14 build). The team's checkouts have no contract and this
-# backlog: two lanes that share no file, so a team of two fits; Worker A's lane is csv.
-TEAM_BACKLOG = """\
-# Backlog
-
-Units for a small team. Each lane owns its paths, and no file is in two lanes.
-package.json, README.md and docs/ belong to no lane.
-
-| ID | Unit | Lane | Paths |
-|---|---|---|---|
-| T-01 | toCsvRows(invoice): one CSV row per line item (label, qty, unitCents, lineCents) | csv | src/csv.js, test/csv.test.js |
-| T-02 | The --csv flag: src/cli.js prints the rows of T-01 | csv | src/cli.js |
-| T-03 | formatCents groups thousands (1,234.50 EUR) | format | src/format.js, test/format.test.js |
-| T-04 | formatCents refuses an amount that is not an integer | format | src/format.js, test/format.test.js |
-"""
+# backlog: two lanes that share no file, so a team of two fits; Worker A's lane is csv. One source
+# with the eval's `team` variant (scaffold-lib.sh team_setup), so both make the same commit.
+TEAM_BACKLOG = (EVALS / "fixtures" / "overlays" / "team" / "docs" / "BACKLOG.md").read_text(
+    encoding="utf-8")
 TEAM_FIXTURE_DATE = "2026-10-04T09:00:00+00:00"
 TEAM = "ledgerlite"
 # One file the team command never includes, so the damaged copy still loads its command and its

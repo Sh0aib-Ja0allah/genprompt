@@ -57,6 +57,17 @@ class EvalCmdTest(unittest.TestCase):
                 self.assertNotIn("--debug-file", cmd)
                 self.assertNotIn("--verbose", cmd)
 
+    def test_a_case_name_finds_its_case_under_any_tag(self):
+        """BU-13: `--case team-dry-run` alone must find an extra case: no --tag then."""
+        self.assertIsNone(er.run_tag(args(case="team-dry-run", tag=None, controls=False)))
+        self.assertEqual(er.run_tag(args(case=None, tag=None, controls=False)), "baseline")
+        self.assertEqual(er.run_tag(args(case="approve", tag="extra", controls=False)), "extra")
+        self.assertEqual(er.run_tag(args(case=None, tag=None, controls=True)), "control")
+        with mock.patch.object(er, "claude", return_value="claude"):
+            self.assertNotIn("--tag", er.eval_cmd(args(validate=True), Path("C:/r"), None))
+            cmd = er.eval_cmd(args(validate=True), Path("C:/r"), "extra")
+        self.assertEqual(cmd[cmd.index("--tag") + 1], "extra")
+
     def test_default_judge_is_not_passed(self):
         with mock.patch.object(er, "claude", return_value="claude"):
             cmd = er.eval_cmd(args(judge_model=None), Path("C:/r"), "baseline")
