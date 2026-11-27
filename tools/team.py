@@ -671,13 +671,21 @@ def cmd_init(c: Ctx) -> int:
     say(f"STOP FILE {shown(c.folder / 'STOP', c.home)}  (create it by hand to halt the team)")
     if others:
         say(f"WARN  lanes  another team works on {key}: {', '.join(others)} (the owner said yes)")
-    if mode == "unknown":
-        say("WARN  mode   unknown: team mode needs bypass mode")
-    elif mode != "bypassPermissions":
-        say(f"WARN  mode   team mode is supported in bypass mode only (this session: {mode}); "
-            "it falls back to copy/paste")
+    for ln in mode_warn(mode):
+        say(ln)
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
+
+
+def mode_warn(mode: str) -> list[str]:
+    """The mode line for a registration's permission mode: nothing in bypass mode. init and a
+    takeover (handover --resume --pe-nonce) print the same words (BU-48)."""
+    if mode == "unknown":
+        return ["WARN  mode   unknown: team mode needs bypass mode"]
+    if mode != "bypassPermissions":
+        return [f"WARN  mode   team mode is supported in bypass mode only (this session: {mode}); "
+                "it falls back to copy/paste"]
+    return []
 
 
 # --- roster -------------------------------------------------------------------------------------
@@ -1645,6 +1653,9 @@ def cmd_handover(c: Ctx) -> int:
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
+    if reg is not None:                                  # a takeover is told its mode, as init is
+        for ln in mode_warn(reg.get("mode") or "unknown"):
+            say(ln)
     say("RECONFIRM roll call, then the owner's yes, before any send")
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK

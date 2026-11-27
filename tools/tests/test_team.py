@@ -1073,6 +1073,27 @@ class TeamHandover(Scenario):
         self.assertEqual(code, 0, out)
         self.assertEqual({r["state"] for r in self.guard()["roster"]}, {"confirm_again"})
 
+    def test_a_takeover_in_a_non_bypass_session_is_told_its_mode(self):
+        # BU-48 (the Reviewer's N6c/N9 trace): a live team led by nonce A, a confirmed roster;
+        # registration B in mode default. init refuses B; the takeover goes through handover.
+        self.register("bbbbbbbbbbbb", mode="default")
+        before = (self.folder / "events.jsonl").read_bytes()
+        code, out = self.init(nonce="bbbbbbbbbbbb")
+        self.assertEqual(code, 3, out)
+        self.assertIn("is led by another Prompt Engineer session", out)
+        self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)
+        code, out = self.t("handover", "--resume", "--pe-nonce", "bbbbbbbbbbbb")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WARN  mode   team mode is supported in bypass mode only (this session: default); "
+                      "it falls back to copy/paste", out)
+        self.assertIn("RECONFIRM roll call, then the owner's yes, before any send", out)
+        resume, reg = self.events()[-2:]
+        self.assertEqual((resume["ev"], resume["nonce"]), ("resume", "bbbbbbbbbbbb"))
+        self.assertEqual((reg["ev"], reg["mode"]), ("registration", "default"))
+        g = self.guard()
+        self.assertEqual(g["pe_nonce"], "bbbbbbbbbbbb")
+        self.assertEqual({r["state"] for r in g["roster"]}, {"confirm_again"})
+
 
 class TeamStop(Scenario):
     def test_stop_expires_the_yes_and_lists_cron_deletes(self):
