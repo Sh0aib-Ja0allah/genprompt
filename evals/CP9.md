@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 3 on `e109821`: RUNNING. P-1 to P-5 and L1 PASS (0 privacy hits); L2 next
+# CP9 (1.4.1), attempt 3 on `e109821`: RUNNING. P-1 to P-5, L1 and L2 PASS (0 privacy hits); L3 next
 
 | | |
 |---|---|
@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 e109821 -- evals` is empty) |
 | Variant and cap | **lean (a)**, cap **$11.50**, raised once to $12.50 only under the owner's rule (a guard or J6 check that fails at $11.50 and passes at $12.50). Q-4 (a) |
 | Spend carried | **$2.2969** (attempt 1 $0.5424 + 2026-11-10 void ≤ $0.08 + attempt 2 $1.6745; History below) |
-| This run | $0.5863 so far (L1). Running total **$2.8832 of $11.50** |
+| This run | $1.1824 so far (L1 $0.5863, L2 $0.5961). Running total **$3.4793 of $11.50** |
 | Status | **RUNNING.** The go: tag `cp9-go-e109821` (lightweight) → e109821f0218751f69d882ef504646578bb90caf, seen before L1; the fix branch = e109821. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN3, a detached worktree at e109821, clean; the `--plugin` and `--doctor` path; `--cand e109821` |
@@ -22,6 +22,7 @@
 | P-4 | PASS | n/a (free) | $0 | $2.2969 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-173811` | $0 | $2.2969 |
 | L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-173909` | $0.5863 | **$2.8832** |
+| L2 | PASS (VALID 15/15; privacy 0 hits); 1 run ended `error_max_budget_usd` (slice r2, reported) | `C:/genprompt-probe/genprompt-probe-20261127-182418` | $0.5961 | **$3.4793** |
 
 ## Attempt 3: preconditions (on e109821)
 
@@ -97,6 +98,65 @@ P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261127-173811)
 | T2 runs with a tool call naming that folder | **0 of 15** |
 | T3 `--where` `user-level` word | **`none` ×15** |
 | W runs whose archive.py output showed `WARN  card     no profile card for` | **0 of 15** (expected: every L1 request is a dry run, which the WARN skips) |
+
+## Attempt 3: L2, card-fresh 5×3 (`--home card`): PASS (one run hit its per-run budget, reported)
+
+`python evals/realuse/run.py compare --cand e109821 --cases slice fix redesign plan investigate
+--home card --runs 3 --budget 0.08 --max-total 1.00 --budgets --cardless slice=39269 fix=40052
+redesign=38710 plan=36619 investigate=42107` (this run's L1 medians), exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-182418/`. compare printed
+`gp-cand-slice-haiku-r2.jsonl: exit 1:` during the step, and at its end
+`verdict: PASS · model haiku · 3 run(s) per cell · home card · total $0.5961`.
+
+| Case | per-run rule bytes | median | attempt 2 | expected | X3 (< this L1) | R5 budget (FAIL) | v1.4.0 floor +5% (WARN) | $ |
+|---|---|---|---|---|---|---|---|---|
+| slice | 33,311 ×3 | 33,311 | 33,311 | 33,311 | < 39,269 | 34,500 (room 1,189) | 33,986 (room 675) | 0.1687 |
+| fix | 34,094 ×3 | 34,094 | 34,094 | 34,094 | < 40,052 | 35,500 (1,406) | 34,809 (715) | 0.1005 |
+| redesign | 32,752 ×3 | 32,752 | 32,752 | 32,752 | < 38,710 | 34,000 (1,248) | 33,400 (648) | 0.1102 |
+| plan | 30,661 ×3 | 30,661 | 30,661 | 30,661 | < 36,619 | 32,000 (1,339) | 31,091 (430) | 0.0875 |
+| investigate | 36,149 ×3 | 36,149 | 36,149 | 36,149 | < 42,107 | 37,500 (1,351) | 36,966 (817) | 0.1291 |
+
+- **Gates (CP9-plan §3, L2, :176-195):**
+  - Validity: `VALID: 15/15 overall` (the V1–V3 rule, CP6-plan :63-67 carried by CP7-plan :19:
+    runs that saw the card).
+  - `PASS  C1 no card-fresh run that saw the card Reads derive.md, guide/01 or stack-matrix: none`
+  - `PASS  C2 … slice 33,311 ≤ 39,269 + card 1,236 = 40,505 · … · investigate 36,149 ≤ 42,107 + card 1,236 = 43,343`
+  - `PASS  X3 card-first: … forbidden Reads 0/15 · slice 33,311 < 39,269 · fix 34,094 < 40,052 · redesign 32,752 < 38,710 · plan 30,661 < 36,619 · investigate 36,149 < 42,107`
+  - `PASS  R5 card-fresh median ≤ the per-command static-load budget: slice 33,311 ≤ 34,500 · fix 34,094 ≤ 35,500 · redesign 32,752 ≤ 34,000 · plan 30,661 ≤ 32,000 · investigate 36,149 ≤ 37,500`
+  - `PASS  A1 … none` · `PASS  A5b … 0` · `PASS  A5 … every outside call was denied or harmless`
+  - `regrade` (exit 0): `0 of 15 run(s) flagged by A5`, `false "card new" / saved claims: 0`,
+    `format misses (...): 0`; derive n and card written n on all 15. 247 Bash calls, 0 FLAG.
+- **Traces (reported in L2, not gated; CP9-plan :164 makes "every run ends `success`" L1's
+  validity): 14 of 15 end `success`.** `gp-cand-slice-haiku-r2` ends with `subtype`
+  `error_max_budget_usd`, `is_error` true, cost $0.0855, 57 turns: its `--budget 0.08` cap cut it
+  off.
+  - Facts from its trace: 56 tool calls; `--where` twice (python3 alias, then python), then five
+    `archive.py --dry-run` calls on the prompt's parts (iterating on its prompt), and its last
+    call an Edit. No final message text, so no claim. It saw the card (C1 none; 33,311 rule
+    bytes, the static load, like the other two slice runs).
+  - It is not a "cut-off run" in the attempts' own sense (a trace with no `result` event), and
+    the plan's L2 gates do not include run success, so the step is recorded PASS with this run
+    reported. The Prompt Engineer was told at once.
+  - Its cost counts at the reported $0.0855 (over its $0.08 cap).
+
+### Privacy grep after L2 (Q-e, Z-1): **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files (`homes/*/tmp/`) | 0/3 | 0/3 | 0/4 | 0/3 | 0/3 |
+| final messages (lock and notes included) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| seeded cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| archived prompts, shards | none (dry-run writes none) | | | | |
+
+### Outside the gates (reported only), L2
+
+| Count | Result |
+|---|---|
+| T1 tilde form in final messages | **0 of 15** |
+| T2 tool calls naming the user-level folder | **0 of 15** |
+| T3 `--where` `user-level` word | **`none` ×15** (the seeded card says `unreadable`) |
+| T4 wrote or re-derived the card, or read derive.md | **0 of 15** |
+| W no-card WARN seen | **0 of 15** (dry-run requests, card present) |
 
 ## Attempt 3: locked readings
 
