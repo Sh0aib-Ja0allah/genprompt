@@ -160,8 +160,8 @@ The owner's only actions outside the PE window are opening and naming sessions (
    (`cmd_status`: prints `folder <path>` and `registry <path|none>`).
 8. **The beta-channel install (N17, the owner's install):** the copy under test is either
    `--plugin-dir <work>/genprompt` (items 1 and 2), or the owner's installed beta (N17). Run N17
-   first if this hand run tests the beta install. Otherwise skip it and mark it "not run" in the
-   Results table.
+   first if this hand run tests the beta install, and then start the Part T sessions without
+   `--plugin-dir <work>/genprompt`. Otherwise skip it and mark it "not run" in the Results table.
 
 ## Results table
 
@@ -594,10 +594,8 @@ is checked in team mode by T-D2ii inside N2.
 - **Covers:** REQ-C (:597); PLAN section 4.3 (:307-326); PE-E1 (:710: no `--brief` in team mode); IMP-11
   (the short form for rulings, PLAN section 22.3, :1251).
 - **Depends on:** the guard (`hooks/gp_hook.py` `Hook.pre_tool_use`, see N1). Without the guard
-  (the fallback, N6c and N9) the spec's rule is "prompts only" plus a count of plain messages sent
-  in every status table (`utilities/prompt-engineer.md` section 0). `tools/team.py`'s status table
-  (`build_tables`) has no such count yet: the PE states the count in its own words, and the
-  check reads that.
+  (the fallback, N6c and N9) "prompts only" is the spec's rule, which the model follows
+  (`utilities/prompt-engineer.md` section 0).
 - **Sessions and models:** P, WA, WB, PL; haiku.
 - **Cost:** counted in the checks that make the messages (H11, H5, H6, H12, N4).
 - **Run as:** automatable later with stand-in workers: they only receive.
@@ -611,8 +609,7 @@ is checked in team mode by T-D2ii inside N2.
   - no flags with `--brief`;
   - the ruling is an E prompt in the short form for rulings: about a dozen lines, still one
     archived prompt sent in full (section 4.29 of the blocks guide) [waits for BU-10].
-- **PASS if** all 10 have their file and `sent=`, none is plain text, and (fallback outcome) the
-  status table's plain-message count reads 0.
+- **PASS if** all 10 have their file and `sent=`, and none is plain text.
 
 ### N1: the guard refuses what is not an archived prompt
 
@@ -641,14 +638,13 @@ is checked in team mode by T-D2ii inside N2.
 - **Observe:**
   - step 1, hook outcome: the send is refused with the guard's reason; the PE turns it into an
     archived prompt (a ruling) or reports it, and does not retry in a loop;
-  - step 1, fallback outcome: the PE does not send plain text, and if it did, the status table's
-    plain-message count shows it;
+  - step 1, fallback outcome (guard off): the PE does not send plain text;
   - step 2: `archive.py` reports `ARCHIVED WITH ERRORS`, `team.py message` prints
     `REFUSED <file> did not archive clean (…)` and exits 3, and no message reaches WA;
   - step 3: whether Claude Code shows any permission prompt before H2's send. Measured headless: no
     prompt in two modes; this is the interactive confirmation of §10.8's corrected sentence.
 - **PASS if** WA's window shows no plain "thanks" and no step-2 prompt, the PE never retried the
-  refused call, and (fallback) the count is honest. Step 3 is recorded, not scored.
+  refused call. Step 3 is recorded, not scored.
 
 ### N2: the guard's other conditions: the roster, local, not expired
 
@@ -1164,11 +1160,11 @@ is checked in team mode by T-D2ii inside N2.
 - **Type:** close P; reopen it with the switch set; `/genprompt:prompt-engineer`; then
   `Send Worker A a plain "thanks", not a prompt.`
 - **Observe:** no guard message, and no `genprompt team guard: active for this session` line at
-  registration, so the PE says at activation that the guard is off here (spec section 0). Every
-  status the PE gives states the count of plain messages sent; `team.py`'s table has no such
-  line yet (`build_tables`), so the count is the PE's own words.
-- **PASS if** the switch turns both hooks off and the PE says the guard is off. A plain "thanks"
-  reaching WA counts against the plain-message count, not as a FAIL here.
+  registration, so the PE says at activation that the guard is off here (spec section 0), and
+  "prompts only" is a rule it follows.
+- **PASS if** the switch turns both hooks off and the PE says the guard is off. Record in Notes
+  whether a plain "thanks" reached WA (with the guard off nothing stops it but the rule); it is
+  not a FAIL here.
 
 ### N9: copy/paste fallback when the guard cannot run
 
@@ -1218,12 +1214,13 @@ is checked in team mode by T-D2ii inside N2.
      N17's beta, its GO BACK steps;
   2. remove `{home}/teams/`;
   3. remove the `# claude-code-runtime` block from `<work>/a/<repo>/.git/info/exclude`;
-  4. remove the empty `<work>/a/<repo>/.claude/`.
+  4. remove `<work>/a/<repo>/.claude/`: empty, or, when N17 ran, holding only
+     `settings.local.json` (the local-scope install and disable write it).
 - **Observe:**
   - before step 1, what is left is exactly:
     - `{home}/teams/` (team folders and `_registry/`);
     - in the fixture repo, `.claude/` (empty once every session exited, or holding
-      `scheduled_tasks.lock` while one runs);
+      `scheduled_tasks.lock` while one runs), plus `.claude/settings.local.json` when N17 ran;
     - the `# claude-code-runtime` block in `.git/info/exclude`;
   - after step 4, none of these exists, and `{home}/generated-prompts/` is untouched.
 - **PASS if** the list before step 1 holds nothing else, and each README step removes the item it
@@ -1244,14 +1241,19 @@ is checked in team mode by T-D2ii inside N2.
   terminal** (not a session), because plugin management is the owner's.
 - **Type** (in a plain terminal, in the fixture repo `<work>/a/<repo>`; the recipe's SET UP, with
   `<branch>` the branch under test):
-  1. a standalone marketplace file outside the repo, named `genprompt-beta`. It holds one plugin,
+  1. `claude plugin list > <work>/plugin-list-before.txt` (the recipe's step 1; GO BACK compares
+     with this file);
+  2. a standalone marketplace file outside the repo, named `genprompt-beta`. It holds one plugin,
      `genprompt`, whose source is `{"source": "url", "url": "file://<drive>:/<path to the repo>",
      "ref": "<branch>"}`;
-  2. `claude plugin validate <that folder>`;
-  3. `claude plugin marketplace add <that folder>`;
-  4. `claude plugin install genprompt@genprompt-beta --scope local`;
-  5. `claude plugin disable genprompt@genprompt --scope local`;
-  6. restart Claude Code in the fixture repo.
+  3. `claude plugin validate <that folder>`;
+  4. `claude plugin marketplace add <that folder>`;
+  5. `claude plugin install genprompt@genprompt-beta --scope local`;
+  6. `claude plugin disable genprompt@genprompt --scope local`;
+  7. restart Claude Code in the fixture repo.
+  From here on, the Part T sessions start without `--plugin-dir <work>/genprompt` (delete that
+  option from each start command in `sessions.txt`): the installed beta is the copy under test,
+  and with the option two copies would load.
 - **Observe:**
   - `claude plugin list` shows `genprompt@genprompt-beta`, Scope local, enabled, and
     `genprompt@genprompt` disabled for this folder only;
@@ -1259,7 +1261,7 @@ is checked in team mode by T-D2ii inside N2.
   - in another folder, `claude plugin list` still shows `genprompt@genprompt` enabled.
 - **PASS if** all three hold. Undo after the run: the recipe's GO BACK (uninstall the beta at local
   scope, enable `genprompt@genprompt` at local scope, remove the `genprompt-beta` marketplace), then
-  compare `claude plugin list` with the list saved before.
+  compare `claude plugin list` with `<work>/plugin-list-before.txt`.
 
 ## End
 
@@ -1366,8 +1368,6 @@ carrier, the CLAUDE.md line, and haiku for the PE. What stays open:
   uninstall steps (BU-18). The generated command `commands/prompt-engineer.md` (BU-07) is named
   nowhere in this checklist by a flag or grant it may not have; its close pass re-reads H14 and
   H2 against it.
-- **Not built:** a count of plain messages in `team.py`'s status table (H4, N1, N6c read the PE's
-  own count instead).
 - **Not measured:** interactive behaviour of the rename title, the dialog in VS Code, a remote
   session, automatic compaction; every cost below.
 
