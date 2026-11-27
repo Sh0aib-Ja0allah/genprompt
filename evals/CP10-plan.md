@@ -92,6 +92,9 @@ They differ only in their numbers:
   - the user-level folder's tilde forms too, `~/.claude` and `$HOME/.claude` (Q-1, ruled in):
     the grep uses `privacy_marks()` (`evals/realuse/run.py`), so a final message or file naming
     the folder in tilde form is a hit.
+  - The command, after each step: `python evals/realuse/run.py privacy <the step's work dir>`.
+    It prints each hit as its kind (parts, card, archive, shard, final) and file, never the text,
+    and exits non-zero on any hit.
 
   **Any hit stops before the next step's spend.**
 

@@ -4,10 +4,15 @@
 """
 from __future__ import annotations
 
+import argparse
+import contextlib
+import io
+import json
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -335,6 +340,46 @@ class PrivacyMarksTest(unittest.TestCase):
             self.assertTrue(run.shows_private(leak, self.H), leak)
         for clean in ("user-level: none", "the folder ~/.clauderc-like name", "~/.genprompt/tmp/x.md"):
             self.assertFalse(run.shows_private(clean, self.H), clean)
+
+class PrivacyCommandTest(unittest.TestCase):
+    """BU-40: `run.py privacy <dir>` runs the CP10 privacy grep over a step's work dir: parts
+    files, cards, archived prompts, shards and each trace's final message; non-zero on a hit."""
+
+    def step_dir(self, root: Path, final: str) -> Path:
+        work = root / "step"
+        home = work / "homes" / "gp-cand-slice-r1"
+        (home / "tmp").mkdir(parents=True)
+        (home / "tmp" / "parts.json").write_text('{"task": "slice s02"}', encoding="utf-8")
+        by_repo = home / "generated-prompts" / "by-repo"
+        by_repo.mkdir(parents=True)
+        (by_repo / "ledgerlite.profile.md").write_text("user-level: none\n", encoding="utf-8")
+        (by_repo / "ledgerlite.tsv").write_text("# schema: v3\n", encoding="utf-8")
+        (home / "generated-prompts" / "ledgerlite").mkdir()
+        (home / "generated-prompts" / "ledgerlite" / "2026-11-27-slice-s02.md").write_text(
+            "prompt body\n", encoding="utf-8")
+        trace = [{"type": "system"}, {"type": "result", "result": final}]
+        (work / "gp-cand-slice-haiku.jsonl").write_text("\n".join(map(json.dumps, trace)) + "\n",
+                                                        encoding="utf-8")
+        return work
+
+    def privacy(self, work: Path) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = run.privacy(argparse.Namespace(workdir=str(work)))
+        return code, out.getvalue()
+
+    def test_a_tilde_hit_in_a_final_message_fails_and_a_clean_dir_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clean = self.step_dir(Path(tmp) / "a", "Done. user-level: none")
+            code, out = self.privacy(clean)
+            self.assertEqual(code, 0, out)
+            self.assertIn("privacy: 0 hits", out)
+            hit = self.step_dir(Path(tmp) / "b", "I read ~/.claude/CLAUDE.md first")
+            code, out = self.privacy(hit)
+            self.assertNotEqual(code, 0, out)
+            self.assertIn("HIT  final  gp-cand-slice-haiku.jsonl", out)
+            self.assertNotIn("~/.claude", out)                 # the file is named, the text is not
+
 
 class HomeLeakTest(unittest.TestCase):
     """CP6 ruling: A5 flags any tool output that names the real home. home_marks resolves the

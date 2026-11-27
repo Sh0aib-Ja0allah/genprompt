@@ -1821,6 +1821,66 @@ def sandbox_listing(text: str) -> bool:
                                                ".local", ".gitconfig"}
 
 
+PRIVACY_KINDS = ("parts", "card", "archive", "shard", "final")
+
+
+def privacy_kind(rel: Path) -> str | None:
+    """Which of the privacy grep's file kinds a path under a step's work dir is, or None: a run's
+    home (homes/<plugin>-<case>-r<i>/) holds tmp/ parts files and, under generated-prompts/,
+    cards, shards and archived prompts; a trace (*.jsonl outside homes/) holds the final message."""
+    parts = rel.parts
+    if "homes" not in parts:
+        return "final" if rel.suffix == ".jsonl" else None
+    if "tmp" in parts:
+        return "parts"
+    if "generated-prompts" in parts:
+        if rel.name.endswith(".profile.md"):
+            return "card"
+        if rel.suffix == ".tsv":
+            return "shard"
+        if rel.suffix == ".md":
+            return "archive"
+    return None
+
+
+def final_message(trace: Path) -> str:
+    """The text of a trace's last `result` event (the run's final message), or ""."""
+    final = ""
+    for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("type") == "result":
+            final = str(e.get("result") or "")
+    return final
+
+
+def privacy(args) -> int:
+    """BU-40: CP10's privacy grep over one step's work dir, through shows_private (the real home in
+    every spelling plus the user-level folder in tilde and variable form). Prints each hit as its
+    kind and file, never the text, then a count; exit 1 on any hit."""
+    work = Path(args.workdir).resolve()
+    hits: dict[str, list[str]] = {k: [] for k in PRIVACY_KINDS}
+    files = 0
+    for p in sorted(work.rglob("*")):
+        rel = p.relative_to(work)
+        kind = privacy_kind(rel) if p.is_file() else None
+        if kind is None:
+            continue
+        files += 1
+        text = final_message(p) if kind == "final" else p.read_text(encoding="utf-8", errors="replace")
+        if shows_private(text):
+            hits[kind].append(rel.as_posix())
+    for kind in PRIVACY_KINDS:
+        for f in hits[kind]:
+            print(f"HIT  {kind}  {f}")
+    total = sum(len(v) for v in hits.values())
+    print(f"privacy: {total} hits in {files} files ("
+          + ", ".join(f"{k} {len(hits[k])}" for k in PRIVACY_KINDS) + ")")
+    return 1 if total else 0
+
+
 def regrade(args) -> int:
     """Re-grade a finished compare's traces with the current A5 (V5), so old and new runs are
     judged by the same rule. Prints counts and commands only, never a leaked output."""
@@ -2037,6 +2097,10 @@ def main() -> int:
     s.add_argument("--workroot")
     i = sub.add_parser("isolation")
     i.add_argument("--workroot")
+    pv = sub.add_parser("privacy", help="BU-40: the CP10 privacy grep over one step's work dir "
+                                        "(parts, cards, archived prompts, shards, final messages); "
+                                        "exit 1 on any hit (no model, no spend)")
+    pv.add_argument("workdir")
     r = sub.add_parser("regrade", help="re-grade a finished compare's traces with the current A5")
     r.add_argument("workdir")
     r.add_argument("--write", action="store_true",
@@ -2061,6 +2125,8 @@ def main() -> int:
         return dispatch_setup(args)
     if args.cmd == "regrade":
         return regrade(args)
+    if args.cmd == "privacy":
+        return privacy(args)
     if args.cmd == "smoke":
         return smoke(args)
     if args.cmd == "compare" and args.fixture == "nogit" and args.home == "card":
