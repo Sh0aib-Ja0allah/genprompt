@@ -378,6 +378,20 @@ class TwoLetterLabels(unittest.TestCase):
         finally:
             s.REPORT_LETTERS = saved
 
+    def test_stuck_block_letters_split_on_plus(self):
+        text = StuckBlockTest.LEAN
+        saved = s.CODE_LETTERS
+        try:
+            s.CODE_LETTERS = {"AA"}
+            self.assertNotEqual(s.check_stuck_block(text, letters="AA"), [])
+            self.assertEqual(s.check_stuck_block(text, letters="A"), [])
+            self.assertNotEqual(s.check_stuck_block(text, letters="J+AA"), [])
+            s.CODE_LETTERS = {"A"}                     # the A in AA is not taken alone
+            self.assertEqual(s.check_stuck_block(text, letters="AA"), [])
+            self.assertNotEqual(s.check_stuck_block(text, letters="J+A"), [])
+        finally:
+            s.CODE_LETTERS = saved
+
 
 class NewCasesTest(unittest.TestCase):
     """IMP-04 (1.5.0): approve, review, audit and next-plain, and their negative controls."""

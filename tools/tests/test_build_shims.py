@@ -702,7 +702,7 @@ class BuildShims(unittest.TestCase):
         caps_labels = ("READ FULLY:", "STOP AND INSERT THIS BEFORE PART", "WHAT THIS REPO IS:",
                        "⚠ NEVER RUN:", "DO:")
         found = []
-        for p in sorted((ROOT / "archetypes").glob("[A-X]-*.md")) + [ROOT / "guide" / "03-blocks.md"]:
+        for p in archetype_files(ROOT / "archetypes") + [ROOT / "guide" / "03-blocks.md"]:
             on = False
             for n, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
                 if ln.startswith("```"):
@@ -731,7 +731,7 @@ class BuildShims(unittest.TestCase):
 
     def test_no_generator_jargon_in_templates(self):
         # IMP-18 (1.7.0): generator vocabulary and undefined phases never reach a worker prompt
-        for p in sorted((ROOT / "archetypes").glob("[A-X]-*.md")):
+        for p in archetype_files(ROOT / "archetypes"):
             text = p.read_text(encoding="utf-8")
             tpl = text[text.index("## Template"):] if "## Template" in text else ""
             for slip in ("(lock:", "(§4.9 shape)", "Phase 4 approval gate"):
