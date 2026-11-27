@@ -224,6 +224,49 @@ class ToolsHonourTheOverride(unittest.TestCase):
                 self.assertEqual(code, 0, out)
                 self.assertEqual(out.splitlines()[-1], "card none")
 
+    # Review S-3 and the home-wide repo (1.4.1): with ~/.claude under git, or the home itself a
+    # git work tree, the walk-up found that `.git` and keyed a card by `.claude` or the user name.
+    # The user home and ~/.claude are never a project, with or without git (fake homes only).
+    def test_where_keeps_card_none_for_a_git_tracked_user_home(self):
+        home = self.tmp / "gp-home"
+
+        def fake_user(name: str) -> Path:
+            user = self.tmp / name
+            user.mkdir()
+            return user
+
+        def where_card(user: Path, cwd: Path) -> str:
+            code, out = run_where(home, user, cwd=cwd)
+            self.assertEqual(code, 0, out)
+            return out.splitlines()[-1]
+
+        # (1) ~/.claude is its own git repo: cwd = ~/.claude and a folder inside it
+        user = fake_user("user-claude-git")
+        claude_dir = user / ".claude"
+        (claude_dir / ".git").mkdir(parents=True)
+        (claude_dir / "plugins").mkdir()
+        for cwd in (claude_dir, claude_dir / "plugins"):
+            with self.subTest(case=1, cwd=cwd.name):
+                self.assertEqual(where_card(user, cwd), "card none")
+        # (2) the home is a git work tree: cwd = the home and cwd = ~/.claude
+        user = fake_user("user-home-git")
+        (user / ".git").mkdir()
+        (user / ".claude").mkdir()
+        for cwd in (user, user / ".claude"):
+            with self.subTest(case=2, cwd=cwd.name):
+                self.assertEqual(where_card(user, cwd), "card none")
+        # (3) the home is a git work tree: cwd = ~/notes walks up to the home itself
+        notes = user / "notes"
+        notes.mkdir()
+        with self.subTest(case=3, cwd="notes"):
+            self.assertEqual(where_card(user, notes), "card none")
+        # (4) control: a project in its own repo under a git-tracked home keeps its card line
+        app = user / "code" / "app"
+        (app / ".git").mkdir(parents=True)
+        card = home / "generated-prompts" / "by-repo" / "app.profile.md"
+        with self.subTest(case=4, cwd="app"):
+            self.assertEqual(where_card(user, app), f"card {card.as_posix()} (absent)")
+
     def test_where_takes_no_other_argument(self):
         code, out = run_tool(TOOLS / "archive.py", "--where", str(self.src), home=self.tmp / "h")
         self.assertEqual(code, 2, out)

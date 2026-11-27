@@ -245,22 +245,30 @@ def cwd_card(home: Path, cwd: Path | None = None) -> str:
     way, because --card writes no-git cards too (1.4.1, CP9 L4: `card none` there sent runs past
     derive.md and the card). A cwd inside the genprompt root or home, the user's own home, the
     user's ~/.claude or anything in it, or a no-git folder with no manifest prints `card none`
-    (PROTOCOL Step 1 rule 3). The ~/.claude test compares paths only, before any file in the cwd
-    is looked at, because the user-level folder is never probed (1.4.1)."""
+    (PROTOCOL Step 1 rule 3). Two path-only tests guard the user's own folders, with or without
+    git (1.4.1, review S-3): the cwd is tested first, before any `.git` is looked for, so the
+    walk-up never stats ~/.claude/.git and the user-level folder is never probed; and a repo the
+    walk-up finds at the home itself (a home-wide repo) or at ~/.claude is never a project, so
+    no card is keyed by the user name or `.claude`. A repo of its own below the home still is."""
     here = (cwd or Path.cwd()).resolve()
+    user = doctor.user_home()
+    user = user.resolve() if user is not None else None
+
+    def users_own(p: Path) -> bool:
+        if user is None:
+            return False
+        user_claude = user / ".claude"
+        return p == user or p == user_claude or user_claude in p.parents
+
+    if users_own(here):
+        return "card none"
     top = next((d for d in (here, *here.parents) if (d / ".git").exists()), None)
     root = Path(__file__).resolve().parents[1]
     if top is None:
-        user = doctor.user_home()
-        if user is not None:
-            user = user.resolve()
-            user_claude = user / ".claude"
-            if here == user or here == user_claude or user_claude in here.parents:
-                return "card none"
         if not project_folder(here):
             return "card none"
         top = here
-    if any(top == x or x in top.parents for x in (root, home.resolve())):
+    if users_own(top) or any(top == x or x in top.parents for x in (root, home.resolve())):
         return "card none"
     key = re.sub(r"[_ ]", "-", top.name.lower())
     card = home / "generated-prompts" / "by-repo" / f"{key}.profile.md"
