@@ -119,15 +119,21 @@ class ArchiveWriter(unittest.TestCase):
         self.assertIn("row          2026-10-07 | D | s02-lint-pass", out)
         self.assertEqual(list(self.home.iterdir()), [])
 
-    def test_lint_failure_still_writes_then_exits_1(self):
-        # write first, then validate: a printed prompt must never be missing from the archive
+    def test_fail_refuses_before_writing_and_keeps_the_parts_file(self):
+        # IMP-02 (1.6.0): the checks run on the composed text first; a FAIL writes nothing, and the
+        # parts file, which holds the whole prompt, stays where it is
         bad = BODY.split("| # | Item |")[0]                    # no self-check table
-        code, out = self.run_archive(parts(body=bad))
-        self.assertEqual(code, 1, out)
+        src = self.home.parent / f"{self.home.name}-kept.json"
+        src.write_text(json.dumps(parts(body=bad)), encoding="utf-8")
+        self.addCleanup(src.unlink)
+        code, out = run_tool(ARCHIVE_PY, str(src), home=self.home)
+        self.assertEqual(code, 4, out)
         self.assertIn("FAIL  self-check", out)
-        self.assertIn("ARCHIVED WITH ERRORS", out)
-        self.assertTrue(self.file.exists())
-        self.assertEqual(len(self.data_rows()), 1)
+        self.assertIn("NOT ARCHIVED: 1 check(s) FAILED", out)
+        self.assertNotIn("ARCHIVED WITH ERRORS", out)
+        self.assertFalse(self.file.exists())
+        self.assertFalse(self.shard.exists())
+        self.assertTrue(src.exists())
 
     def test_warnings_alone_archive_with_exit_0(self):
         code, out = self.run_archive(parts(body=BODY.replace("Start with CHECKPOINT A now.", "Thanks.")))
@@ -135,15 +141,19 @@ class ArchiveWriter(unittest.TestCase):
         self.assertIn("WARN  terminal-imperative", out)
         self.assertIn("(1 warning(s))", out)
 
-    def test_replace_fixes_a_flagged_file_in_place(self):
+    def test_a_refused_run_needs_no_replace(self):
+        # IMP-02: a refusal wrote nothing, so the fixed re-run is a plain run, and --replace keeps
+        # its one job (rewriting a file this turn archived)
         bad = BODY.split("| # | Item |")[0]
-        self.assertEqual(self.run_archive(parts(body=bad))[0], 1)
-        code, out = self.run_archive(parts(task="Slice S02, fixed"), "--replace")
+        self.assertEqual(self.run_archive(parts(body=bad))[0], 4)
+        code, out = self.run_archive(parts(task="Slice S02, fixed"))
         self.assertEqual(code, 0, out)
-        self.assertIn("(replaced)", out)
         self.assertEqual(self.file.read_text(encoding="utf-8"), PASS_FILE.read_text(encoding="utf-8"))
         self.assertEqual(self.data_rows(), ["2026-10-07 | D | s02-lint-pass | 2026-10-07-slice-s02-lint-pass.md | "
                                             "Slice S02, fixed"])
+        code, out = self.run_archive(parts(task="Slice S02, again"), "--replace")
+        self.assertEqual(code, 0, out)
+        self.assertIn("(replaced)", out)
 
     def test_replace_never_duplicates_the_row(self):
         self.assertEqual(self.run_archive(parts(slug="s01-first", task="first"))[0], 0)
@@ -515,7 +525,8 @@ class SensitivePath(unittest.TestCase):
 
     def assert_fail(self, *args, **kw):
         code, out = self.archive(*args, **kw)
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 4, out)                     # IMP-02: refused, nothing written
+        self.assertIn("NOT ARCHIVED", out)
         self.assertIn("FAIL  home-path", out)
         self.assertNotIn(FAKE_HOME, out)                   # reported by line number, never echoed
         self.assertNotIn(str(self.temp), out)
@@ -550,8 +561,8 @@ class SensitivePath(unittest.TestCase):
     def test_scratchpad_in_autonomy_fails(self):
         pad = SEP.join((str(self.temp), "claude", "abc123", "scratchpad", "notes.md"))
         out = self.assert_fail("Grounding: package.json:7-9.", block_line=f"AUTONOMY: keep notes in {pad}.")
-        self.assertIn("ARCHIVED WITH ERRORS", out)
-        self.assertTrue(self.file.exists())
+        self.assertIn("NOT ARCHIVED", out)                 # IMP-02: refused before the write
+        self.assertFalse(self.file.exists())
 
     def test_home_appdata_temp_fails(self):
         pad = under_home("AppData", "Local", "Temp", "claude", "abc", "scratchpad")
@@ -611,7 +622,7 @@ class SensitivePath(unittest.TestCase):
 
     def test_user_level_path_is_a_fail_here(self):
         code, out = self.archive("Grounding: user-level: /etc/claude/CLAUDE.md read.")
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 4, out)                     # IMP-02: refused, nothing written
         self.assertIn("FAIL  user-level", out)
         code, out = self.archive("Grounding: user-level: present.", "/srv/repos/lint-demo", "", "--replace")
         self.assertEqual(code, 0, out)
@@ -657,7 +668,7 @@ class TmpPrune(unittest.TestCase):
         stale = self.make(self.tmp / "stale.json", True)
         bad = BODY.split("| # | Item |")[0]
         src = self.make(self.tmp / "bad.json", False, json.dumps(parts(body=bad)))
-        self.assertEqual(run_tool(ARCHIVE_PY, str(src), home=self.home)[0], 1)
+        self.assertEqual(run_tool(ARCHIVE_PY, str(src), home=self.home)[0], 4)    # IMP-02: refused
         self.assertTrue(stale.exists())
         src.write_text(json.dumps(parts(slug="s03-dry")), encoding="utf-8")
         self.assertEqual(run_tool(ARCHIVE_PY, "--dry-run", str(src), home=self.home)[0], 0)

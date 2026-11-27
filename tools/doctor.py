@@ -1442,8 +1442,9 @@ def legacy_label_drift(letters_by_word: dict[str, str]) -> list[tuple[str, str, 
     return out
 
 
-def suggest_fixes() -> int:
-    """Print the repair plan. Reads only; never writes. Always exit 0."""
+def suggest_fixes(apply: bool = False, yes: bool = False) -> int:
+    """Print the repair plan. Reads only, unless `apply` (IMP-02): then, after a typed yes or `yes`,
+    the derivable shard fixes are written, each shard snapshot first. Always exit 0."""
     cmd_by_letter = cmd_map()
     letters_by_word = {cmd: letter for letter, cmd in cmd_by_letter.items()}
     stats = check_archive(letters_by_word)
@@ -1488,7 +1489,9 @@ def suggest_fixes() -> int:
     plans += [{"where": "-", "errors": [m], "kind": "manual", "cls": "other", "fix": "no automatic fix known."}
               for m in unclassified]
 
-    say("genprompt doctor --suggest-fixes: a PRINT-ONLY plan. Nothing has been or will be written.")
+    say("genprompt doctor --suggest-fixes --apply: the plan first; only the derivable shard fixes are "
+        "written, after your yes and a snapshot." if apply else
+        "genprompt doctor --suggest-fixes: a PRINT-ONLY plan. Nothing has been or will be written.")
     say(f"Archive: {ARCHIVE}")
     say(f"BACK UP FIRST: copy the whole {GENPROMPT_HOME} folder to a dated folder such as "
         f"{GENPROMPT_HOME}-backup-{dt.date.today().isoformat()} before applying anything.")
@@ -1530,12 +1533,102 @@ def suggest_fixes() -> int:
     for (cls, kind), n in sorted(per.items(), key=lambda kv: (kv[0][1], -kv[1], kv[0][0])):
         say(f"    {kind:9} {n:4}  {cls}")
     say(f"  legacy label drift (INFO, optional): {len(drift)} row(s)")
+    if apply:
+        return apply_fixes(plans, yes)
+    return 0
+
+
+def shard_edits(plans: list[dict]) -> tuple[dict[str, list[dict]], list[dict]]:
+    """The derivable fixes that touch a shard only ({shard file: plans}), and the rest, which apply
+    leaves alone: a prompt file is never edited (guide/06-library.md §10.5; PLAN 22.2 #12)."""
+    edits: dict[str, list[dict]] = {}
+    other = []
+    for x in plans:
+        if x["kind"] != "derivable":
+            continue
+        if x["where"].startswith("by-repo/"):
+            edits.setdefault(x["where"][len("by-repo/"):].split(":")[0], []).append(x)
+        elif x["cls"] == "file with no shard row" and "/" in x["where"]:
+            edits.setdefault(x["where"].split("/")[0] + ".tsv", []).append(x)
+        else:
+            other.append(x)
+    return edits, other
+
+
+def apply_shard(path: Path, fixes: list[dict]) -> list[str]:
+    """Rewrite one shard with its fixes, under the archive write lock. A row whose text changed since
+    the plan was made is skipped. Returns one line per change or skip."""
+    out = []
+    with file_lock(path.with_name(path.name + ".lock")):
+        lines = path.read_text(encoding="utf-8").split("\n") if path.exists() else []
+        appended = []
+        for x in fixes:
+            if x["cls"] == "file with no shard row":
+                if x["after"] not in lines:
+                    appended.append(x["after"])
+                    out.append(f"APPENDED  {path.name}: {x['after'][:80]}")
+                continue
+            if x["where"].count(":") == 1 and x["where"].rsplit(":", 1)[1].isdigit():
+                i = int(x["where"].rsplit(":", 1)[1]) - 1
+                if 0 <= i < len(lines) and lines[i] == x["before"]:
+                    lines[i] = x["after"]
+                    out.append(f"FIXED     {x['where']}  ({x['cls']})")
+                else:
+                    out.append(f"SKIPPED   {x['where']}: the row changed since the plan was made")
+                continue
+            head = x["before"].split("\n")
+            if lines[:len(head)] == head:
+                lines[:len(head)] = x["after"].split("\n")
+                out.append(f"FIXED     {x['where']}  ({x['cls']})")
+            else:
+                out.append(f"SKIPPED   {x['where']}: the header changed since the plan was made")
+        while lines and lines[-1] == "":
+            lines.pop()
+        path.write_text("\n".join(lines + appended) + "\n", encoding="utf-8", newline="\n")
+    return out
+
+
+def apply_fixes(plans: list[dict], yes: bool) -> int:
+    """IMP-02 (1.6.0): write the derivable shard fixes after a snapshot of each shard, only on a typed
+    `yes` (or --yes). The user's own terminal step: /genprompt:doctor never passes --apply."""
+    edits, other = shard_edits(plans)
+    n = sum(len(v) for v in edits.values())
+    say()
+    say(f"APPLY: {n} derivable fix(es) to {len(edits)} shard(s); {len(other)} derivable fix(es) edit a "
+        f"prompt file and are left alone; every manual fix is left alone.")
+    if not n:
+        return 0
+    if not yes:
+        if not sys.stdin.isatty():
+            say("NOT APPLIED: --apply needs a typed yes, or --yes. Nothing was written.")
+            return 0
+        try:
+            answer = input(f"Apply {n} derivable fix(es) to {len(edits)} shard(s)? Type yes: ").strip()
+        except EOFError:
+            answer = ""
+        if answer != "yes":
+            say("NOT APPLIED: nothing was written.")
+            return 0
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    history = GENPROMPT_HOME / "history"
+    history.mkdir(parents=True, exist_ok=True)
+    for shard in sorted(edits):
+        path = SHARDS / shard
+        if path.exists():
+            snap = history / f"{stamp}-{shard}"
+            snap.write_bytes(path.read_bytes())
+            say(f"SNAPSHOT  {snap.name}")
+        try:
+            for line in apply_shard(path, edits[shard]):
+                say(line)
+        except LockTimeout as exc:
+            say(f"BUSY      {shard}: {exc}; nothing written to it")
     return 0
 
 
 # --- BU-02: one write lock for every writer in the genprompt home -----------------------------------
-# Used by archive.py (the shard) and team.py (team state). doctor itself never calls it, so doctor
-# still writes nothing. It lives here because every tool already loads this module (archive.py:90-92),
+# Used by archive.py (the shard), team.py (team state) and doctor's own --suggest-fixes --apply
+# (IMP-02, 1.6.0); every other doctor mode writes nothing. It lives here because every tool already loads this module (archive.py:90-92),
 # and a second home for shared code is how two copies of it appear.
 LOCK_WAIT_S = 10.0          # how long a writer waits for a busy lock before giving up (writes nothing)
 LOCK_RETRY_S = 0.001
@@ -1665,12 +1758,12 @@ def main(argv: list[str]) -> int:
             return 2
         return run_prompt_lint(argv[1])
     if "--suggest-fixes" in argv:
-        extra = [a for a in argv if a not in ("--suggest-fixes", "--verbose")]
-        if extra:
-            say("usage: doctor.py --suggest-fixes [--verbose]")
+        extra = [a for a in argv if a not in ("--suggest-fixes", "--verbose", "--apply", "--yes")]
+        if extra or ("--yes" in argv and "--apply" not in argv):
+            say("usage: doctor.py --suggest-fixes [--verbose] [--apply [--yes]]")
             return 2
         VERBOSE = "--verbose" in argv
-        return suggest_fixes()
+        return suggest_fixes(apply="--apply" in argv, yes="--yes" in argv)
     allowed = {"--suite", "--archive", "--verbose"}
     unknown = [a for a in argv if a not in allowed]
     if unknown:
