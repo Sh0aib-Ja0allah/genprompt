@@ -800,6 +800,27 @@ class WriteModeTest(unittest.TestCase):
         self.assertIn("| plan r1 | Y | Y | Y | clean |", s)
 
 
+class ClaudeStdinTest(unittest.TestCase):
+    """BU-32: on Windows `claude` is an npm .cmd shim, and cmd.exe cuts an argv prompt at its first
+    newline and reads `<`, `>` and `%...%` in it, so the probe's prompt goes on stdin."""
+
+    def test_prompt_is_sent_on_stdin_and_the_tool_list_ends_the_argv(self):
+        import tempfile
+        from unittest import mock
+        work = Path("/w/genprompt-probe/run-1")
+        cmd = run.claude_cmd(work, None, "haiku", "0.40")
+        self.assertEqual(cmd[cmd.index("--disallowedTools") + 1:],
+                         run.deny_rules(None, False, work.parent))
+        prompt = "/gp-cand:fix line one\nline two <b> 10%"
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run.subprocess, "run", return_value=mock.Mock(returncode=0)) as sp:
+            self.assertEqual(run.run_claude(cmd, prompt, Path(tmp), Path(tmp) / "t.jsonl"), 0)
+        args, kw = sp.call_args
+        self.assertEqual(kw["input"], prompt)
+        self.assertNotIn(prompt, args[0])
+        self.assertFalse([a for a in args[0] if "\n" in a])
+
+
 class DispatchSetupTest(unittest.TestCase):
     """D1-D6 hand run: dispatch-setup stages everything offline (no claude call)."""
 
@@ -953,7 +974,8 @@ class TeamSetupTest(unittest.TestCase):
         self.assertNotIn(str(Path.home()) + "\\.genprompt", self.text)
 
     def test_prompts_survive_quoting(self):
-        work = Path("/w/genprompt-team-x")
+        # BU-35: a work path with a space, so an unquoted cwd, home or --plugin-dir splits.
+        work = Path("/w/genprompt team x")
         prompts = [r[5] for r in run.TEAM_SESSIONS.values() if r[5]]
         self.assertTrue(any("'" in p for p in prompts))  # the quote case is really exercised
         for shell in ("ps", "sh"):
@@ -964,6 +986,10 @@ class TeamSetupTest(unittest.TestCase):
                 w = start_words(line, shell)
                 self.assertEqual((w["prompt"], w["name"], w["extra"]),
                                  (p, "ledgerlite : Worker B", []), (shell, p[:30]))
+                self.assertEqual((w["cwd"], w["home"], w["plugin"]),
+                                 ((work / "a" / run.TEAM).as_posix(),
+                                  (work / "homes" / "P").as_posix(),
+                                  (work / "genprompt").as_posix()), (shell, p[:30]))
 
     def test_prompt_arg_refuses_what_a_shell_would_cut(self):
         for bad in ('say "hi" now', "cost 50%PATH% now", "café", "line\nbreak", "ends \\"):

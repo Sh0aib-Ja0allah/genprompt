@@ -37,7 +37,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 TOP = "genprompt"                                         # the zip's single top-level folder
 EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "docs/",
-                    "generated-prompts/", "hooks/")
+                    "generated-prompts/", "hooks/", "agents/")
 # IMP-05 (1.6.0): a bundle has no Claude Code Bash host, so it keeps the plain `python` calls and
 # leaves the launcher out (the PE's ruling, PLAN.md 24.5).
 EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md", "tools/genprompt-archive"}
@@ -106,8 +106,7 @@ def skill_md(meta: dict, bs) -> str:
         "read-only.",
         "",
         "Team mode's hooks (the send guard, the rename, the rules restored after a compaction)",
-        "do not ship in this bundle, so the guard is off here: \"prompts only\" is a rule, and",
-        "the status tables count the plain messages sent.",
+        "do not ship in this bundle, so the guard is off here: \"prompts only\" is a rule.",
         "",
         "Before generating a prompt, read:",
         "1. `PROTOCOL.md`: the runtime steps; it always applies",

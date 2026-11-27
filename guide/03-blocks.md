@@ -411,6 +411,10 @@ Base: <sha> on <branch>. Commits since base that you may build on: <sha subject>
   name. Never ask the owner in your own chat and never wait for the owner: the owner talks only
   to the Prompt Engineer.
 - State your permission mode and model in your first report.
+- Only when the team has a resource lock for a heavy gate: before `<heavy gate>`, take a slot with
+  `mkdir "<resource dir>/slot-<n>"` (a refused mkdir means taken: try the next, else wait a
+  minute, at most <tries> times, then report); write `owner.txt` there (your name, unit, time);
+  remove the slot when the gate ends, pass or fail.
 OWNER'S WORDS (<YYYY-MM-DD HH:MM>, said in the Prompt Engineer chat): "<verbatim>"
 The Prompt Engineer's reading of them, which is not the owner's words: <reading>.
 ```

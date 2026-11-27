@@ -17,8 +17,8 @@ apply to everyone.
 git clone https://github.com/Sh0aib-Ja0allah/genprompt
 cd genprompt
 # edit the rules; if you add or rename a command, edit the tables in tools/build_shims.py, then:
-python3 tools/build_shims.py
-python3 tools/doctor.py --suite      # must report 0 ERROR
+python tools/build_shims.py
+python tools/doctor.py --suite       # must report 0 ERROR
 claude plugin validate .
 claude --plugin-dir .                # try your copy without installing it
 ```

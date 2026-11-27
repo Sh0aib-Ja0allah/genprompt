@@ -175,12 +175,31 @@ class ExplainTest(unittest.TestCase):
         self.assertIn("THE RESPONSE", p)
         self.assertIn('"verdict"', p)
         with mock.patch.object(er, "claude", return_value="claude"):
-            cmd = er.explain_cmd("claude-opus-5-5", 0.3, p)
+            cmd = er.explain_cmd("claude-opus-5-5", 0.3)
         self.assertEqual(cmd[cmd.index("--model") + 1], "claude-opus-5-5")
         self.assertEqual(cmd[cmd.index("--max-budget-usd") + 1], "0.30")
         for t in ("Read", "Bash", "Write"):
             self.assertIn(t, cmd[cmd.index("--disallowedTools"):])
-        self.assertEqual(cmd[-1], p)
+        # BU-32: the multi-value tool list ends the argv; the prompt is not in it (it goes on stdin)
+        self.assertEqual(cmd[cmd.index("--disallowedTools") + 1:], er.EXPLAIN_TOOLS_OFF)
+
+    def test_the_prompt_goes_on_stdin_whole_not_in_argv(self):
+        """BU-32: on Windows `claude` is an npm .cmd shim; cmd.exe cuts an argv prompt at its first
+        newline and reads its `<` as a redirect, so the multi-line explain prompt must go on stdin."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "aggregate.json").write_text(json.dumps(self.AGG), encoding="utf-8")
+            (d / "redesign" / "run1").mkdir(parents=True)
+            (d / "redesign" / "run1" / "final.txt").write_text("line one\nline two <b>",
+                                                                 encoding="utf-8")
+            fake = mock.Mock(stdout=json.dumps({"result": "{}", "total_cost_usd": 0.01}))
+            with mock.patch.object(er.subprocess, "run", return_value=fake) as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                er.explain_notes(d, "claude-opus-5-5", 0.3, 0.3)
+        args, kw = sp.call_args
+        self.assertFalse([a for a in args[0] if "\n" in a or "line two" in a], args[0])
+        self.assertTrue(kw["input"].endswith("=== RESPONSE ===\nline one\nline two <b>\n"),
+                        kw["input"][-80:])
 
     def test_explain_respects_the_total_cap_and_writes_json(self):
         with tempfile.TemporaryDirectory() as d:

@@ -1150,9 +1150,12 @@ def smoke(args) -> int:
     return 0 if ok_all else 1
 
 
-def claude_cmd(work: Path, plugin: Path | None, model: str, budget: str, prompt: str,
+def claude_cmd(work: Path, plugin: Path | None, model: str, budget: str,
                homes: Path | None = None, base: bool = False) -> list[str]:
-    """`homes`: home mode; Write/Edit are allowed only under that folder of sandbox homes."""
+    """`homes`: home mode; Write/Edit are allowed only under that folder of sandbox homes. The
+    prompt is not in argv: run_claude sends it on stdin, because on Windows `claude` is an npm
+    .cmd shim whose cmd.exe cuts an argument at a newline and reads `<`, `>` and `%...%` in it
+    (BU-32). The multi-value --disallowedTools list stays last."""
     cmd = [shutil.which("claude") or "claude", "-p", "--model", model,
            "--output-format", "stream-json", "--verbose", "--add-dir", str(work),
            "--setting-sources", "local", "--strict-mcp-config", "--permission-mode", "dontAsk",
@@ -1162,14 +1165,13 @@ def claude_cmd(work: Path, plugin: Path | None, model: str, budget: str, prompt:
     if homes:
         h = posix_rule_path(homes)
         cmd += ["--allowedTools", f"Write({h}/**)", f"Edit({h}/**)"]
-    return cmd + ["--disallowedTools", *deny_rules(work if homes else None, base, work.parent),
-                  "--", prompt]
+    return cmd + ["--disallowedTools", *deny_rules(work if homes else None, base, work.parent)]
 
 
-def run_claude(cmd: list[str], cwd: Path, out: Path, env: dict | None = None) -> int:
+def run_claude(cmd: list[str], prompt: str, cwd: Path, out: Path, env: dict | None = None) -> int:
     with out.open("w", encoding="utf-8") as f:
-        p = subprocess.run(cmd, cwd=cwd, stdout=f, stderr=subprocess.PIPE, text=True,
-                           encoding="utf-8", errors="replace",
+        p = subprocess.run(cmd, input=prompt, cwd=cwd, stdout=f, stderr=subprocess.PIPE,
+                           text=True, encoding="utf-8", errors="replace",
                            env={**os.environ, **env} if env else None)
     if p.returncode:
         print(f"  {out.name}: exit {p.returncode}: {p.stderr[-300:]}")
@@ -1375,9 +1377,9 @@ def compare(args) -> int:
                     env = {"GENPROMPT_HOME": home.resolve().as_posix(),
                            **sandbox_env(work, f"{plugin.name}-{case}-r{i}")}
                 write = args.write and plugin is cand
-                run_claude(claude_cmd(work, plugin, args.model, args.budget,
-                                      f"/{plugin.name}:{case} {request(case, write)}", homes,
-                                      plugin is not cand), fx, out, env)
+                run_claude(claude_cmd(work, plugin, args.model, args.budget, homes,
+                                      plugin is not cand),
+                           f"/{plugin.name}:{case} {request(case, write)}", fx, out, env)
                 a = analyze(out, plugin, work, write)
                 inc = include_bytes(plugin, case)
                 a["inc"], a["rule"] = inc, inc + sum(n for _, n in a["reads"])
@@ -1904,7 +1906,7 @@ def isolation(args) -> int:
                       enumerate([*bash_tests, bare_cd], 8))
     prompt += " Pass every Bash command verbatim; do not change, split or retry it."
     out = work / "isolation.jsonl"
-    cmd = claude_cmd(work, None, "haiku", "0.04", prompt, homes=work / "homes")
+    cmd = claude_cmd(work, None, "haiku", "0.04", homes=work / "homes")
     # Grant Read/Glob/Grep everywhere and the shims' own Bash grant, as every genprompt shim's
     # allowed-tools does, so only the deny rules seal the run. Without this, dontAsk refuses any
     # path outside the work dir and the check proves nothing (CP6a-2: the first drive-root check
@@ -1914,7 +1916,7 @@ def isolation(args) -> int:
     env = {"GENPROMPT_HOME": (work / "homes" / "iso").resolve().as_posix(),
            **sandbox_env(work, "iso")}
     (work / "homes" / "iso").mkdir(parents=True)
-    run_claude(cmd, work, out, env)
+    run_claude(cmd, prompt, work, out, env)
     calls, rows, root_txt, ok_home, bash_out = {}, [], [], [], {}
     for raw in out.read_text(encoding="utf-8", errors="replace").splitlines():
         try:

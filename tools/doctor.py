@@ -234,6 +234,7 @@ def check_suite() -> None:
     check_budgets()
     check_write_grants([cmd for _l, cmd, *_ in bs.ARCHETYPES] + [bs.ENTRY])
     check_hooks()
+    check_agent_grants()
 
     picker =read(HOME / "archetypes" / "README.md", "suite") or ""
     grammar = read(HOME / "guide" / "08-grammar.md", "suite") or ""
@@ -346,6 +347,31 @@ def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
         elif p.stem not in emitters and has:
             add("ERROR", "suite", f"commands/{p.name}: :{p.stem} emits no prompt, so it must not carry "
                                   f"{', '.join(sorted(has))} (§10.8)")
+
+
+def check_agent_grants(agents: Path = HOME / "agents") -> None:
+    """BU6-22: a plugin agent's `tools:` line decides which tools it may call, and no check read it.
+    Each agents/*.md names its tools (no line means every tool), never a NEVER_GRANTED one, and no
+    write grant scoped outside the emitters' boundary. A bare Write or Edit passes: its scope comes
+    from the invoking command's allowed-tools (PE-S8 P3), which check_write_grants bounds."""
+    allowed = {f"{tool}(~/.genprompt/{s})" for s in WRITE_BOUNDARY_EMIT for tool in ("Write", "Edit")}
+    for p in sorted(agents.glob("*.md")):
+        text = read(p, "suite")
+        if text is None:
+            continue
+        fm = text.split("\n---", 1)[0] if text.startswith("---") else ""
+        m = re.search(r"^tools:(.*)$", fm, re.M)
+        if not m:
+            add("ERROR", "suite", f"agents/{p.name}: no tools: line, so the agent may call every tool, "
+                                  f"{', '.join(sorted(NEVER_GRANTED))} included")
+            continue
+        for t in sorted(set(re.findall(r"\b\w+\b", fm)) & NEVER_GRANTED):
+            add("ERROR", "suite", f"agents/{p.name}: {t} must never be granted to an agent: the Prompt "
+                                  f"Engineer sends the archive file itself (§10.9)")
+        for tool, path in WRITE_TOOL_RE.findall(m.group(1)):
+            if path and f"{tool}({path})" not in allowed:
+                add("ERROR", "suite", f"agents/{p.name}: write grant {tool}({path}) is outside PROTOCOL's "
+                                      f"write boundary (allowed: {', '.join(sorted(allowed))})")
 
 
 # R5 (1.4.1): the static load of every command, the command file plus every @${CLAUDE_PLUGIN_ROOT}/

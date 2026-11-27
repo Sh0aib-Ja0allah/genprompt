@@ -2,7 +2,8 @@
 
 Usage:  python tools/team.py <subcommand> --team <name> --repo <path> [arguments] [--dry-run]
         subcommands: init, roster, queue, message, sent, report, verify, decide, status, handover,
-        stop, sweep (`python tools/team.py <subcommand> --help` lists each one's arguments)
+        stop, sweep, resource, closeout (`python tools/team.py <subcommand> --help` lists each
+        one's arguments)
 
 The Prompt Engineer of a team (/genprompt:prompt-engineer) runs this tool through Bash; the model
 computes no state, table or time itself. The send guard hook imports carrier() from this file.
@@ -15,6 +16,11 @@ Files, under the genprompt home (doctor.genprompt_home(), the one place the home
   teams/STOP                        the owner's stop file for every team on this machine
   teams/_registry/<session>.json    the hook's registration of a Prompt Engineer session; this
                                     tool reads it (and `sweep` deletes old ones), never writes it
+  tmp/next-<slug>@<key>-*.json      the PE's draft parts files (PE-E4); `queue draft` only records
+                                    them, and `sweep` deletes those of a stopped team
+  teams/_resources/<name>/resource.json   a resource lock (PE-E12), written by `resource add`;
+  teams/_resources/<name>/slot-<n>/       a slot a worker took with mkdir (owner.txt inside);
+                                    `resource break` removes a stale one, never creates one
 <slug> is the team name, lowercased, every run of other characters turned into `-` (team-<hash>
 when nothing is left); <key> is the repo key of guide/06-library.md §10.1.
 
@@ -30,12 +36,14 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import importlib.util
 import json
 import os
 import re
 import subprocess
+import shutil
 import sys
 import time
 import unicodedata
@@ -46,7 +54,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume")
+               "tick", "resume", "drafted", "resource")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -56,9 +64,12 @@ TS_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
-               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",)}
+               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file"),
+               "resource": ("name", "action")}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
+RESOURCE_STALE_MIN = 60            # PE-E12, DECIDE 7: a slot held longer shows stale (per resource)
+RESOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 # Ruling 2 (2026-11-27; the owner: "You decide all but money and sign-in"): the question timer never
 # decides these classes; no answer means no. `spend` is money past a cap (a spend inside the cap is
 # `none`), `account` is a sign-in or logout, the rest are outward or irreversible actions.
@@ -113,8 +124,10 @@ def fenced_block(text: str) -> str | None:
 # --- names, keys, folders, clock ----------------------------------------------------------------
 
 def slugify(team: str) -> str:
-    """ASCII folder name: accents fold away ("Équipe" -> "equipe"); when a letter has no ASCII form
-    (or nothing is left) a short hash of the name is added, so two names never share a folder."""
+    """ASCII folder name: accents and case fold away ("Équipe" -> "equipe"), so two names that
+    differ only in accents or case share a folder (init's lead check still refuses a second Prompt
+    Engineer there). When a letter has no ASCII form, or nothing is left, a short hash of the name
+    is added, so such a name does not collide with its letters-dropped spelling."""
     flat = "".join(ch for ch in unicodedata.normalize("NFKD", team) if not unicodedata.combining(ch))
     s = re.sub(r"[^a-z0-9]+", "-", flat.lower()).strip("-")
     tag = hashlib.sha256(team.encode("utf-8")).hexdigest()[:8]
@@ -172,7 +185,9 @@ def iso(t: float) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
+@functools.lru_cache(maxsize=8192)
 def epoch(ts: str) -> float:
+    # Cached (BU6-31): every read validates every line's ts, and strptime is the slow part of a tick.
     import calendar
     return float(calendar.timegm(time.strptime(ts, "%Y-%m-%dT%H:%M:%SZ")))
 
@@ -192,11 +207,19 @@ def local_hhmm(ts: str, tz: str, today: str | None = None) -> str:
 
 def read_events(folder: Path) -> tuple[list[dict], list[int]]:
     """(events, line numbers that could not be read). A damaged line is skipped, never repaired."""
-    path = folder / "events.jsonl"
+    return parse_events(read_raw(folder))
+
+
+def read_raw(folder: Path) -> str:
+    """events.jsonl as text ("" when it does not exist), read with one open."""
+    try:
+        return (folder / "events.jsonl").read_bytes().decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return ""
+
+
+def parse_events(raw: str) -> tuple[list[dict], list[int]]:
     events, damaged = [], []
-    if not path.is_file():
-        return events, damaged
-    raw = path.read_bytes().decode("utf-8", errors="replace")
     for n, line in enumerate(raw.split("\n"), 1):
         if not line.strip():
             continue
@@ -269,31 +292,29 @@ def write_events(folder: Path, new: list[tuple[str, str, dict]], dry: bool,
     folder.mkdir(parents=True, exist_ok=True)
     try:
         with doctor().file_lock(folder / "events.lock", wait=lock_wait()):
-            events, _ = read_events(folder)
+            raw = read_raw(folder)                       # one read under the hold (BU6-31)
+            events, _ = parse_events(raw)
             why = check(fold(events)) if check else None
             if why:
                 raise Refused(why)
             last = max((e["seq"] for e in events if isinstance(e.get("seq"), int)), default=0)
             lines = [event_line(last + i + 1, ev, by, f, clock) for i, (ev, by, f) in enumerate(new)]
-            path = folder / "events.jsonl"
-            lead = ""
-            if path.is_file() and path.stat().st_size:
-                with path.open("rb") as h:
-                    h.seek(-1, os.SEEK_END)
-                    lead = "" if h.read(1) == b"\n" else "\n"     # a torn last line stays alone
-            with path.open("a", encoding="utf-8", newline="\n") as h:
+            lead = "" if not raw or raw.endswith("\n") else "\n"      # a torn last line stays alone
+            with (folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
                 h.write(lead + "".join(ln + "\n" for ln in lines))
-            guard_from_log(folder)
+            # The log as just written, without reading it again: what was read plus what was added.
+            guard_from_log(folder, events + [json.loads(ln) for ln in lines])
             return lines
     except doctor().LockTimeout as exc:
         raise Busy(str(exc)) from exc
 
 
-def guard_from_log(folder: Path) -> None:
+def guard_from_log(folder: Path, events: list[dict] | None = None) -> None:
     """Rewrite guard.json from the log (the caller holds the lock). If the replace still fails after
     its retry, say so and fail closed: guard.json keeps `seq` of the last event it was built from,
     so a reader that compares it with events.jsonl sees it is behind (the hook's half, BU-06)."""
-    events, _ = read_events(folder)
+    if events is None:
+        events, _ = read_events(folder)
     try:
         write_guard(folder, guard_snapshot(fold(events)))
     except OSError as exc:
@@ -315,6 +336,7 @@ def fold(events: list[dict]) -> dict:
     st: dict = {"init": None, "registration": None, "roster": {}, "stopped": False, "paused": False,
                 "last_event": None, "seq": 0, "yes_at": None, "last_send": None, "units": {}, "order": [],
                 "questions": {}, "since": {}, "confirm_at": {}, "last_tick": None, "last_tables": None,
+                "resources": {},
                 "events": events}
     for e in sorted(events, key=lambda x: x.get("seq", 0)):
         st["seq"] = max(st["seq"], e.get("seq", 0))
@@ -327,7 +349,7 @@ def fold(events: list[dict]) -> dict:
             st["registration"] = e
         elif kind == "roster":
             r = st["roster"].setdefault(e["name"], {"name": e["name"]})
-            for k in ("ref", "role", "lane", "model", "state"):
+            for k in ("ref", "role", "lane", "model", "model_stated", "state"):
                 if k in e:
                     r[k] = e[k]
         elif kind == "confirm_again":
@@ -353,8 +375,16 @@ def fold(events: list[dict]) -> dict:
             st["stopped"] = e.get("reason") != "pause"
             st["paused"] = e.get("reason") == "pause"
         elif kind == "sent":
-            if e.get("result") in YES_SEND_RESULTS:
+            # A send extends the yes only while the yes is in force (BU-33 S-1): one recorded after
+            # it lapsed, before any call wrote yes_expired, must not revive it without the owner.
+            marks = [epoch(ts) for ts in (st["yes_at"], st["last_send"]) if ts]
+            if (e.get("result") in YES_SEND_RESULTS and st["yes_at"]
+                    and epoch(e["ts"]) <= max(marks) + YES_IDLE_S):
                 st["last_send"] = e["ts"]
+        elif kind == "resource":
+            if e["action"] == "add":
+                st["resources"][e["name"]] = {"slots": e.get("slots", 1), "gate": e.get("gate", "-"),
+                                              "stale_min": e.get("stale_min", RESOURCE_STALE_MIN)}
         elif kind == "resume":
             st["stopped"] = st["paused"] = False
             if st["init"] and isinstance(e.get("nonce"), str) and e["nonce"]:
@@ -389,6 +419,11 @@ def _fold_work(st: dict, e: dict) -> None:
             u.update(status="inflight", sent=stamp, to=e.get("to"), file=e.get("file"), base=e.get("base", "-"),
                      report=None)
             u["sends"] += 1
+            u.pop("draft", None)                                   # PE-E4: the draft went out
+    elif kind == "drafted":
+        u = units.get(e["unit"])
+        if u is not None:
+            u["draft"] = {"file": e["file"], "base": e.get("base", "-"), "ts": e["ts"]}
     elif kind == "report":
         st["since"][e.get("from", "")] = stamp
         u = units.get(e.get("unit"))
@@ -649,6 +684,9 @@ def cmd_init(c: Ctx) -> int:
               "pe_name": a.pe_name, "pe_nonce": a.pe_nonce, "base": base, "branch": branch}
     if others:
         fields["other_team_ok"] = a.other_team_ok
+    holds = [p.strip().lower() for p in (a.hold_model or "").split(",") if p.strip()]
+    if holds:                                            # PE-E2, DECIDE 1: empty unless the owner sets it
+        fields["hold_model"] = holds
     mode = reg.get("mode") or "unknown"
     new = [("init", "pe", fields),
            ("registration", "hook", {"nonce": a.pe_nonce, "registered_at": reg.get("registered_at", "-"),
@@ -714,6 +752,8 @@ def cmd_roster(c: Ctx) -> int:
                 new.append(("roster", "pe", {"name": name, "ref": a.ref, "state": "confirmed",
                                              "why": "seen again with its confirmed ref"}))
                 msg = f"ROSTER    {name}: unreachable -> confirmed [{a.ref}]"
+            elif a.model:
+                msg = f"ROSTER    {name} [{a.ref}] {state}: model stated {a.model}"
             else:
                 say(f"ROSTER    {name} [{a.ref}] {state}: no change")
                 return EXIT_OK
@@ -731,7 +771,14 @@ def cmd_roster(c: Ctx) -> int:
                    f"WAITING   {name} needs the owner's yes again (new process); nothing is sent to it "
                    f"until then")
         if a.model:
-            new.append(("roster", "pe", {"name": name, "model": a.model, "why": "stated in a report"}))
+            # PE-E2: the stated model is kept apart from the sheet's `model`; one on the owner's hold
+            # list (init --hold-model) holds the session, which the guard refuses (not confirmed).
+            ev = {"name": name, "model_stated": a.model, "why": "stated in a report"}
+            holds = [p for p in (c.st["init"] or {}).get("hold_model") or [] if p and p in a.model.lower()]
+            if holds:
+                ev.update(state="held", why="model on the hold list")
+                msg += f"\nHELD      {name}: model {a.model} is on the hold list; nothing is sent until the owner says go"
+            new.append(("roster", "pe", ev))
     elif a.action == "yes":
         names = [x.strip() for x in (a.names or "").split(",") if x.strip()]
         if not names or not (a.words or "").strip():
@@ -750,7 +797,19 @@ def cmd_roster(c: Ctx) -> int:
                                      "until": iso(t_now + YES_IDLE_S)}))
         msg = "\n".join(f"ROSTER    {n}: {roster[n].get('state')} -> confirmed [{roster[n].get('ref')}]"
                         for n in names)
-        check = lambda st: "the team is stopped: run handover --resume first" if st["stopped"] else None
+        built = {n: (roster[n].get("ref"), roster[n].get("state")) for n in names}
+
+        def check(st: dict) -> str | None:
+            if st["stopped"]:
+                return "the team is stopped: run handover --resume first"
+            # BU-33 N-1: the addresses were built from the roster read before the lock; a `roster
+            # seen` (a new ref) since then must not let this yes confirm a dead process's old ref.
+            moved = [n for n in names if (st["roster"].get(n, {}).get("ref"),
+                                          st["roster"].get(n, {}).get("state")) != built[n]]
+            if moved:
+                return (f"the roster changed since this yes was built ({', '.join(moved)}): show the "
+                        "roster again and ask the owner for the new refs")
+            return None
     elif a.action == "unreachable":
         if name not in roster:
             say(f"FAIL  input  {name} is not on the roster")
@@ -945,7 +1004,7 @@ def never_decided(q: dict) -> bool:
     return q.get("class") != "none"
 
 
-def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
+def session_rows(st: dict, t_now: float, tz: str, held: dict | None = None) -> list[list[str]]:
     today = today_of(t_now, tz)
     rows = []
     for r in st["roster"].values():
@@ -963,6 +1022,8 @@ def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
             text = "expired: the owner's yes ended"
         elif state == "proposed":
             text = "waiting for the owner's go"
+        elif state == "held":
+            text = f"held: model {r.get('model_stated', '?')} on the hold list"
         elif inflight:
             text = "working"
         else:
@@ -978,9 +1039,15 @@ def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
             else:
                 text = f"idle: NO REASON (assign {queued[0]['unit']})"
         doing = f"{inflight['unit']} {inflight['title']} ({inflight['size']})" if inflight else "-"
+        if inflight and held and name in held:               # PE-E12: the resource it holds
+            doing += f" ({', '.join(held[name])})"
         since = st["since"].get(name)
-        rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-",
-                     queued[0]["unit"] if queued else "-"])
+        nxt = "-"
+        if queued:
+            after = blocker(st, queued[0])                 # PE-E9: what the next unit waits for
+            nxt = (queued[0]["unit"] + (f" (after {after})" if after else "")
+                   + (" (draft ready)" if queued[0].get("draft") else ""))
+        rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-", nxt])
     return rows
 
 
@@ -1071,7 +1138,226 @@ def waiting_lines(c: "Ctx", t_now: float, tz: str) -> list[str]:
                        + ": confirm it again? (yes / no)")
         elif r.get("state") == "expired":
             out.append(f"- {r['name']}: the owner's yes ended; say go again before any send")
+        elif r.get("state") == "held":
+            out.append(f"- {r['name']} runs {r.get('model_stated', '?')}, on your hold list: keep it? "
+                       f"(say go to confirm it, or remove it)")
+    for sl in slot_states(c.home, st, t_now):              # PE-E12: a stale slot is the owner's
+        if sl["state"] == "stale":
+            out.append(f"- resource {sl['name']} slot-{sl['n']} is stale since "
+                       f"{local_hhmm(iso(sl['since']), tz, today)} (held by {sl['who']}): break it with "
+                       f"team.py resource break?")
     return out
+
+
+def resources_root(home: Path) -> Path:
+    return teams_root(home) / "_resources"
+
+
+def slot_states(home: Path, st: dict, t_now: float) -> list[dict]:
+    """PE-E12: every slot of every resource this team registered: free, held or stale, with the
+    owner.txt the worker wrote (`<name>, <unit>, <time>`) and its time (the file's mtime)."""
+    out = []
+    for name, res in st.get("resources", {}).items():
+        for n in range(1, int(res.get("slots", 1)) + 1):
+            d = resources_root(home) / name / f"slot-{n}"
+            if not d.is_dir():
+                out.append({"name": name, "n": n, "state": "free", "who": "-", "unit": "-", "since": None})
+                continue
+            owner = d / "owner.txt"
+            try:
+                parts = [x.strip() for x in re.split(r"[,\n]", owner.read_text(encoding="utf-8")) if x.strip()]
+                since = owner.stat().st_mtime
+            except OSError:
+                parts, since = [], d.stat().st_mtime
+            stale = t_now - since > int(res.get("stale_min", RESOURCE_STALE_MIN)) * 60
+            out.append({"name": name, "n": n, "state": "stale" if stale else "held",
+                        "who": parts[0] if parts else "unknown", "unit": parts[1] if len(parts) > 1 else "-",
+                        "since": since, "stale_min": int(res.get("stale_min", RESOURCE_STALE_MIN))})
+    return out
+
+
+def cmd_resource(c: Ctx) -> int:
+    """PE-E12: a named resource lock with slots that workers take with mkdir in their own shell."""
+    a, st = c.args, c.st
+    if not c.need_state():
+        return EXIT_INPUT
+    t_now, tz = now()
+    today = today_of(t_now, tz)
+    if a.action == "show":
+        slots = slot_states(c.home, st, t_now)
+        for sl in slots:
+            label = f"RESOURCE  {sl['name']} slot-{sl['n']}"
+            if sl["state"] == "free":
+                say(f"{label}  free")
+            elif sl["state"] == "held":
+                say(f"{label}  held by {sl['who']} ({sl['unit']}) since {local_hhmm(iso(sl['since']), tz, today)}")
+            else:
+                say(f"{label}  STALE since {local_hhmm(iso(sl['since']), tz, today)} ({sl['stale_min']} min)")
+        if not slots:
+            say("RESOURCE  none")
+        return EXIT_OK
+    if not RESOURCE_RE.match(a.name or ""):
+        say("FAIL  input  --name must be lowercase letters, digits and -, at most 40 characters")
+        return EXIT_INPUT
+    folder = resources_root(c.home) / a.name
+    if a.action == "add":
+        stale_min = a.stale_min or RESOURCE_STALE_MIN
+        if a.slots < 1 or stale_min < 1 or not a.gate.strip():
+            say("FAIL  input  resource add needs --slots >= 1, --gate \"<command>\" and --stale-min >= 1")
+            return EXIT_INPUT
+        fields = {"name": a.name, "slots": a.slots, "gate": a.gate, "stale_min": stale_min, "action": "add"}
+        try:
+            lines = c.write([("resource", "pe", fields)])
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
+        if not c.dry:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "resource.json").write_text(json.dumps({"v": SCHEMA, **{k: v for k, v in fields.items()
+                                                                               if k != "action"}}) + "\n",
+                                                  encoding="utf-8", newline="\n")
+        say(f"RESOURCE  {a.name}: {a.slots} slot(s) for `{a.gate}`, stale after {stale_min} min  "
+            f"({shown(folder, c.home)})")
+        emit(lines, c.dry, c.home, c.folder)
+        return EXIT_OK
+    # break (DECIDE 8, ruled as recommended): the PE frees a stale slot, with a recorded event;
+    # before it is stale only with --force and the owner's words, recorded as the owner's.
+    sl = next((x for x in slot_states(c.home, st, t_now) if x["name"] == a.name and x["n"] == a.slot), None)
+    if sl is None or sl["state"] == "free" or not a.why.strip():
+        say("FAIL  input  resource break needs --name and --slot of a held slot, and --why")
+        return EXIT_INPUT
+    if sl["state"] != "stale" and not (a.force and a.words.strip()):
+        say(f"REFUSED {a.name} slot-{a.slot} is held by {sl['who']} and not stale: wait, or --force with "
+            "--words (the owner's words)")
+        return EXIT_REFUSED
+    forced = sl["state"] != "stale"
+    fields = {"name": a.name, "action": "break", "slot": a.slot, "why": a.why, "holder": sl["who"]}
+    if forced:
+        fields["words"] = a.words
+    try:
+        lines = c.write([("resource", "owner" if forced else "pe", fields)])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    if not c.dry:
+        shutil.rmtree(folder / f"slot-{a.slot}", ignore_errors=True)
+    say(f"RESOURCE  {a.name} slot-{a.slot} broken ({'the owner said so' if forced else 'stale'}): {a.why}")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+IDLE_GAP_MIN = 10                  # PE-E11: a wait from a report to the next send counts past this
+
+
+def cmd_closeout(c: Ctx) -> int:
+    """PE-E11: the team's numbers at closeout, from events.jsonl only; writes nothing."""
+    import statistics
+    if not c.need_state():
+        return EXIT_INPUT
+    st, init = c.st, c.st["init"]
+    units = st["units"]
+    if not units:
+        say(f"CLOSEOUT  {init['team']} on {init['key']}: no units")
+        return EXIT_OK
+    per: dict[str, dict] = {}                              # unit -> its timeline
+    gaps: dict[str, float] = {}                            # worker -> idle minutes
+    last_done: dict[str, float] = {}                       # worker -> its last report or verify time
+    decided = {"owner": 0, "pe": 0}
+    for e in sorted(c.events, key=lambda x: x.get("seq", 0)):
+        kind, t = e.get("ev"), epoch(e["ts"])
+        u = per.setdefault(e.get("unit"), {"sends": [], "reports": [], "failures": 0, "first_ok": None,
+                                           "fail_before_ok": False, "file": None})
+        worker = (units.get(e.get("unit")) or {}).get("worker")
+        if kind == "sent" and e.get("result") in ("delivered", "copy"):
+            u["sends"].append(t)
+            u["file"] = e.get("file")
+            if worker in last_done and (t - last_done[worker]) / 60 > IDLE_GAP_MIN:
+                gaps[worker] = gaps.get(worker, 0) + (t - last_done[worker]) / 60
+            last_done.pop(worker, None)
+        elif kind == "report":
+            u["reports"].append(t)
+            if e.get("status") in ("partial", "blocked"):
+                u["failures"] += 1
+                u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
+            if worker:
+                last_done[worker] = t
+        elif kind == "verified":
+            if e.get("result") == "flagged":
+                u["failures"] += 1
+                u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
+            elif u["first_ok"] is None:
+                u["first_ok"] = t
+            if worker:
+                last_done[worker] = t
+        elif kind == "decided":
+            decided["owner" if e.get("by") == "owner" else "pe"] += 1
+
+    def to_report(tl: dict) -> list[float]:
+        out = []
+        for s in tl["sends"]:
+            nxt = next((r for r in tl["reports"] if r >= s), None)
+            if nxt is not None:
+                out.append((nxt - s) / 60)
+        return out
+
+    def med(xs: list[float]) -> str:
+        return f"{round(statistics.median(xs))} min" if xs else "-"
+
+    rows, skills = [], {}
+    for w in dict.fromkeys(units[x]["worker"] for x in st["order"]):
+        mine = [per.get(x, {}) for x in st["order"] if units[x]["worker"] == w and x in per]
+        verified = [tl for tl in mine if tl.get("first_ok") is not None]
+        first = [tl for tl in verified if not tl["fail_before_ok"]]
+        rows.append([w, str(len(verified)), str(len(first)), str(sum(tl.get("failures", 0) for tl in mine)),
+                     med([m for tl in mine for m in to_report(tl)]), f"{round(gaps.get(w, 0))} min"])
+    for x in st["order"]:
+        tl = per.get(x)
+        if not tl or not tl["sends"]:
+            continue
+        m = re.match(r"^\d{4}-\d\d-\d\d-([a-z]+)-", tl["file"] or "")
+        sk = skills.setdefault(m[1] if m else "unknown", {"units": 0, "first": 0, "minutes": []})
+        sk["units"] += 1
+        sk["first"] += int(tl["first_ok"] is not None and not tl["fail_before_ok"])
+        sk["minutes"] += to_report(tl)
+    say(f"CLOSEOUT  {init['team']} on {init['key']} (through seq {st['seq']})")
+    for ln in table(["Worker", "Verified", "First pass", "Rework", "Median send to report", "Idle"], rows):
+        say(ln)
+    say("Skills: " + ("; ".join(f"{k} {v['units']} ({v['first']} first pass, median {med(v['minutes'])})"
+                                for k, v in skills.items()) or "none sent"))
+    say(f"Decisions: {decided['owner']} by the owner, {decided['pe']} by the Prompt Engineer")
+    still = [q["qid"] for q in st["questions"].values() if q["open"]]
+    say("Open questions: " + (", ".join(still) or "none"))
+    never = [x for x in st["order"] if not (per.get(x) or {}).get("sends")]
+    say("Never sent: " + (", ".join(never) or "none"))
+    return EXIT_OK
+
+
+def faster_line(st: dict, srows: list[list[str]]) -> str:
+    """PE-E15 (DECIDE 5, ruled as recommended): the one change the state shows would free the most
+    work, from the first rule that fires. Computed, never guessed; it names no outward action."""
+    for name, text, *_ in srows:                            # 1. an owner answer frees an idle worker
+        m = re.match(r"idle: waiting on your decision (\S+)$", text)
+        if m:
+            return f"Faster: your answer on {m[1]} frees {name}"
+    for name, text, *_ in srows:                            # 2. an idle worker with nothing assigned
+        m = re.match(r"idle: NO REASON \(assign (\S+)\)$", text)
+        if m:
+            return f"Faster: assign {m[1]} to {name} now"
+    units = st["units"]
+    for uid in st["order"]:                                 # 3. a large unit others wait on
+        u = units[uid]
+        waiting = [x for x in st["order"] if uid in (units[x].get("depends") or [])
+                   and units[x]["status"] not in ("verified",)]
+        if u["status"] == "queued" and u.get("size") in ("Slice", "Program") and len(waiting) >= 2:
+            return f"Faster: split {uid} ({u['size']}): {len(waiting)} units wait on it"
+    working = [r for r in srows if r[1] == "working"]
+    if srows and len(working) == len(srows):               # 4. everyone busy, one lane crowded
+        best = max(st["roster"].values(), key=lambda r: len(worker_units(st, r["name"])[1]))
+        queued = len(worker_units(st, best["name"])[1])
+        lane = lane_prefix((best.get("lane") or ["-"])[0]) or "-"
+        if queued >= 3:
+            return f"Faster: a worker for lane {lane} ({queued} queued)"
+    return "Faster: nothing the state shows"
 
 
 def table(head: list[str], rows: list[list[str]]) -> list[str]:
@@ -1082,7 +1368,12 @@ def table(head: list[str], rows: list[list[str]]) -> list[str]:
 def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
     """(the printed lines, the digest of what changes: the tables without their time columns)."""
     st = c.st
-    srows = session_rows(st, t_now, tz)
+    slots = slot_states(c.home, st, t_now)
+    held: dict[str, list[str]] = {}
+    for sl in slots:
+        if sl["state"] != "free":
+            held.setdefault(sl["who"], []).append(sl["name"])
+    srows = session_rows(st, t_now, tz, held)
     mrows = milestone_rows(st, c.home, t_now, tz)
     waiting = waiting_lines(c, t_now, tz)
     today = today_of(t_now, tz)
@@ -1106,6 +1397,11 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             done = ", ".join(f"{k} {local_hhmm(s[0], s[1], today)}" for k, s in u["failures"][:2])
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
+    for r in st["roster"].values():                      # PE-E2: the sheet against the report
+        sheet, stated = r.get("model") or "-", r.get("model_stated")
+        if r.get("state") != "removed" and stated and sheet != "-" and stated.lower() != sheet.lower():
+            lines.append(f"Model: {r['name']} runs {stated}, the sheet says {sheet}")
+    lines.append(faster_line(st, srows))                  # PE-E15; not in the digest below
     stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
     digest = hashlib.sha256(json.dumps([stable, waiting], ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest
@@ -1188,6 +1484,8 @@ def cmd_queue(c: Ctx) -> int:
         return EXIT_OK
     if a.action == "next":
         return queue_next(c)
+    if a.action == "draft":
+        return queue_draft(c)
     if not a.unit or not a.worker or a.size not in TIERS:
         say("FAIL  input  queue add needs --unit, --worker and --size Delta|Focused|Slice|Program")
         return EXIT_INPUT
@@ -1198,6 +1496,14 @@ def cmd_queue(c: Ctx) -> int:
         say(f"FAIL  input  {a.worker} is not on the roster")
         return EXIT_INPUT
     depends = [d.strip() for d in (a.depends or "").split(",") if d.strip()]
+    cycle = dependency_cycle(st, a.unit, depends)
+    if cycle:
+        say(f"FAIL  input  {a.unit} would close a cycle: {' -> '.join(cycle)}")
+        return EXIT_INPUT
+    unknown = [d for d in depends if d not in st["units"]]
+    if unknown:                                          # PE-E9: it would block its unit forever
+        say(f"FAIL  input  {a.unit} depends on {', '.join(unknown)}, which is not queued")
+        return EXIT_INPUT
     lane = st["roster"][a.worker].get("lane") or []
     for other in other_active_teams(c.home, (st["init"] or {}).get("key", ""), c.folder):
         ost = fold(read_events(teams_root(c.home) / f"{other}@{st['init']['key']}")[0])
@@ -1216,6 +1522,79 @@ def cmd_queue(c: Ctx) -> int:
     return EXIT_OK
 
 
+def dependency_cycle(st: dict, unit: str, depends: list[str]) -> list[str] | None:
+    """PE-E9: the path unit -> ... -> unit that queueing `unit` on `depends` would close, else None.
+    A log written before the unknown-id check may hold a unit queued on a then-unknown id."""
+    graph = {u: list(st["units"][u].get("depends") or []) for u in st["units"]}
+    graph[unit] = list(depends)
+    path: list[str] = []
+
+    def walk(node: str, seen: set) -> list[str] | None:
+        path.append(node)
+        for nxt in graph.get(node, []):
+            if nxt == unit:
+                return path + [unit]
+            if nxt not in seen:
+                seen.add(nxt)
+                found = walk(nxt, seen)
+                if found:
+                    return found
+        path.pop()
+        return None
+
+    return walk(unit, {unit})
+
+
+def queue_draft(c: Ctx) -> int:
+    """PE-E4: record the next unit's draft parts file (in {home}/tmp/) and the HEAD it was grounded
+    on. The draft itself is never read or written here, and never sent: the guard compares every
+    message with an archive file."""
+    a, st = c.args, c.st
+    u = st["units"].get(a.unit)
+    if u is None:
+        say(f"FAIL  input  unit {a.unit or '-'} is not queued")
+        return EXIT_INPUT
+    if u["status"] in ("inflight", "verified"):
+        say(f"FAIL  input  {a.unit} is {'in flight' if u['status'] == 'inflight' else 'verified'}: a draft "
+            "is for a unit not yet sent")
+        return EXIT_INPUT
+    if not a.base:
+        say("FAIL  input  queue draft needs --base <the HEAD the draft was grounded on>")
+        return EXIT_INPUT
+    path = Path(a.file.replace("{home}", str(c.home))) if a.file else None
+    if path is not None and not path.is_absolute():
+        path = c.home / path
+    try:
+        inside = path is not None and bool(path.resolve().relative_to((c.home / "tmp").resolve()).parts)
+    except ValueError:
+        inside = False
+    if not inside:
+        say(f"FAIL  input  --file must be a parts file under {shown(c.home / 'tmp', c.home)}/")
+        return EXIT_INPUT
+    file = shown(path, c.home)
+    try:
+        lines = c.write([("drafted", "pe", {"unit": a.unit, "file": file, "base": a.base})])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say(f"DRAFTED   {a.unit}  base {a.base}  {file}")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def draft_lines(c: Ctx, u: dict) -> tuple[str, list[str]]:
+    """(the suffix for a NEXT line, the DRAFT line under it) when the unit has a draft."""
+    d = u.get("draft")
+    if not d:
+        return "", []
+    head = git(c.repo, "rev-parse", "HEAD")
+    base = str(d.get("base", "-"))
+    if head and base != "-" and head.startswith(base.lower()):
+        return "  draft ready", [f"DRAFT     base {base} = HEAD: archive it as it stands"]
+    now_at = head[:len(base)] if head and len(base) >= 4 else (head[:7] if head else "unknown")
+    return "  draft ready", [f"DRAFT     base {base}, HEAD now {now_at}: re-check the draft first"]
+
+
 def queue_next(c: Ctx) -> int:
     st, w = c.st, c.args.worker
     if w not in st["roster"]:
@@ -1230,7 +1609,10 @@ def queue_next(c: Ctx) -> int:
         if b:
             say(f"SKIPPED   {u['unit']}  blocked by {b}")
             continue
-        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue)")
+        tail, extra = draft_lines(c, u)
+        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue){tail}")
+        for ln in extra:
+            say(ln)
         return EXIT_OK
     running = [g for x in st["order"] if st["units"][x]["status"] == "inflight"
                for g in st["roster"].get(st["units"][x]["worker"], {}).get("lane") or []]
@@ -1240,7 +1622,10 @@ def queue_next(c: Ctx) -> int:
         for u in worker_units(st, o)[1]:
             own_lane = st["roster"].get(o, {}).get("lane") or []
             if not blocker(st, u) and not lanes_overlap(own_lane, running):
-                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue)")
+                tail, extra = draft_lines(c, u)
+                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue){tail}")
+                for ln in extra:
+                    say(ln)
                 return EXIT_OK
     coming = next((st["units"][x] for x in st["order"] if st["units"][x]["status"] == "queued"), None)
     say(f"NEXT      audit: {coming['unit']} (a read-only readiness check)" if coming else "NEXT      nothing")
@@ -1348,8 +1733,17 @@ def cmd_sent(c: Ctx) -> int:
     if a.result == "refused" and a.error.strip().startswith("No agent named"):
         new.append(("unreachable", "pe", {"name": m["name"], "ref": m["ref"], "how": "send-refused",
                                           "error": first_error_line(a.error)}))
+
+    def yes_ended(st: dict) -> str | None:
+        # BU-33 S-1, decided under the lock: a yes_expired or stop written after this call's read
+        # must not slip past. refused, held and copy are still recorded.
+        if a.result not in YES_SEND_RESULTS:
+            return None
+        until = yes_until(st)
+        return "the yes has ended; ask the owner again" if until is None or epoch(until) < now()[0] else None
+
     try:
-        lines = c.write(new)
+        lines = c.write(new, yes_ended)
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
@@ -1617,6 +2011,9 @@ def cmd_stop(c: Ctx) -> int:
     say("DO NOW    CronDelete the check-in job" + (f", and the timers {', '.join(timers)}" if timers else ""))
     if a.reason in ("owner", "closeout"):
         say("DO NOW    send each worker an :approve prompt: finish the current unit, commit by path, report")
+    drafts = [u for u in c.st["units"].values() if u.get("draft")]
+    if drafts:
+        say(f"DRAFTS    left in tmp/: {len(drafts)} (never archived; delete or reuse)")
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
 
@@ -1626,12 +2023,14 @@ def cmd_sweep(c: Ctx) -> int:
     t_now = now()[0]
     gone, rc = [], EXIT_OK
     reg = registry_dir(c.home)
-    teams = {}
+    teams, stopped = {}, []
     root = teams_root(c.home)
     for d in sorted(root.glob("*@*")) if root.is_dir() else []:
         st = fold(read_events(d)[0])
         if st["init"]:
             teams[st["init"].get("pe_nonce")] = st
+            if st["stopped"]:
+                stopped.append(st)
     for p in sorted(reg.glob("*.json")) if reg.is_dir() else []:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
@@ -1650,6 +2049,12 @@ def cmd_sweep(c: Ctx) -> int:
             why = "no team, registered over 7 days ago"
         if old:
             gone.append((p, why))
+    # DECIDE 4 (1.6.0, ruled as recommended): a stopped team's drafts (PE-E4) are never archived.
+    tmp = c.home / "tmp"
+    for st in stopped if tmp.is_dir() else []:
+        prefix = f"next-{st['init'].get('slug')}@{st['init'].get('key')}-"
+        gone += [(f, "draft of a stopped team") for f in sorted(tmp.glob("next-*.json"))
+                 if f.name.startswith(prefix)]
     # A stale events.lock is broken through doctor's serialized, text-checked break, never by a
     # plain unlink: a second, unserialized breaker could delete the next holder's lock (BU-31 N-2).
     lock = c.folder / "events.lock"
@@ -1658,8 +2063,11 @@ def cmd_sweep(c: Ctx) -> int:
         say("DRY RUN: nothing written")
         if stale_lock:
             say(f"would break  {shown(lock, c.home)}  (stale lock)")
-    elif stale_lock and doctor().FileLock(lock, warn=lambda msg: None).break_stale():
-        say(f"DELETED   {shown(lock, c.home)}  (stale lock)")
+    elif stale_lock:
+        if doctor().FileLock(lock, warn=lambda msg: None).break_stale():
+            say(f"DELETED   {shown(lock, c.home)}  (stale lock)")
+        else:                                            # re-taken since it looked stale (BU-37)
+            say("SWEEP     lock in use, left")
     for p, why in gone:
         if c.dry:
             say(f"would delete  {shown(p, c.home)}  ({why})")
@@ -1708,6 +2116,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--pe-name", required=True)
     s.add_argument("--pe-nonce", required=True)
     s.add_argument("--other-team-ok", default="")
+    s.add_argument("--hold-model", default="")             # PE-E2: comma patterns, case-insensitive
 
     s = common(sub.add_parser("roster"))
     s.add_argument("action", choices=("add", "seen", "yes", "unreachable", "remove", "show"))
@@ -1727,13 +2136,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--tick", action="store_true")
 
     s = common(sub.add_parser("queue"))
-    s.add_argument("action", choices=("add", "next", "show"))
+    s.add_argument("action", choices=("add", "next", "show", "draft"))
     s.add_argument("--unit", default="")
     s.add_argument("--worker", default="")
     s.add_argument("--size", default="")
     s.add_argument("--title", default="")
     s.add_argument("--depends", default="")
     s.add_argument("--milestone", default="")
+    s.add_argument("--file", default="")                  # queue draft (PE-E4)
+    s.add_argument("--base", default="")
 
     s = common(sub.add_parser("message"))
     s.add_argument("--unit", required=True)
@@ -1775,6 +2186,19 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--choice", type=int, default=-1)
     s.add_argument("--words", default="")
 
+    common(sub.add_parser("closeout"))                     # PE-E11: read-only
+
+    s = common(sub.add_parser("resource"))                # PE-E12
+    s.add_argument("action", choices=("add", "show", "break"))
+    s.add_argument("--name", default="")
+    s.add_argument("--slots", type=int, default=1)
+    s.add_argument("--gate", default="")
+    s.add_argument("--stale-min", type=int, default=0)
+    s.add_argument("--slot", type=int, default=0)
+    s.add_argument("--why", default="")
+    s.add_argument("--force", action="store_true")
+    s.add_argument("--words", default="")
+
     s = common(sub.add_parser("handover"))
     s.add_argument("--resume", action="store_true")
     s.add_argument("--pe-nonce", default="")
@@ -1789,7 +2213,14 @@ def parser() -> argparse.ArgumentParser:
 
 COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
             "message": cmd_message, "sent": cmd_sent, "report": cmd_report, "verify": cmd_verify,
-            "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep}
+            "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep,
+            "resource": cmd_resource, "closeout": cmd_closeout}
+
+
+@functools.lru_cache(maxsize=1)
+def cached_parser() -> argparse.ArgumentParser:
+    """The parser, built once per process (BU6-31: building it was a third of a tick)."""
+    return parser()
 
 
 def main(argv: list[str]) -> int:
@@ -1797,7 +2228,7 @@ def main(argv: list[str]) -> int:
     if callable(reconfigure):
         reconfigure(encoding="utf-8")
     try:
-        args = parser().parse_args(argv)
+        args = cached_parser().parse_args(argv)
     except SystemExit as exc:                          # argparse: bad input, nothing written
         return EXIT_INPUT if exc.code else EXIT_OK
     if args.cmd == "roster" and args.action not in ("show", "yes") and not args.name:

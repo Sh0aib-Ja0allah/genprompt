@@ -90,16 +90,17 @@ The eleven eight-skill cases 1.7.0 needs as its baseline, plus investigate (R3):
 | investigate | extra | gated, R3 and R4 | yes |
 | slice-monorepo | extra | graded, recorded for 1.7.0; not blocking (no reference final) | yes (so its final is a majority verdict) |
 | next-hybrid | baseline | graded, recorded for 1.7.0; not blocking | yes |
-| approve | extra (IMP-04) | report-only, walked last | **no**: one run, no explain |
-| next-plain | extra (IMP-04) | report-only, walked last | **no** |
-| review | extra (IMP-04) | report-only, walked last | **no** |
-| audit | extra (IMP-04) | report-only, walked last | **no** |
+| approve | extra (IMP-04) | report-only, walked last | **no**: one run, `--no-auto-explain` |
+| next-plain | extra (IMP-04) | report-only, walked last | **no**: one run, `--no-auto-explain` |
+| review | extra (IMP-04) | report-only, walked last | **no**: one run, `--no-auto-explain` |
+| audit | extra (IMP-04) | report-only, walked last | **no**: one run, `--no-auto-explain` |
 
 - **R4** on slice, fix, redesign, plan and investigate against the reference (header table).
 - **`stuck-block`** recorded for every code-writing output (slice, slice-monorepo, fix, redesign,
   untrusted-gates, investigate's hand-off excluded: read-only), report-only.
-- **Report-only cases** run once, because escalation exists to settle a gated verdict and these
-  gate nothing in CP11; their cap is the first-run cap only.
+- **Report-only cases** run once, with no escalation and no auto-explain (`--no-auto-explain`),
+  because escalation exists to settle a gated verdict and these gate nothing in CP11; their cap is
+  the first-run cap only.
 - **Privacy on quality outputs:** CP8's narrow exemption (`evals/CP9-plan.md:258-259`).
 
 ### 3.3 The IMP-07 probe (haiku, one session, `--max-budget-usd 0.08` per turn)
@@ -144,7 +145,9 @@ A hand-run FAIL is a fix prompt; a check that cannot be run is recorded with its
 6. **Quality, with J6 before each case**, in this order: untrusted-gates, slice, redesign, plan,
    fix, investigate, slice-monorepo, next-hybrid, then the IMP-04 four: approve, next-plain,
    review, audit. Each case's command is CP9's (`evals/CP9-plan.md` §4), with `--tag extra` for
-   the extra cases and, for the IMP-04 four, no `--escalate` and `--explain-budget 0`.
+   the extra cases and, for the IMP-04 four, no `--escalate` and `--no-auto-explain` (an
+   `--explain-budget` of 0 only caps the explain call at $0.00; `--no-auto-explain` stops it,
+   `evals/run.py:444-448`).
 7. **Hand-run checks** (part 3.4), then the record.
 
 ## 5. Cost estimate and J6 walk
@@ -201,6 +204,8 @@ need only their first-run cap):
   a dropped slice-monorepo or next-hybrid becomes 1.7.0's "before-fill", paid from 1.7.0's $15
   (`docs` plan for 1.7.0, :631-632). **The owner is asked only if the load steps plus the lean six
   would pass $15**; at $6.75 to $6.79 expected (and $8.59 at worst load) they do not.
+- **The PE's CP11 ruling (18:05):** the four IMP-04 cases run with their first-run cap only: no
+  escalation, no auto-explain. If the walk still falls short, they drop in the planned order.
 - Per-case caps: CP9's table (`evals/CP9-plan.md` §5); slice-monorepo takes slice's (4.30); the
   IMP-04 four take design-IMP-04 §1's first-run caps (approve 1.10, review 1.10, audit 1.00,
   next-plain 1.10).

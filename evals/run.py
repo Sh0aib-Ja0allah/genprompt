@@ -264,11 +264,15 @@ def explain_prompt(rubric: str, final: str) -> str:
             "\n\n=== RESPONSE ===\n" + final.strip() + "\n")
 
 
-def explain_cmd(model: str, budget: float, prompt: str) -> list[str]:
+def explain_cmd(model: str, budget: float) -> list[str]:
+    """The judge call's argv. The prompt goes on stdin (`claude -p` reads it there), never in
+    argv: on Windows `claude` is an npm .cmd shim, and cmd.exe cuts an argument at its first
+    newline and reads `<` and `>` in it as redirections (BU-32). The multi-value
+    --disallowedTools list stays last, so nothing after it is taken for a tool name."""
     return [claude(), "-p", "--model", model, "--output-format", "json",
             "--setting-sources", "local", "--strict-mcp-config", "--permission-mode", "dontAsk",
             "--no-session-persistence", "--max-budget-usd", f"{budget:.2f}",
-            "--disallowedTools", *EXPLAIN_TOOLS_OFF, "--", prompt]
+            "--disallowedTools", *EXPLAIN_TOOLS_OFF]
 
 
 def explain_notes(results: Path, model: str, budget: float, max_total: float,
@@ -287,8 +291,8 @@ def explain_notes(results: Path, model: str, budget: float, max_total: float,
                           "error": f"skipped: ${spent:.4f} spent, cap ${max_total}"})
             continue
         try:
-            p = subprocess.run(explain_cmd(model, budget, explain_prompt(
-                rubric, final.read_text(encoding="utf-8"))), capture_output=True, text=True,
+            p = subprocess.run(explain_cmd(model, budget), input=explain_prompt(
+                rubric, final.read_text(encoding="utf-8")), capture_output=True, text=True,
                 encoding="utf-8", errors="replace", cwd=results)
         except Exception as e:  # noqa: BLE001  Z-3: an explain failure never fails a graded case
             notes.append({"case": case, "run": run, "grader": grader,
