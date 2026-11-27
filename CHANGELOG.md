@@ -17,7 +17,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   lock, test the timeout path (BU-25), make the lock token unique within a process, and check the
   token before a stale break; team.py's sweep breaks through doctor (BU-31). archive.py also reads
   the shard back for its row check inside the lock, so a parallel writer can no longer cause a
-  false ARCHIVED WITH ERRORS (BU-50).
+  false ARCHIVED WITH ERRORS (BU-50). A real archive no longer reads the index outside the lock at
+  all (BU-50b), and an index file that cannot be read or decoded stops the archive before anything
+  is written: one NOT ARCHIVED line names the file and how to fix it (BU-50c).
 - 2026-11-27 · tools/team.py (new) · Team state for team mode: an append-only event log per team
   and repo, the roster with the owner's yes, and the snapshot the send guard reads, plus queue,
   message, sent, report, verify (the own-files check), decide, status (the two tables, range
@@ -31,7 +33,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   the hooks are switched off, and with the STOPPED line while a stop file exists; a quiet check-in
   tick keeps printing both above "no news since", and a change to either prints the tables
   (BU-42). A takeover by `handover --resume --pe-nonce` prints the same mode warning as `init`
-  (BU-48).
+  (BU-48). The code's texts agree with the rules: `init`'s refusal says how to take the team over
+  in this session, a paused or stopped team's tick prints no re-create line, and the guard's
+  no-Python block messages end "tell the user" (BU-53).
 - 2026-11-27 · utilities/prompt-engineer.md (new), guide/06-library.md §10.9, guide/03-blocks.md
   §4.28, guide/07-environment.md, guide/00-index.md · The team command's spec, team dispatch (the
   roster and one standing yes replace the yes per send), the team block, and hook messages from
@@ -41,7 +45,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   switches the hooks off (BU-41); the check-in job is first created at the `go` that confirms the
   roster (BU-45); a new session takes over a team by `handover --resume`, then a fresh roll call
   and the owner's yes before any send (BU-47); the check-in is re-created only while the team
-  runs, not after `pause` or `stop` (BU-49).
+  runs, not after `pause` or `stop` (BU-49). The team text agrees with itself and with the code:
+  while a team is registered the hooks check every send on the machine, each tick runs
+  `team.py status` first, `pause`, `stop` and the closeout each record `team.py stop` first, and
+  destructive steps join the outward steps that wait for the owner's yes (BU-52; team command
+  38,607 B to 38,968 B, +361). Each check-in tick runs `team.py status --tick`, so a quiet tick
+  shows its one line (BU-54; 38,975 B, +7).
 - 2026-11-27 · hooks/ (new), tools/build_skill_bundle.py · Three hooks behind one sh wrapper:
   register and rename on the typed team command, the send guard (archived prompts to confirmed
   sessions only), the rules restored after a compaction. They exit at once outside a team; the
