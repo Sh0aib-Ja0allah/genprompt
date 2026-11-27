@@ -1685,8 +1685,11 @@ def cmd_sweep(c: Ctx) -> int:
         say("DRY RUN: nothing written")
         if stale_lock:
             say(f"would break  {shown(lock, c.home)}  (stale lock)")
-    elif stale_lock and doctor().FileLock(lock, warn=lambda msg: None).break_stale():
-        say(f"DELETED   {shown(lock, c.home)}  (stale lock)")
+    elif stale_lock:
+        if doctor().FileLock(lock, warn=lambda msg: None).break_stale():
+            say(f"DELETED   {shown(lock, c.home)}  (stale lock)")
+        else:                                            # re-taken since it looked stale (BU-37)
+            say("SWEEP     lock in use, left")
     for p, why in gone:
         if c.dry:
             say(f"would delete  {shown(p, c.home)}  ({why})")
