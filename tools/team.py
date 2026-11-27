@@ -2,7 +2,8 @@
 
 Usage:  python tools/team.py <subcommand> --team <name> --repo <path> [arguments] [--dry-run]
         subcommands: init, roster, queue, message, sent, report, verify, decide, status, handover,
-        stop, sweep (`python tools/team.py <subcommand> --help` lists each one's arguments)
+        stop, sweep, resource, closeout (`python tools/team.py <subcommand> --help` lists each
+        one's arguments)
 
 The Prompt Engineer of a team (/genprompt:prompt-engineer) runs this tool through Bash; the model
 computes no state, table or time itself. The send guard hook imports carrier() from this file.
@@ -17,6 +18,9 @@ Files, under the genprompt home (doctor.genprompt_home(), the one place the home
                                     tool reads it (and `sweep` deletes old ones), never writes it
   tmp/next-<slug>@<key>-*.json      the PE's draft parts files (PE-E4); `queue draft` only records
                                     them, and `sweep` deletes those of a stopped team
+  teams/_resources/<name>/resource.json   a resource lock (PE-E12), written by `resource add`;
+  teams/_resources/<name>/slot-<n>/       a slot a worker took with mkdir (owner.txt inside);
+                                    `resource break` removes a stale one, never creates one
 <slug> is the team name, lowercased, every run of other characters turned into `-` (team-<hash>
 when nothing is left); <key> is the repo key of guide/06-library.md §10.1.
 
@@ -38,6 +42,7 @@ import json
 import os
 import re
 import subprocess
+import shutil
 import sys
 import time
 import unicodedata
@@ -48,7 +53,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume", "drafted")
+               "tick", "resume", "drafted", "resource")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -58,9 +63,12 @@ TS_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
-               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file")}
+               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file"),
+               "resource": ("name", "action")}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
+RESOURCE_STALE_MIN = 60            # PE-E12, DECIDE 7: a slot held longer shows stale (per resource)
+RESOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 # Ruling 2 (2026-11-27; the owner: "You decide all but money and sign-in"): the question timer never
 # decides these classes; no answer means no. `spend` is money past a cap (a spend inside the cap is
 # `none`), `account` is a sign-in or logout, the rest are outward or irreversible actions.
@@ -319,6 +327,7 @@ def fold(events: list[dict]) -> dict:
     st: dict = {"init": None, "registration": None, "roster": {}, "stopped": False, "paused": False,
                 "last_event": None, "seq": 0, "yes_at": None, "last_send": None, "units": {}, "order": [],
                 "questions": {}, "since": {}, "confirm_at": {}, "last_tick": None, "last_tables": None,
+                "resources": {},
                 "events": events}
     for e in sorted(events, key=lambda x: x.get("seq", 0)):
         st["seq"] = max(st["seq"], e.get("seq", 0))
@@ -331,7 +340,7 @@ def fold(events: list[dict]) -> dict:
             st["registration"] = e
         elif kind == "roster":
             r = st["roster"].setdefault(e["name"], {"name": e["name"]})
-            for k in ("ref", "role", "lane", "model", "state"):
+            for k in ("ref", "role", "lane", "model", "model_stated", "state"):
                 if k in e:
                     r[k] = e[k]
         elif kind == "confirm_again":
@@ -363,6 +372,10 @@ def fold(events: list[dict]) -> dict:
             if (e.get("result") in YES_SEND_RESULTS and st["yes_at"]
                     and epoch(e["ts"]) <= max(marks) + YES_IDLE_S):
                 st["last_send"] = e["ts"]
+        elif kind == "resource":
+            if e["action"] == "add":
+                st["resources"][e["name"]] = {"slots": e.get("slots", 1), "gate": e.get("gate", "-"),
+                                              "stale_min": e.get("stale_min", RESOURCE_STALE_MIN)}
         elif kind == "resume":
             st["stopped"] = st["paused"] = False
             if st["init"] and isinstance(e.get("nonce"), str) and e["nonce"]:
@@ -662,6 +675,9 @@ def cmd_init(c: Ctx) -> int:
               "pe_name": a.pe_name, "pe_nonce": a.pe_nonce, "base": base, "branch": branch}
     if others:
         fields["other_team_ok"] = a.other_team_ok
+    holds = [p.strip().lower() for p in (a.hold_model or "").split(",") if p.strip()]
+    if holds:                                            # PE-E2, DECIDE 1: empty unless the owner sets it
+        fields["hold_model"] = holds
     mode = reg.get("mode") or "unknown"
     new = [("init", "pe", fields),
            ("registration", "hook", {"nonce": a.pe_nonce, "registered_at": reg.get("registered_at", "-"),
@@ -727,6 +743,8 @@ def cmd_roster(c: Ctx) -> int:
                 new.append(("roster", "pe", {"name": name, "ref": a.ref, "state": "confirmed",
                                              "why": "seen again with its confirmed ref"}))
                 msg = f"ROSTER    {name}: unreachable -> confirmed [{a.ref}]"
+            elif a.model:
+                msg = f"ROSTER    {name} [{a.ref}] {state}: model stated {a.model}"
             else:
                 say(f"ROSTER    {name} [{a.ref}] {state}: no change")
                 return EXIT_OK
@@ -744,7 +762,14 @@ def cmd_roster(c: Ctx) -> int:
                    f"WAITING   {name} needs the owner's yes again (new process); nothing is sent to it "
                    f"until then")
         if a.model:
-            new.append(("roster", "pe", {"name": name, "model": a.model, "why": "stated in a report"}))
+            # PE-E2: the stated model is kept apart from the sheet's `model`; one on the owner's hold
+            # list (init --hold-model) holds the session, which the guard refuses (not confirmed).
+            ev = {"name": name, "model_stated": a.model, "why": "stated in a report"}
+            holds = [p for p in (c.st["init"] or {}).get("hold_model") or [] if p and p in a.model.lower()]
+            if holds:
+                ev.update(state="held", why="model on the hold list")
+                msg += f"\nHELD      {name}: model {a.model} is on the hold list; nothing is sent until the owner says go"
+            new.append(("roster", "pe", ev))
     elif a.action == "yes":
         names = [x.strip() for x in (a.names or "").split(",") if x.strip()]
         if not names or not (a.words or "").strip():
@@ -970,7 +995,7 @@ def never_decided(q: dict) -> bool:
     return q.get("class") != "none"
 
 
-def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
+def session_rows(st: dict, t_now: float, tz: str, held: dict | None = None) -> list[list[str]]:
     today = today_of(t_now, tz)
     rows = []
     for r in st["roster"].values():
@@ -988,6 +1013,8 @@ def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
             text = "expired: the owner's yes ended"
         elif state == "proposed":
             text = "waiting for the owner's go"
+        elif state == "held":
+            text = f"held: model {r.get('model_stated', '?')} on the hold list"
         elif inflight:
             text = "working"
         else:
@@ -1003,6 +1030,8 @@ def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
             else:
                 text = f"idle: NO REASON (assign {queued[0]['unit']})"
         doing = f"{inflight['unit']} {inflight['title']} ({inflight['size']})" if inflight else "-"
+        if inflight and held and name in held:               # PE-E12: the resource it holds
+            doing += f" ({', '.join(held[name])})"
         since = st["since"].get(name)
         nxt = "-"
         if queued:
@@ -1100,7 +1129,198 @@ def waiting_lines(c: "Ctx", t_now: float, tz: str) -> list[str]:
                        + ": confirm it again? (yes / no)")
         elif r.get("state") == "expired":
             out.append(f"- {r['name']}: the owner's yes ended; say go again before any send")
+        elif r.get("state") == "held":
+            out.append(f"- {r['name']} runs {r.get('model_stated', '?')}, on your hold list: keep it? "
+                       f"(say go to confirm it, or remove it)")
+    for sl in slot_states(c.home, st, t_now):              # PE-E12: a stale slot is the owner's
+        if sl["state"] == "stale":
+            out.append(f"- resource {sl['name']} slot-{sl['n']} is stale since "
+                       f"{local_hhmm(iso(sl['since']), tz, today)} (held by {sl['who']}): break it with "
+                       f"team.py resource break?")
     return out
+
+
+def resources_root(home: Path) -> Path:
+    return teams_root(home) / "_resources"
+
+
+def slot_states(home: Path, st: dict, t_now: float) -> list[dict]:
+    """PE-E12: every slot of every resource this team registered: free, held or stale, with the
+    owner.txt the worker wrote (`<name>, <unit>, <time>`) and its time (the file's mtime)."""
+    out = []
+    for name, res in st.get("resources", {}).items():
+        for n in range(1, int(res.get("slots", 1)) + 1):
+            d = resources_root(home) / name / f"slot-{n}"
+            if not d.is_dir():
+                out.append({"name": name, "n": n, "state": "free", "who": "-", "unit": "-", "since": None})
+                continue
+            owner = d / "owner.txt"
+            try:
+                parts = [x.strip() for x in re.split(r"[,\n]", owner.read_text(encoding="utf-8")) if x.strip()]
+                since = owner.stat().st_mtime
+            except OSError:
+                parts, since = [], d.stat().st_mtime
+            stale = t_now - since > int(res.get("stale_min", RESOURCE_STALE_MIN)) * 60
+            out.append({"name": name, "n": n, "state": "stale" if stale else "held",
+                        "who": parts[0] if parts else "unknown", "unit": parts[1] if len(parts) > 1 else "-",
+                        "since": since, "stale_min": int(res.get("stale_min", RESOURCE_STALE_MIN))})
+    return out
+
+
+def cmd_resource(c: Ctx) -> int:
+    """PE-E12: a named resource lock with slots that workers take with mkdir in their own shell."""
+    a, st = c.args, c.st
+    if not c.need_state():
+        return EXIT_INPUT
+    t_now, tz = now()
+    today = today_of(t_now, tz)
+    if a.action == "show":
+        slots = slot_states(c.home, st, t_now)
+        for sl in slots:
+            label = f"RESOURCE  {sl['name']} slot-{sl['n']}"
+            if sl["state"] == "free":
+                say(f"{label}  free")
+            elif sl["state"] == "held":
+                say(f"{label}  held by {sl['who']} ({sl['unit']}) since {local_hhmm(iso(sl['since']), tz, today)}")
+            else:
+                say(f"{label}  STALE since {local_hhmm(iso(sl['since']), tz, today)} ({sl['stale_min']} min)")
+        if not slots:
+            say("RESOURCE  none")
+        return EXIT_OK
+    if not RESOURCE_RE.match(a.name or ""):
+        say("FAIL  input  --name must be lowercase letters, digits and -, at most 40 characters")
+        return EXIT_INPUT
+    folder = resources_root(c.home) / a.name
+    if a.action == "add":
+        stale_min = a.stale_min or RESOURCE_STALE_MIN
+        if a.slots < 1 or stale_min < 1 or not a.gate.strip():
+            say("FAIL  input  resource add needs --slots >= 1, --gate \"<command>\" and --stale-min >= 1")
+            return EXIT_INPUT
+        fields = {"name": a.name, "slots": a.slots, "gate": a.gate, "stale_min": stale_min, "action": "add"}
+        try:
+            lines = c.write([("resource", "pe", fields)])
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
+        if not c.dry:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "resource.json").write_text(json.dumps({"v": SCHEMA, **{k: v for k, v in fields.items()
+                                                                               if k != "action"}}) + "\n",
+                                                  encoding="utf-8", newline="\n")
+        say(f"RESOURCE  {a.name}: {a.slots} slot(s) for `{a.gate}`, stale after {stale_min} min  "
+            f"({shown(folder, c.home)})")
+        emit(lines, c.dry, c.home, c.folder)
+        return EXIT_OK
+    # break (DECIDE 8, ruled as recommended): the PE frees a stale slot, with a recorded event;
+    # before it is stale only with --force and the owner's words, recorded as the owner's.
+    sl = next((x for x in slot_states(c.home, st, t_now) if x["name"] == a.name and x["n"] == a.slot), None)
+    if sl is None or sl["state"] == "free" or not a.why.strip():
+        say("FAIL  input  resource break needs --name and --slot of a held slot, and --why")
+        return EXIT_INPUT
+    if sl["state"] != "stale" and not (a.force and a.words.strip()):
+        say(f"REFUSED {a.name} slot-{a.slot} is held by {sl['who']} and not stale: wait, or --force with "
+            "--words (the owner's words)")
+        return EXIT_REFUSED
+    forced = sl["state"] != "stale"
+    fields = {"name": a.name, "action": "break", "slot": a.slot, "why": a.why, "holder": sl["who"]}
+    if forced:
+        fields["words"] = a.words
+    try:
+        lines = c.write([("resource", "owner" if forced else "pe", fields)])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    if not c.dry:
+        shutil.rmtree(folder / f"slot-{a.slot}", ignore_errors=True)
+    say(f"RESOURCE  {a.name} slot-{a.slot} broken ({'the owner said so' if forced else 'stale'}): {a.why}")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+IDLE_GAP_MIN = 10                  # PE-E11: a wait from a report to the next send counts past this
+
+
+def cmd_closeout(c: Ctx) -> int:
+    """PE-E11: the team's numbers at closeout, from events.jsonl only; writes nothing."""
+    import statistics
+    if not c.need_state():
+        return EXIT_INPUT
+    st, init = c.st, c.st["init"]
+    units = st["units"]
+    if not units:
+        say(f"CLOSEOUT  {init['team']} on {init['key']}: no units")
+        return EXIT_OK
+    per: dict[str, dict] = {}                              # unit -> its timeline
+    gaps: dict[str, float] = {}                            # worker -> idle minutes
+    last_done: dict[str, float] = {}                       # worker -> its last report or verify time
+    decided = {"owner": 0, "pe": 0}
+    for e in sorted(c.events, key=lambda x: x.get("seq", 0)):
+        kind, t = e.get("ev"), epoch(e["ts"])
+        u = per.setdefault(e.get("unit"), {"sends": [], "reports": [], "failures": 0, "first_ok": None,
+                                           "fail_before_ok": False, "file": None})
+        worker = (units.get(e.get("unit")) or {}).get("worker")
+        if kind == "sent" and e.get("result") in ("delivered", "copy"):
+            u["sends"].append(t)
+            u["file"] = e.get("file")
+            if worker in last_done and (t - last_done[worker]) / 60 > IDLE_GAP_MIN:
+                gaps[worker] = gaps.get(worker, 0) + (t - last_done[worker]) / 60
+            last_done.pop(worker, None)
+        elif kind == "report":
+            u["reports"].append(t)
+            if e.get("status") in ("partial", "blocked"):
+                u["failures"] += 1
+                u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
+            if worker:
+                last_done[worker] = t
+        elif kind == "verified":
+            if e.get("result") == "flagged":
+                u["failures"] += 1
+                u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
+            elif u["first_ok"] is None:
+                u["first_ok"] = t
+            if worker:
+                last_done[worker] = t
+        elif kind == "decided":
+            decided["owner" if e.get("by") == "owner" else "pe"] += 1
+
+    def to_report(tl: dict) -> list[float]:
+        out = []
+        for s in tl["sends"]:
+            nxt = next((r for r in tl["reports"] if r >= s), None)
+            if nxt is not None:
+                out.append((nxt - s) / 60)
+        return out
+
+    def med(xs: list[float]) -> str:
+        return f"{round(statistics.median(xs))} min" if xs else "-"
+
+    rows, skills = [], {}
+    for w in dict.fromkeys(units[x]["worker"] for x in st["order"]):
+        mine = [per.get(x, {}) for x in st["order"] if units[x]["worker"] == w and x in per]
+        verified = [tl for tl in mine if tl.get("first_ok") is not None]
+        first = [tl for tl in verified if not tl["fail_before_ok"]]
+        rows.append([w, str(len(verified)), str(len(first)), str(sum(tl.get("failures", 0) for tl in mine)),
+                     med([m for tl in mine for m in to_report(tl)]), f"{round(gaps.get(w, 0))} min"])
+    for x in st["order"]:
+        tl = per.get(x)
+        if not tl or not tl["sends"]:
+            continue
+        m = re.match(r"^\d{4}-\d\d-\d\d-([a-z]+)-", tl["file"] or "")
+        sk = skills.setdefault(m[1] if m else "unknown", {"units": 0, "first": 0, "minutes": []})
+        sk["units"] += 1
+        sk["first"] += int(tl["first_ok"] is not None and not tl["fail_before_ok"])
+        sk["minutes"] += to_report(tl)
+    say(f"CLOSEOUT  {init['team']} on {init['key']} (through seq {st['seq']})")
+    for ln in table(["Worker", "Verified", "First pass", "Rework", "Median send to report", "Idle"], rows):
+        say(ln)
+    say("Skills: " + ("; ".join(f"{k} {v['units']} ({v['first']} first pass, median {med(v['minutes'])})"
+                                for k, v in skills.items()) or "none sent"))
+    say(f"Decisions: {decided['owner']} by the owner, {decided['pe']} by the Prompt Engineer")
+    still = [q["qid"] for q in st["questions"].values() if q["open"]]
+    say("Open questions: " + (", ".join(still) or "none"))
+    never = [x for x in st["order"] if not (per.get(x) or {}).get("sends")]
+    say("Never sent: " + (", ".join(never) or "none"))
+    return EXIT_OK
 
 
 def faster_line(st: dict, srows: list[list[str]]) -> str:
@@ -1139,7 +1359,12 @@ def table(head: list[str], rows: list[list[str]]) -> list[str]:
 def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
     """(the printed lines, the digest of what changes: the tables without their time columns)."""
     st = c.st
-    srows = session_rows(st, t_now, tz)
+    slots = slot_states(c.home, st, t_now)
+    held: dict[str, list[str]] = {}
+    for sl in slots:
+        if sl["state"] != "free":
+            held.setdefault(sl["who"], []).append(sl["name"])
+    srows = session_rows(st, t_now, tz, held)
     mrows = milestone_rows(st, c.home, t_now, tz)
     waiting = waiting_lines(c, t_now, tz)
     today = today_of(t_now, tz)
@@ -1163,6 +1388,10 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             done = ", ".join(f"{k} {local_hhmm(s[0], s[1], today)}" for k, s in u["failures"][:2])
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
+    for r in st["roster"].values():                      # PE-E2: the sheet against the report
+        sheet, stated = r.get("model") or "-", r.get("model_stated")
+        if r.get("state") != "removed" and stated and sheet != "-" and stated.lower() != sheet.lower():
+            lines.append(f"Model: {r['name']} runs {stated}, the sheet says {sheet}")
     lines.append(faster_line(st, srows))                  # PE-E15; not in the digest below
     stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
     digest = hashlib.sha256(json.dumps([stable, waiting], ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -1875,6 +2104,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--pe-name", required=True)
     s.add_argument("--pe-nonce", required=True)
     s.add_argument("--other-team-ok", default="")
+    s.add_argument("--hold-model", default="")             # PE-E2: comma patterns, case-insensitive
 
     s = common(sub.add_parser("roster"))
     s.add_argument("action", choices=("add", "seen", "yes", "unreachable", "remove", "show"))
@@ -1944,6 +2174,19 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--choice", type=int, default=-1)
     s.add_argument("--words", default="")
 
+    common(sub.add_parser("closeout"))                     # PE-E11: read-only
+
+    s = common(sub.add_parser("resource"))                # PE-E12
+    s.add_argument("action", choices=("add", "show", "break"))
+    s.add_argument("--name", default="")
+    s.add_argument("--slots", type=int, default=1)
+    s.add_argument("--gate", default="")
+    s.add_argument("--stale-min", type=int, default=0)
+    s.add_argument("--slot", type=int, default=0)
+    s.add_argument("--why", default="")
+    s.add_argument("--force", action="store_true")
+    s.add_argument("--words", default="")
+
     s = common(sub.add_parser("handover"))
     s.add_argument("--resume", action="store_true")
     s.add_argument("--pe-nonce", default="")
@@ -1958,7 +2201,8 @@ def parser() -> argparse.ArgumentParser:
 
 COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
             "message": cmd_message, "sent": cmd_sent, "report": cmd_report, "verify": cmd_verify,
-            "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep}
+            "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep,
+            "resource": cmd_resource, "closeout": cmd_closeout}
 
 
 def main(argv: list[str]) -> int:
