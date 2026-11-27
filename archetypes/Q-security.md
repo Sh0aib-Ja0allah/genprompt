@@ -53,7 +53,7 @@ ATTACK SURFACE, as I read it (verify, then extend):
 
 PHASE 1 (READ-ONLY): threat model + findings.
 - Actors and assets. For each surface: what an attacker controls, what they could reach.
-- Check: authz per role (row AND column), input validation, uploads (type/extension/origin), output
+- Check: authz per role (row and column), input validation, uploads (type/extension/origin), output
   encoding, CSRF/CORS/CSP/headers, rate limits, secrets in the repo/history, dependency advisories
   (<pm> audit / composer audit, read-only), logging of sensitive data.
 - Write `<PROFILE.docnaming: security doc>` with [INSERT §4.25 findings register] + the threat model.

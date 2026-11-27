@@ -25,7 +25,7 @@
 ## Required blocks
 
 - §4.5 (with "none in-repo" where true), §4.6, §4.7
-- §4.20 explicit tool allow-list (enumerated writes) (inline: "You may WRITE ONLY")
+- §4.20 explicit tool allow-list (enumerated writes) (inline: "You may write only")
 - §4.13
 
 ## Template
@@ -36,7 +36,7 @@ Repo: <PROFILE.path> (branch <PROFILE.branch>)
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: a falsifying artifact from this repo]
 Task: map this repository and draft the conventions contract every later prompt will rely on.
-You may read anything. You may WRITE ONLY: <contract path: CLAUDE.md | CLAUDE.draft.md>,
+You may read anything. You may write only: <contract path: CLAUDE.md | CLAUDE.draft.md>,
 `<PROFILE.docnaming: repo map doc>`, plus the contract's mandated tools (<e.g. logging>), if any.
 No code changes, no installs, no commits.
 <If allowed: "You may run these gates ONCE to record baselines: <non-⚠ gates>. Never run: <⚠ gates>.">

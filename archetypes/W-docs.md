@@ -25,7 +25,7 @@
 ## Required blocks
 
 - §4.5, §4.6, §4.18 (the doc is wrong: follow the code)
-- §4.20 explicit tool allow-list (enumerated doc writes) (inline: "You may WRITE ONLY")
+- §4.20 explicit tool allow-list (enumerated doc writes) (inline: "You may write only")
 - §4.14 (doc gates only)
 
 ## Template
@@ -33,7 +33,7 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch>)
 [INSERT §4.5 contract precedence]
-Task: <write | repair> <doc> for <audience>, in <language>. You may WRITE ONLY: <doc paths> (plus the
+Task: <write | repair> <doc> for <audience>, in <language>. You may write only: <doc paths> (plus the
 contract's mandated tools, if any). No code changes. <git posture: commit the docs per the contract | leave uncommitted>.
 
 [INSERT §4.6 source of truth: the code outranks every doc]

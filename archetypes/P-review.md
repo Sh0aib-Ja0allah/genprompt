@@ -68,7 +68,7 @@ Briefs are read-only context: <archive paths>. Hold <commit(s)> to <brief>'s "<d
 
 ═══════════════════════════════ HOW TO READ THE RANGE ════════════════════════════════
 [generator: include this banner only if the range and the working tree overlap, or the tree is occupied]
-The working tree is NOT the range: <n> of the range's files are modified on disk. Never Read or Grep a
+The working tree is not the range: <n> of the range's files are modified on disk. Never Read or Grep a
 range file from the working tree.
 - Committed content: `git show {head}:{path}`. Search: `git grep -n {pattern} {head} -- {path}`.
 - Change per commit: `git show {sha} -- {path}`. Whole range: `git diff {base} {head} -- {path}`.
@@ -93,7 +93,7 @@ vacuity shapes this repo has shipped before: <shapes, if any>.
 [INSERT §4.20 epistemics: "You were asked to find problems, so you will be tempted to find some.
  Evidence at file:line is what separates a finding from a suspicion." Retire leads in FALSE POSITIVES]
 
-GATES: run them ONLY if HEAD is <head_sha> and the tree is clean. Otherwise write "not run: {reason}".
+GATES: run them only if HEAD is <head_sha> and the tree is clean. Otherwise write "not run: {reason}".
     <literal gate>   <- (script|contract|derived[, no baseline]) <source>
     <literal gate>
 Side effects (the only writes they may make): <build output, caches, test DB>.
@@ -101,7 +101,7 @@ Side effects (the only writes they may make): <build output, caches, test DB>.
 Baseline (reported at <head_sha>): <numbers>. Expected delta: unchanged, because a review changes
 nothing. Report actual numbers, never just "passes".
 
-READ-ONLY. You may ONLY: Read/Glob/Grep (not on dirty range files); run read-only git (log, show, diff,
+Read-only. You may only: Read/Glob/Grep (not on dirty range files); run read-only git (log, show, diff,
 status, rev-parse, ls-files, grep); run the gates above under their condition; use <contract-mandated
 tools>; and <write `<review doc path>` | report in chat only>. Do not edit, stage, stash, commit, branch,
 create a worktree, push, or start a server.

@@ -34,6 +34,17 @@ Rules for a pull request:
 - **Keep the generator read-only** on repos. A change that lets it write outside `~/.genprompt/`,
   or run builds, tests or mutating git, will not be merged.
 
+Writing rule text (every line a worker reads: the fenced templates in `archetypes/` and the fenced
+§4 blocks in `guide/03-blocks.md`):
+1. Capitals only for labels a worker scans: banners (`PART A`, `STEP 1`, `CHECKPOINT A`), slot
+   labels (`NOW:`, `OUT OF SCOPE:`, `DEFINITION OF DONE:`, `REPORT:`), and an amendment's one-line
+   `STOP AND INSERT THIS BEFORE PART <X>.` Never inside a sentence ("do NOT", "ONLY", "FIRST").
+2. No bold and no "!" in worker-facing text.
+3. The weight goes in the reason ("…, because …"), never in the type.
+4. One instruction per sentence; a negative is "do not".
+
+`tools/tests/test_build_shims.py` (`test_worker_text_has_no_shouted_words`) checks rules 1 and 2.
+
 Where a lesson belongs is mapped in [guide/00-index.md](guide/00-index.md) §12.
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE).
