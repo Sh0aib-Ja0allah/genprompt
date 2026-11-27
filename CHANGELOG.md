@@ -58,6 +58,12 @@ fails (exit 49) and the generator falls back to `python`.
   and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
   data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
   file differs from the candidate 81857f5.
+- 2026-11-27 · tools/archive.py `--where` · Git-tracked home, review S-3 (1.4.1, CP9 L4): the
+  user's home, ~/.claude and anything in it print `card none` with or without git, tested on the
+  cwd before any `.git` is looked for, so ~/.claude/.git is never statted; and a repo the walk-up
+  finds at the home itself (a home-wide repo) or at ~/.claude is never a project, so no card is
+  keyed by the user name or `.claude`. A repo of its own below the home keeps its card. +0 B on
+  every command.
 - 2026-11-27 · tools/archive.py `--where` · No-git card line, review S-1 and N-1 (1.4.1, CP9 L4):
   a manifest alone makes a no-git folder a project, as rule 3 says (an agent contract alone no
   longer does), and the user's ~/.claude or anything in it keeps `card none`, decided by path
