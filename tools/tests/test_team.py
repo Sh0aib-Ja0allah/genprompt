@@ -3,7 +3,9 @@ subcommands, tables and estimates built on them (BU-04). Every write goes to a t
 GENPROMPT_HOME; every team, session and repo name here is made up."""
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -11,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -31,6 +34,37 @@ def load_team(name: str = "team_under_test"):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+_IN_PROCESS: dict = {}
+
+
+def rmtree(path: Path) -> None:
+    """shutil.rmtree that also removes git's read-only object files on Windows."""
+    def writable_then_retry(func, p, _exc):
+        os.chmod(p, 0o700)
+        func(p)
+    shutil.rmtree(path, onerror=writable_then_retry)
+
+
+def run_in_process(home: Path, *argv: str) -> tuple[int, str]:
+    """team.py's main() in this process, returning what run_tool would (exit code, stdout then
+    stderr) without starting Python per call (BU-30). team.py reads the home and the clock from
+    the environment on every call, so nothing is cached between calls. The command line itself
+    stays covered by the subprocess tests (the two writers, the init race, the import probe,
+    UTF-8 stdout, message's stdout/stderr split, usage)."""
+    team = _IN_PROCESS.get("team") or _IN_PROCESS.setdefault("team", load_team("team_in_process"))
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(home)}), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = team.main(list(argv))
+        except SystemExit as exc:                      # what the process would exit with
+            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        except Exception:                              # noqa: BLE001 - a crash is exit 1 + traceback
+            traceback.print_exc()
+            code = 1
+    return code, out.getvalue() + err.getvalue()
 
 
 class TeamCase(unittest.TestCase):
@@ -60,8 +94,7 @@ class TeamCase(unittest.TestCase):
         return p
 
     def t(self, *args: str, team: str = "Orchard") -> tuple[int, str]:
-        return run_tool(TEAM_PY, args[0], "--team", team, "--repo", str(self.repo), *args[1:],
-                        home=self.home)
+        return run_in_process(self.home, args[0], "--team", team, "--repo", str(self.repo), *args[1:])
 
     def init(self, team: str = "Orchard", nonce: str = NONCE) -> tuple[int, str]:
         return self.t("init", "--pe-name", f"{team} : Prompt Engineer", "--pe-nonce", nonce, team=team)
@@ -460,9 +493,8 @@ class Scenario(TeamCase):
         code, out = run_tool(ROOT / "tools" / "archive.py", str(src), home=self.home)
         return code, f"2026-11-30-slice-{slug}.md"
 
-    def setUp(self):
-        super().setUp()
-        git(self.repo, "init", "-q")
+    def build(self) -> None:
+        git(self.repo, "init", "-q", "--template=")         # no sample hooks: fewer files to copy
         self.base = self.commit("README.md", "base")
         self.at(0)
         self.roll_call()
@@ -474,6 +506,46 @@ class Scenario(TeamCase):
             self.assertEqual(code, 0, out)
         code, self.file = self.archive("login-rate-limit")
         self.assertEqual(code, 0)
+
+    # BU-30: the scenario is built once per run, at one fixed path, and kept as a template; every
+    # test starts from a fresh copy put back at that same path. The archive, the shard, events.jsonl
+    # and guard.json store the repo's absolute path, so a copy anywhere else would point at the
+    # template; at the same path nothing a test reads or writes is shared with another test.
+    @staticmethod
+    def _template() -> dict:
+        if "scenario" not in _IN_PROCESS:
+            base = Path(tempfile.mkdtemp(prefix="team-scenario-"))
+            unittest.addModuleCleanup(rmtree, base)
+            b = Scenario()
+            b.tmp = base / "work-copy"
+            b.home, b.repo = b.tmp / "home", b.tmp / "work" / Scenario.repo_name
+            b.repo.mkdir(parents=True)
+            b.register(NONCE)
+            with mock.patch.dict(os.environ, {"GENPROMPT_TEAM_CLOCK": CLOCK}):
+                b.build()
+            shutil.copytree(b.tmp, base / "template")
+            for f in (base / "template").rglob("*"):         # nothing may point at the template
+                if f.is_file() and ".git" not in f.parts:
+                    text = f.read_text(encoding="utf-8", errors="replace")
+                    assert str(base / "template") not in text and (base / "template").as_posix() not in text, f
+            _IN_PROCESS["scenario"] = {"work": b.tmp, "template": base / "template", "base": b.base,
+                                       "file": b.file}
+        return _IN_PROCESS["scenario"]
+
+    def setUp(self):
+        s = self._template()
+        self.tmp = s["work"]
+        if self.tmp.exists():
+            rmtree(self.tmp)
+        shutil.copytree(s["template"], self.tmp)
+        self.home, self.repo = self.tmp / "home", self.tmp / "work" / self.repo_name
+        self.base, self.file = s["base"], s["file"]
+        self.clock = mock.patch.dict(os.environ, {"GENPROMPT_TEAM_CLOCK": CLOCK})
+        self.clock.start()
+        self.at(0)
+
+    def tearDown(self):
+        self.clock.stop()
 
     def send(self, unit: str = "OR-03", to: str = WA, ref: str = "a1b2c3", result: str = "delivered") -> None:
         code, out = self.t("sent", "--unit", unit, "--to", f"{to} [{ref}]", "--file", self.file, "--result", result)
