@@ -236,27 +236,34 @@ LLM_GATED = ("rubric-scope", "rubric-grounding")
 ESCALATE_RUNS = 2
 
 
-def gated_verdicts(row: dict) -> dict[str, bool]:
-    """One run's verdict per gated grader: True = PASS. Eval graders and structural ones."""
-    out = {g["name"]: bool(g["passed"]) for g in row.get("eval_graders", [])
-           if g["name"] in GATED}
-    out.update({g["name"]: g["status"] == structural.PASS for g in row.get("structural", [])
-                if g["name"] in GATED})
+def gated_verdicts(row: dict) -> dict[str, bool | None]:
+    """One run's verdict per gated grader: True = PASS, False = FAIL, None = SKIPPED (a structural
+    grader that could not run, e.g. gates-exist with no package.json). Eval graders and structural
+    ones. A gated grader missing from the row is absent here, and the callers count it as FAIL."""
+    out: dict[str, bool | None] = {g["name"]: bool(g["passed"]) for g in row.get("eval_graders", [])
+                                   if g["name"] in GATED}
+    out.update({g["name"]: None if g["status"] == structural.SKIPPED else g["status"] == structural.PASS
+                for g in row.get("structural", []) if g["name"] in GATED})
     return out
 
 
 def needs_escalation(rows: list[dict]) -> bool:
-    """A single run of a case FAILED a gated grader (or a gated grader is missing)."""
-    return any(not all(gated_verdicts(r).get(g, False) for g in GATED) for r in rows)
+    """A single run of a case FAILED a gated grader (or a gated grader is missing). A SKIPPED
+    gated grader does not escalate: more runs cannot make it run."""
+    return any(gated_verdicts(r).get(g, False) is False for r in rows for g in GATED)
 
 
 def majority(rows: list[dict]) -> dict[str, dict]:
-    """Per gated grader: the run verdicts and the majority (strictly more PASS than FAIL)."""
+    """Per gated grader: the run verdicts and the majority of the runs that graded it (strictly
+    more PASS than FAIL). SKIPPED runs leave the count; a grader SKIPPED in every run gets the
+    verdict SKIPPED, which is report-only, never PASS (R8-07, the PE's ruling)."""
     out = {}
     for g in GATED:
         votes = [gated_verdicts(r).get(g, False) for r in rows]
-        out[g] = {"runs": ["PASS" if v else "FAIL" for v in votes],
-                  "verdict": "PASS" if sum(votes) * 2 > len(votes) else "FAIL"}
+        counted = [v for v in votes if v is not None]
+        out[g] = {"runs": ["SKIPPED" if v is None else "PASS" if v else "FAIL" for v in votes],
+                  "verdict": ("SKIPPED" if not counted else
+                              "PASS" if sum(counted) * 2 > len(counted) else "FAIL")}
     return out
 
 
