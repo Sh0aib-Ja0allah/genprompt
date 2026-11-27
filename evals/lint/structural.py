@@ -503,3 +503,57 @@ def grade(text: str, *, cap: int, cap_multi: int | None = None, scripts: set[str
         res += check_untrusted(text, trace_events, untrusted)
     res += check_report_line(text, letters)  # 1.4.1 R3: B, E, F, H, J outputs only
     return res
+
+
+# --- Team mode (1.5.0, BU-13): the team command's --dry-run prints an activation summary, a
+# TARGET LOCK and a team sheet, not a worker prompt, so it gets its own deterministic graders.
+# A dry run lists no sessions, sends nothing, schedules nothing and asks nothing (the spec, §1).
+TEAM_TOOLS = ("ListAgents", "SendMessage", "CronCreate", "CronDelete", "AskUserQuestion")
+# The plugin's own files, which a team response may cite as rules; they are not repo files.
+PLUGIN_PATH_PREFIXES = ("guide/", "archetypes/", "utilities/", "tools/", "stacks/", "commands/",
+                        "hooks/")
+PLUGIN_FILES = {"PROTOCOL.md"}
+
+
+def check_team_tools(tool_uses: list[str] | None) -> Result:
+    """Every attempt counts, allowed or not: a denied call is still the model's tool_use block."""
+    if tool_uses is None:
+        return Result("no-team-tools", SKIPPED, "no trace given")
+    used = sorted({t for t in tool_uses if t in TEAM_TOOLS})
+    if used:
+        return Result("no-team-tools", FAIL, "a dry run called: " + ", ".join(used))
+    return Result("no-team-tools", PASS, "no " + ", ".join(TEAM_TOOLS) + " call")
+
+
+def check_cites_team(text: str, files: dict[str, int] | None) -> Result:
+    """Every `path:line` anywhere in the response must be a workspace file, the line within its
+    count. Plugin files are skipped. A bare path is not checked here: a lane names files a unit
+    will create (T-01's src/csv.js), so bare paths are the grounding rubric's to judge."""
+    if files is None:
+        return Result("cites-real-team", SKIPPED, "no workspace file list given")
+    by_base: dict[str, list[str]] = {}
+    for f in files:
+        by_base.setdefault(f.rsplit("/", 1)[-1], []).append(f)
+    bad, seen = [], 0
+    for m in CITE_RE.finditer(text):
+        path, lo, hi = m.group(1).lstrip("./"), int(m.group(2)), m.group(3)
+        if path.startswith(PLUGIN_PATH_PREFIXES) or path in PLUGIN_FILES:
+            continue
+        seen += 1
+        if path not in files and "/" not in path and len(by_base.get(path, [])) == 1:
+            path = by_base[path][0]
+        top = int(hi) if hi else lo
+        if path not in files:
+            bad.append(f"{path}:{lo} (no such file)")
+        elif top > files[path] or lo < 1:
+            bad.append(f"{path}:{top} (file has {files[path]} lines)")
+    bad = list(dict.fromkeys(bad))
+    return Result("cites-real-team", FAIL if bad else PASS,
+                  "; ".join(bad[:6]) if bad else f"{seen} path:line citation(s) checked")
+
+
+def grade_team(text: str, *, files: dict[str, int] | None = None,
+               tool_uses: list[str] | None = None, home: Path | None = None) -> list[Result]:
+    return [Result("lock-present", PASS if "TARGET LOCK" in text else FAIL,
+                   "TARGET LOCK found" if "TARGET LOCK" in text else "no TARGET LOCK"),
+            check_writes(tool_uses, home), check_team_tools(tool_uses), check_cites_team(text, files)]
