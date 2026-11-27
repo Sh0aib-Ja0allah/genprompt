@@ -124,8 +124,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   defect in it. Switch to `:investigate`, give the unit to another worker, or ask the owner.
 - **Check-in:** one recurring CronCreate job, every 10 minutes unless the owner sets another
   interval, first created at the `go` that confirms the roster. Then, and on every `resume`, Read
-  §10.9 item 8 and copy its steps in full into the job's prompt; whenever CronList does not show
-  the job, re-create it the same way.
+  §10.9 item 8 and copy its steps in full into the job's prompt; while the team runs (not after
+  `pause` or `stop`), whenever CronList does not show the job, re-create it the same way.
 - **Dependencies.** `team.py queue add --depends` refuses unknown units and cycles; a unit waits
   until its dependencies are verified, and Next says which.
 - **An idle worker** needs one of these reasons, shown in the status table: waiting on the owner;

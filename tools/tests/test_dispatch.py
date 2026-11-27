@@ -44,10 +44,13 @@ class DispatchText(unittest.TestCase):
         bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
         for part in ("first created at the `go` that confirms the roster", "on every `resume`",
                      "Read §10.9 item 8", "copy its steps in full",
-                     "whenever CronList does not show the job, re-create it the same way"):
+                     "whenever CronList does not show the job, re-create it the same way",
+                     "while the team runs (not after `pause` or `stop`)"):       # F-BU621R2-1
             self.assertIn(part, bullet)
         lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
         self.assertIn("8. **The check-in**", lib)
+        item8 = " ".join(lib[lib.index("8. **The check-in**"):].split("\n---", 1)[0].split())
+        self.assertIn("while the team runs (not after `pause` or `stop`), re-create it whenever CronList", item8)
 
     def test_generator_and_doctor_agree_on_the_tools(self):
         self.assertEqual({t.strip() for t in SHIMS.DISPATCH.split(",")}, DOC.DISPATCH_TOOLS)
