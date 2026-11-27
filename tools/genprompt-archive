@@ -1,0 +1,25 @@
+#!/bin/sh
+# genprompt launcher (IMP-05): run tools/archive.py with the first Python 3 that really runs.
+# Call it by its full path, as `sh "<plugin root>/tools/genprompt-archive" ...`: a bare name is
+# found through PATH, where any same-named file wins (design-IMP-05-06: L3, L4), and the `sh`
+# form needs no executable bit.
+# Each candidate is run, not just looked up, because on Windows `python3` can be the Store alias:
+# a real file on PATH that exits 49.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# Windows (Git Bash): hand native Python a C:/... path. With MSYS_NO_PATHCONV=1 in the user's
+# environment a /c/... path would reach python.exe unconverted.
+if command -v cygpath >/dev/null 2>&1; then here=$(cygpath -m "$here"); fi
+for py in python3 python py; do
+  if "$py" -c "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)" >/dev/null 2>&1; then
+    exec "$py" "$here/archive.py" "$@"
+  fi
+done
+# No Python 3. `--where` alone must never fail: it is Step 0's injected command, and a failing
+# injection aborts the whole command before the model can fall back (design-IMP-05-06: I2, I3).
+# So it prints a `home` line that names the problem and exits 0; every other call fails clearly.
+if [ "$#" -eq 1 ] && [ "$1" = "--where" ]; then
+  echo "home (unavailable: no working Python 3 found; tried python3, python, py)"
+  exit 0
+fi
+echo "genprompt: no working Python 3 found (tried python3, python, py)" >&2
+exit 127
