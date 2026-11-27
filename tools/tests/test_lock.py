@@ -355,3 +355,34 @@ class ArchiveUnderLock(unittest.TestCase):
         code, said, _ = self.run_on_an_unreadable_shard("kept", "--replace")
         self.assert_nothing_archived(code, said)
         self.assertEqual(target.read_bytes(), b"the old record\n")
+
+    def test_a_busy_shard_says_busy_and_archives_nothing(self):
+        # BU-50d: another program holding the shard open (a Windows PermissionError on the read) is
+        # busy, not broken: its own line, the same exit 2, and nothing written.
+        seeded = (b"# genprompt shard: lock-demo\n# schema: v3\n"
+                  b"2026-10-06 | D | old | 2026-10-06-slice-old.md | old\n")
+        self.shard.parent.mkdir(parents=True)
+        self.shard.write_bytes(seeded)
+        lock = self.shard.with_name(self.shard.name + ".lock")
+        target = self.home / "generated-prompts" / "lock-demo" / "2026-10-07-slice-held.md"
+        real = Path.read_text
+
+        def held_open(path, *a, **k):
+            if path == self.shard:
+                raise PermissionError(13, "The process cannot access the file", str(path))
+            return real(path, *a, **k)
+
+        line = (f"NOT ARCHIVED: the shard {self.shard} is in use by another program (PermissionError), "
+                "so nothing was written. Close what holds it, then re-run.")
+        for flags in ((), ("--dry-run",)):
+            archive = load(TOOLS / "archive.py", "archive_busy_shard")
+            said, src = [], self.write_parts("held")
+            with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                    mock.patch.object(Path, "read_text", held_open), \
+                    mock.patch.object(archive, "say", lambda m="": said.append(m)):
+                code = archive.main([src, *flags])
+            self.assertEqual(code, 2, (flags, said))
+            self.assertIn(line, said, flags)
+            self.assertFalse(target.exists(), flags)
+            self.assertEqual(self.shard.read_bytes(), seeded)
+            self.assertFalse(lock.exists())

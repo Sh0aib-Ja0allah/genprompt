@@ -355,7 +355,11 @@ SHARD_READ_ERRORS = (OSError, UnicodeDecodeError)     # new_shard_text's read an
 
 
 def unreadable_shard(shard: Path, exc: Exception) -> str:
-    """BU-50c: the one line for a shard that cannot be read or decoded; nothing is archived."""
+    """BU-50c: the one line for a shard that cannot be read or decoded; nothing is archived.
+    BU-50d: a PermissionError is another program holding the shard open (Windows), so busy."""
+    if isinstance(exc, PermissionError):
+        return (f"NOT ARCHIVED: the shard {shard} is in use by another program (PermissionError), "
+                f"so nothing was written. Close what holds it, then re-run.")
     return (f"NOT ARCHIVED: the shard {shard} is not valid UTF-8 or cannot be read "
             f"({type(exc).__name__}), so nothing was written. Fix or move that file, then re-run.")
 
