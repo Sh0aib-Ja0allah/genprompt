@@ -51,8 +51,10 @@ class DispatchText(unittest.TestCase):
         self.assertIn("8. **The check-in**", lib)
         item8 = " ".join(lib[lib.index("8. **The check-in**"):].split("\n---", 1)[0].split())
         self.assertIn("while the team runs (not after `pause` or `stop`), re-create it whenever CronList", item8)
-        # A5': item 7 says the check-in carries "run team.py status first"; item 8's first step does
-        self.assertIn("- run `team.py status` first; the roster against ListAgents", item8)
+        # A5': item 7 says the check-in carries "run team.py status first"; item 8's first step does,
+        # with --tick, or no tick is recorded and no quiet line shows (F-NX-1)
+        self.assertIn("- run `team.py status --tick` first; the roster against ListAgents", item8)
+        self.assertIn("The check-in carries the same line, as `team.py status --tick`", " ".join(lib.split()))
 
     def test_the_team_text_agrees_with_the_code(self):
         # BU-52 on 1.6.0 (A1, A3, D1, D2, B1), in this spec's wording
@@ -114,7 +116,7 @@ class DispatchText(unittest.TestCase):
         # §10.9 item 7 says the check-in carries the compaction line's "run team.py status first";
         # in 1.6.0 the tick steps live in item 8, which the spec has every CronCreate copy in full
         lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
-        self.assertIn("- run `team.py status` first; the roster against ListAgents", lib)
+        self.assertIn("- run `team.py status --tick` first; the roster against ListAgents", lib)  # F-NX-1
         self.assertIn("Read §10.9 item 8 and copy its steps in full", self.spec_flat())
 
     def test_a_registration_outlives_seven_days_while_its_team_is_active(self):
