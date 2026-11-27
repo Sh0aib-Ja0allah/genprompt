@@ -47,6 +47,7 @@ answered or declined; each check green or shown unrelated.
 [INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
 [INSERT §4.6 SOURCE OF TRUTH: contract > the reviewer's words (quoted) > the PR description]
 [INSERT §4.7 SKEPTICISM: a thread already fixed at the head, or a check that also fails on <base>]
+[INSERT §4.17 verbatim: each thread as written, with its file:line at the PR head]
 [INSERT §4.10 DECISIONS ALREADY MADE: the threads the user declines, each with the reply's reason]
 
 THREADS (quoted verbatim; file:line at <head sha>):
