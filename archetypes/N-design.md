@@ -36,7 +36,8 @@
 - §4.5, §4.6, §4.7
 - §4.20 THE CENTRAL PROBLEM TO SOLVE
 - §4.10 (constraints already decided)
-- §4.20 explicit tool allow-list
+- §4.20 explicit tool allow-list (inline: "You write ONE doc")
+- §4.14
 
 ## Template
 
@@ -61,7 +62,9 @@ STEP 4: write the doc in the <ADR | API contract | schema/ERD | mapping | spike>
         <the format sections from above>
 STEP 5: list the [DECIDE] items, each with your recommendation.
 
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
+[INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·
+ Prompt · Gates · Status]
 REPORT: the doc path, the recommendation in one line, the [DECIDE] list. Confirm that no
 production file changed (`git status`).
 Start with STEP 1 now.

@@ -193,20 +193,6 @@ about to run it. Approval for one is not approval for the next, and not approval
 Prepare everything up to the action, show me the exact command and what it will change, then wait.
 ```
 
-### 4.26 Closeout note (no prompt emitted)
-
-Printed in chat when the verified state shows nothing left to emit, or the work is parked:
-
-```text
-CLOSEOUT <repo> <date>
-Verified: <what was re-read and how>. State: <SHAs, counts, tree>.
-Nothing emitted because: <reason>.
-Open for the user: <decisions/content/credentials only you can supply, ranked by what each unblocks>.
-Coverage: <what was checked>. Not checked: <what was not>. (Never "there is nothing left".)
-```
-
-Archive it as a status row (§10), with no prompt file.
-
 ### 4.30 When stuck (every code-writing prompt)
 
 After the stop-list (§4.13); the last clause depends on the mode.

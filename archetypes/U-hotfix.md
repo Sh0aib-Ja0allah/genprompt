@@ -32,13 +32,14 @@
 - §4.5, §4.7, §4.9, §4.14, §4.15
 - §4.23 (anything live)
 - §4.8
-- §4.26-style follow-ups in the postmortem
+- follow-ups in the postmortem, each with why it waits
 
 ## Template
 
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch>)
 [INSERT §4.5 contract precedence]
+[INSERT §4.7 skepticism: the suspect commit is a lead until the repro pins it]
 INCIDENT: <symptom>, since <when>, affecting <who>. Evidence: <errors/logs/screens>. Suspects: <commits
 since <date>: sha subject>, <…>.
 
@@ -55,8 +56,9 @@ STEP 4: FIX: minimal diff. [INSERT §4.15: a failing regression test first; prov
 STEP 5: POSTMORTEM, in `<PROFILE.docnaming: incident note>`: timeline, root cause, why tests/CI did
         not catch it, the fix, follow-ups (not done now).
 
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
-[INSERT §4.14: gates <literal, each labelled>; baseline <n> → at least <n+1>; DON'T refactor
- or widen scope; REPORT starting with the GENPROMPT-REPORT line]
+[INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <n> → at least
+ <n+1>; DON'T refactor or widen scope; REPORT starting with the GENPROMPT-REPORT line]
 Start with STEP 1 now.
 ```
