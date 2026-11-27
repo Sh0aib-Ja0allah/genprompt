@@ -678,7 +678,10 @@ def fences(text: str) -> list[tuple[int, int, int, list[str]]]:
 # ---------------------------------------------------------------------------------------------
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 HEADER_KEYS = ("key", "repo", "path", "date", "archetype", "follows")
-HEADER_OPTIONAL = ("flags", "via", "lock", "sent")   # E-05 fields: optional, trailing, in this order
+# E-05 fields: optional, trailing, in this order. IMP-09 (1.6.0): `landed`, the lock's `landed:` word
+# for the prompt this one follows (yes|partial|no, or - when it follows nothing).
+HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent")
+LANDED_VALUES = ("yes", "partial", "no", "-")
 # The E-05 vocabulary (PROTOCOL Step 6 item 2). Required for new prompts (a WARN from the lint when
 # missing or unknown); files archived before it lack the fields and stay valid in --archive.
 VIA_VALUES = ("argument", "continuation", "cwd", "ask")
@@ -728,6 +731,9 @@ def vocab_problems(meta: dict[str, str], flags_known: set[str] | None = None) ->
         out.append(f"lock missing ({'|'.join(LOCK_VALUES)})")
     elif lock not in LOCK_VALUES:
         out.append(f"lock={lock} is not {'|'.join(LOCK_VALUES)}")
+    landed = meta.get("landed")                 # IMP-09: optional (older generators omit it)
+    if landed is not None and landed not in LANDED_VALUES:
+        out.append(f"landed={landed} is not {'|'.join(LANDED_VALUES)}")
     sent, asked = meta.get("sent"), "--send" in (flags or "").split()
     if sent is None:
         if asked:
@@ -1145,6 +1151,8 @@ def measure_header(stats: dict, fields: str) -> None:
     stats["measured"] += 1
     stats["via"][meta.get("via") or "(missing)"] += 1
     stats["lock"][meta.get("lock") or "(missing)"] += 1
+    if meta.get("landed"):
+        stats["landed"][meta["landed"]] += 1
     flags = meta.get("flags") or "-"
     for f in (flags.split() if flags != "-" else []):
         stats["flags"][f] += 1
@@ -1170,6 +1178,12 @@ def measure_lines(stats: dict) -> list[str]:
                f"; correction rate {rate}")
     out.append("    flags: " + ", ".join(f"{f} {stats['flags'][f]}/{n}" for f in STAT_FLAGS) +
                "".join(f", {f} {c}/{n}" for f, c in sorted(stats["flags"].items()) if f not in STAT_FLAGS))
+    landed = stats.get("landed") or Counter()
+    if landed:                                  # IMP-09: how the followed prompts landed
+        judged = landed["yes"] + landed["partial"] + landed["no"]
+        first = f"{100 * landed['yes'] / judged:.0f}% landed" if judged else "none judged yet"
+        out.append("    landed: " + ", ".join(f"{k} {landed[k]}" for k in LANDED_VALUES if landed[k]) +
+                   f"; first pass {first} (of {judged} follow-ups)")
     sent = stats.get("sent") or Counter()
     if sent:
         out.append(f"    send:  sent {sent['sent']}, declined {sent['declined']} (of "
@@ -1180,7 +1194,7 @@ def measure_lines(stats: dict) -> list[str]:
 def check_archive(letters_by_word: dict[str, str]) -> dict:
     stats: dict = {"rows": Counter(), "arche": Counter(), "latest": {}, "files": 0,
                    "via": Counter(), "lock": Counter(), "flags": Counter(), "sent": Counter(),
-                   "measured": 0, "unmeasured": 0}
+                   "landed": Counter(), "measured": 0, "unmeasured": 0}
     if not SHARDS.is_dir():
         stats["empty"] = True       # a fresh install: nothing archived yet is not an error
         return stats

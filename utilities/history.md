@@ -18,8 +18,10 @@ Emits no worker prompt. Read-only.
 6. Show this repo's measures, read from the line-1 headers of its prompt files (the same three
    counts `/genprompt:doctor` prints for the whole archive, PROTOCOL Step 6 item 2 vocabulary):
    - `via`: argument / continuation / cwd / ask
-   - `lock`: go / auto / accepted / corrected, with the correction rate (corrected ÷ (accepted +
-     corrected); go and auto skipped the wait, so they are counted apart)
+   - `lock`: go / auto / seen / accepted / corrected, with the correction rate (corrected ÷
+     (accepted + corrected); go, auto and seen skipped the wait, so they are counted apart)
+   - `landed` (each prompt's word for the one it follows): the first-pass rate per archetype, yes ÷
+     (yes + partial + no), counting only prompts that have a follow-up
    - flag use: how many prompts carried `--go`, `--brief`, `--dry-run`, `--verbose`, `--unattended`
    - `sent` (only prompts requested with `--send`, §10.8): sent (a session name) vs declined
      (`copy`)
