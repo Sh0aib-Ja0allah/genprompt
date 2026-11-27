@@ -491,6 +491,7 @@ SITUATIONAL_KEYS = {
     "Deliverable TOC with an ID scheme": r"deliverable toc",
     "Commit-staging manifest": r"commit-staging",
     "Write it up as method": r"write it up as method",
+    "Parallel gates": r"parallel gates",
     "STANDING RULES": r"standing rules",
     "STEP 0 dependency check": r"step 0",
 }

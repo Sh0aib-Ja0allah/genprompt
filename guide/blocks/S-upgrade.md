@@ -170,6 +170,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 |---|---|---|
 | **Structure and its reasoning** | Ordering carries safety semantics | `Part \| Content \| Why here` table, then: `Do not reorder parts; the order is what makes <guarantee> hold.` |
 | **STOP / DEFER with revert** | Long unattended runs | `If an item cannot be made green: revert that item, log it DEFERRED with the reason, and move on. It is CORRECT to finish most items cleanly and defer the risky ones. NEVER leave a gate red. Never let one stuck item block the rest.` |
+| **Parallel gates** | Several slow gates that share no database, port or build output | `Run <gate A> and <gate B> in parallel (background tasks); report each one's own numbers.` |
 
 ### 4.21 Shape, length and the content floor
 

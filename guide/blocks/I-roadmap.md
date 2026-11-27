@@ -160,6 +160,7 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 | **Structure and its reasoning** | Ordering carries safety semantics | `Part \| Content \| Why here` table, then: `Do not reorder parts; the order is what makes <guarantee> hold.` |
 | **STOP / DEFER with revert** | Long unattended runs | `If an item cannot be made green: revert that item, log it DEFERRED with the reason, and move on. It is CORRECT to finish most items cleanly and defer the risky ones. NEVER leave a gate red. Never let one stuck item block the rest.` |
 | **Tree-integrity guard** | After every edit batch in long runs | `After each batch: no 0-byte source file; no git diff --numstat row with deletions and zero additions. Edit source with Edit/Write, never with shell regex.` |
+| **Parallel gates** | Several slow gates that share no database, port or build output | `Run <gate A> and <gate B> in parallel (background tasks); report each one's own numbers.` |
 | **STANDING RULES** | Long runs that cross context windows | `STANDING RULES (re-read at every part boundary): 1. <rule and its reason> 2. …` |
 | **STEP 0 dependency check** | The prompt needs a prior artifact | `STEP 0: confirm <artifact> exists at <path>. If it does NOT, STOP immediately and report. Do nothing else.` |
 
