@@ -290,7 +290,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 | Tier | Cap | Archetypes | Worker |
 |---|---|---|---|
 | Delta | 120 | E, J (a mid-session ruling or continuation that inherits a running prompt's constraints) | Sonnet 5.5, effort medium |
-| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y | Opus 5.5, effort high, fast mode if attended |
+| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y, Z | Opus 5.5, effort high, fast mode if attended |
 | Slice | 260 | D (320 for a multi-checkpoint slice) | Opus 5.5, effort high |
 | Program | 350 | F, G, I, N, Q, R, S, T | Opus 5.5, effort xhigh |
 

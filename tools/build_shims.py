@@ -238,6 +238,10 @@ ARCHETYPES = [
          "Answer PR review comments and failing checks: fix, reply or decline each (worker prompt)",
          "PR #<n> (paste the threads and failing checks, or let the worker read them with gh)",
          SHIP, "answer a PR's review threads and failing checks"),
+    Arch("Z", "sync", "Z-sync", "Branch sync",
+         "Sync a branch with its base: resolve merge conflicts, finish a stuck merge (worker prompt)",
+         "<branch> onto <base>  |  the conflicted merge or rebase in progress",
+         SHIP, "catch a branch up with its base, conflicts resolved"),
 ]
 
 UTILITIES = [
