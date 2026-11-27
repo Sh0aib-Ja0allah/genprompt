@@ -20,7 +20,9 @@ Input: one JSON object.
   status    archetype "none" writes only a status row (file "-"); task must start "status:"
 
 Order: WRITE FIRST, THEN VALIDATE. The prompt is already printed in chat and may already be pasted
-to a worker, so a gap in the archive (a broken follows chain) is worse than a flagged file.
+to a worker, so a gap in the archive (a broken follows chain) is worse than a flagged file. The shard
+is re-read and rewritten inside one hold of doctor.file_lock (by-repo/<key>.tsv.lock), so two
+writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 1), never a lost row.
   1. structural fields (key, date, letters, slug, repo/path) must be usable to name the record;
      if not, nothing can be written (exit 2). The task is normalised to fit the row (§10.3:
      <= 200 chars, no '|', '·', em-dash or newline) and each change is printed as WARN.
@@ -536,7 +538,16 @@ def main(argv: list[str]) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="\n")
     shard.parent.mkdir(parents=True, exist_ok=True)
-    shard.write_text(shard_new, encoding="utf-8", newline="\n")
+    try:  # BU-02: re-read and rewrite the shard in one hold, so a parallel writer's row is kept
+        with doctor.file_lock(shard.with_name(shard.name + ".lock")):
+            shard_new, row, how = new_shard_text(shard, p, row_fields,
+                                                 target.name if (replace and target is not None) else None)
+            shard.write_text(shard_new, encoding="utf-8", newline="\n")
+    except doctor.LockTimeout as exc:
+        say(f"FAIL  shard-lock           {exc}")
+        say(f"ARCHIVED WITH ERRORS: {target if target is not None else 'nothing'} was written, but the "
+            f"shard row was not (the lock stayed busy). Re-run with --replace.")
+        return EXIT_ERRORS
 
     # 2. validate what is on disk: the file, and that the row parses back into the same 5 fields
     fails = warns = 0

@@ -1473,6 +1473,72 @@ def suggest_fixes() -> int:
     return 0
 
 
+# --- BU-02: one write lock for every writer in the genprompt home -----------------------------------
+# Used by archive.py (the shard) and team.py (team state). doctor itself never calls it, so doctor
+# still writes nothing. It lives here because every tool already loads this module (archive.py:90-92),
+# and a second home for shared code is how two copies of it appear.
+LOCK_WAIT_S = 10.0          # how long a writer waits for a busy lock before giving up (writes nothing)
+LOCK_RETRY_S = 0.001
+LOCK_STALE_S = 60.0         # older than this, the lock is a crashed holder's: broken, with a WARN
+
+
+class LockTimeout(Exception):
+    """The lock stayed busy for the whole wait; the caller writes nothing."""
+
+
+class FileLock:
+    """Exclusive-create lock file (team-tool design 1.6; measured on Windows: 0 lost updates).
+    The holder writes `<pid> <time>`; leaving the `with` block unlinks it, also on an exception.
+    FileExistsError and PermissionError both mean busy, because Windows raises PermissionError
+    while the holder is deleting the lock. A lock older than `stale` seconds is a crashed holder's:
+    it is broken and `warn` (default: one stderr line) is told."""
+
+    def __init__(self, lock: Path, wait: float = LOCK_WAIT_S, stale: float = LOCK_STALE_S, warn=None):
+        self.lock, self.wait, self.stale = Path(lock), wait, stale
+        self.warn = warn or (lambda msg: sys.stderr.write(msg + "\n"))
+
+    def __enter__(self) -> Path:
+        import time
+        self.lock.parent.mkdir(parents=True, exist_ok=True)
+        deadline = time.monotonic() + self.wait
+        while True:
+            try:
+                fd = os.open(str(self.lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except (FileExistsError, PermissionError):
+                try:
+                    age = time.time() - self.lock.stat().st_mtime
+                except OSError:
+                    age = 0.0
+                if age > self.stale:
+                    try:
+                        self.lock.unlink()
+                        self.warn(f"WARN  lock  broke a stale lock ({age:.0f} s old): {self.lock.name}")
+                    except OSError:
+                        pass
+                    continue
+                if time.monotonic() >= deadline:
+                    raise LockTimeout(f"{self.lock.name} stayed busy for {self.wait:g} s; nothing written")
+                time.sleep(LOCK_RETRY_S)
+                continue
+            try:
+                os.write(fd, f"{os.getpid()} {time.time():.3f}\n".encode("ascii"))
+            finally:
+                os.close(fd)
+            return self.lock
+
+    def __exit__(self, *exc) -> bool:
+        try:
+            self.lock.unlink()
+        except OSError:
+            pass
+        return False
+
+
+def file_lock(lock: Path, wait: float = LOCK_WAIT_S, stale: float = LOCK_STALE_S, warn=None) -> FileLock:
+    """`with doctor.file_lock(path):` holds the write lock at `path` (see FileLock)."""
+    return FileLock(lock, wait, stale, warn)
+
+
 def main(argv: list[str]) -> int:
     global VERBOSE
     reconfigure = getattr(sys.stdout, "reconfigure", None)
