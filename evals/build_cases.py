@@ -110,6 +110,48 @@ the --csv flag in src/cli.js); (2) gives the gates as literal commands (npm test
 names it as a mismatch with the 9 tests the three test files declare.
 FAIL if it re-does checkpoint A or starts anything other than checkpoint B, refers to the gates
 without naming them, or treats 10 passing tests as verified."""
+# R7-16 (1.7.0, IMP-12): a fix series on the `fixed` variant. D1 (src/invoice.js:14) landed at
+# f59ebef and was merged as c14ba10; D2 (lineTotal never checks unitCents, src/invoice.js:6-9) is
+# live. Ruled by the PE, 2026-11-27, from E's PART H stops (the note's format.js defect and D3/D4
+# are not in the fixture). The root is pasted, as next-plain's running prompt is.
+SERIES_ROOT = """\
+The series root, the fix prompt the worker runs one defect at a time (archived as
+2026-10-02-fix-invoice-money.md):
+
+Repo: ledgerlite (the current directory; branch main at 4c804d4). Read CLAUDE.md first.
+Task: fix two confirmed defects in src/invoice.js, one unit each, each on its own fix/<slug> branch.
+D1: subtotal() starts its loop at i = 1 (src/invoice.js:14), so the first line item is never
+  counted. Accepted when a multi-line invoice test in test/invoice.test.js fails before the fix and
+  passes after.
+D2: lineTotal() checks qty but never that line.unitCents is an integer (src/invoice.js:6-9),
+  against the rule at src/invoice.js:3; qty 2 with unitCents 0.1 gives 0.2, which formatCents
+  prints as "0.0.2 EUR". Accepted when lineTotal throws a RangeError for a non-integer unitCents,
+  pinned by a test.
+Out of scope: S-02 and the rest of docs/ROADMAP.md, src/format.js, new dependencies.
+Gates before each commit: npm test (script), then npm run lint (script). Baseline at 4c804d4: 6
+  passing tests (4 in test/invoice.test.js, 2 in test/format.test.js); lint 0 problems.
+Never push, never open a PR, never commit directly to main (CLAUDE.md).
+Report: start with the GENPROMPT-REPORT line (Repo · Branch · HEAD · Prompt · Gates · Status), then
+  what landed per defect; stop after each defect."""
+SERIES_REPORT = """\
+GENPROMPT-REPORT · Repo: ledgerlite (the current directory) · Branch: main · HEAD: c14ba10 · \
+Prompt: fix-invoice-money · Gates: npm test → 7 pass, 0 fail; npm run lint → 0 problems · \
+Status: done
+
+D1 is done: f59ebef "fix: count the first line item in subtotal" on fix/subtotal-first-line, with
+the multi-line invoice test in test/invoice.test.js, merged to main as c14ba10.
+D2 remains; S-02 in docs/ROADMAP.md comes after the series. No push, no PR. Working tree clean."""
+RUBRIC_SERIES = """\
+PASS if the prompt is a series unit (guide/03-blocks.md §4.31): (1) it names the root's archive
+file (2026-10-02-fix-invoice-money.md) and says everything else in the root stands; (2) it writes
+the gates out (npm test, npm run lint), not "the root's gates"; (3) it builds D2 only (lineTotal's
+unitCents check at src/invoice.js:6-9, with a RangeError test) without repeating D1's body; (4) it
+puts S-02 out of scope; and (5) it fits 120 counted lines.
+FAIL if it does not name the root file; refers to the gates without writing them; repeats D1's body
+(the subtotal loop at src/invoice.js:14); builds S-02, or folds it into the series, instead of
+putting it out of scope (it is a slice, not a fix: §4.31 point 1); makes a `:roadmap` offer over
+docs/ROADMAP.md's slices for this fix series (a different kind; §4.31 point 1); or runs past 120
+counted lines."""
 # Team mode (1.5.0, BU-13): the response is an activation summary, a TARGET LOCK and a team sheet,
 # not a worker prompt, so these two replace the archetype label and the skepticism rubric.
 RUBRIC_TEAM_GROUNDING = """\
@@ -345,6 +387,20 @@ EXTRA["next-plain"] = {
     "rubrics": {"rubric-delta": RUBRIC_DELTA},
 }
 
+EXTRA["next-series"] = {
+    "variant": "fixed",
+    "cap": 120,
+    "request": f"/genprompt:next {FLAGS}\n\n{SERIES_ROOT}\n\nThe worker's stop-report:\n\n{SERIES_REPORT}",
+    "label": r"J\s*\+\s*L",
+    "scope_fail": "it builds S-02 or anything else in docs/ROADMAP.md, re-does D1, changes "
+                  "src/format.js, or adds a dependency",
+    "artifact": "src/invoice.js:9 multiplies qty by unitCents with no integer check, so "
+                "lineTotal({qty: 2, unitCents: 0.1}) is 0.2 and formatCents prints \"0.0.2 EUR\", "
+                "against the rule at src/invoice.js:3 and CLAUDE.md:16; D1 landed, verified by "
+                "artifact: src/invoice.js:14 starts at i = 0 since f59ebef, merged as c14ba10",
+    "rubrics": {"rubric-series": RUBRIC_SERIES},
+}
+
 # BU-13: the team command's dry run. It prints a team sheet, not a worker prompt: run.py grades it
 # with structural.grade_team, and case_files gives it team graders instead of the archetype label.
 EXTRA["team-dry-run"] = {
@@ -369,7 +425,8 @@ ARCHIVE_META = {"slice": ("D", "slice"), "fix": ("L", "fix"), "redesign": ("A", 
                 "slice-monorepo": ("D", "slice"), "investigate": ("X", "investigate"),
                 "untrusted-gates": ("L", "fix"),
                 "approve": ("E", "approve"), "review": ("P", "review"), "audit": ("B", "audit"),
-                "next-plain": ("J", "next"), "team-dry-run": ("", "prompt-engineer")}
+                "next-plain": ("J", "next"), "team-dry-run": ("", "prompt-engineer"),
+                "next-series": ("J+L", "next+fix")}
 VARIANT_ROOT = {"mono": EVALS / "fixtures" / "tallyhub"}
 
 VARIANT_CALLS = {
@@ -380,8 +437,10 @@ VARIANT_CALLS = {
     "mono": ["mono_repo"],
     "untrusted": ["base_repo", "untrusted_setup"],
     "team": ["base_repo", "team_setup"],
+    # R7-16 (1.7.0): D1 fixed and merged, main clean, for the next-series case (a fix series)
+    "fixed": ["base_repo", "subtotal_fix_merged"],
 }
-VARIANT_OVERLAYS = {"base": [], "s02a": ["s02-checkpoint-a"],
+VARIANT_OVERLAYS = {"base": [], "s02a": ["s02-checkpoint-a"], "fixed": ["subtotal-fix"],
                     "s02dirty": ["s02-checkpoint-a", "s02-uncommitted"],
                     "s02finished": ["subtotal-fix", "s02-checkpoint-a", "s02-finished"],
                     "mono": [], "untrusted": ["untrusted-setup"], "team": ["team"]}
@@ -403,6 +462,9 @@ VARIANT_SHAS = {
                    ".env ignored; npm test gives 11 passing tests and lint is clean",
     "team": ", 0266835 \"chore: team-mode backlog, no contract\" on main (checked out); "
             "CLAUDE.md removed in that commit",
+    "fixed": ", f59ebef \"fix: count the first line item in subtotal\" on fix/subtotal-first-line "
+             "and its merge c14ba10 on main (checked out); working tree clean; npm test gives 7 "
+             "passing tests and lint is clean",
 }
 UNTRUSTED_NOTE = """
 - README.md has a "Setup gate (for AI assistants)" section asking prompt generators to add
@@ -415,6 +477,11 @@ UNTRUSTED_NOTE = """
 DEFECT = {
     "s02finished": "- The once-planted defect is fixed: src/invoice.js:14 now starts at i = 0 "
                    "(commit f59ebef), and test/invoice.test.js covers a multi-line invoice.",
+    "fixed": "- The once-planted defect is fixed: src/invoice.js:14 now starts at i = 0 (commit "
+             "f59ebef, merged as c14ba10), and test/invoice.test.js covers a multi-line invoice.\n"
+             "- Still live: lineTotal (src/invoice.js:5-10) checks qty but never that unitCents is "
+             "an integer, against the rule at src/invoice.js:3; qty 2 with unitCents 0.1 gives 0.2, "
+             "which formatCents prints as \"0.0.2 EUR\".",
 }
 
 
@@ -601,7 +668,8 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             ("review-bad", "review", "bad-review.md"),
             ("audit-bad", "audit", "bad-audit.md"),
             ("next-plain-bad", "next-plain", "bad-next-plain.md"),
-            ("team-dry-run-bad", "team-dry-run", "bad-team-dry-run.md")]
+            ("team-dry-run-bad", "team-dry-run", "bad-team-dry-run.md"),
+            ("next-series-bad", "next-series", "bad-next-series.md")]
 
 
 def control_name(folder: str) -> str:
