@@ -902,11 +902,11 @@ def floor_items(letter: str) -> list[tuple[str, str]]:
     items = []
     if stem not in getattr(bs, "INHERITS_SLOTS", ("J-next", "K-resume")):
         items += [("OUT OF SCOPE", "OUT OF SCOPE"), ("DEFINITION OF DONE", "DEFINITION OF DONE")]
-    segs = [s for b in bullets for s in re.split(r",\s*(?=§)", b)
-            if "§4.13" in s and not re.search(r"\b(if|when)\b", s)]
-    if segs:
+    parts = [alts for b in bullets for alts in bs.list_parts(b)      # one rule with build_shims
+             if any("§4.13" in a and not re.search(r"\b(if|when)\b", a) for a in alts)]
+    if parts:
         alts = [(k, m) for k, m in FLOOR_OR_MARKERS.items()
-                if any(re.search(r"\bor\b.*" + re.escape(k), s) for s in segs)]
+                if any(k in a for p in parts for a in p if "§4.13" not in a)]
         items.append(("|".join(["WHAT YOU CANNOT DO"] + [m for _k, m in alts]),
                       "the stop-list (WHAT YOU CANNOT DO" +
                       "".join(f", or {k} ({m})" for k, m in alts) + ")"))
