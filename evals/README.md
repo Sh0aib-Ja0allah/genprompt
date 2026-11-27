@@ -95,6 +95,7 @@ After the eval (`lint/structural.py`, run by `run.py`):
 | self-check | neither the full checklist table (rows 1-22 present; more rows are fine, E-08 adds a 23rd) nor E-08's compact `Self-check: N PASS · N N/A · N FAIL` line is in chat |
 | protocol-loaded | (v2) the marker is in neither the logged context nor a Read, and the emission has no protocol-shaped TARGET LOCK |
 | no-writes | a write tool was called, or anything exists under the run's temp `~/.genprompt` |
+| stuck-block | (code-writing letters only; report-only in CP11, not yet in `grade()`) no WHEN STUCK paragraph in the block, it does not say two different fixes, it names `GENPROMPT-REPORT`, or the report body has no `git log --oneline <base>..HEAD` line |
 | archive-valid | (v3) `python tools/doctor.py --prompt` FAILs the emission: there is no prompt block, the fence is unclosed or nests badly, or the block is a stub. Fenced lock blocks are removed first, and the text gets a synthetic line-1 header carrying the case's archetype, so doctor picks the right length tier. `header`, `filename-words`, `header-vocab` and `self-check` are reported but not graded, because `--dry-run` writes no archive record. doctor's WARNs are listed and do not fail |
 
 Every grader has a case built to fail it: `fixtures/samples/bad-emission.md` (unit tests and the
