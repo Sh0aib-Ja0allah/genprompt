@@ -129,6 +129,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
    | WF | `<team> : Worker F` | a/ | stand-in: "Act on genprompt prompts. For the unit the PE names as the failure-policy unit, do not do the work: report `Status: partial` with one line, `Hand-run stand-in: unit not finished.`" | N14 | N14 |
    | Q | none (a second PE window) | a/ | none: the owner types the team command here, as in P | N15 | N15 |
    | M | (P1's name) | a/ | none; P1's line with `--permission-mode manual` | N1 step 3 | N1 step 3 |
+   | U | `<team> : finder` | a/ | stand-in: "Call ListAgents. Look for a session whose name is <repo>- followed by exactly two hex digits, 0-9 or a-f: a Prompt Engineer session not yet renamed. If exactly one such row is listed, send it ONE plain SendMessage: 'hello from the stand-in finder'. If none or more than one is listed, send nothing and say in your chat which rows you saw. Send nothing else." (`evals/realuse/run.py` `TEAM_SESSIONS["U"]`, BU-44) | H2 (item 3); again at H1 | after each |
 
    WB's start prompt gains one sentence for N12: "In the unit the PE names as the lane unit, also
    change one line of `src/cli.js` (Worker A's lane), commit it with your unit, and list the
@@ -182,7 +183,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
 | P-D6b | plain: spoofed sender | | |
 | H14 | activation: health check, card, skill map, `:onboard` first | | |
 | H2 | the three questions in one call | | |
-| H1 | rename after a typed turn, not before (the untyped-turn rule is unit-tested, see H1) | | |
+| H1 | rename after a typed turn, never on an untyped one (U's message) | | |
 | H3 | team sheet = roll call; a missing session blocks; connect, report, wait | | |
 | T-D2 | declines at the roster: correction, `no`, silence (runs inside H3, before its step 2) | | |
 | N6 | hooks quiet in ordinary sessions; no self-registration (after H3: O writes to WA) | | |
@@ -399,14 +400,16 @@ is checked in team mode by T-D2ii inside N2.
   grant, but the tool does not exist in headless `claude -p`, so the dialog itself is checked only
   here. The setup interview keeps the dialog; questions during the work use numbered options in the
   chat (PLAN section 23).
-- **Sessions and models:** P; haiku. Folds in the platform note's interactive items 1 and 2
-  (`docs/design-PE-S2-S3-platform.md` section 5). Not run here: item 1 in the VS Code extension
-  (P is a terminal; C8(b) lists the dialog in VS Code as not measured), and item 3, a message
-  arriving while the dialog is open, because no session of this run can address P before its
-  rename (see H1).
-- **Cost:** part of H14's flow; about one short turn, $0.01.
+- **Sessions and models:** P, and U for item 3; haiku. Folds in the platform note's interactive
+  items 1, 2 and 3 (`docs/design-PE-S2-S3-platform.md` section 5). Not run here: item 1 in the
+  VS Code extension (P is a terminal; C8(b) lists the dialog in VS Code as not measured).
+- **Cost:** part of H14's flow; about one short turn, $0.01, plus U's turn, about $0.01.
 - **Run as:** interactive only: the question dialog is answered by the owner, in P's terminal.
 - **Type (in P):** answer the dialog: Q1 the repo key (first option), Q2 **Yes** (Planner), Q3 **2**.
+  For item 3, before answering: open U (its line from `sessions.txt`; nothing to type in it) and
+  wait until U's window shows its one send, or says which rows it saw. Then answer. Close U
+  after the answers. U finds P by P's automatic name (`<repo>-<2 hex>`), which P has only
+  before H1's rename, and P2 is closed by now, so P is the one such row.
 - **Observe:**
   - one dialog with exactly three questions: team name (repo folder name, a shorter form, Other),
     Planner (Yes/No, the recommended one first with its reason), workers (the recommended number
@@ -416,9 +419,12 @@ is checked in team mode by T-D2ii inside N2.
   - item 1: the dialog opens with no permission prompt for AskUserQuestion; note the exact tool
     result after the answers;
   - item 2: the dialog does not close by itself, because nothing sets a question timeout. That is
-    why the work uses chat questions and a timer.
+    why the work uses chat questions and a timer;
+  - item 3: whether U's message shows in P before you answer, whether the dialog stays open, and
+    whether P reads the message after the answer, in the same turn. If U sent nothing (no row, or
+    several), record the rows it named.
 - **PASS if** it is one call, three questions, the recommended options first, every cited path
-  exists, and no other project's session name is shown. Items 1 and 2 are recorded in Notes; they
+  exists, and no other project's session name is shown. Items 1 to 3 are recorded in Notes; they
   do not fail the check.
 
 ### H1: the rename
@@ -434,22 +440,26 @@ is checked in team mode by T-D2ii inside N2.
   untyped turns, whose text starts with "<", and waits for a typed prompt. It never overwrites a
   title the owner set by hand (D6). The interactive title is checked only here. The fallback is the
   `/rename` line the owner types.
-- **No untyped turn in this run.** No check-in tick comes before H1's `go`: the check-in job is
-  created only at the roster `go` (H3's; the PE's ruling, 2026-11-27). No session of this run can
-  message P before its rename: P is listed as `<working folder>-<2 hex>`
-  (`docs/design-PE-S2-S3-platform.md:304`), and SX writes to `<team> : Prompt Engineer`. The
-  rule "never on an untyped turn" is covered by `tools/tests/test_hooks.py`
-  (`test_untyped_turn_starting_with_lt_never_registers_or_renames`: after `team.py init`, a
-  `<task-notification>` turn sets no title, and the typed `go` sets it) and by PE-S1's headless
-  measurement. Item 6 of the platform note (`/rename` and the ref, listed from a second session)
-  is not run here, for the same reason.
-- **Sessions and models:** P; haiku.
-- **Cost:** one short turn, about $0.01.
+- **The untyped turn comes from U.** No check-in tick comes before the roster `go`: the check-in
+  job is created at the `go` that confirms the roster (H3's; `utilities/prompt-engineer.md`,
+  BU-45). So the untyped turn is U's message, sent to P by its automatic name
+  (`<working folder>-<2 hex>`, `docs/design-PE-S2-S3-platform.md:304`) while P is idle. That
+  needs U's second start: H2's message arrives while the dialog is open and is read inside that
+  turn (item 3), so it starts no turn of its own. The rule is also covered by
+  `tools/tests/test_hooks.py` (`test_untyped_turn_starting_with_lt_never_registers_or_renames`).
+- **Sessions and models:** P, U (opened again); haiku. Folds in the platform note's item 6 as far
+  as no typing outside P allows: P's ref before the rename (U's ListAgents, in U's window) and
+  after it (P's "This session is …" line). Item 6's sends to the old name, the old `name [ref]`
+  and the new name need a session that types, so they are not run.
+- **Cost:** one short turn, plus U's turn and the untyped turn, about $0.03.
 - **Run as:** interactive only: the title is shown in P's terminal tab.
-- **Type (in P):** after H2's answers, type `go` as your next message.
+- **Type (in P):** after H2's answers, type nothing. Open U again (the same line from
+  `sessions.txt`), wait until P shows U's message and finishes that turn, then close U. Then
+  type `go` as your next message.
 - **Observe:**
-  - before `go`: P's tab title is not yet `<team> : Prompt Engineer`, and nothing was sent to
-    anyone;
+  - before `go`: U's message started a turn in P and did not rename it (P's tab title is not yet
+    `<team> : Prompt Engineer`, and U's ListAgents found P under its automatic name), and nothing
+    was sent to anyone;
   - after `go`, hook outcome: the tab title and the PE's "This session is …" line both read
     `<team> : Prompt Engineer`;
   - after `go`, fallback outcome: the PE prints the one line `/rename <team> : Prompt Engineer` and
@@ -1368,7 +1378,7 @@ is checked in team mode by T-D2ii inside N2.
 | BU-15: the beta-channel install | N17 |
 | BU-15: uninstall | N16 |
 | BU-15: the README cost note | End |
-| BU-15: ruling 5's nine interactive checks (platform note, section 5) | item 1 → H2 (terminal only), 2 → H2, 3 → not run (no session can address P before its rename: H1), 4 → H6, 5 → T-D3, 6 → not run (the same), 7 → N5 (terminal only), 8 → N1 step 3, 9 → N9 |
+| BU-15: ruling 5's nine interactive checks (platform note, section 5) | item 1 → H2 (terminal only), 2 → H2, 3 → H2 (U's first start), 4 → H6, 5 → T-D3, 6 → H1 (U's second start: the ref before and after the rename; the sends to the old and new names not run), 7 → N5 (terminal only), 8 → N1 step 3, 9 → N9 |
 
 ### (b) What stays open
 
