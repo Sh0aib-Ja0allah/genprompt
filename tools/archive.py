@@ -539,8 +539,6 @@ def main(argv: list[str]) -> int:
         say(f"REFUSED  {target} already exists; an archive file is a record. Use --replace to fix "
             f"and re-archive it under the same name.")
         return EXIT_EXISTS
-    shard_new, row, how = new_shard_text(shard, p, row_fields,
-                                         target.name if (replace and target is not None) else None)
     text = compose(p) if target is not None else ""
     # 1.4.1 (CP9 L3): a run whose own git was denied skipped the card step and archived silently.
     # A prompt (not a status row) of a non-dry-run request with no card for its repo says so,
@@ -559,6 +557,10 @@ def main(argv: list[str]) -> int:
             say(f"would write  {target}  ({len(text.splitlines())} lines){exists}")
             say(f"line 1       {text.splitlines()[0]}")
             fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter))
+        # Only the dry run reads the shard outside the hold, for its preview; a real run reads it
+        # in the hold below, so a parallel writer's half-done write is never read (BU-50b).
+        _shard_new, row, how = new_shard_text(shard, p, row_fields,
+                                              target.name if (replace and target is not None) else None)
         say(f"would update {shard} ({how})")
         say(f"row          {row}")
         return EXIT_ERRORS if fails else EXIT_OK
@@ -574,7 +576,7 @@ def main(argv: list[str]) -> int:
                                                  target.name if (replace and target is not None) else None)
             shard.write_text(shard_new, encoding="utf-8", newline="\n")
             # Read back for the row check while still holding the lock: after it, a parallel
-            # writer's write_text (truncate, then write) can be caught half done (BU-49).
+            # writer's write_text (truncate, then write) can be caught half done (BU-50).
             shard_lines = shard.read_text(encoding="utf-8").splitlines()
     except doctor.LockTimeout as exc:
         say(f"FAIL  shard-lock           {exc}")

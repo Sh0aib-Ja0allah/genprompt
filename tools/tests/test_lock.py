@@ -271,23 +271,32 @@ class ArchiveUnderLock(unittest.TestCase):
     def test_the_shard_row_check_reads_under_the_lock(self):
         # Under load a parallel writer's write_text (truncate, then write) could be read half done
         # by the row check after the lock was let go: "the row does not parse back", a false FAIL.
-        # Here any shard read outside the lock sees what such a read would: an empty file.
+        # Here any shard read outside the lock sees what such a read would: an empty file, and is
+        # counted. BU-50b (Reviewer N-1): a real archive reads the shard only in the hold, its
+        # first read too, so the shard is seeded with a row (new_shard_text reads only a shard
+        # that exists) and no read outside the lock is allowed.
         archive = load(TOOLS / "archive.py", "archive_check_lock_test")
         lock = self.shard.with_name(self.shard.name + ".lock")
         real = Path.read_text
+        outside = []
 
         def torn_outside_the_lock(path, *a, **k):
             if path == self.shard and not lock.exists():
+                outside.append(path.name)
                 return ""
             return real(path, *a, **k)
 
-        src = self.write_parts("checked")
+        seed, src = self.write_parts("seed"), self.write_parts("checked")
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(archive, "say", lambda *_a, **_k: None):
+            self.assertEqual(archive.main([seed]), 0)
         with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
                 mock.patch.object(Path, "read_text", torn_outside_the_lock), \
                 mock.patch.object(archive, "say", lambda *_a, **_k: None):
             code = archive.main([src])
         self.assertEqual(code, 0)
-        self.assertEqual(len(self.rows()), 1)
+        self.assertEqual(outside, [], "a real archive read the shard outside the lock")
+        self.assertEqual(len(self.rows()), 2)
         self.assertFalse(lock.exists())
 
     def test_a_busy_shard_lock_is_archived_with_errors_and_adds_no_row(self):
