@@ -195,6 +195,30 @@ class TeamRoster(TeamCase):
         ca = [e for e in self.events() if e["ev"] == "confirm_again"][0]
         self.assertEqual((ca["old_ref"], ca["new_ref"], ca["seen"]), ("d4e5f6", "0c9b8a", "listing"))
 
+    def test_a_stated_model_is_kept_apart_from_the_sheets(self):
+        # 1.6.0 PE-E2: a report's model must not overwrite the team sheet's, or no mismatch shows.
+        self.assertEqual(self.init()[0], 0)
+        self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--model", "Opus 5.5")
+        code, out = self.t("roster", "seen", "--name", WA, "--ref", "a1b2c3", "--model", "haiku", "--seen", "report")
+        self.assertEqual(code, 0, out)
+        team = load_team("team_models")
+        r = team.fold(team.read_events(self.folder)[0])["roster"][WA]
+        self.assertEqual((r.get("model"), r.get("model_stated")), ("Opus 5.5", "haiku"))
+
+    def test_a_model_on_the_owners_hold_list_holds_the_session(self):
+        code, out = self.t("init", "--pe-name", PE, "--pe-nonce", NONCE, "--hold-model", "Fable,haiku")
+        self.assertEqual(code, 0, out)
+        self.t("roster", "add", "--name", WB, "--ref", "d4e5f6", "--model", "Opus 5.5")
+        self.t("roster", "yes", "--names", WB, "--words", "go")
+        code, out = self.t("roster", "seen", "--name", WB, "--ref", "d4e5f6", "--model", "Claude Haiku 5.5")
+        self.assertEqual(code, 0, out)
+        wb = next(r for r in self.guard()["roster"] if r["name"] == WB)
+        self.assertEqual(wb["state"], "held")                       # the guard sends only to confirmed
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | held: model Claude Haiku 5.5 on the hold list |", out)
+        self.t("roster", "yes", "--names", WB, "--words", "keep it")
+        self.assertEqual(next(r for r in self.guard()["roster"] if r["name"] == WB)["state"], "confirmed")
+
     def test_confirm_again_needs_the_owners_words(self):
         self.roll_call()
         self.t("roster", "yes", "--names", WB, "--words", "go")
@@ -922,6 +946,14 @@ class TeamStatus(Scenario):
         ev = [e for e in self.events() if e["ev"] == "yes_expired"]
         self.assertEqual(ev[-1]["reason"], "idle")
         self.assertEqual({r["state"] for r in self.guard()["roster"]}, {"expired"})
+
+    def test_a_model_mismatch_prints_under_the_tables(self):
+        # 1.6.0 PE-E2: the sheet said one model, the worker's first report another.
+        self.t("roster", "add", "--name", "Orchard : Worker C", "--ref", "c0c0c0", "--model", "Opus 5.5")
+        self.t("roster", "seen", "--name", "Orchard : Worker C", "--ref", "c0c0c0", "--model", "haiku")
+        code, out = self.t("status")
+        self.assertIn("Model: Orchard : Worker C runs haiku, the sheet says Opus 5.5", out)
+        self.assertNotIn("Model: Orchard : Worker A", out)                  # no stated model, no line
 
     def test_no_state(self):
         code, out = self.t("status", team="Nobody")

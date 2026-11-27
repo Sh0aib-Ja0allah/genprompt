@@ -339,7 +339,7 @@ def fold(events: list[dict]) -> dict:
             st["registration"] = e
         elif kind == "roster":
             r = st["roster"].setdefault(e["name"], {"name": e["name"]})
-            for k in ("ref", "role", "lane", "model", "state"):
+            for k in ("ref", "role", "lane", "model", "model_stated", "state"):
                 if k in e:
                     r[k] = e[k]
         elif kind == "confirm_again":
@@ -674,6 +674,9 @@ def cmd_init(c: Ctx) -> int:
               "pe_name": a.pe_name, "pe_nonce": a.pe_nonce, "base": base, "branch": branch}
     if others:
         fields["other_team_ok"] = a.other_team_ok
+    holds = [p.strip().lower() for p in (a.hold_model or "").split(",") if p.strip()]
+    if holds:                                            # PE-E2, DECIDE 1: empty unless the owner sets it
+        fields["hold_model"] = holds
     mode = reg.get("mode") or "unknown"
     new = [("init", "pe", fields),
            ("registration", "hook", {"nonce": a.pe_nonce, "registered_at": reg.get("registered_at", "-"),
@@ -739,6 +742,8 @@ def cmd_roster(c: Ctx) -> int:
                 new.append(("roster", "pe", {"name": name, "ref": a.ref, "state": "confirmed",
                                              "why": "seen again with its confirmed ref"}))
                 msg = f"ROSTER    {name}: unreachable -> confirmed [{a.ref}]"
+            elif a.model:
+                msg = f"ROSTER    {name} [{a.ref}] {state}: model stated {a.model}"
             else:
                 say(f"ROSTER    {name} [{a.ref}] {state}: no change")
                 return EXIT_OK
@@ -756,7 +761,14 @@ def cmd_roster(c: Ctx) -> int:
                    f"WAITING   {name} needs the owner's yes again (new process); nothing is sent to it "
                    f"until then")
         if a.model:
-            new.append(("roster", "pe", {"name": name, "model": a.model, "why": "stated in a report"}))
+            # PE-E2: the stated model is kept apart from the sheet's `model`; one on the owner's hold
+            # list (init --hold-model) holds the session, which the guard refuses (not confirmed).
+            ev = {"name": name, "model_stated": a.model, "why": "stated in a report"}
+            holds = [p for p in (c.st["init"] or {}).get("hold_model") or [] if p and p in a.model.lower()]
+            if holds:
+                ev.update(state="held", why="model on the hold list")
+                msg += f"\nHELD      {name}: model {a.model} is on the hold list; nothing is sent until the owner says go"
+            new.append(("roster", "pe", ev))
     elif a.action == "yes":
         names = [x.strip() for x in (a.names or "").split(",") if x.strip()]
         if not names or not (a.words or "").strip():
@@ -1000,6 +1012,8 @@ def session_rows(st: dict, t_now: float, tz: str, held: dict | None = None) -> l
             text = "expired: the owner's yes ended"
         elif state == "proposed":
             text = "waiting for the owner's go"
+        elif state == "held":
+            text = f"held: model {r.get('model_stated', '?')} on the hold list"
         elif inflight:
             text = "working"
         else:
@@ -1114,6 +1128,9 @@ def waiting_lines(c: "Ctx", t_now: float, tz: str) -> list[str]:
                        + ": confirm it again? (yes / no)")
         elif r.get("state") == "expired":
             out.append(f"- {r['name']}: the owner's yes ended; say go again before any send")
+        elif r.get("state") == "held":
+            out.append(f"- {r['name']} runs {r.get('model_stated', '?')}, on your hold list: keep it? "
+                       f"(say go to confirm it, or remove it)")
     for sl in slot_states(c.home, st, t_now):              # PE-E12: a stale slot is the owner's
         if sl["state"] == "stale":
             out.append(f"- resource {sl['name']} slot-{sl['n']} is stale since "
@@ -1284,6 +1301,10 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             done = ", ".join(f"{k} {local_hhmm(s[0], s[1], today)}" for k, s in u["failures"][:2])
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
+    for r in st["roster"].values():                      # PE-E2: the sheet against the report
+        sheet, stated = r.get("model") or "-", r.get("model_stated")
+        if r.get("state") != "removed" and stated and sheet != "-" and stated.lower() != sheet.lower():
+            lines.append(f"Model: {r['name']} runs {stated}, the sheet says {sheet}")
     lines.append(faster_line(st, srows))                  # PE-E15; not in the digest below
     stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
     digest = hashlib.sha256(json.dumps([stable, waiting], ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -1996,6 +2017,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--pe-name", required=True)
     s.add_argument("--pe-nonce", required=True)
     s.add_argument("--other-team-ok", default="")
+    s.add_argument("--hold-model", default="")             # PE-E2: comma patterns, case-insensitive
 
     s = common(sub.add_parser("roster"))
     s.add_argument("action", choices=("add", "seen", "yes", "unreachable", "remove", "show"))
