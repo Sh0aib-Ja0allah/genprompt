@@ -1463,6 +1463,94 @@ class TeamFaster(Scenario):
             self.assertNotIn(word, line.lower())
 
 
+class TeamResource(Scenario):
+    """1.6.0 PE-E12: resource locks, slot folders a worker takes with mkdir (design §5)."""
+
+    def res_dir(self) -> Path:
+        return self.home / "teams" / "_resources" / "db"
+
+    def hold(self, slot: int, who: str, unit: str, minutes_ago: float) -> Path:
+        d = self.res_dir() / f"slot-{slot}"
+        d.mkdir(parents=True)
+        owner = d / "owner.txt"
+        owner.write_text(f"{who}, {unit}, 2026-11-30T08:00Z\n", encoding="utf-8")
+        t = T0 - minutes_ago * 60
+        os.utime(owner, (t, t))
+        return d
+
+    def add(self, slots: str = "2") -> None:
+        code, out = self.t("resource", "add", "--name", "db", "--slots", slots, "--gate", "npm run e2e")
+        self.assertEqual(code, 0, out)
+
+    def test_add_creates_the_folder_and_show_lists_free_slots(self):
+        self.add()
+        self.assertTrue((self.res_dir() / "resource.json").is_file())
+        ev = [e for e in self.events() if e["ev"] == "resource"][-1]
+        self.assertEqual((ev["name"], ev["slots"], ev["gate"], ev["stale_min"], ev["action"]),
+                         ("db", 2, "npm run e2e", 60, "add"))
+        code, out = self.t("resource", "show")
+        self.assertIn("RESOURCE  db slot-1  free", out)
+        self.assertIn("RESOURCE  db slot-2  free", out)
+
+    def test_a_slot_with_an_owner_file_shows_as_held_with_its_name(self):
+        self.add()
+        self.send("OR-03")
+        self.hold(1, WA, "OR-03", 5)
+        code, out = self.t("resource", "show")
+        self.assertIn(f"RESOURCE  db slot-1  held by {WA} (OR-03) since 09:55", out)
+        code, out = self.t("status")
+        self.assertIn(f"| {WA} | working | OR-03 Unit OR-03 (Slice) (db) |", out)
+
+    def test_an_old_owner_file_shows_stale_and_waits_on_the_owner(self):
+        self.add()
+        self.hold(2, WB, "OR-05", 90)
+        code, out = self.t("resource", "show")
+        self.assertIn("RESOURCE  db slot-2  STALE since 08:30 (60 min)", out)
+        code, out = self.t("status")
+        self.assertIn("- resource db slot-2 is stale since 08:30 (held by Orchard : Worker B): "
+                      "break it with team.py resource break?", out)
+
+    def test_break_refuses_a_live_slot_and_removes_a_stale_one_with_an_event(self):
+        self.add()
+        live = self.hold(1, WA, "OR-03", 5)
+        code, out = self.t("resource", "break", "--name", "db", "--slot", "1", "--why", "hung")
+        self.assertEqual(code, 3, out)
+        self.assertTrue(live.exists())
+        stale = self.hold(2, WB, "OR-05", 90)
+        code, out = self.t("resource", "break", "--name", "db", "--slot", "2", "--why", "hung")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(stale.exists())
+        ev = [e for e in self.events() if e["ev"] == "resource"][-1]
+        self.assertEqual((ev["action"], ev["slot"], ev["by"]), ("break", 2, "pe"))
+        code, out = self.t("resource", "break", "--name", "db", "--slot", "1", "--why", "owner says",
+                           "--force", "--words", "free it")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(live.exists())
+        ev = [e for e in self.events() if e["ev"] == "resource"][-1]
+        self.assertEqual((ev["by"], ev["words"]), ("owner", "free it"))
+
+    def test_two_concurrent_mkdirs_of_one_slot_let_exactly_one_in(self):
+        # The atomicity a worker's `mkdir "<resource dir>/slot-<n>"` relies on.
+        import threading
+        self.add("1")
+        slot, gate, won = self.res_dir() / "slot-1", threading.Barrier(8), []
+
+        def take():
+            gate.wait()
+            try:
+                os.mkdir(slot)
+                won.append(1)
+            except FileExistsError:
+                pass
+
+        threads = [threading.Thread(target=take) for _ in range(8)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        self.assertEqual(len(won), 1)
+
+
 class TeamCli(unittest.TestCase):
     def test_usage_and_unknown_subcommand(self):
         code, out = run_tool(TEAM_PY, "frobnicate", "--team", "x", "--repo", ".")
