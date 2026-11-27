@@ -45,6 +45,9 @@ class DispatchText(unittest.TestCase):
         start = spec.index("- **Check-in:**")
         bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
         self.assertIn("first created at the `go` that confirms the roster", bullet)
+        # BU-49: pause and stop delete the job on purpose, so the re-create rule names them
+        self.assertIn("while the team runs (not after `pause` or `stop`), re-create it whenever "
+                      "CronList does not show it, and always on `resume`", bullet)
 
     def test_a_new_session_takes_over_a_team_by_handover(self):
         # BU-47: init refuses a team another PE session leads; the designed takeover is
