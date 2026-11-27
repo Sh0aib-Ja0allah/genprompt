@@ -320,3 +320,38 @@ class ArchiveUnderLock(unittest.TestCase):
         self.assertTrue((self.home / "generated-prompts" / "lock-demo" / "2026-10-07-slice-busy.md").is_file())
         self.assertFalse(self.shard.exists())
         self.assertEqual(lock.read_text(encoding="ascii"), "4242 1.0\n")
+
+    # BU-50c: a lone 0x80 byte, as a cut multibyte character leaves it; the shard never decodes.
+    UNREADABLE = (b"# genprompt shard: lock-demo\n# schema: v3\n"
+                  b"2026-10-06 | D | old | 2026-10-06-slice-old.md | caf\x80 cut\n")
+
+    def run_on_an_unreadable_shard(self, slug: str, *flags: str) -> tuple[int, list[str], Path]:
+        archive = load(TOOLS / "archive.py", f"archive_unreadable_{slug}")
+        self.shard.parent.mkdir(parents=True, exist_ok=True)
+        self.shard.write_bytes(self.UNREADABLE)
+        said, src = [], self.write_parts(slug)
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(archive, "say", lambda m="": said.append(m)):
+            code = archive.main([src, *flags])
+        return code, said, self.home / "generated-prompts" / "lock-demo" / f"2026-10-07-slice-{slug}.md"
+
+    def assert_nothing_archived(self, code: int, said: list[str]) -> None:
+        self.assertEqual(code, 2, said)
+        line = f"NOT ARCHIVED: the shard {self.shard} is not valid UTF-8 or cannot be read"
+        self.assertTrue(any(m.startswith(line) and "Fix or move that file" in m for m in said), said)
+        self.assertEqual(self.shard.read_bytes(), self.UNREADABLE)
+        self.assertFalse(self.shard.with_name(self.shard.name + ".lock").exists())
+
+    def test_an_unreadable_shard_archives_nothing(self):
+        for flags in ((), ("--dry-run",)):
+            code, said, target = self.run_on_an_unreadable_shard("unread", *flags)
+            self.assert_nothing_archived(code, said)
+            self.assertFalse(target.exists(), flags)
+
+    def test_an_unreadable_shard_keeps_the_old_record_on_replace(self):
+        target = self.home / "generated-prompts" / "lock-demo" / "2026-10-07-slice-kept.md"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"the old record\n")
+        code, said, _ = self.run_on_an_unreadable_shard("kept", "--replace")
+        self.assert_nothing_archived(code, said)
+        self.assertEqual(target.read_bytes(), b"the old record\n")

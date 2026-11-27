@@ -351,6 +351,15 @@ def new_shard_text(shard: Path, p: dict, row_fields: list[str], replace_file: st
     return (old if old.endswith("\n") or not old else old + "\n") + row + "\n", row, "appended"
 
 
+SHARD_READ_ERRORS = (OSError, UnicodeDecodeError)     # new_shard_text's read and decode
+
+
+def unreadable_shard(shard: Path, exc: Exception) -> str:
+    """BU-50c: the one line for a shard that cannot be read or decoded; nothing is archived."""
+    return (f"NOT ARCHIVED: the shard {shard} is not valid UTF-8 or cannot be read "
+            f"({type(exc).__name__}), so nothing was written. Fix or move that file, then re-run.")
+
+
 def report_lint(results) -> tuple[int, int]:
     for check, status, detail in results:
         say(f"{status}  {check:20} {detail}")
@@ -559,26 +568,37 @@ def main(argv: list[str]) -> int:
             fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter))
         # Only the dry run reads the shard outside the hold, for its preview; a real run reads it
         # in the hold below, so a parallel writer's half-done write is never read (BU-50b).
-        _shard_new, row, how = new_shard_text(shard, p, row_fields,
-                                              target.name if (replace and target is not None) else None)
+        try:
+            _shard_new, row, how = new_shard_text(shard, p, row_fields,
+                                                  target.name if (replace and target is not None) else None)
+        except SHARD_READ_ERRORS as exc:
+            say(unreadable_shard(shard, exc))
+            return EXIT_INPUT
         say(f"would update {shard} ({how})")
         say(f"row          {row}")
         return EXIT_ERRORS if fails else EXIT_OK
 
-    # 1. write the record
-    if target is not None:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8", newline="\n")
+    def write_record() -> None:                    # 1. write the record
+        if target is not None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8", newline="\n")
+
     shard.parent.mkdir(parents=True, exist_ok=True)
     try:  # BU-02: re-read and rewrite the shard in one hold, so a parallel writer's row is kept
         with doctor.file_lock(shard.with_name(shard.name + ".lock")):
-            shard_new, row, how = new_shard_text(shard, p, row_fields,
-                                                 target.name if (replace and target is not None) else None)
+            try:  # BU-50c: read the shard before the record, so an unreadable one writes nothing
+                shard_new, row, how = new_shard_text(shard, p, row_fields,
+                                                     target.name if (replace and target is not None) else None)
+            except SHARD_READ_ERRORS as exc:
+                say(unreadable_shard(shard, exc))
+                return EXIT_INPUT
+            write_record()
             shard.write_text(shard_new, encoding="utf-8", newline="\n")
             # Read back for the row check while still holding the lock: after it, a parallel
             # writer's write_text (truncate, then write) can be caught half done (BU-50).
             shard_lines = shard.read_text(encoding="utf-8").splitlines()
     except doctor.LockTimeout as exc:
+        write_record()                             # a busy lock still leaves the record to fix
         say(f"FAIL  shard-lock           {exc}")
         say(f"ARCHIVED WITH ERRORS: {target} was written, but the shard row was not written (the lock "
             f"stayed busy). Re-run with --replace." if target is not None else
