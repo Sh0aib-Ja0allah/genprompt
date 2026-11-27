@@ -713,9 +713,15 @@ VERDICT_LIKE_RE = re.compile(r"self[- ]?check\b[^\n]*\d|\b\d+\s+(?:pass(?:ed)?)\
                              r"(?:\w+\s+)?(?:N/A|not applicable)", re.I)
 
 
-def verdict_check(lines: list[str], block_span: tuple[int, int] | None) -> tuple[str, str] | None:
+SHORT_CHECK_ROWS = 7     # a short ruling's own check, S1 to S7 (guide/03-blocks.md §4.29, IMP-11)
+SHORT_ROW_RE = re.compile(r"^\|\s*S\d+\s*\|")
+
+
+def verdict_check(lines: list[str], block_span: tuple[int, int] | None,
+                  short: bool = False) -> tuple[str, str] | None:
     """(status, detail) for the chat verdict line, or None when the text has no verdict-like line.
-    Table rows, headings and the fenced prompt itself are never read as a verdict line."""
+    Table rows, headings and the fenced prompt itself are never read as a verdict line. A short
+    ruling (`--short` in flags, or S-rows in its table) is counted against its 7-row check."""
     lo, hi = block_span if block_span else (-1, -1)
     cands = [(i, ln.strip()) for i, ln in enumerate(lines)
              if not (lo <= i <= hi) and i > 0 and ln.strip() and not ln.lstrip().startswith(("|", "#", "<!--"))
@@ -733,15 +739,20 @@ def verdict_check(lines: list[str], block_span: tuple[int, int] | None) -> tuple
     # With a verdict line the chat shows only the FAIL and N/A rows (PROTOCOL Step 6 item 3, E-08),
     # so a table beside it is partial: the counts are checked against the §6 checklist, and the
     # shown rows against N/A + FAIL (or all rows, when the full table is printed instead).
-    shown = sum(1 for j, ln in enumerate(lines) if re.match(r"^\|\s*\d+\s*\|", ln) and not (lo <= j <= hi))
-    want = checklist_rows()
+    outside = [ln for j, ln in enumerate(lines) if not (lo <= j <= hi)]
+    short = short or any(SHORT_ROW_RE.match(ln) for ln in outside)
+    row_re = SHORT_ROW_RE if short else re.compile(r"^\|\s*\d+\s*\|")
+    shown = sum(1 for ln in outside if row_re.match(ln))
+    want = SHORT_CHECK_ROWS if short else checklist_rows()
     if want and total != want:
-        return WARN, (f"line {i + 1}: the verdict counts add up to {total}, but the §6 checklist has "
-                      f"{want} rows (guide/04-checklist.md)")
+        where = ("a short ruling's check has 7 rows (guide/03-blocks.md §4.29)" if short else
+                 f"the §6 checklist has {want} rows (guide/04-checklist.md)")
+        return WARN, f"line {i + 1}: the verdict counts add up to {total}, but {where}"
     if shown and shown not in (n_na + n_fail, total):
         return WARN, (f"line {i + 1}: {shown} self-check rows are shown, but the verdict has "
                       f"{n_na} N/A + {n_fail} FAIL = {n_na + n_fail} (the chat shows only those rows)")
-    detail = f"line {i + 1}: exact verdict line" + (f", counts cover the {want} checklist rows" if want else "")
+    kind = "short-check" if short else "checklist"
+    detail = f"line {i + 1}: exact verdict line" + (f", counts cover the {want} {kind} rows" if want else "")
     if shown:
         detail += f", {shown} shown row(s) match " + ("N/A + FAIL" if shown == n_na + n_fail else "the full table")
     return PASS, detail
@@ -935,7 +946,7 @@ def lint_prompt(text: str, filename: str | None = None,
     if blocks:
         _t, b_start, b_end, _b = max(blocks, key=lambda b: len(b[3]))
         span = (b_start, b_end)
-    vc = verdict_check(lines, span)
+    vc = verdict_check(lines, span, short=meta is not None and "--short" in (meta.get("flags") or "").split())
     if vc:
         res.append(("verdict-line", vc[0], vc[1]))
 

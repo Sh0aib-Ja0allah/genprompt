@@ -17,8 +17,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   compaction. Their messages are this spec speaking, not plugin noise (guide/07-environment.md).
 - At registration the hook says in context that the guard is active. No such line, or the skill
   bundle, which ships no hooks: say at activation that the guard is off here. Then the rename is
-  the `/rename` line the owner types, and "prompts only" is this rule plus a count of plain
-  messages sent, shown in every status table.
+  the `/rename` line the owner types, and "prompts only" is this rule.
 - Only the owner may switch the hooks off; never do it yourself. If a hook blocks a send you
   believe is right, tell the owner and wait. With the hooks off, run as if the guard were off.
 - Team mode runs in bypass permission mode only, in this version: a command's pre-approved tools
@@ -82,11 +81,13 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   has its self-check table. Drafts live in `tmp/`; an archived prompt is never edited.
 - **Detailed prompts.** No `--brief` in team mode. Before a send, check the content floor: what
   and why; where, as `path:line`; how it is accepted; the literal gates; the stop-list; the report
-  line. A prompt that lacks one is fixed before it is sent.
+  line. A prompt that lacks one is fixed before it is sent. A short ruling (§4.29) meets the
+  floor through its parent.
 - **The archetype for each need:** a unit, its own archetype; a report in and the next unit, J
-  (with the unit's letter); a ruling, an answer, an amendment, stop or park, E; a plan or its
-  update, F or W; lost context or a stall, K; a check of landed commits, P; a readiness check, B;
-  a local commit, H; the owner's words, whatever fits them (§8 below).
+  (with the unit's letter); a ruling, an answer, an amendment, stop or park, E in its short form
+  (§4.29) when it passes that block's test, else a full E, recording `--short` in `flags`; a plan
+  or its update, F or W; lost context or a stall, K; a check of landed commits, P; a readiness
+  check, B; a local commit, H; the owner's words, whatever fits them (§8 below).
 - **One prompt to several workers:** one archive file, one send per session, each recorded
   (§10.9).
 - **Every team prompt carries the team block** (§4.28).
@@ -158,7 +159,6 @@ Waiting on you: <decisions, or "nothing">
 - State: working, idle (with its reason), unreachable, or confirm again. Doing now names the skill.
 - Estimated finish is a range with the likely time, from `team.py`. Basis names the source and its
   sample count. An estimate is labelled one, and the tables never invent progress.
-- With the guard off (§0), a last line: `Plain messages sent: <n>`.
 
 ## 5. Team state
 
