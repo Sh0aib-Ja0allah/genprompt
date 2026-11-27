@@ -138,6 +138,12 @@ class FileLockUnit(unittest.TestCase):
             self.assertEqual(self.lock.read_text(encoding="ascii"), mine)
         self.assertFalse(self.lock.exists())
 
+    def test_two_holders_in_one_clock_tick_still_release_only_their_own_lock(self):
+        # time.time() ticks every 15.6 ms on Windows: a token of pid and time alone was the same
+        # for two holders in one process, and the late one deleted the next holder's lock.
+        with mock.patch("time.time", return_value=1796025600.0):
+            self.test_a_holder_past_the_stale_limit_does_not_delete_the_next_holders_lock()
+
     def test_a_lock_that_cannot_be_created_says_so(self):
         # BU-25 N-3: no lock file and still no way in is "cannot create", not "busy".
         def refuse(path, flags, *a):

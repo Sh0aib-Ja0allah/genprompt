@@ -1555,7 +1555,9 @@ class FileLock:
                     raise LockTimeout(f"{self.lock.name} stayed busy for {self.wait:g} s; nothing written")
                 time.sleep(LOCK_RETRY_S)
                 continue
-            self.token = f"{os.getpid()} {time.time():.6f}\n"
+            # pid and time for a reader, plus random bytes: time.time() ticks every 15.6 ms on
+            # Windows, so two holders in one process could otherwise write the same token.
+            self.token = f"{os.getpid()} {time.time():.6f} {os.urandom(8).hex()}\n"
             try:
                 os.write(fd, self.token.encode("ascii"))
             finally:
