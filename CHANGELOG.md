@@ -57,7 +57,7 @@ fails (exit 49) and the generator falls back to `python`.
 - 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
   and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
   data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
-  file differs from the candidate e109821.
+  file differs from the candidate 81857f5.
 - 2026-11-27 · tools/archive.py `--where` · No-git card line, review S-1 and N-1 (1.4.1, CP9 L4):
   a manifest alone makes a no-git folder a project, as rule 3 says (an agent contract alone no
   longer does), and the user's ~/.claude or anything in it keeps `card none`, decided by path
