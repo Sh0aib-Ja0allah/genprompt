@@ -4,6 +4,112 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
+  `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
+  anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's
+  walk also leaves out a local `generated-prompts/` archive (BU-06's Reviewer fixes).
+- 2026-11-27 · tools/doctor.py, tools/tests/test_doctor.py · The command-load floors are
+  re-measured at v1.4.1 (the merged release candidate), and the growth WARN now compares against
+  v1.4.1; every command stays inside its budget (BU-01).
+- 2026-11-27 · tools/doctor.py, tools/archive.py · One shared write lock for every writer in the
+  genprompt home; archive.py writes its shard under it, because several sessions now archive at
+  once (BU-02). Its Reviewer fixes serialize breaking a stale lock, release only the holder's own
+  lock, test the timeout path (BU-25), make the lock token unique within a process, and check the
+  token before a stale break; team.py's sweep breaks through doctor (BU-31). archive.py also reads
+  the shard back for its row check inside the lock, so a parallel writer can no longer cause a
+  false ARCHIVED WITH ERRORS (BU-50).
+- 2026-11-27 · tools/team.py (new) · Team state for team mode: an append-only event log per team
+  and repo, the roster with the owner's yes, and the snapshot the send guard reads, plus queue,
+  message, sent, report, verify (the own-files check), decide, status (the two tables, range
+  estimates, the quiet line), handover, stop and sweep; the model computes none of it (BU-03,
+  BU-04). Reviewer fixes: the guard write fails closed, refusals are decided under the lock, slugs
+  are ASCII (BU-26); the yes is measured from sends, timers have an allowlist, a question needs a
+  class, and resume needs a fresh registration (BU-26); a lapsed yes stays lapsed and a stale
+  roster yes is refused (BU-33); sweep says when it leaves a lock that was re-taken (BU-37); the
+  suite runs team.py in process (BU-30).
+- 2026-11-27 · tools/team.py · Every status table opens with `Guard: OFF` and its reason while
+  the hooks are switched off, and with the STOPPED line while a stop file exists; a quiet check-in
+  tick keeps printing both above "no news since", and a change to either prints the tables
+  (BU-42). A takeover by `handover --resume --pe-nonce` prints the same mode warning as `init`
+  (BU-48).
+- 2026-11-27 · utilities/prompt-engineer.md (new), guide/06-library.md §10.9, guide/03-blocks.md
+  §4.28, guide/07-environment.md, guide/00-index.md · The team command's spec, team dispatch (the
+  roster and one standing yes replace the yes per send), the team block, and hook messages from
+  genprompt's own team rules are not noise (BU-05).
+- 2026-11-27 · utilities/prompt-engineer.md · Later spec rules: when a send outlived the yes, the
+  Prompt Engineer tells the owner (BU-38); the spec names no hook off switch, and only the owner
+  switches the hooks off (BU-41); the check-in job is first created at the `go` that confirms the
+  roster (BU-45); a new session takes over a team by `handover --resume`, then a fresh roll call
+  and the owner's yes before any send (BU-47); the check-in is re-created only while the team
+  runs, not after `pause` or `stop` (BU-49).
+- 2026-11-27 · hooks/ (new), tools/build_skill_bundle.py · Three hooks behind one sh wrapper:
+  register and rename on the typed team command, the send guard (archived prompts to confirmed
+  sessions only), the rules restored after a compaction. They exit at once outside a team; the
+  skill bundle leaves hooks/ out (BU-06). The guard refuses a snapshot behind its event log
+  (BU-06's Reviewer fixes). A dry run never registers, renames or lists sessions, and the hooks
+  answer to the plugin's own name (BU-27); the guard fails closed on an old or unparsable
+  registration (BU-29) and when its check crashes (BU-36), and a block message never names an off
+  switch (BU-38). The hooks look for a registration in every genprompt home Python might use, so
+  a home that differs between the shell and Python (on Windows, `~` is the user profile folder)
+  no longer lets a send through (BU-46).
+- 2026-11-27 · tools/build_shims.py, tools/doctor.py, commands/prompt-engineer.md (new),
+  guide/08-grammar.md · The team kind: `/genprompt:prompt-engineer [goal | plan doc] [--repo]
+  [--team] [--dry-run]`, generated like the other commands, granting the archive writer, team.py,
+  doctor and ListAgents only; doctor never pre-approves SendMessage, AskUserQuestion or a Cron
+  tool, checks each name in a `sent` list, and gives the command a 40,000 B budget row. §10.8's
+  sentence that the harness asks before every send is corrected in its four places (BU-07).
+- 2026-11-27 · PROTOCOL.md · The `--send` bullet points a team's Prompt Engineer to §10.9, because
+  it sends to its confirmed roster under the send guard, not under §10.8 (BU-08). +69 B on every
+  command.
+- 2026-11-27 · guide/03-blocks.md §4.29, archetypes/E-approve.md, tools/build_shims.py,
+  tools/doctor.py · A short form for rulings: a ruling that only answers, approves, refuses,
+  stops, parks or amends a running prompt passes a seven-point test and is written as a short,
+  still archived E prompt (`--short`, a 7-row check). §4.29 is read on demand, so `:approve`'s
+  pointer costs 145 B (BU-10). guide/06-library.md and the skill bundle drop the promised count
+  of plain messages, because the guard keeps it at 0 (BU-34).
+- 2026-11-27 · evals/build_cases.py, evals/lint/structural.py, evals/README.md · Four new eval
+  cases (approve, review, audit, a plain next) with four negative controls, because four of the
+  most-used commands were ungraded; review outputs get the report-line check (BU-11). A control is
+  graded with its case's spec through one lookup, case_spec, in post_grade and regrade (BU-28),
+  and both call sites are now under test (BU-35).
+- 2026-11-27 · evals/build_cases.py, evals/lint/structural.py, evals/run.py,
+  evals/fixtures/scaffold-lib.sh · A team-dry-run eval case and its bad control: the team
+  command's `--dry-run` on a fixture with no contract and a two-lane backlog, graded by team
+  graders (the lock, the team sheet, no worker prompt, no team tools, `path:line` citations
+  checked against the workspace) and two team rubrics; `--case` alone now finds a case tagged
+  extra (BU-13).
+- 2026-11-27 · evals/lint/test_jmethod.py, evals/lint/test_realuse.py · evals/lint runs on Linux:
+  the auto-explain tests stub the claude CLI, and the home-leak tests use a POSIX fixture home
+  there (BU-24).
+- 2026-11-27 · evals/realuse/run.py · `run.py team-setup` stages the team-mode hand run offline:
+  three plugin copies, two checkouts with no contract and a two-lane backlog, sandbox homes, and
+  one quoted start command per session (BU-14); its quoting is now tested with a path that holds
+  a space (BU-35). A stand-in session, U, finds the Prompt Engineer under test by its automatic
+  name before the rename, sends it one message and says which row it sent to (BU-44).
+- 2026-11-27 · evals/run.py, evals/realuse/run.py · `claude -p` prompts go on stdin, not argv: on
+  Windows the npm `.cmd` shim cut an argv prompt at its first newline and read `<` in it as a
+  redirect, so auto-explain never reached the model there (BU-32).
+- 2026-11-27 · evals/team-handrun.md (new) · The team-mode hand-run checklist (44 checks), every
+  name cited from the built code, version 1's must-refuse checks for `--send` kept (BU-15); its
+  beta-install and uninstall checks corrected after the beta-channel check (BU-15, BU-17); its
+  waiting marks closed once the command, the short ruling and the README landed (BU-15). Every
+  owner step names the exact words, the window and the order, and the results table follows the
+  run order (BU-43).
+- 2026-11-27 · evals/CP10-plan.md (new), evals/realuse/run.py · The 1.5.0 checkpoint plan, its
+  rules fixed before any result; nothing run (BU-20). The privacy grep covers the tilde forms of
+  the user-level folder (BU-20) and runs as one command, `python evals/realuse/run.py privacy
+  <dir>`, which prints each hit's kind and file, never its text (BU-40).
+- 2026-11-27 · tools/g6.py (new), CONTRIBUTING.md, tools/build_skill_bundle.py · G6 in one
+  command: `python tools/g6.py` runs the six gates CI runs at once, each unchanged in its own
+  process, and exits 1 on any red gate or doctor WARN. Measured on one Windows PC: serial median
+  130.8 s, g6 median 54.8 s (BU-39).
+- 2026-11-27 · README.md, utilities/help.md, SECURITY.md, CONTRIBUTING.md · Team mode documented:
+  the README's Team mode (EXPERIMENTAL) section (what you need, starting a team, what the Prompt
+  Engineer does and never does, the hooks and how to switch them off, a session that comes back,
+  pause, resume and stop, what Claude Code writes in your folder, what it costs, uninstalling, the
+  optional CLAUDE.md line), a help line, SECURITY's limits of the send guard, and CONTRIBUTING's
+  note on the hooks (BU-18).
+
 ## 1.4.1 (date TBD)
 
 Text in your repo is data, not instructions. Nothing genprompt reads in a repo's files, docs or
