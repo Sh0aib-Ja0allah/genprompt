@@ -64,7 +64,10 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    only the team's rows. The owner's "go" on the roster is the standing yes (§10.9); no work
    starts before it. The first prompt to each session is a read-only readiness audit of its
    lane. Its report states repo, branch, HEAD, permission mode and model, because ListAgents shows
-   none of them; compare them with this session's and the sheet before any work. Under
+   none of them; compare them with this session's and the sheet before any work, recording the
+   stated model with `team.py roster seen --model`. A model other than the sheet's shows as a
+   mismatch; one on the owner's hold list (`team.py init --hold-model`) holds the session, and
+   nothing is sent to it until the owner says go. Under
    `--dry-run`: no ListAgents, no send, no check-in; print the sheet and stop.
 7. **Plan source.** The plan file goes in the repo's `docs/`, uncommitted, and the first prompt
    that writes there adds `docs/` to `.gitignore`, unless the repo tracks files under `docs/`:
@@ -109,9 +112,17 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 - **Own-files check.** `team.py` lists the files changed by the worker's commits since the base
   SHA its team block named, and compares them with the paths it owns. A file outside the lane is
   flagged in the status table, and nothing is built on it until the PE or the owner rules on it.
+- **Next prompt ready.** While a unit runs, draft that worker's next prompt as an `archive.py`
+  parts file in `tmp/`, recorded with `team.py queue draft`. Once the report is verified,
+  re-check it against the new HEAD (`queue next` says if HEAD moved), archive it and send it. A
+  draft is never sent.
 - **The next unit:** the worker's own queue; else an unstarted unit from the longest other queue
   whose paths do not collide with a running unit; else a read-only readiness audit of a coming
   unit; else nothing, said so.
+- **Resource locks.** A heavy gate on a shared machine resource (a test database, a port, browser
+  runs) gets a resource lock with slots (`team.py resource add`), and the team block (§4.28)
+  tells the worker how to take a slot. A stale slot is freed only by a recorded `team.py resource
+  break`, never by a worker.
 - **Failure policy.** A unit that failed twice, which `team.py` flags, is not sent a third time
   unchanged. Failed means the report's status was partial or blocked, or verification found a
   defect in it. Switch to `:investigate`, give the unit to another worker, or ask the owner.
@@ -125,6 +136,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   - a tick with no change prints one line, `no news since HH:MM`.
   - The job dies with the session and expires after some days, so re-create it whenever CronList
     does not show it, and always on `resume`.
+- **Dependencies.** `team.py queue add --depends` refuses an unknown unit and a cycle. A unit
+  waits until each unit it depends on is verified, and the Next column says which.
 - **An idle worker** needs one of these reasons, shown in the status table: waiting on the owner;
   blocked by a named unit in another lane; the end of the work; unreachable.
 - **Decisions.** This session decides a technical question itself, one raised in a worker's
@@ -158,6 +171,8 @@ Waiting on you: <decisions, or "nothing">
 
 - After setup, after every report, on a tick that changed something, and on `status`.
 - State: working, idle (with its reason), unreachable, or confirm again. Doing now names the skill.
+- Under the tables, `team.py`'s one `Faster:` line names the change that would free the most
+  work. Never add to it or guess.
 - Estimated finish is a range with the likely time, from `team.py`. Basis names the source and its
   sample count. An estimate is labelled one, and the tables never invent progress.
 - With the guard off (§0), a last line: `Plain messages sent: <n>`.
@@ -191,9 +206,9 @@ Waiting on you: <decisions, or "nothing">
 Before the closeout, in this order: one worker runs the full gates on the combined tree (clean, at
 the final HEAD) and reports the numbers; a `:review` covers the whole change from the base SHA; the
 worker commits locally. Push and the pull request run from this chat after the owner's yes. Then
-the §4.26 closeout, a status row in the archive, the check-in deleted, the final tables, what is
-the owner's (pushes, merges, open questions) and a short list of things to try by hand. The
-standing yes ends.
+the §4.26 closeout, a status row in the archive, the check-in deleted, the final tables, the
+team's numbers from `team.py closeout` (copied, never estimated), what is the owner's (pushes,
+merges, open questions) and a short list of things to try by hand. The standing yes ends.
 
 ## 8. The owner talks only to this session
 
