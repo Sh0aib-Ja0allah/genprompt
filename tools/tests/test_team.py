@@ -240,9 +240,15 @@ class TeamGuardContract(TeamCase):
 
 
 WRITER = """
-import importlib.util, io, contextlib, sys
+import importlib.util, io, contextlib, sys, time
 spec = importlib.util.spec_from_file_location("team_writer", sys.argv[1])
 team = importlib.util.module_from_spec(spec); spec.loader.exec_module(team)
+real = team.read_events
+def slow(*a, **k):                     # a slow disk: widens the read-to-write window (BU-26 S-3)
+    out = real(*a, **k)
+    time.sleep(0.02)
+    return out
+team.read_events = slow
 bad = 0
 for i in range(int(sys.argv[3])):
     with contextlib.redirect_stdout(io.StringIO()):
@@ -382,7 +388,7 @@ class TeamUnicode(TeamCase):
         self.assertEqual(code, 0, out)
         name = "Équipe : Worker Ä"
         self.assertEqual(self.t("roster", "add", "--name", name, "--ref", "a1b2c3", team="Équipe")[0], 0)
-        folder = self.home / "teams" / "quipe@shop-api"
+        folder = self.home / "teams" / "equipe@shop-api"
         g = json.loads((folder / "guard.json").read_text(encoding="utf-8"))
         self.assertEqual((g["team"], g["roster"][0]["name"]), ("Équipe", name))
         self.assertIn(name, (folder / "events.jsonl").read_text(encoding="utf-8"))     # literal UTF-8
@@ -1061,6 +1067,122 @@ class TeamCli(unittest.TestCase):
         self.assertEqual(code, 2, out)
         code, out = run_tool(TEAM_PY)
         self.assertEqual(code, 2, out)
+
+
+INIT_RACE = """
+import importlib.util, io, contextlib, sys, time
+spec = importlib.util.spec_from_file_location("team_init_race", sys.argv[1])
+team = importlib.util.module_from_spec(spec); spec.loader.exec_module(team)
+real = team.read_events
+def slow(*a, **k):
+    out = real(*a, **k)
+    time.sleep(0.3)                    # both PEs read an empty folder before either writes
+    return out
+team.read_events = slow
+with contextlib.redirect_stdout(io.StringIO()):
+    code = team.main(["init", "--team", "Orchard", "--repo", sys.argv[2], "--pe-name", "Orchard : Prompt Engineer",
+                      "--pe-nonce", sys.argv[3]])
+sys.exit(code)
+"""
+
+
+class TeamReviewFixes(TeamCase):
+    """BU-26: the Reviewer's findings on BU-03, each test seen failing on 501cded's code first."""
+
+    def run_main(self, team, *argv: str) -> tuple[int, str]:
+        said = []
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team, "say", lambda m="": said.append(m)):
+            code = team.main(list(argv))
+        return code, "\n".join(said)
+
+    def test_guard_replace_retries_a_permission_error(self):
+        self.roll_call()
+        team = load_team("team_replace_retry")
+        real, calls, opened = os.replace, [], []
+
+        def flaky(src, dst):
+            calls.append(dst)
+            if len(calls) <= 2:
+                raise PermissionError(13, "a reader holds guard.json")
+            return real(src, dst)
+
+        real_open = Path.open
+
+        def spy_open(path, mode="r", *a, **k):
+            if path.name == "guard.json" and any(ch in mode for ch in "wa+"):
+                opened.append(mode)
+            return real_open(path, mode, *a, **k)
+
+        with mock.patch.object(team.os, "replace", flaky), mock.patch.object(Path, "open", spy_open):
+            code, out = self.run_main(team, "roster", "add", "--team", "Orchard", "--repo", str(self.repo),
+                                      "--name", "Orchard : Worker C", "--ref", "c0c0c0")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(opened, [])                                    # never written in place
+        self.assertEqual(self.guard()["seq"], self.events()[-1]["seq"])
+
+    def test_guard_write_failure_fails_closed(self):
+        self.roll_call()
+        old_seq = self.guard()["seq"]
+        team = load_team("team_fail_closed")
+        with mock.patch.object(team.os, "replace", side_effect=PermissionError(13, "held")):
+            code, out = self.run_main(team, "roster", "remove", "--team", "Orchard", "--repo", str(self.repo),
+                                      "--name", WB)
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL  guard  guard.json not rewritten (", out)
+        self.assertIn("the next locked call rebuilds it", out)
+        self.assertEqual(self.guard()["seq"], old_seq)                  # stale, and its seq says so
+        self.assertGreater(self.events()[-1]["seq"], old_seq)
+        self.assertEqual(list(self.folder.glob("*.tmp")), [])
+
+    def test_two_pes_running_init_at_once_one_is_refused(self):
+        self.register("bbbbbbbbbbbb")
+        env = dict(os.environ, GENPROMPT_HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1")
+        procs = [subprocess.Popen([sys.executable, "-c", INIT_RACE, str(TEAM_PY), str(self.repo), nonce], env=env)
+                 for nonce in (NONCE, "bbbbbbbbbbbb")]
+        codes = sorted(p.wait(timeout=120) for p in procs)
+        self.assertEqual(codes, [0, 3])
+        inits = [e for e in self.events() if e["ev"] == "init"]
+        self.assertEqual(len(inits), 1)
+
+    def test_a_line_missing_its_kind_fields_is_damaged_not_a_crash(self):
+        self.roll_call()
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8") as h:
+            h.write('{"v":1,"seq":5,"ts":"2026-11-30T08:00:00Z","tz":"+02:00","ev":"roster","by":"pe"}\n')
+            h.write('{"v":1,"seq":"6","ts":"2026-11-30T08:00:00Z","tz":"+02:00","ev":"tick","by":"tool"}\n')
+        code, out = self.t("roster", "show")
+        self.assertEqual(code, 1, out)
+        self.assertIn("WARN  state  line 5 unreadable, skipped", out)
+        self.assertIn("WARN  state  line 6 unreadable, skipped", out)
+        code, out = self.t("status")
+        self.assertEqual(code, 1, out)
+        self.assertIn("| Session |", out)
+
+    def test_init_refused_when_the_nonces_team_is_stopped(self):
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.t("stop", "--reason", "owner")[0], 0)
+        code, out = self.init()
+        self.assertEqual(code, 3, out)
+        self.assertIn("type the command again", out)
+
+    def test_init_refused_for_an_old_registration_with_no_team(self):
+        reg = self.register("eeeeeeeeeeee")
+        data = json.loads(reg.read_text(encoding="utf-8"))
+        data["registered_at"] = "2026-11-20T08:00:00Z"                  # 10 days before the clock
+        reg.write_text(json.dumps(data), encoding="utf-8")
+        code, out = self.init(nonce="eeeeeeeeeeee")
+        self.assertEqual(code, 3, out)
+        self.assertIn("older than 7 days", out)
+        self.assertFalse(self.folder.exists())
+
+    def test_slug_keeps_accented_letters_and_hashes_lost_ones(self):
+        team = load_team("team_slug")
+        self.assertEqual(team.slugify("Équipe"), "equipe")
+        self.assertEqual(team.slugify("Équipe Été"), "equipe-ete")
+        self.assertRegex(team.slugify("Bjørn"), r"^bj-rn-[0-9a-f]{8}$")     # ø has no ASCII form
+        self.assertNotEqual(team.slugify("Bjørn"), team.slugify("Bjrn"))
+        self.assertRegex(team.slugify("チーム"), r"^team-[0-9a-f]{8}$")
 
 
 class TeamFailedTwice(Scenario):
