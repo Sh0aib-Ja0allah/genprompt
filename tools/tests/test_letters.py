@@ -101,6 +101,19 @@ class TwoLetterLetters(unittest.TestCase):
         self.assertEqual(set(DOC.TIER_OF), {a.letter for a in BS.ARCHETYPES})
         self.assertTrue(all(len(k) <= 2 and k.isupper() for k in DOC.TIER_OF))
 
+    def test_no_test_walks_archetypes_with_a_fixed_letter_range(self):
+        # R8-03 (4y): a walk over archetype files uses archetype_files() or LETTER, never a fixed
+        # range, which skips Y, Z and AA. Comment lines may name the ranges (the rule in _util.py);
+        # the patterns are built here in pieces, so this file does not hit itself.
+        banned = ("[A-" + "X]", "[A-" + "Z]-")
+        hits = []
+        for folder in (ROOT / "tools" / "tests", ROOT / "evals" / "lint"):
+            for f in sorted(folder.glob("*.py")):
+                for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                    if not line.lstrip().startswith("#") and any(b in line for b in banned):
+                        hits.append(f"{f.relative_to(ROOT).as_posix()}:{n}: {line.strip()}")
+        self.assertEqual(hits, [])
+
     def test_archetype_files_include_two_letter_files(self):
         from _util import archetype_files
         with tempfile.TemporaryDirectory() as tmp:
