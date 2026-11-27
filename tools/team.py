@@ -113,8 +113,10 @@ def fenced_block(text: str) -> str | None:
 # --- names, keys, folders, clock ----------------------------------------------------------------
 
 def slugify(team: str) -> str:
-    """ASCII folder name: accents fold away ("Équipe" -> "equipe"); when a letter has no ASCII form
-    (or nothing is left) a short hash of the name is added, so two names never share a folder."""
+    """ASCII folder name: accents and case fold away ("Équipe" -> "equipe"), so two names that
+    differ only in accents or case share a folder (init's lead check still refuses a second Prompt
+    Engineer there). When a letter has no ASCII form, or nothing is left, a short hash of the name
+    is added, so such a name does not collide with its letters-dropped spelling."""
     flat = "".join(ch for ch in unicodedata.normalize("NFKD", team) if not unicodedata.combining(ch))
     s = re.sub(r"[^a-z0-9]+", "-", flat.lower()).strip("-")
     tag = hashlib.sha256(team.encode("utf-8")).hexdigest()[:8]
@@ -353,7 +355,11 @@ def fold(events: list[dict]) -> dict:
             st["stopped"] = e.get("reason") != "pause"
             st["paused"] = e.get("reason") == "pause"
         elif kind == "sent":
-            if e.get("result") in YES_SEND_RESULTS:
+            # A send extends the yes only while the yes is in force (BU-33 S-1): one recorded after
+            # it lapsed, before any call wrote yes_expired, must not revive it without the owner.
+            marks = [epoch(ts) for ts in (st["yes_at"], st["last_send"]) if ts]
+            if (e.get("result") in YES_SEND_RESULTS and st["yes_at"]
+                    and epoch(e["ts"]) <= max(marks) + YES_IDLE_S):
                 st["last_send"] = e["ts"]
         elif kind == "resume":
             st["stopped"] = st["paused"] = False
@@ -750,7 +756,19 @@ def cmd_roster(c: Ctx) -> int:
                                      "until": iso(t_now + YES_IDLE_S)}))
         msg = "\n".join(f"ROSTER    {n}: {roster[n].get('state')} -> confirmed [{roster[n].get('ref')}]"
                         for n in names)
-        check = lambda st: "the team is stopped: run handover --resume first" if st["stopped"] else None
+        built = {n: (roster[n].get("ref"), roster[n].get("state")) for n in names}
+
+        def check(st: dict) -> str | None:
+            if st["stopped"]:
+                return "the team is stopped: run handover --resume first"
+            # BU-33 N-1: the addresses were built from the roster read before the lock; a `roster
+            # seen` (a new ref) since then must not let this yes confirm a dead process's old ref.
+            moved = [n for n in names if (st["roster"].get(n, {}).get("ref"),
+                                          st["roster"].get(n, {}).get("state")) != built[n]]
+            if moved:
+                return (f"the roster changed since this yes was built ({', '.join(moved)}): show the "
+                        "roster again and ask the owner for the new refs")
+            return None
     elif a.action == "unreachable":
         if name not in roster:
             say(f"FAIL  input  {name} is not on the roster")
@@ -1348,8 +1366,17 @@ def cmd_sent(c: Ctx) -> int:
     if a.result == "refused" and a.error.strip().startswith("No agent named"):
         new.append(("unreachable", "pe", {"name": m["name"], "ref": m["ref"], "how": "send-refused",
                                           "error": first_error_line(a.error)}))
+
+    def yes_ended(st: dict) -> str | None:
+        # BU-33 S-1, decided under the lock: a yes_expired or stop written after this call's read
+        # must not slip past. refused, held and copy are still recorded.
+        if a.result not in YES_SEND_RESULTS:
+            return None
+        until = yes_until(st)
+        return "the yes has ended; ask the owner again" if until is None or epoch(until) < now()[0] else None
+
     try:
-        lines = c.write(new)
+        lines = c.write(new, yes_ended)
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY

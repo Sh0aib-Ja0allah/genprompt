@@ -1201,6 +1201,58 @@ class TeamOwnerSafety(Scenario):
         self.assertEqual(self.states(), {"expired"})
         self.assertIsNone(self.guard()["yes_until"])
 
+    def test_a_delivered_send_recorded_after_the_yes_ran_out_does_not_revive_it(self):
+        # BU-33 S-1: the yes from T0 lapsed at T0+8h; a send logged at T0+9h, before any call wrote
+        # yes_expired, must not extend it (written into the log, as a racing or older writer would).
+        seq = self.events()[-1]["seq"] + 1
+        line = {"v": 1, "seq": seq, "ts": "2026-11-30T17:00:00Z", "tz": "+02:00", "ev": "sent", "by": "pe",
+                "unit": "OR-03", "to": f"{WA} [a1b2c3]", "file": self.file, "key": "shop-api",
+                "carrier_sha256": "-", "result": "delivered", "msg_id": "-", "base": "-"}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+            h.write(json.dumps(line) + "\n")
+        self.at(9 * 60)
+        code, out = self.t("status")
+        self.assertIn(code, (0, 1), out)
+        self.assertEqual(self.states(), {"expired"})
+        self.assertIsNone(self.guard()["yes_until"])
+
+    def test_sent_delivered_is_refused_once_the_yes_has_ended(self):
+        # BU-33 S-1: `sent --result delivered` after the yes ran out is refused under the lock;
+        # refused, held and copy are still recorded.
+        self.at(9 * 60)
+        code, out = self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file,
+                           "--result", "delivered")
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED the yes has ended; ask the owner again", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "sent"])
+        code, out = self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file,
+                           "--result", "copy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([e["result"] for e in self.events() if e["ev"] == "sent"], ["copy"])
+
+    def test_a_yes_built_before_a_new_ref_is_refused(self):
+        # BU-33 N-1: a `roster seen` with a new ref lands between the yes's read and its write; the
+        # yes must not re-confirm the dead process's old ref.
+        team = load_team("team_stale_yes")
+        real, fired = team.write_events, []
+
+        def seen_first(folder, new, dry, check=None):
+            if not fired and new and new[0][0] == "yes":
+                fired.append(1)
+                real(folder, [("confirm_again", "pe", {"name": WA, "old_ref": "a1b2c3", "new_ref": "fff000",
+                                                       "seen": "listing"})], dry)
+            return real(folder, new, dry, check)
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team, "write_events", seen_first), contextlib.redirect_stdout(out):
+            code = team.main(["roster", "yes", "--team", "Orchard", "--repo", str(self.repo), "--names", WA,
+                              "--words", "go"])
+        self.assertEqual(code, 3, out.getvalue())
+        self.assertIn("changed", out.getvalue())
+        wa = next(r for r in self.guard()["roster"] if r["name"] == WA)
+        self.assertEqual((wa["ref"], wa["state"]), ("fff000", "confirm_again"))
+
     def test_ask_with_a_class_off_the_list_exits_2(self):
         code, out = self.t("decide", "ask", "--qid", "Q-5", "--question", "q?", "--options", "a|b",
                            "--class", "Push")
