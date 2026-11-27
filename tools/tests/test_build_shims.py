@@ -430,6 +430,10 @@ class BuildShims(unittest.TestCase):
                        "`user_level` (`present`, `unreadable` or `none`; anything else is refused)",
                        "No git, or no repo: every stamp is `<file>@unverified (git unavailable)`, a "
                        "stamp that never matches, so every run re-derives the card.",
+                       # CP9 L3 (1.4.1): a run whose own git was denied read "no git" as "no
+                       # card" and skipped step 7; the tool runs git itself
+                       "re-derives the card. Write it even when git fails: the tool runs git "
+                       "itself.",
                        "The lock's `card` slot is the tool's last line: `card new`, or "
                        "`card not written (--dry-run)`, because `--dry-run` never writes it."):
             self.assertIn(phrase, derive)

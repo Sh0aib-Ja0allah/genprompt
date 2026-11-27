@@ -328,8 +328,13 @@ def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
         for g in sorted(want - got):
             add("ERROR", "suite", f"commands/{p.name}: write grant {g} is missing for :{p.stem}")
         fm = text.split("\n---", 1)[0] if text.startswith("---") else ""
-        words = set(re.findall(r"\b(ListAgents|SendMessage|AskUserQuestion|Cron[A-Z]\w*)\b", fm))
-        for t in sorted(words & NEVER_GRANTED | {w for w in words if w.startswith("Cron")}):
+        words = set(re.findall(r"\b(ListAgents|SendMessage)\b", fm))
+        # The deny side is case-blind (`sendmessage`, `cronlist` are caught) and covers every Cron
+        # tool; the presence check below stays exact, because a mis-cased ListAgents grants nothing.
+        tokens = re.findall(r"[A-Za-z]+", fm)
+        denied = {w.lower() for w in tokens}
+        crons = {w for w in tokens if re.fullmatch(r"cron[a-z]+", w.lower())}
+        for t in sorted({t for t in NEVER_GRANTED if t.lower() in denied} | crons):
             add("ERROR", "suite", f"commands/{p.name}: {t} must never be pre-approved: whether the "
                                   f"harness asks depends on the permission mode, so the yes rests on "
                                   f"genprompt's rule (§10.8)")
@@ -353,28 +358,39 @@ def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
 AGENT_NEVER_GRANTED = NEVER_GRANTED | {"ListAgents", "Agent"}
 
 
+def agent_tools_field(fm: str) -> str | None:
+    """The `tools:` field of an agent's frontmatter: everything from the key to the next top-level
+    key, so every YAML continuation (indented, `-`, `#`, blank, a quoted or block value wrapped
+    at column 0) is inside it. Fails closed by construction: it lists no continuation form.
+    None when there is no `tools:` key."""
+    m = re.search(r"^tools:(.*(?:\n(?![A-Za-z_][\w-]*[ \t]*:).*)*)", fm, re.M)
+    return m.group(1) if m else None
+
+
 def check_agent_grants(agents: Path = HOME / "agents") -> None:
     """BU6-22: a plugin agent's `tools:` field decides which tools it may call, and no check read it.
-    Each agents/*.md names its tools (no field means every tool), never an AGENT_NEVER_GRANTED one,
-    and no write grant scoped outside the emitters' boundary. Only the field's own entries count
-    (inline or a YAML list), so a description that says "Agent" grants nothing. A bare Write or
-    Edit passes: `tools:` takes tool names only, so its scope is the invoking command's
-    allowed-tools during that turn (PE-S8 P3), and the agent's text past it (SECURITY.md)."""
+    Each agents/*.md names its tools (no field means every tool), never an AGENT_NEVER_GRANTED one
+    in any case or list spelling, and no write grant scoped outside the emitters' boundary. Only
+    the field counts, so a description that says "Agent" grants nothing. A bare Write or Edit
+    passes: `tools:` takes tool names only, and allowed-tools only pre-approve, so the agent's
+    write and shell limits are its stated text (SECURITY.md)."""
     allowed = {f"{tool}(~/.genprompt/{s})" for s in WRITE_BOUNDARY_EMIT for tool in ("Write", "Edit")}
     for p in sorted(agents.glob("*.md")):
         text = read(p, "suite")
         if text is None:
             continue
         fm = text.split("\n---", 1)[0] if text.startswith("---") else ""
-        m = re.search(r"^tools:(.*)((?:\n[ \t]+-.*)*)", fm, re.M)
-        if not m:
+        field = agent_tools_field(fm)
+        if field is None or not re.search(r"[A-Za-z]", field):      # empty may count as omitted
             add("ERROR", "suite", f"agents/{p.name}: no tools: line, so the agent may call every tool, "
-                                  f"{', '.join(sorted(NEVER_GRANTED))} included")
+                                  f"{', '.join(sorted(AGENT_NEVER_GRANTED))} included")
             continue
-        field = m.group(1) + m.group(2)
-        entries = [e.strip().lstrip("-").strip() for e in re.split(r"[,\n]", field)]
-        names = {re.match(r"[A-Za-z]*", e).group(0) for e in entries if e}
-        for t in sorted(names & AGENT_NEVER_GRANTED):
+        if re.search(r"(?:^|[\s,\[])\*\w", field):                 # token-initial only: not Edit(~/x/**)
+            add("ERROR", "suite", f"agents/{p.name}: the tools: field uses a YAML alias, whose value this "
+                                  f"check cannot read; name the tools in the field itself")
+            continue
+        names = {n.lower() for n in re.findall(r"[A-Za-z]+", field)}
+        for t in sorted(t for t in AGENT_NEVER_GRANTED if t.lower() in names):
             add("ERROR", "suite", f"agents/{p.name}: {t} must never be granted to an agent: the Prompt "
                                   f"Engineer lists, starts and sends to sessions itself (§10.9)")
         for tool, path in WRITE_TOOL_RE.findall(field):

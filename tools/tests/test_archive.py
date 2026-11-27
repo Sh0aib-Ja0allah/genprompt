@@ -372,6 +372,72 @@ class ToolRows(unittest.TestCase):
 BASE_REF = "aa96986"          # the archive.py before the dry-run guard
 
 
+class CardWarn(unittest.TestCase):
+    """1.4.1 (CP9 L3): a run whose own git was denied skipped the card step (no `--card`) and its
+    dry run and real archive both passed silently. A prompt archived for a repo with no profile
+    card now prints one WARN line (exit code and writes unchanged), unless the request is a dry run
+    (`--dry-run` in `flags`) or the record is a status row."""
+
+    WARN = ("WARN  card     no profile card for lint-demo: derive it and run archive.py --card first "
+            "(PROTOCOL Step 2)")
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name) / "gp-home"
+        self.src = Path(self._tmp.name) / "parts.json"
+        self.card = self.home / "generated-prompts" / "by-repo" / "lint-demo.profile.md"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_archive(self, data: dict, *flags: str) -> tuple[int, str]:
+        self.src.write_text(json.dumps(data), encoding="utf-8")
+        return run_tool(ARCHIVE_PY, *flags, str(self.src), home=self.home)
+
+    def test_warns_in_the_dry_run_and_the_real_archive_when_the_card_is_absent(self):
+        code, out = self.run_archive(parts(flags="--go"), "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count(self.WARN), 1, out)
+        self.assertLess(out.index(self.WARN), out.index("DRY RUN: nothing written."))
+        self.assertFalse(self.home.exists(), "looking for the card creates nothing")
+        code, out = self.run_archive(parts(flags="--go"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count(self.WARN), 1, out)
+        self.assertIn("ARCHIVED", out)
+        self.assertFalse(self.card.exists(), "the WARN writes no card")
+
+    def test_the_warn_is_not_counted_as_a_lint_warning(self):
+        body = BODY.replace("Start with CHECKPOINT A now.", "Thanks.")
+        code, out = self.run_archive(parts(body=body))
+        self.assertEqual(code, 0, out)
+        self.assertIn(self.WARN, out)
+        self.assertIn("(1 warning(s))", out)
+
+    def test_no_warn_when_the_card_exists(self):
+        self.card.parent.mkdir(parents=True)
+        self.card.write_text("---\nrepo: lint-demo\n---\n", encoding="utf-8")
+        for flags in (("--dry-run",), ()):
+            with self.subTest(flags=flags):
+                code, out = self.run_archive(parts(flags="--go"), *flags)
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("WARN  card", out)
+
+    def test_no_warn_for_a_dry_run_request(self):
+        for flags in ("--dry-run", "--go --dry-run"):
+            with self.subTest(flags=flags):
+                code, out = self.run_archive(parts(flags=flags), "--dry-run")
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("WARN  card", out)
+
+    def test_no_warn_for_a_status_row(self):
+        code, out = self.run_archive({"key": "lint-demo", "path": "/srv/repos/lint-demo",
+                                      "date": "2026-10-08", "archetype": "none",
+                                      "slug": "s02-closeout",
+                                      "task": "status: verified, no prompt emitted; abc1234"})
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("WARN  card", out)
+
+
 class DryRunGuard(unittest.TestCase):
     """1.4.0 fix (CP8 L1): a parts file whose flags record --dry-run is never written, even without
     the CLI flag; the run becomes a dry run. Only `flags` triggers it."""
@@ -473,6 +539,8 @@ class DryRunGuard(unittest.TestCase):
     HOME_PATH_ROW = re.compile(r"^PASS  home-path .*\r?\n", re.M)
     # 1.4.1 (CP9 L1) adds one --where line, the user-level word, on purpose; dropped the same way.
     USER_LEVEL_ROW = re.compile(r"^user-level (?:present|unreadable|none)\r?\n", re.M)
+    # 1.4.1 (CP9 L3) adds the no-card WARN to a non-dry-run request's dry run; dropped the same way.
+    CARD_WARN_ROW = re.compile(r"^WARN  card     no profile card for .*\r?\n", re.M)
 
     def test_where_and_a_clean_dry_run_are_byte_identical_to_the_base(self):
         self.src.write_text(json.dumps(parts()), encoding="utf-8")
@@ -483,7 +551,10 @@ class DryRunGuard(unittest.TestCase):
                 self.assertEqual(rows, 1 if args[0] == "--dry-run" else 0, new[1])
                 words = len(self.USER_LEVEL_ROW.findall(new[1]))
                 self.assertEqual(words, 1 if args[0] == "--where" else 0, new[1])
-                new_out = self.USER_LEVEL_ROW.sub("", self.HOME_PATH_ROW.sub("", new[1]))
+                cards = len(self.CARD_WARN_ROW.findall(new[1]))   # parts() flags "-": no card
+                self.assertEqual(cards, 1 if args[0] == "--dry-run" else 0, new[1])
+                new_out = self.CARD_WARN_ROW.sub("", self.USER_LEVEL_ROW.sub(
+                    "", self.HOME_PATH_ROW.sub("", new[1])))
                 self.assertEqual((new[0], new_out), base)
                 self.assertEqual(base[0], 0, base[1])
         self.assertFalse(self.home.exists())

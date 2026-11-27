@@ -59,8 +59,8 @@ Where a lesson goes in the suite (and the heading it takes in `local-rules.md`):
 
 Every change to the suite also:
 - adds a `CHANGELOG.md` entry
-- regenerates the command files if a command changed (`python3 tools/build_shims.py`)
-- passes `python3 tools/doctor.py --suite`
+- regenerates the command files if a command changed (`python tools/build_shims.py`)
+- passes `python tools/doctor.py --suite`
 
 Stability rules.
 - Letters A–X keep their meaning forever. Archived prompts reference them. A new archetype

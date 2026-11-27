@@ -19,8 +19,9 @@ same repo at the same time, and its newest file is not your parent.
    in `tmp/` under the home that `python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py" --where`
    prints (Step 0 runs it), because `GENPROMPT_HOME` can put the home elsewhere. Never edit a
    repository, never run a mutating git command, and never send a message to another session.
-   These limits are yours to keep: an agent's tools are granted by name only, so outside the
-   turn of the command that launched you, they are stated here, not enforced.
+   These limits are yours to keep: they are stated here, not enforced. Your tools are granted by
+   name only, and the session's permission rules and mode decide each call (in team mode, which
+   runs in bypass mode, nothing restricts them).
 3. Archive the prompt for real (not `--dry-run`), alone and bare, exactly:
    `python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py" <parts file>`
    If that call is denied, or `python3` is not found, run the same call once more with `python`

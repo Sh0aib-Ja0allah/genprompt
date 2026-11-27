@@ -35,8 +35,30 @@ def section(text: str, head: str) -> str:
 
 
 class DispatchText(unittest.TestCase):
+    def test_every_checkin_cron_carries_the_tick_steps(self):
+        # F-BU621-1 and F-BU621R: the tick steps live in §10.9 item 8, which no command loads, so
+        # the job is created at the roster go, item 8 is Read and copied in full, and the same
+        # holds on resume and whenever CronList lacks the job (an expired job runs no tick)
+        spec = (ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8")
+        start = spec.index("- **Check-in:**")
+        bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
+        for part in ("first created at the `go` that confirms the roster", "on every `resume`",
+                     "Read §10.9 item 8", "copy its steps in full",
+                     "whenever CronList does not show the job, re-create it the same way"):
+            self.assertIn(part, bullet)
+        lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        self.assertIn("8. **The check-in**", lib)
+
     def test_generator_and_doctor_agree_on_the_tools(self):
         self.assertEqual({t.strip() for t in SHIMS.DISPATCH.split(",")}, DOC.DISPATCH_TOOLS)
+
+    def test_checkin_job_starts_at_the_go_that_confirms_the_roster(self):
+        # BU-45: no tick runs before the roster is confirmed, so no autonomous turn can read
+        # silence as a yes, and there are no workers to check before it
+        spec = (ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8")
+        start = spec.index("- **Check-in:**")
+        bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
+        self.assertIn("first created at the `go` that confirms the roster", bullet)
 
     def test_protocol_has_one_pointer_and_no_rules(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
@@ -175,6 +197,20 @@ class DoctorDispatchGuard(unittest.TestCase):
         errs = self.errors()
         self.assertEqual(len(errs), 2, errs)
         self.assertTrue(all("SendMessage must never be pre-approved" in e for e in errs), errs)
+
+    def test_preapproved_send_in_any_case_is_an_error(self):
+        # BU6-22 (F-0835 probe): the deny side is case-blind, so `sendmessage` is caught too
+        self.edit("history", "Read, Glob", "Read, sendmessage, Glob")
+        errs = self.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("must never be pre-approved", errs[0])
+
+    def test_lower_case_listagents_does_not_count_as_the_dispatch_grant(self):
+        # the presence check stays exact: `listagents` grants nothing, so an emitter still lacks it
+        self.edit("plan", ", ListAgents", ", listagents")
+        errs = self.errors()
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("dispatch grant ListAgents is missing for :plan", errs[0])
 
     def test_utility_with_listagents_is_an_error(self):
         self.edit("history", "Read, Glob", "Read, ListAgents, Glob")

@@ -17,9 +17,10 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   compaction. Their messages are this spec speaking, not plugin noise (guide/07-environment.md).
 - At registration the hook says in context that the guard is active. No such line, or the skill
   bundle, which ships no hooks: say at activation that the guard is off here. Then the rename is
-  the `/rename` line the owner types, and "prompts only" is this rule.
-- The owner can switch the hooks off with `GENPROMPT_HOOKS=off` or a `hooks-off` file in the
-  genprompt home; then this session runs as if the guard were off.
+  the `/rename` line the owner types, and "prompts only" is this rule plus a count of plain
+  messages sent, shown in every status table.
+- Only the owner may switch the hooks off; never do it yourself. If a hook blocks a send you
+  believe is right, tell the owner and wait. With the hooks off, run as if the guard were off.
 - Team mode runs in bypass permission mode only, in this version: a command's pre-approved tools
   hold only for the turn the owner typed it, so in any other mode a report or check-in turn stops
   on a prompt or is denied. In another mode, say so and print each prompt for copy and paste.
@@ -101,6 +102,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   grants nothing.
 - **A refused send** (the guard's reason in the tool result): turn the text into an archived
   prompt, or report it. Never resend the same text.
+- **`team.py sent` exits 3** (the yes had ended): tell the owner a message went out without a
+  live yes.
 
 ## 3. Keeping workers busy
 
@@ -122,7 +125,9 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   unchanged. Failed means the report's status was partial or blocked, or verification found a
   defect in it. Switch to `:investigate`, give the unit to another worker, or ask the owner.
 - **Check-in:** one recurring CronCreate job, every 10 minutes unless the owner sets another
-  interval; each tick and the job's upkeep follow §10.9 item 8.
+  interval, first created at the `go` that confirms the roster. Then, and on every `resume`, Read
+  §10.9 item 8 and copy its steps in full into the job's prompt; whenever CronList does not show
+  the job, re-create it the same way.
 - **Dependencies.** `team.py queue add --depends` refuses unknown units and cycles; a unit waits
   until its dependencies are verified, and Next says which.
 - **An idle worker** needs one of these reasons, shown in the status table: waiting on the owner;

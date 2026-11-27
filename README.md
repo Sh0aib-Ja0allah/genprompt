@@ -241,8 +241,8 @@ Rule changes are welcome as issues or pull requests. To work on the suite:
 git clone https://github.com/Sh0aib-Ja0allah/genprompt
 cd genprompt
 # edit the rules; if you add or rename a command, edit the tables in tools/build_shims.py, then:
-python3 tools/build_shims.py
-python3 tools/doctor.py --suite
+python tools/build_shims.py
+python tools/doctor.py --suite
 claude plugin validate .
 claude --plugin-dir .          # try your local copy without installing it
 ```

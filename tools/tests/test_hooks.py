@@ -20,7 +20,9 @@ from _util import ROOT  # noqa: E402
 
 HOOKS = ROOT / "hooks"
 FIXTURES = ROOT / "tools" / "tests" / "fixtures" / "team"
-SH = shutil.which("sh") or shutil.which("bash")
+# GENPROMPT_TEST_SH runs the suite under another shell, e.g. dash, which is Ubuntu's sh (CI).
+SH = os.environ.get("GENPROMPT_TEST_SH") or shutil.which("sh") or shutil.which("bash")
+WINDOWS = os.name == "nt"
 FENCE = "`" * 3
 ARCHIVE_NAME = "2026-11-27-fix-demo-unit.md"
 
@@ -327,6 +329,62 @@ class Hooks(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertFalse((self.reg_dir / "s-x.json").exists())
 
+    # --- BU-46: run.sh looks under every home Python might use -------------------------------
+    def apart(self) -> tuple[Path, Path]:
+        """HOME and USERPROFILE set apart (made-up folders); returns (sh's home, Python's home):
+        on Windows Python's Path.home() and `~` read USERPROFILE, elsewhere HOME."""
+        self.sh_user, self.py_user = self.tmp / "sh-user", self.tmp / "py-user"
+        self.sh_user.mkdir()
+        self.py_user.mkdir()
+        return self.sh_user, (self.py_user if WINDOWS else self.sh_user)
+
+    def send_as(self, home: Path | None, user_sh: Path, user_py: Path, message: str = "plain text", **env):
+        gp = {} if home is None else {"GENPROMPT_HOME": str(home)}
+        e = dict(HOME=str(user_sh), USERPROFILE=str(user_py), **gp, **env)
+        if home is None and "GENPROMPT_HOME" not in env:
+            e["GENPROMPT_HOME"] = ""                         # unset as far as both rules go
+        return self.send(message, **e)
+
+    def register_in(self, home: Path, sid: str = "s-pe"):
+        self.reg_dir = home / "teams" / "_registry"
+        self.register(sid)
+
+    @unittest.skipUnless(WINDOWS, "Python reads USERPROFILE only on Windows")
+    def test_a_registry_under_python_home_reaches_python_when_home_differs(self):
+        # The fail-open case: gp_hook.py registered under USERPROFILE's home; sh looked only under
+        # $HOME's, saw nothing and let the send through with no interpreter.
+        sh_user, py_user = self.apart()
+        self.register_in(py_user / ".genprompt")
+        self.assert_denied(self.send_as(None, sh_user, self.py_user),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    def test_a_blank_genprompt_home_resolves_as_doctor_does(self):
+        self.register_in(self.user / ".genprompt")              # doctor strips "  ", then defaults
+        self.assert_denied(self.send_as(None, self.user, self.user, GENPROMPT_HOME="  "),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    def test_a_tilde_genprompt_home_resolves_as_doctor_does(self):
+        self.register_in(self.user / "gp-tilde")                # doctor expands ~ to the user's home
+        self.assert_denied(self.send_as(None, self.user, self.user, GENPROMPT_HOME="~/gp-tilde"),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    @unittest.skipUnless(WINDOWS, "HOME and USERPROFILE name one home elsewhere")
+    def test_hooks_off_under_the_other_home_is_not_honoured(self):
+        sh_user, py_user = self.apart()
+        (sh_user / ".genprompt").mkdir()
+        (sh_user / ".genprompt" / "hooks-off").write_text("", encoding="utf-8")
+        self.register_in(py_user / ".genprompt")
+        self.assert_denied(self.send_as(None, sh_user, self.py_user),
+                           "there is no confirmed roster for this Prompt Engineer session yet")
+
+    @unittest.skipUnless(WINDOWS, "HOME and USERPROFILE name one home elsewhere")
+    def test_hooks_off_under_python_home_is_honoured_by_python(self):
+        # sh sees two homes, so it leaves the switch to Python (team.guard_off on Python's home).
+        sh_user, py_user = self.apart()
+        self.register_in(py_user / ".genprompt")
+        (py_user / ".genprompt" / "hooks-off").write_text("", encoding="utf-8")
+        self.assertEqual(self.send_as(None, sh_user, self.py_user), (0, "", ""))
+
     def test_guard_retries_permission_error_then_fails_closed(self):
         gp = load("gp_hook_retry_test", HOOKS / "gp_hook.py")
         reg = self.register()
@@ -385,6 +443,47 @@ class Hooks(unittest.TestCase):
         rc, out, err = self.run_hook("PreToolUse", raw, CLAUDE_PLUGIN_ROOT=root.as_posix())
         self.assertEqual(rc, 2, out)
         self.assertIn("blocked", err)
+
+    def test_crashed_check_says_the_guard_could_not_run_and_to_tell_the_user(self):
+        # BU-36 N-1: the model reads this text, so it says what happened and who to tell
+        root = self.tmp / "broken-plugin"
+        (root / "hooks").mkdir(parents=True)
+        (root / "tools").mkdir()
+        for name in ("run.sh", "gp_hook.py"):
+            shutil.copy(HOOKS / name, root / "hooks" / name)
+        (root / "tools" / "doctor.py").write_text("raise RuntimeError('broken install')\n", encoding="utf-8")
+        self.register()
+        rc, out, err = self.send("anything", CLAUDE_PLUGIN_ROOT=root.as_posix())
+        self.assertEqual(rc, 2, out)
+        for part in ("genprompt's send guard could not run", "a genprompt team is registered on this machine",
+                     "this send is blocked", "tell the user"):
+            self.assertIn(part, err)
+
+    def test_no_block_message_names_the_off_switch(self):
+        # BU-38: a block message is read by the model; naming the off switch invites it to try.
+        # Read from the source, so a message added later is covered too.
+        echoes = [ln for ln in (HOOKS / "run.sh").read_text(encoding="utf-8").splitlines()
+                  if ln.lstrip().startswith("echo ")]
+        src = (HOOKS / "gp_hook.py").read_text(encoding="utf-8")
+        reasons = src[src.index("    def deny("):src.index("# --- SessionStart")]
+        self.assertGreaterEqual(len(echoes), 3)
+        self.assertIn("carrier_matches", reasons)
+        for text in echoes + [reasons]:
+            for switch in ("GENPROMPT_HOOKS", "hooks-off"):
+                self.assertNotIn(switch, text)
+
+    def test_no_loaded_text_names_the_off_switch(self):
+        # BU-41: everything a command loads is the model's instruction text (PROTOCOL.md and the
+        # rules the commands @-include), so it names no switch either; recursive globs take in
+        # the team command and any new rule file when they land. README.md and SECURITY.md are
+        # the owner's docs and stay out.
+        texts = [ROOT / "PROTOCOL.md"] + sorted(p for d in ("commands", "guide", "utilities", "archetypes",
+                                                            "stacks") for p in (ROOT / d).rglob("*.md"))
+        self.assertGreater(len(texts), 20)
+        for p in texts:
+            text = p.read_text(encoding="utf-8")
+            for switch in ("GENPROMPT_HOOKS", "hooks-off"):
+                self.assertNotIn(switch, text, p.name)
 
     def test_stdin_decoded_as_utf8(self):
         self.register()
