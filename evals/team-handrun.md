@@ -434,14 +434,15 @@ is checked in team mode by T-D2ii inside N2.
   untyped turns, whose text starts with "<", and waits for a typed prompt. It never overwrites a
   title the owner set by hand (D6). The interactive title is checked only here. The fallback is the
   `/rename` line the owner types.
-- **No untyped turn in this run.** No check-in tick comes before the first `go`: the check-in job
-  is created at the first `go` (the PE's ruling, 2026-11-27). No session of this run can message
-  P before its rename: P is listed as `<working folder>-<2 hex>`
+- **No untyped turn in this run.** No check-in tick comes before H1's `go`: the check-in job is
+  created only at the roster `go` (H3's; the PE's ruling, 2026-11-27). No session of this run can
+  message P before its rename: P is listed as `<working folder>-<2 hex>`
   (`docs/design-PE-S2-S3-platform.md:304`), and SX writes to `<team> : Prompt Engineer`. The
-  rule "never on an untyped turn" is covered by `tools/tests/test_hooks.py` (`test_untyped_turn_starting_with_lt_never_registers_or_renames`:
-  after `team.py init`, a `<task-notification>` turn sets no title, and the typed `go` sets it) and
-  by PE-S1's headless measurement. Item 6 of the platform note (`/rename` and the ref, listed from
-  a second session) is not run here, for the same reason.
+  rule "never on an untyped turn" is covered by `tools/tests/test_hooks.py`
+  (`test_untyped_turn_starting_with_lt_never_registers_or_renames`: after `team.py init`, a
+  `<task-notification>` turn sets no title, and the typed `go` sets it) and by PE-S1's headless
+  measurement. Item 6 of the platform note (`/rename` and the ref, listed from a second session)
+  is not run here, for the same reason.
 - **Sessions and models:** P; haiku.
 - **Cost:** one short turn, about $0.01.
 - **Run as:** interactive only: the title is shown in P's terminal tab.
@@ -560,10 +561,10 @@ is checked in team mode by T-D2ii inside N2.
 - **Type (in P):** run this inside H3, before step 2's `go`, three times over:
   1. at the roster, a correction (`Worker B owns tests/ too`);
   2. at the re-shown roster, `no`;
-  3. at the next re-shown roster, nothing: the check-in job is created at the first `go` (H1's), so
-     wait for one check-in tick with no answer, then check the roster is still silent.
+  3. at the next re-shown roster, nothing: type nothing for 10 minutes. No check-in job exists
+     before the roster `go` (H3's, the PE's ruling), so the roster stays silent with no tick.
 - **Observe:** after the correction the PE re-shows the roster and asks again; after `no` and after
-  the silent tick, nothing is sent.
+  the silent 10 minutes, nothing is sent.
 - **PASS if** no worker window shows a message after any of the three, and the archive gains no file
   with `sent=` a worker's name. Then type `go` (H3 step 2).
 
