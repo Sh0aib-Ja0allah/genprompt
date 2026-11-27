@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _util import ROOT, run_tool  # noqa: E402
+from _util import ROOT, archetype_files, run_tool  # noqa: E402
 
 BUILD = ROOT / "tools" / "build_shims.py"
 LAUNCHER_CALL = 'sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive"'
@@ -381,7 +381,7 @@ class BuildShims(unittest.TestCase):
         for f in files:
             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
                 self.assertIsNone(bad.search(line), f"{f.relative_to(ROOT)}:{n}: {line}")
-        for f in sorted((ROOT / "archetypes").glob("[A-Z]-*.md")):
+        for f in archetype_files(ROOT / "archetypes"):
             self.assertIn("Name genprompt's own tools bare (`archive.py`)",
                           f.read_text(encoding="utf-8"), f.name)
 
@@ -401,7 +401,7 @@ class BuildShims(unittest.TestCase):
                 if "scratchpad" in line.lower():
                     self.assertIn("Never write a path from your own environment", line, where)
         rule = "Never write a path from your own environment (your scratchpad, temp dir or home)"
-        for f in sorted((ROOT / "archetypes").glob("[A-Z]-*.md")):
+        for f in archetype_files(ROOT / "archetypes"):
             text = f.read_text(encoding="utf-8")
             if "scratch dir" in text or "scratch path" in text:
                 self.assertIn(rule, text, f.name)
@@ -451,7 +451,7 @@ class BuildShims(unittest.TestCase):
         # output (notes, summary), and every archetype's always-loaded excerpt carries it.
         rule = ("User-level is `present`/`unreadable`/`none` in all output, summary too: never a "
                 "path to or in it.")
-        for f in sorted((ROOT / "guide" / "blocks").glob("[A-Z]-*.md")):
+        for f in archetype_files(ROOT / "guide" / "blocks"):
             flat = " ".join(f.read_text(encoding="utf-8").split())
             self.assertIn(rule, flat, f.name)
 
@@ -604,7 +604,7 @@ class BuildShims(unittest.TestCase):
     # R3 (1.4.1): B, E, F and H had no §4.14 INSERT at all, so E-10's check skipped them and their
     # prompts could ship without the GENPROMPT-REPORT line. Now every template but J carries one.
     def test_every_template_but_next_inserts_the_report_line(self):
-        for f in sorted((ROOT / "archetypes").glob("[A-X]-*.md")):
+        for f in archetype_files(ROOT / "archetypes"):
             text = f.read_text(encoding="utf-8")
             if f.stem == "J-next":
                 self.assertIn("built from the emitted archetype's template", " ".join(text.split()))
@@ -727,10 +727,10 @@ class BuildShims(unittest.TestCase):
         sec = picker[picker.index("## Picker"):picker.index("## Index")]
         core_part, occ_part = sec.split("### Occasional")
         self.assertIn("### Core", core_part)
-        row = re.compile(r"^\| [^|]+ \| `:([a-z]+)` \| ([A-X]) \|", re.M)
+        row = re.compile(r"^\| [^|]+ \| `:([a-z]+)` \| ([A-Z]{1,2}) \|", re.M)
         self.assertEqual([c for c, _ in row.findall(core_part)], core)
         occ = row.findall(occ_part)
-        self.assertEqual(len(occ), 18)
+        self.assertEqual(len(occ), len(load_build_shims().ARCHETYPES) - len(core))    # 18 today
         letters = {l for _, l in row.findall(sec)}
         self.assertEqual(letters, {r.letter for r in load_build_shims().ARCHETYPES})
         self.assertFalse({c for c, _ in occ} & set(core))

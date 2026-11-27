@@ -62,7 +62,12 @@ PROFILE_MAX_AGE_DAYS = 90   # §2.9 hard ceiling; freshness itself is the file@s
 TASK_CAP = 200
 V3_MARKER = "# --- v3 ---"
 V3_HEADER_RE = re.compile(r"^<!-- genprompt v3: (.+) -->\s*$")
-LABEL_RE = re.compile(r"^(none|[A-Z](\+[A-Z])*)$")
+LETTER = r"[A-Z]{1,2}"     # an archetype letter: A to X, then Y, Z, AA (guide/00-index.md §12; R8-03)
+LABEL_RE = re.compile(rf"^(none|{LETTER}(\+{LETTER})*)$")
+# A § reference: §5.<letter(s)> not followed by another letter (so §5.AA is never read as §5.A),
+# or a numbered section.
+SEC_REF_RE = re.compile(rf"§(5\.{LETTER}(?![A-Za-z])|\d+(?:\.\d+)?)")
+BUNDLE_ROW_RE = re.compile(rf"^\| {LETTER} \| `/genprompt:([a-z]+)` \|", re.M)
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FILE_RE = re.compile(r"^(?:[a-z0-9-]+/)?\d{4}-\d{2}-\d{2}-[a-z]+(?:\+[a-z]+)*-[a-z0-9-]+\.md$")
@@ -165,7 +170,7 @@ def check_hooks() -> None:
 def section_ids() -> set[str]:
     ids: set[str] = {"9"}  # §9 is PROTOCOL.md itself
     head = re.compile(r"^#{1,4} (\d+(?:\.\d+)?)(?:[–-](\d+(?:\.\d+)?))?[.:\s]")
-    arch = re.compile(r"^# 5\.([A-Z]):")
+    arch = re.compile(rf"^# 5\.({LETTER}):")
     for p in list((HOME / "guide").glob("*.md")) + list((HOME / "archetypes").glob("*.md")):
         text = read(p, "suite") or ""
         for line in text.splitlines():
@@ -254,7 +259,7 @@ def check_suite() -> None:
             add("ERROR", "suite", f"flag {flag} is in the shims but not in guide/08-grammar.md")
 
     ids = section_ids()
-    sec_ref = re.compile(r"§(5\.[A-Z]|\d+(?:\.\d+)?)")
+    sec_ref = SEC_REF_RE
     file_ref = re.compile(r"\b((?:guide|archetypes|stacks|utilities|tools|examples)[\\/][\w.\-]+\.(?:md|py))")
     for p in runtime_md() + [p for p in exp if p.exists()]:
         text = read(p, "suite")
@@ -506,7 +511,7 @@ def check_bundle(root: Path = HOME, skill: str | None = None, names: list[str] |
     for label, n in (("archetypes", len(bs.ARCHETYPES)), ("utilities", len(bs.UTILITIES))):
         if f"## The {n} {label}" not in skill:
             add("ERROR", "suite", f"bundle: SKILL.md does not say '## The {n} {label}' (build_shims has {n})")
-    listed = re.findall(r"^\| [A-Z] \| `/genprompt:([a-z]+)` \|", skill, re.M)
+    listed = BUNDLE_ROW_RE.findall(skill)
     if listed != [a.cmd for a in bs.ARCHETYPES]:
         add("ERROR", "suite", "bundle: SKILL.md's archetype table differs from build_shims ARCHETYPES")
     have = set(names)
@@ -760,8 +765,10 @@ LINE_WIDTH = 100
 MIN_BLOCK_LINES = 5      # counted lines (doctor counts ceil(len/100) per line) below which the block is a stub
 # §4.21 tier caps (guide/03-blocks.md); check_tiers() keeps this map equal to the table.
 TIER_CAPS = {"Delta": 120, "Focused": 200, "Slice": 260, "Program": 350}
-TIER_OF = {**dict.fromkeys("EJ", "Delta"), **dict.fromkeys("ABCHKLMOPUVWX", "Focused"),
-           "D": "Slice", **dict.fromkeys("FGINQRST", "Program")}
+# Keys are whole letters (lists, never a string: "AA" in a string would split into two "A").
+TIER_OF = {**dict.fromkeys(["E", "J"], "Delta"),
+           **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X"], "Focused"),
+           "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T"], "Program")}
 SLICE_MULTI_CAP = 320                                 # D with several checkpoints
 MEASURED_LARGE = 1.2                                  # +20% when self-check row 21 names it
 PLACEHOLDER_RE = re.compile(r"<(?![/!=\-])([^<>\n]{1,80})>")
@@ -916,7 +923,7 @@ def parse_header(line: str) -> tuple[dict[str, str] | None, list[str]]:
     if meta.get("date") and not DATE_RE.match(meta["date"]):
         problems.append(f"date={meta['date']} is not YYYY-MM-DD")
     arch = meta.get("archetype", "")
-    if not re.fullmatch(r"[A-Z](\+[A-Z])*", arch):
+    if not re.fullmatch(rf"{LETTER}(\+{LETTER})*", arch):
         problems.append(f"archetype={arch!r} is not letters joined by +")
     if any(not meta.get(k) for k in HEADER_KEYS):
         problems.append("empty value in " + ", ".join(k for k in HEADER_KEYS if not meta.get(k)))
@@ -1219,7 +1226,7 @@ def check_tiers(root: Path = HOME) -> None:
     for tier, cap, letters in rows:
         if TIER_CAPS.get(tier) != int(cap):
             add("ERROR", "suite", f"§4.21 says {tier} cap {cap}; tools/doctor.py TIER_CAPS says {TIER_CAPS.get(tier)}")
-        listed = set(re.findall(r"\b([A-Z])\b", letters))
+        listed = set(load_build_shims().tier_letters(letters))     # one reader with build_shims
         mapped = {k for k, v in TIER_OF.items() if v == tier}
         if listed != mapped:
             add("ERROR", "suite", f"§4.21 lists {tier} = {','.join(sorted(listed))}; tools/doctor.py TIER_OF has "
