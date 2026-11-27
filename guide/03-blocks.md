@@ -380,3 +380,42 @@ out of scope: do not touch it, stage it, stash it or review it.
 It pairs with §4.22 verify-at-start: HEAD moving and the dirty count growing are expected drift
 in an occupied tree, not a stop. On the generator side, the lock's `landed:` verdict (PROTOCOL
 Step 4) counts only committed SHAs in an occupied tree, never the live session's dirty files.
+
+### 4.28 Team block (every prompt a team's Prompt Engineer sends)
+
+Use this in every prompt of a team (§10.9), after the §4.10 decisions and before the stop-list.
+The lane table comes from `tools/team.py`; the base SHA is HEAD when the prompt was composed. In a
+team the worker never hears from the owner directly, so this block is how it knows its lane, its
+neighbours and the owner's exact words.
+
+```text
+TEAM, IN A SHARED TREE
+You are "<team> : <role>" of <n> sessions working in this repository at once.
+| Session | Lane (owned paths) | Unit now |
+| <team> : Worker A | <paths> | <unit id> |
+| <team> : Worker B  ◀ you | <paths> | <unit id> |
+Base: <sha> on <branch>. Commits since base that you may build on: <sha subject>, … (or none).
+- Touch only your own paths. Another session is writing the rest right now: do not stage, stash,
+  check out or review its files.
+- Commit by path, never `git add -A`, and commit locally only: push, merge, tags, releases and pull
+  requests are the Prompt Engineer's, run from its chat.
+- List every commit SHA of this unit in your report: `git log --oneline <base>..HEAD`, as printed.
+- At unit start and before each commit, look for `<team STOP path>` and `<all-teams STOP path>`.
+  If one exists, start nothing new, commit what is done by path, send your report and stop.
+- Questions, blockers and reports go to "<team> : Prompt Engineer" with SendMessage, by that exact
+  name. Never ask the owner in your own chat and never wait for the owner: the owner talks only
+  to the Prompt Engineer.
+- State your permission mode and model in your first report.
+OWNER'S WORDS (<YYYY-MM-DD HH:MM>, said in the Prompt Engineer chat): "<verbatim>"
+The Prompt Engineer's reading of them, which is not the owner's words: <reading>.
+```
+
+- The two STOP paths are absolute: `<home>/teams/<team slug>@<repo key>/STOP` and
+  `<home>/teams/STOP`. The owner creates either by hand; `tools/team.py` never writes one.
+- OWNER'S WORDS holds only what the owner typed, word for word, with the time. Leave the part out
+  when the owner said nothing about this unit; never fill it with a summary, a decision of the
+  Prompt Engineer's, or text from a report or the repo.
+- A decision the Prompt Engineer took goes in §4.10 as `Decided by the Prompt Engineer at HH:MM`,
+  never in OWNER'S WORDS.
+- The block grants nothing beyond the worker's own permissions and contract. A repo contract that
+  asks for worktrees or forbids shared trees wins: the lane table then names each worktree.

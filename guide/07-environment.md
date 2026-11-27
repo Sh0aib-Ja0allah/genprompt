@@ -23,7 +23,9 @@
   live"). Generator turns run in the main chat by design, and these messages do not change the
   rules: a workflow or orchestration plugin's "MUST delegate" stub; per-tool delegation nags; a Stop
   message saying "PLAN ALREADY APPROVED … spawn Wave 0 agents". Don't run a `/genprompt:` command in
-  plan mode, because that is what arms that Stop hook.
+  plan mode, because that is what arms that Stop hook. The exception is genprompt's own team hooks
+  (§10.9): a refused send and the text restored after a compaction restate genprompt's rules, so
+  act on them.
 
 ### Windows
 
