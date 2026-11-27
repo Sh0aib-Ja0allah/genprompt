@@ -308,17 +308,12 @@ AGENT_NEVER_GRANTED = NEVER_GRANTED | {"ListAgents", "Agent"}
 
 
 def agent_tools_field(fm: str) -> str | None:
-    """The `tools:` field of an agent's frontmatter: its value, then every following line that
-    starts with `-` at any indent (a block list), or a flow list's continuation up to its `]`.
+    """The `tools:` field of an agent's frontmatter: everything from the key to the next top-level
+    key, so every YAML continuation (indented, `-`, `#`, blank, a quoted or block value wrapped
+    at column 0) is inside it. Fails closed by construction: it lists no continuation form.
     None when there is no `tools:` key."""
-    m = re.search(r"^tools:(.*)$", fm, re.M)
-    if not m:
-        return None
-    value, rest = m.group(1), fm[m.end():]
-    if value.strip().startswith("[") and "]" not in value:
-        close = rest.find("]")
-        return value + (rest[:close + 1] if close >= 0 else rest)
-    return value + re.match(r"(?:\n[ \t]*-.*)*", rest).group(0)
+    m = re.search(r"^tools:(.*(?:\n(?![A-Za-z_][\w-]*[ \t]*:).*)*)", fm, re.M)
+    return m.group(1) if m else None
 
 
 def check_agent_grants(agents: Path = HOME / "agents") -> None:
@@ -335,9 +330,13 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
             continue
         fm = text.split("\n---", 1)[0] if text.startswith("---") else ""
         field = agent_tools_field(fm)
-        if field is None:
+        if field is None or not re.search(r"[A-Za-z]", field):      # empty may count as omitted
             add("ERROR", "suite", f"agents/{p.name}: no tools: line, so the agent may call every tool, "
                                   f"{', '.join(sorted(AGENT_NEVER_GRANTED))} included")
+            continue
+        if re.search(r"(?:^|[\s,\[])\*\w", field):                 # token-initial only: not Edit(~/x/**)
+            add("ERROR", "suite", f"agents/{p.name}: the tools: field uses a YAML alias, whose value this "
+                                  f"check cannot read; name the tools in the field itself")
             continue
         names = {n.lower() for n in re.findall(r"[A-Za-z]+", field)}
         for t in sorted(t for t in AGENT_NEVER_GRANTED if t.lower() in names):

@@ -72,6 +72,46 @@ class AgentGrants(unittest.TestCase):
                     self.assertEqual(len(errs), 1, errs)
                     self.assertIn(f"agents/probe.md: {name} must never", errs[0])
 
+    def test_every_yaml_continuation_of_the_value_is_read(self):
+        # F-0835R-1: a YAML value may continue past its line in many ways; each still names the
+        # tool, so the field runs to the next top-level key
+        forms = ("Read, Glob,\n  {n}",            # a plain value wrapped onto an indented line
+                 "\n  Read, {n}",                  # the value on the next line
+                 "\n  [Read, {n}]",                # a flow list on the next line
+                 '"Read,\n  {n}"',                 # double-quoted, wrapped and indented
+                 '"Read,\n{n}"',                   # double-quoted, wrapped at column 0
+                 "'Read,\n{n}'",                   # single-quoted, wrapped at column 0
+                 ">\n  Read,\n  {n}",              # a folded block
+                 "|\n  Read\n  {n}",               # a literal block
+                 "\n- Read\n# a note\n- {n}",      # a comment line inside a block list
+                 "\n- Read\n\n- {n}")              # a blank line inside a block list
+        for name in ("SendMessage", "ListAgents", "Agent"):
+            for form in forms:
+                with self.subTest(name=name, form=form):
+                    errs = self.errors(self.agent(form.format(n=name)))
+                    self.assertEqual(len(errs), 1, errs)
+                    self.assertIn(f"agents/probe.md: {name} must never", errs[0])
+
+    def test_an_empty_tools_field_counts_as_omitted(self):
+        # F-0835R-2: an empty value may mean "omitted", which inherits every tool
+        for tools in ("", "[]"):
+            with self.subTest(tools=tools):
+                errs = self.errors(self.agent(tools))
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn("no tools: line", errs[0])
+
+    def test_an_alias_in_the_tools_field_is_an_error(self):
+        # F-0835R-3: `*t` stands for a value set elsewhere, which this check cannot read
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = Path(tmp.name) / "agents"
+        d.mkdir()
+        (d / "probe.md").write_text('---\nname: probe\ndescription: &t "SendMessage"\ntools: *t\n---\n\n'
+                                    "Body.\n", encoding="utf-8")
+        errs = self.errors(d)
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("alias", errs[0])
+
     def test_a_denied_name_in_lower_or_upper_case_is_an_error(self):
         # F-0835-3: tool names are compared case-blind on the deny side
         for tools in ("Read, agent", "Read, AGENT", "Read, sendmessage"):
