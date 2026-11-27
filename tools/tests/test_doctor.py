@@ -414,10 +414,10 @@ class TeamKind(unittest.TestCase):
         # The team kind gets the emitters' write boundary and ListAgents even when the caller's
         # emitter list leaves it out; drop its archive grant and doctor says so.
         self.assertEqual([e for e in self.errors() if "prompt-engineer" in e], [])
-        self.edit("prompt-engineer", "Write(~/.genprompt/tmp/**), ", "")
+        self.edit("prompt-engineer", "Edit(~/.genprompt/tmp/**), ", "")
         self.edit("prompt-engineer", ", ListAgents", "")
         errs = self.errors()
-        self.assertTrue(any("write grant Write(~/.genprompt/tmp/**) is missing for :prompt-engineer" in e
+        self.assertTrue(any("write grant Edit(~/.genprompt/tmp/**) is missing for :prompt-engineer" in e
                             for e in errs), errs)
         self.assertTrue(any("dispatch grant ListAgents is missing for :prompt-engineer" in e for e in errs), errs)
 

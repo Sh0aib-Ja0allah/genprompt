@@ -29,11 +29,10 @@ UTILITIES = [u[0] for u in SHIMS.UTILITIES]
 TEAM = [t.cmd for t in SHIMS.TEAM]           # BU-07: the team kind writes what emitters write
 
 H = "~/.genprompt"
-EMIT = {f"Write({H}/generated-prompts/**)", f"Edit({H}/generated-prompts/**)",
-        f"Write({H}/tmp/**)", f"Edit({H}/tmp/**)"}
+EMIT = {f"Edit({H}/generated-prompts/**)", f"Edit({H}/tmp/**)"}         # R7-23: Edit covers the write
 PINNED = {
-    "learn": {f"Write({H}/local-rules.md)", f"Edit({H}/local-rules.md)"},
-    "profile": {f"Write({H}/generated-prompts/by-repo/**)", f"Edit({H}/generated-prompts/by-repo/**)"},
+    "learn": {f"Edit({H}/local-rules.md)"},
+    "profile": {f"Edit({H}/generated-prompts/by-repo/**)"},
     "history": set(), "doctor": set(), "help": set(),
 }
 
@@ -49,7 +48,7 @@ def matches(rule_path: str, path: str) -> bool:
 
 
 def scopes_of(cmd: str) -> list[str]:
-    return [g[len("Write("):-1] for g in grants(cmd) if g.startswith("Write(")]
+    return [g[len("Edit("):-1] for g in grants(cmd) if g.startswith("Edit(")]
 
 
 class PinnedGrants(unittest.TestCase):
@@ -133,10 +132,10 @@ class DoctorGuard(unittest.TestCase):
         self.assertEqual(self.errors(), [])
 
     def test_widened_emitter_is_an_error(self):
-        self.edit("slice", f"Write({H}/tmp/**)", f"Write({H}/**)")
+        self.edit("slice", f"Edit({H}/tmp/**)", f"Edit({H}/**)")
         errs = self.errors()
-        self.assertTrue(any(f"write grant Write({H}/**) is outside" in e for e in errs), errs)
-        self.assertTrue(any(f"Write({H}/tmp/**) is missing" in e for e in errs), errs)
+        self.assertTrue(any(f"write grant Edit({H}/**) is outside" in e for e in errs), errs)
+        self.assertTrue(any(f"Edit({H}/tmp/**) is missing" in e for e in errs), errs)
 
     def test_bare_write_on_a_read_only_utility_is_an_error(self):
         self.edit("history", "Read, Glob, Grep,", "Read, Glob, Grep, Write,")
@@ -151,7 +150,7 @@ class DoctorGuard(unittest.TestCase):
 
     def test_a_write_grant_without_its_edit_twin_is_an_error(self):
         # R7-23: in default permission mode the scoped Edit grant covers the write
-        self.edit("slice", f", Edit({H}/tmp/**)", "")
+        self.edit("slice", f"Edit({H}/tmp/**)", f"Write({H}/tmp/**)")
         errs = self.errors()
         self.assertTrue(any(f"slice.md: write grant Write({H}/tmp/**) has no Edit({H}/tmp/**) twin" in e
                             for e in errs), errs)

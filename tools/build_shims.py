@@ -53,8 +53,10 @@ WRITE_SCOPES: dict[str, tuple[str, ...]] = {
 }                                                     # any other utility: none
 
 
+# R7-23 (1.7.0): Edit grants only. In default permission mode a scoped Edit grant also covers the
+# Write tool (Worker C's probe, R7-24), so the Write(path) twin was inert load on every command.
 def write_grants(scopes: tuple[str, ...]) -> list[str]:
-    return [f"{tool}({USER_HOME}/{s})" for s in scopes for tool in ("Write", "Edit")]
+    return [f"Edit({USER_HOME}/{s})" for s in scopes]
 
 
 def allowed_tools(scopes: tuple[str, ...]) -> str:
