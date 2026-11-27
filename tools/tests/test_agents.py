@@ -31,15 +31,40 @@ class AgentGrants(unittest.TestCase):
         DOC.check_agent_grants(agents)
         return [msg for sev, _area, msg in DOC.findings if sev == "ERROR"]
 
-    def agent(self, tools: str | None) -> Path:
+    def agent(self, tools: str | None, description: str = "x") -> Path:
+        """agents/probe.md in a temp folder; `tools` is the text after `tools:` (None: no line),
+        and may continue on the next lines as a YAML list."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         d = Path(tmp.name) / "agents"
         d.mkdir()
-        line = "" if tools is None else f"tools: {tools}\n"
-        (d / "probe.md").write_text(f"---\nname: probe\ndescription: \"x\"\n{line}---\n\nBody.\n",
-                                    encoding="utf-8")
+        line = "" if tools is None else f"tools:{'' if tools.startswith(chr(10)) else ' '}{tools}\n"
+        (d / "probe.md").write_text(f"---\nname: probe\ndescription: \"{description}\"\n{line}---\n\n"
+                                    "Body.\n", encoding="utf-8")
         return d
+
+    def test_an_agent_granting_listagents_is_an_error(self):
+        # F-BU622-2: an agent never lists sessions
+        errs = self.errors(self.agent("Read, Grep, ListAgents"))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("agents/probe.md: ListAgents", errs[0])
+
+    def test_an_agent_granting_agent_is_an_error(self):
+        # F-BU622-2: an agent never starts agents, by bare name or with a type specifier
+        for tools in ("Read, Agent", "Read, Agent(prompt-writer)"):
+            with self.subTest(tools=tools):
+                errs = self.errors(self.agent(tools))
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn("agents/probe.md: Agent", errs[0])
+
+    def test_a_description_naming_agent_or_listagents_is_no_grant(self):
+        # only the tools: entries count, never a word elsewhere in the frontmatter
+        self.assertEqual(self.errors(self.agent("Read", description="An Agent that never calls ListAgents")), [])
+
+    def test_tools_as_a_yaml_list_are_read(self):
+        errs = self.errors(self.agent("\n  - Read\n  - ListAgents"))
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("ListAgents", errs[0])
 
     def test_an_agent_granting_sendmessage_is_an_error(self):
         errs = self.errors(self.agent("Read, Grep, SendMessage"))
@@ -65,6 +90,20 @@ class AgentGrants(unittest.TestCase):
             self.assertNotIn(word, fm)
         self.assertIn("python3 \"${CLAUDE_PLUGIN_ROOT}/tools/archive.py\"", text)
         self.assertIn("with `python`", text)                     # the retry, stated in full
+
+    def test_the_parts_file_goes_under_the_home_archive_py_prints(self):
+        # F-BU622-3: with GENPROMPT_HOME set, the home is elsewhere; Step 0's --where names it
+        text = AGENT.read_text(encoding="utf-8")
+        self.assertIn("archive.py\" --where", text)
+        self.assertNotIn("~/.genprompt/tmp/", text)
+
+    def test_the_unenforced_limits_are_stated_in_the_agent_and_security(self):
+        # F-BU622-1: tools: takes names only, so Bash and Write are limited by text alone
+        # outside the launching command's turn; both files say so
+        self.assertIn("not enforced", AGENT.read_text(encoding="utf-8"))
+        security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        self.assertIn("prompt-writer", security)
+        self.assertIn("not enforced", security)
 
 
 class BundleLeavesOutAgents(unittest.TestCase):
