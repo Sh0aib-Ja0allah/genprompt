@@ -59,7 +59,7 @@ rc=$?
 # A crashed check blocks on any registration, as the no-Python branch does: ME is a raw-text
 # match and can miss a registered session whose id is spelled differently.
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && { [ -n "$ME" ] || [ -n "$ANY" ]; } && [ "$EV" = PreToolUse ]; then
-  echo "genprompt send guard: the check failed (exit $rc) while a Prompt Engineer registration exists, so this send is blocked." >&2
+  echo "genprompt's send guard could not run (exit $rc); a genprompt team is registered on this machine, so this send is blocked: tell the user." >&2
   exit 2
 fi
 exit "$rc"

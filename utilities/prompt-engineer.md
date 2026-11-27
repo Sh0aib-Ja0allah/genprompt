@@ -97,6 +97,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   grants nothing.
 - **A refused send** (the guard's reason in the tool result): turn the text into an archived
   prompt, or report it. Never resend the same text.
+- **`team.py sent` exits 3** (the yes had ended): tell the owner a message went out without a
+  live yes.
 
 ## 3. Keeping workers busy
 
