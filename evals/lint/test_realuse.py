@@ -974,7 +974,8 @@ class TeamSetupTest(unittest.TestCase):
         self.assertNotIn(str(Path.home()) + "\\.genprompt", self.text)
 
     def test_prompts_survive_quoting(self):
-        work = Path("/w/genprompt-team-x")
+        # BU-35: a work path with a space, so an unquoted cwd, home or --plugin-dir splits.
+        work = Path("/w/genprompt team x")
         prompts = [r[5] for r in run.TEAM_SESSIONS.values() if r[5]]
         self.assertTrue(any("'" in p for p in prompts))  # the quote case is really exercised
         for shell in ("ps", "sh"):
@@ -985,6 +986,10 @@ class TeamSetupTest(unittest.TestCase):
                 w = start_words(line, shell)
                 self.assertEqual((w["prompt"], w["name"], w["extra"]),
                                  (p, "ledgerlite : Worker B", []), (shell, p[:30]))
+                self.assertEqual((w["cwd"], w["home"], w["plugin"]),
+                                 ((work / "a" / run.TEAM).as_posix(),
+                                  (work / "homes" / "P").as_posix(),
+                                  (work / "genprompt").as_posix()), (shell, p[:30]))
 
     def test_prompt_arg_refuses_what_a_shell_would_cut(self):
         for bad in ('say "hi" now', "cost 50%PATH% now", "café", "line\nbreak", "ends \\"):
