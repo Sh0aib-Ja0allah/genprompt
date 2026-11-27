@@ -298,10 +298,8 @@ class Budgets(unittest.TestCase):
     def test_the_tables_cover_exactly_the_shipped_commands(self):
         names = {p.stem for p in (ROOT / "commands").glob("*.md")}
         self.assertEqual(set(self.doc.COMMAND_BUDGETS), names)
-        # A command added after FLOOR_BASE_REF has no floor until the next tag (BU-07, assumed):
-        # only its budget guards it until then.
-        added_after_floor = {"prompt-engineer"}
-        self.assertEqual(set(self.doc.FLOOR_BASE), names - added_after_floor)
+        # Every shipped command has a floor since the 1.5.0 re-pin (BU6-10), the team command too.
+        self.assertEqual(set(self.doc.FLOOR_BASE), names)
 
     def test_this_repo_is_within_every_budget(self):
         self.doc.findings.clear()
@@ -317,12 +315,12 @@ class Suite(unittest.TestCase):
 
     def test_suite_has_no_warning_and_the_protocol_check_is_retired(self):
         # 1.4.1: PROTOCOL_MAX_BYTES and its WARN are retired; the R5 budgets and the +5% growth
-        # WARN against the release floors (re-pinned at v1.4.1 in BU-01) govern every command's
+        # WARN against the release floors (re-pinned at v1.5.0 in BU6-10) govern every command's
         # load, PROTOCOL.md included.
         doc = load_doctor()
         self.assertFalse(hasattr(doc, "PROTOCOL_MAX_BYTES"))
         self.assertFalse(hasattr(doc, "check_protocol_size"))
-        self.assertEqual(doc.FLOOR_BASE_REF, "v1.4.1")
+        self.assertEqual(doc.FLOOR_BASE_REF, "v1.5.0")
         _code, out = run_tool(DOCTOR, "--suite")
         self.assertIn("Summary: 0 ERROR, 0 WARN", out)
 
@@ -360,7 +358,7 @@ class TeamKind(unittest.TestCase):
         budget = self.doc.COMMAND_BUDGETS["prompt-engineer"]
         self.assertLessEqual(load, budget)
         self.assertEqual(budget, -(-(load + 2000) // 500) * 500)        # the R5 formula, re-derived
-        self.assertNotIn("prompt-engineer", self.doc.FLOOR_BASE)           # pinned at the 1.5.0 tag
+        self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.5.0 tag
 
     def test_team_command_counts_as_emitter(self):
         # The team kind gets the emitters' write boundary and ListAgents even when the caller's
