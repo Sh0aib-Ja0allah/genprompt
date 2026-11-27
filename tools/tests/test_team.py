@@ -586,6 +586,36 @@ class TeamQueue(Scenario):
         self.assertEqual(code, 2, out)
         self.assertIn("already queued", out)
 
+    def test_an_unknown_dependency_is_refused(self):
+        # 1.6.0 PE-E9: a typo'd dependency would block its unit forever.
+        code, out = self.t("queue", "add", "--unit", "OR-09", "--worker", WB, "--size", "Delta", "--title", "x",
+                           "--depends", "OR-03,OR-99")
+        self.assertEqual(code, 2, out)
+        self.assertIn("FAIL  input  OR-09 depends on OR-99, which is not queued", out)
+        self.assertNotIn("OR-09", [e.get("unit") for e in self.events()])
+
+    def test_a_dependency_cycle_is_refused(self):
+        # A unit may not wait on itself; and a log written before this check (here OR-20 queued on a
+        # then-unknown OR-21) must not let OR-21 close the loop.
+        code, out = self.t("queue", "add", "--unit", "OR-19", "--worker", WB, "--size", "Delta", "--title", "x",
+                           "--depends", "OR-19")
+        self.assertEqual(code, 2, out)
+        self.assertIn("FAIL  input  OR-19 would close a cycle: OR-19 -> OR-19", out)
+        seq = self.events()[-1]["seq"] + 1
+        line = {"v": 1, "seq": seq, "ts": "2026-11-30T08:00:00Z", "tz": "+02:00", "ev": "queued", "by": "pe",
+                "unit": "OR-20", "title": "old", "worker": WB, "size": "Delta", "depends": ["OR-21"], "milestone": "-"}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+            h.write(json.dumps(line) + "\n")
+        code, out = self.t("queue", "add", "--unit", "OR-21", "--worker", WB, "--size", "Delta", "--title", "y",
+                           "--depends", "OR-20")
+        self.assertEqual(code, 2, out)
+        self.assertIn("FAIL  input  OR-21 would close a cycle: OR-21 -> OR-20 -> OR-21", out)
+
+    def test_the_next_column_shows_what_a_unit_waits_for(self):
+        self.send()
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | idle: blocked by OR-03 | - | 10:00 | OR-05 (after OR-03) |", out)
+
 
 class TeamMessage(Scenario):
     def msg(self, *extra: str, to: str = WA) -> subprocess.CompletedProcess:
@@ -812,7 +842,7 @@ class TeamDecide(Scenario):
 GOLDEN = """| Session | State | Doing now | Since | Next |
 | --- | --- | --- | --- | --- |
 | Orchard : Worker A | working | OR-04 Unit OR-04 (Focused) | 11:00 | - |
-| Orchard : Worker B | idle: blocked by OR-03 | - | 10:00 | OR-05 |
+| Orchard : Worker B | idle: blocked by OR-03 | - | 10:00 | OR-05 (after OR-03) |
 
 | Milestone | Units left | Estimated finish | Basis |
 | --- | --- | --- | --- |
@@ -1020,7 +1050,7 @@ class TeamTime(Scenario):
         self.assertEqual(team.run_samples(st), ({}, 0))
         self.at(27 * 60)
         code, out = self.t("status")
-        self.assertIn(f"| {WB} | idle: blocked by OR-03 | - | Nov 30 10:00 | OR-05 |", out)     # not today
+        self.assertIn(f"| {WB} | idle: blocked by OR-03 | - | Nov 30 10:00 | OR-05 (after OR-03) |", out)  # not today
 
 
 class TeamPrivacy(Scenario):

@@ -1004,7 +1004,11 @@ def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
                 text = f"idle: NO REASON (assign {queued[0]['unit']})"
         doing = f"{inflight['unit']} {inflight['title']} ({inflight['size']})" if inflight else "-"
         since = st["since"].get(name)
-        nxt = (queued[0]["unit"] + (" (draft ready)" if queued[0].get("draft") else "")) if queued else "-"
+        nxt = "-"
+        if queued:
+            after = blocker(st, queued[0])                 # PE-E9: what the next unit waits for
+            nxt = (queued[0]["unit"] + (f" (after {after})" if after else "")
+                   + (" (draft ready)" if queued[0].get("draft") else ""))
         rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-", nxt])
     return rows
 
@@ -1254,6 +1258,14 @@ def cmd_queue(c: Ctx) -> int:
         say(f"FAIL  input  {a.worker} is not on the roster")
         return EXIT_INPUT
     depends = [d.strip() for d in (a.depends or "").split(",") if d.strip()]
+    cycle = dependency_cycle(st, a.unit, depends)
+    if cycle:
+        say(f"FAIL  input  {a.unit} would close a cycle: {' -> '.join(cycle)}")
+        return EXIT_INPUT
+    unknown = [d for d in depends if d not in st["units"]]
+    if unknown:                                          # PE-E9: it would block its unit forever
+        say(f"FAIL  input  {a.unit} depends on {', '.join(unknown)}, which is not queued")
+        return EXIT_INPUT
     lane = st["roster"][a.worker].get("lane") or []
     for other in other_active_teams(c.home, (st["init"] or {}).get("key", ""), c.folder):
         ost = fold(read_events(teams_root(c.home) / f"{other}@{st['init']['key']}")[0])
@@ -1270,6 +1282,29 @@ def cmd_queue(c: Ctx) -> int:
     say(f"QUEUED    {a.unit}  {a.title} ({a.size}) -> {a.worker}")
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
+
+
+def dependency_cycle(st: dict, unit: str, depends: list[str]) -> list[str] | None:
+    """PE-E9: the path unit -> ... -> unit that queueing `unit` on `depends` would close, else None.
+    A log written before the unknown-id check may hold a unit queued on a then-unknown id."""
+    graph = {u: list(st["units"][u].get("depends") or []) for u in st["units"]}
+    graph[unit] = list(depends)
+    path: list[str] = []
+
+    def walk(node: str, seen: set) -> list[str] | None:
+        path.append(node)
+        for nxt in graph.get(node, []):
+            if nxt == unit:
+                return path + [unit]
+            if nxt not in seen:
+                seen.add(nxt)
+                found = walk(nxt, seen)
+                if found:
+                    return found
+        path.pop()
+        return None
+
+    return walk(unit, {unit})
 
 
 def queue_draft(c: Ctx) -> int:
