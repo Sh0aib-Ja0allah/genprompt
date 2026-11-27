@@ -3,7 +3,9 @@ subcommands, tables and estimates built on them (BU-04). Every write goes to a t
 GENPROMPT_HOME; every team, session and repo name here is made up."""
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -11,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -31,6 +34,37 @@ def load_team(name: str = "team_under_test"):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+_IN_PROCESS: dict = {}
+
+
+def rmtree(path: Path) -> None:
+    """shutil.rmtree that also removes git's read-only object files on Windows."""
+    def writable_then_retry(func, p, _exc):
+        os.chmod(p, 0o700)
+        func(p)
+    shutil.rmtree(path, onerror=writable_then_retry)
+
+
+def run_in_process(home: Path, *argv: str) -> tuple[int, str]:
+    """team.py's main() in this process, returning what run_tool would (exit code, stdout then
+    stderr) without starting Python per call (BU-30). team.py reads the home and the clock from
+    the environment on every call, so nothing is cached between calls. The command line itself
+    stays covered by the subprocess tests (the two writers, the init race, the import probe,
+    UTF-8 stdout, message's stdout/stderr split, usage)."""
+    team = _IN_PROCESS.get("team") or _IN_PROCESS.setdefault("team", load_team("team_in_process"))
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(home)}), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = team.main(list(argv))
+        except SystemExit as exc:                      # what the process would exit with
+            code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        except Exception:                              # noqa: BLE001 - a crash is exit 1 + traceback
+            traceback.print_exc()
+            code = 1
+    return code, out.getvalue() + err.getvalue()
 
 
 class TeamCase(unittest.TestCase):
@@ -60,8 +94,7 @@ class TeamCase(unittest.TestCase):
         return p
 
     def t(self, *args: str, team: str = "Orchard") -> tuple[int, str]:
-        return run_tool(TEAM_PY, args[0], "--team", team, "--repo", str(self.repo), *args[1:],
-                        home=self.home)
+        return run_in_process(self.home, args[0], "--team", team, "--repo", str(self.repo), *args[1:])
 
     def init(self, team: str = "Orchard", nonce: str = NONCE) -> tuple[int, str]:
         return self.t("init", "--pe-name", f"{team} : Prompt Engineer", "--pe-nonce", nonce, team=team)
@@ -460,9 +493,8 @@ class Scenario(TeamCase):
         code, out = run_tool(ROOT / "tools" / "archive.py", str(src), home=self.home)
         return code, f"2026-11-30-slice-{slug}.md"
 
-    def setUp(self):
-        super().setUp()
-        git(self.repo, "init", "-q")
+    def build(self) -> None:
+        git(self.repo, "init", "-q", "--template=")         # no sample hooks: fewer files to copy
         self.base = self.commit("README.md", "base")
         self.at(0)
         self.roll_call()
@@ -474,6 +506,46 @@ class Scenario(TeamCase):
             self.assertEqual(code, 0, out)
         code, self.file = self.archive("login-rate-limit")
         self.assertEqual(code, 0)
+
+    # BU-30: the scenario is built once per run, at one fixed path, and kept as a template; every
+    # test starts from a fresh copy put back at that same path. The archive, the shard, events.jsonl
+    # and guard.json store the repo's absolute path, so a copy anywhere else would point at the
+    # template; at the same path nothing a test reads or writes is shared with another test.
+    @staticmethod
+    def _template() -> dict:
+        if "scenario" not in _IN_PROCESS:
+            base = Path(tempfile.mkdtemp(prefix="team-scenario-"))
+            unittest.addModuleCleanup(rmtree, base)
+            b = Scenario()
+            b.tmp = base / "work-copy"
+            b.home, b.repo = b.tmp / "home", b.tmp / "work" / Scenario.repo_name
+            b.repo.mkdir(parents=True)
+            b.register(NONCE)
+            with mock.patch.dict(os.environ, {"GENPROMPT_TEAM_CLOCK": CLOCK}):
+                b.build()
+            shutil.copytree(b.tmp, base / "template")
+            for f in (base / "template").rglob("*"):         # nothing may point at the template
+                if f.is_file() and ".git" not in f.parts:
+                    text = f.read_text(encoding="utf-8", errors="replace")
+                    assert str(base / "template") not in text and (base / "template").as_posix() not in text, f
+            _IN_PROCESS["scenario"] = {"work": b.tmp, "template": base / "template", "base": b.base,
+                                       "file": b.file}
+        return _IN_PROCESS["scenario"]
+
+    def setUp(self):
+        s = self._template()
+        self.tmp = s["work"]
+        if self.tmp.exists():
+            rmtree(self.tmp)
+        shutil.copytree(s["template"], self.tmp)
+        self.home, self.repo = self.tmp / "home", self.tmp / "work" / self.repo_name
+        self.base, self.file = s["base"], s["file"]
+        self.clock = mock.patch.dict(os.environ, {"GENPROMPT_TEAM_CLOCK": CLOCK})
+        self.clock.start()
+        self.at(0)
+
+    def tearDown(self):
+        self.clock.stop()
 
     def send(self, unit: str = "OR-03", to: str = WA, ref: str = "a1b2c3", result: str = "delivered") -> None:
         code, out = self.t("sent", "--unit", unit, "--to", f"{to} [{ref}]", "--file", self.file, "--result", result)
@@ -513,6 +585,36 @@ class TeamQueue(Scenario):
         code, out = self.t("queue", "add", "--unit", "OR-03", "--worker", WA, "--size", "Slice", "--title", "again")
         self.assertEqual(code, 2, out)
         self.assertIn("already queued", out)
+
+    def test_an_unknown_dependency_is_refused(self):
+        # 1.6.0 PE-E9: a typo'd dependency would block its unit forever.
+        code, out = self.t("queue", "add", "--unit", "OR-09", "--worker", WB, "--size", "Delta", "--title", "x",
+                           "--depends", "OR-03,OR-99")
+        self.assertEqual(code, 2, out)
+        self.assertIn("FAIL  input  OR-09 depends on OR-99, which is not queued", out)
+        self.assertNotIn("OR-09", [e.get("unit") for e in self.events()])
+
+    def test_a_dependency_cycle_is_refused(self):
+        # A unit may not wait on itself; and a log written before this check (here OR-20 queued on a
+        # then-unknown OR-21) must not let OR-21 close the loop.
+        code, out = self.t("queue", "add", "--unit", "OR-19", "--worker", WB, "--size", "Delta", "--title", "x",
+                           "--depends", "OR-19")
+        self.assertEqual(code, 2, out)
+        self.assertIn("FAIL  input  OR-19 would close a cycle: OR-19 -> OR-19", out)
+        seq = self.events()[-1]["seq"] + 1
+        line = {"v": 1, "seq": seq, "ts": "2026-11-30T08:00:00Z", "tz": "+02:00", "ev": "queued", "by": "pe",
+                "unit": "OR-20", "title": "old", "worker": WB, "size": "Delta", "depends": ["OR-21"], "milestone": "-"}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+            h.write(json.dumps(line) + "\n")
+        code, out = self.t("queue", "add", "--unit", "OR-21", "--worker", WB, "--size", "Delta", "--title", "y",
+                           "--depends", "OR-20")
+        self.assertEqual(code, 2, out)
+        self.assertIn("FAIL  input  OR-21 would close a cycle: OR-21 -> OR-20 -> OR-21", out)
+
+    def test_the_next_column_shows_what_a_unit_waits_for(self):
+        self.send()
+        code, out = self.t("status")
+        self.assertIn(f"| {WB} | idle: blocked by OR-03 | - | 10:00 | OR-05 (after OR-03) |", out)
 
 
 class TeamMessage(Scenario):
@@ -740,7 +842,7 @@ class TeamDecide(Scenario):
 GOLDEN = """| Session | State | Doing now | Since | Next |
 | --- | --- | --- | --- | --- |
 | Orchard : Worker A | working | OR-04 Unit OR-04 (Focused) | 11:00 | - |
-| Orchard : Worker B | idle: blocked by OR-03 | - | 10:00 | OR-05 |
+| Orchard : Worker B | idle: blocked by OR-03 | - | 10:00 | OR-05 (after OR-03) |
 
 | Milestone | Units left | Estimated finish | Basis |
 | --- | --- | --- | --- |
@@ -749,6 +851,7 @@ GOLDEN = """| Session | State | Doing now | Since | Next |
 
 Waiting on you:
 - Q-02 (asked 11:00): Redis or memory? 1. Redis (Recommended) 2. In memory. Decides itself at 10:31 if unanswered.
+Faster: nothing the state shows
 """
 
 
@@ -947,7 +1050,7 @@ class TeamTime(Scenario):
         self.assertEqual(team.run_samples(st), ({}, 0))
         self.at(27 * 60)
         code, out = self.t("status")
-        self.assertIn(f"| {WB} | idle: blocked by OR-03 | - | Nov 30 10:00 | OR-05 |", out)     # not today
+        self.assertIn(f"| {WB} | idle: blocked by OR-03 | - | Nov 30 10:00 | OR-05 (after OR-03) |", out)  # not today
 
 
 class TeamPrivacy(Scenario):
@@ -1129,6 +1232,58 @@ class TeamOwnerSafety(Scenario):
         self.assertEqual(self.states(), {"expired"})
         self.assertIsNone(self.guard()["yes_until"])
 
+    def test_a_delivered_send_recorded_after_the_yes_ran_out_does_not_revive_it(self):
+        # BU-33 S-1: the yes from T0 lapsed at T0+8h; a send logged at T0+9h, before any call wrote
+        # yes_expired, must not extend it (written into the log, as a racing or older writer would).
+        seq = self.events()[-1]["seq"] + 1
+        line = {"v": 1, "seq": seq, "ts": "2026-11-30T17:00:00Z", "tz": "+02:00", "ev": "sent", "by": "pe",
+                "unit": "OR-03", "to": f"{WA} [a1b2c3]", "file": self.file, "key": "shop-api",
+                "carrier_sha256": "-", "result": "delivered", "msg_id": "-", "base": "-"}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as h:
+            h.write(json.dumps(line) + "\n")
+        self.at(9 * 60)
+        code, out = self.t("status")
+        self.assertIn(code, (0, 1), out)
+        self.assertEqual(self.states(), {"expired"})
+        self.assertIsNone(self.guard()["yes_until"])
+
+    def test_sent_delivered_is_refused_once_the_yes_has_ended(self):
+        # BU-33 S-1: `sent --result delivered` after the yes ran out is refused under the lock;
+        # refused, held and copy are still recorded.
+        self.at(9 * 60)
+        code, out = self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file,
+                           "--result", "delivered")
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED the yes has ended; ask the owner again", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "sent"])
+        code, out = self.t("sent", "--unit", "OR-03", "--to", f"{WA} [a1b2c3]", "--file", self.file,
+                           "--result", "copy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([e["result"] for e in self.events() if e["ev"] == "sent"], ["copy"])
+
+    def test_a_yes_built_before_a_new_ref_is_refused(self):
+        # BU-33 N-1: a `roster seen` with a new ref lands between the yes's read and its write; the
+        # yes must not re-confirm the dead process's old ref.
+        team = load_team("team_stale_yes")
+        real, fired = team.write_events, []
+
+        def seen_first(folder, new, dry, check=None):
+            if not fired and new and new[0][0] == "yes":
+                fired.append(1)
+                real(folder, [("confirm_again", "pe", {"name": WA, "old_ref": "a1b2c3", "new_ref": "fff000",
+                                                       "seen": "listing"})], dry)
+            return real(folder, new, dry, check)
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                mock.patch.object(team, "write_events", seen_first), contextlib.redirect_stdout(out):
+            code = team.main(["roster", "yes", "--team", "Orchard", "--repo", str(self.repo), "--names", WA,
+                              "--words", "go"])
+        self.assertEqual(code, 3, out.getvalue())
+        self.assertIn("changed", out.getvalue())
+        wa = next(r for r in self.guard()["roster"] if r["name"] == WA)
+        self.assertEqual((wa["ref"], wa["state"]), ("fff000", "confirm_again"))
+
     def test_ask_with_a_class_off_the_list_exits_2(self):
         code, out = self.t("decide", "ask", "--qid", "Q-5", "--question", "q?", "--options", "a|b",
                            "--class", "Push")
@@ -1177,6 +1332,135 @@ class TeamOwnerSafety(Scenario):
         g = self.guard()
         self.assertFalse(g["stopped"])
         self.assertEqual(g["pe_nonce"], "c0ffee000001")             # the guard follows the new PE
+
+
+class TeamDraft(Scenario):
+    """1.6.0 PE-E4: the next prompt drafted while the current unit runs (design-PE-ws-t-1-6-0 §2)."""
+
+    def draft_file(self, unit: str) -> Path:
+        f = self.home / "tmp" / f"next-orchard@shop-api-{unit}.json"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("{}", encoding="utf-8")
+        return f
+
+    def test_queue_draft_records_file_and_base_and_status_shows_it(self):
+        f = self.draft_file("OR-04")
+        code, out = self.t("queue", "draft", "--unit", "OR-04", "--file", str(f), "--base", self.base)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"DRAFTED   OR-04  base {self.base}  {{home}}/tmp/next-orchard@shop-api-OR-04.json", out)
+        ev = [e for e in self.events() if e["ev"] == "drafted"][-1]
+        self.assertEqual((ev["unit"], ev["base"], ev["by"]), ("OR-04", self.base, "pe"))
+        self.assertEqual(ev["file"], "{home}/tmp/next-orchard@shop-api-OR-04.json")
+        self.send("OR-03")                                   # OR-04 is now Worker A's next unit
+        code, out = self.t("status")
+        self.assertIn("| OR-04 (draft ready) |", out)
+
+    def test_a_draft_for_an_unqueued_or_in_flight_unit_or_outside_tmp_is_refused(self):
+        f = self.draft_file("OR-03")
+        code, out = self.t("queue", "draft", "--unit", "OR-99", "--file", str(f), "--base", self.base)
+        self.assertEqual(code, 2, out)
+        self.send("OR-03")
+        code, out = self.t("queue", "draft", "--unit", "OR-03", "--file", str(f), "--base", self.base)
+        self.assertEqual(code, 2, out)
+        self.assertIn("in flight", out)
+        outside = self.tmp / "elsewhere.json"
+        outside.write_text("{}", encoding="utf-8")
+        code, out = self.t("queue", "draft", "--unit", "OR-04", "--file", str(outside), "--base", self.base)
+        self.assertEqual(code, 2, out)
+        self.assertIn("tmp/", out)
+        self.assertFalse([e for e in self.events() if e["ev"] == "drafted"])
+
+    def test_queue_next_says_recheck_when_head_moved_past_the_base(self):
+        f = self.draft_file("OR-03")
+        self.t("queue", "draft", "--unit", "OR-03", "--file", str(f), "--base", self.base)
+        code, out = self.t("queue", "next", "--worker", WA)
+        self.assertIn("NEXT      OR-03  Unit OR-03  (Slice, own queue)  draft ready", out)
+        self.assertIn(f"DRAFT     base {self.base} = HEAD: archive it as it stands", out)
+        head = self.commit("api/moved.py", "moved on")
+        code, out = self.t("queue", "next", "--worker", WA)
+        self.assertIn(f"DRAFT     base {self.base}, HEAD now {head}: re-check the draft first", out)
+
+    def test_a_send_clears_the_draft(self):
+        f = self.draft_file("OR-03")
+        self.t("queue", "draft", "--unit", "OR-03", "--file", str(f), "--base", self.base)
+        self.assertIn("| OR-03 (draft ready) |", self.t("status")[1])
+        self.send("OR-03")
+        code, out = self.t("status")
+        self.assertNotIn("draft ready", out)
+        team = load_team("team_draft_fold")
+        st = team.fold(team.read_events(self.folder)[0])
+        self.assertNotIn("draft", st["units"]["OR-03"])
+
+    def test_stop_lists_drafts_and_sweep_deletes_a_stopped_teams_drafts(self):
+        # DECIDE 4 (ruled as recommended): stop lists them; sweep deletes the drafts of a stopped
+        # team, a write path team.py gains under {home}/tmp/ (its file list says so).
+        f = self.draft_file("OR-04")
+        other = self.home / "tmp" / "next-elsewhere@shop-api-X-1.json"
+        other.write_text("{}", encoding="utf-8")
+        self.t("queue", "draft", "--unit", "OR-04", "--file", str(f), "--base", self.base)
+        code, out = self.t("sweep")
+        self.assertTrue(f.exists(), out)                      # the team is not stopped yet
+        code, out = self.t("stop", "--reason", "owner")
+        self.assertIn("DRAFTS    left in tmp/: 1 (never archived; delete or reuse)", out)
+        code, out = self.t("sweep", "--dry-run")
+        self.assertIn("would delete  {home}/tmp/next-orchard@shop-api-OR-04.json  (draft of a stopped team)", out)
+        self.assertTrue(f.exists())
+        code, out = self.t("sweep")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(f.exists(), out)
+        self.assertTrue(other.exists())                       # another team's draft is not this team's
+
+
+class TeamFaster(Scenario):
+    """1.6.0 PE-E15: one `Faster:` line under the tables, the first rule that fires (design §3)."""
+
+    def faster(self) -> str:
+        code, out = self.t("status")
+        lines = [ln for ln in out.splitlines() if ln.startswith("Faster:")]
+        self.assertEqual(len(lines), 1, out)
+        return lines[0]
+
+    def ask(self, qid: str, source: str, cls: str = "none") -> None:
+        code, out = self.t("decide", "ask", "--qid", qid, "--question", "q?", "--options", "a|b",
+                           "--source", source, "--class", cls)
+        self.assertEqual(code, 0, out)
+
+    def test_rule_1_an_owner_answer_that_frees_an_idle_worker(self):
+        self.ask("Q-3", f"report:{WB}")
+        self.assertEqual(self.faster(), f"Faster: your answer on Q-3 frees {WB}")
+
+    def test_rule_2_an_idle_worker_with_no_reason(self):
+        # The scenario's Worker A has a queue and nothing in flight.
+        self.assertEqual(self.faster(), f"Faster: assign OR-03 to {WA} now")
+
+    def test_rule_3_split_a_large_unit_others_wait_on(self):
+        self.send("OR-04")                                   # Worker A busy; OR-03 (Slice) still queued
+        self.t("queue", "add", "--unit", "OR-09", "--worker", WB, "--size", "Delta", "--title", "x",
+               "--depends", "OR-03")
+        self.t("queue", "add", "--unit", "OR-10", "--worker", WB, "--size", "Delta", "--title", "y",
+               "--depends", "OR-03")
+        self.assertEqual(self.faster(), "Faster: split OR-03 (Slice): 3 units wait on it")
+
+    def test_rule_4_a_worker_for_a_crowded_lane(self):
+        self.send("OR-03")
+        self.t("queue", "add", "--unit", "OR-06", "--worker", WB, "--size", "Delta", "--title", "w")
+        self.send("OR-06", to=WB, ref="d4e5f6")
+        for unit in ("OR-11", "OR-12"):
+            self.t("queue", "add", "--unit", unit, "--worker", WA, "--size", "Delta", "--title", unit)
+        self.assertEqual(self.faster(), "Faster: a worker for lane api/ (3 queued)")
+
+    def test_rule_5_nothing_the_state_shows(self):
+        self.send("OR-03")
+        self.assertEqual(self.faster(), "Faster: nothing the state shows")
+
+    def test_the_line_never_names_a_never_auto_action(self):
+        team = load_team("team_faster_words")
+        for i, cls in enumerate(team.NEVER_AUTO):
+            self.ask(f"Q-{i + 1}", f"report:{WB}", cls)
+        line = self.faster()
+        self.assertEqual(line, f"Faster: your answer on Q-1 frees {WB}")
+        for word in team.NEVER_AUTO:
+            self.assertNotIn(word, line.lower())
 
 
 class TeamCli(unittest.TestCase):

@@ -15,6 +15,8 @@ Files, under the genprompt home (doctor.genprompt_home(), the one place the home
   teams/STOP                        the owner's stop file for every team on this machine
   teams/_registry/<session>.json    the hook's registration of a Prompt Engineer session; this
                                     tool reads it (and `sweep` deletes old ones), never writes it
+  tmp/next-<slug>@<key>-*.json      the PE's draft parts files (PE-E4); `queue draft` only records
+                                    them, and `sweep` deletes those of a stopped team
 <slug> is the team name, lowercased, every run of other characters turned into `-` (team-<hash>
 when nothing is left); <key> is the repo key of guide/06-library.md §10.1.
 
@@ -46,7 +48,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume")
+               "tick", "resume", "drafted")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -56,7 +58,7 @@ TS_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
-               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",)}
+               "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file")}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
 # Ruling 2 (2026-11-27; the owner: "You decide all but money and sign-in"): the question timer never
@@ -113,8 +115,10 @@ def fenced_block(text: str) -> str | None:
 # --- names, keys, folders, clock ----------------------------------------------------------------
 
 def slugify(team: str) -> str:
-    """ASCII folder name: accents fold away ("Équipe" -> "equipe"); when a letter has no ASCII form
-    (or nothing is left) a short hash of the name is added, so two names never share a folder."""
+    """ASCII folder name: accents and case fold away ("Équipe" -> "equipe"), so two names that
+    differ only in accents or case share a folder (init's lead check still refuses a second Prompt
+    Engineer there). When a letter has no ASCII form, or nothing is left, a short hash of the name
+    is added, so such a name does not collide with its letters-dropped spelling."""
     flat = "".join(ch for ch in unicodedata.normalize("NFKD", team) if not unicodedata.combining(ch))
     s = re.sub(r"[^a-z0-9]+", "-", flat.lower()).strip("-")
     tag = hashlib.sha256(team.encode("utf-8")).hexdigest()[:8]
@@ -353,7 +357,11 @@ def fold(events: list[dict]) -> dict:
             st["stopped"] = e.get("reason") != "pause"
             st["paused"] = e.get("reason") == "pause"
         elif kind == "sent":
-            if e.get("result") in YES_SEND_RESULTS:
+            # A send extends the yes only while the yes is in force (BU-33 S-1): one recorded after
+            # it lapsed, before any call wrote yes_expired, must not revive it without the owner.
+            marks = [epoch(ts) for ts in (st["yes_at"], st["last_send"]) if ts]
+            if (e.get("result") in YES_SEND_RESULTS and st["yes_at"]
+                    and epoch(e["ts"]) <= max(marks) + YES_IDLE_S):
                 st["last_send"] = e["ts"]
         elif kind == "resume":
             st["stopped"] = st["paused"] = False
@@ -389,6 +397,11 @@ def _fold_work(st: dict, e: dict) -> None:
             u.update(status="inflight", sent=stamp, to=e.get("to"), file=e.get("file"), base=e.get("base", "-"),
                      report=None)
             u["sends"] += 1
+            u.pop("draft", None)                                   # PE-E4: the draft went out
+    elif kind == "drafted":
+        u = units.get(e["unit"])
+        if u is not None:
+            u["draft"] = {"file": e["file"], "base": e.get("base", "-"), "ts": e["ts"]}
     elif kind == "report":
         st["since"][e.get("from", "")] = stamp
         u = units.get(e.get("unit"))
@@ -750,7 +763,19 @@ def cmd_roster(c: Ctx) -> int:
                                      "until": iso(t_now + YES_IDLE_S)}))
         msg = "\n".join(f"ROSTER    {n}: {roster[n].get('state')} -> confirmed [{roster[n].get('ref')}]"
                         for n in names)
-        check = lambda st: "the team is stopped: run handover --resume first" if st["stopped"] else None
+        built = {n: (roster[n].get("ref"), roster[n].get("state")) for n in names}
+
+        def check(st: dict) -> str | None:
+            if st["stopped"]:
+                return "the team is stopped: run handover --resume first"
+            # BU-33 N-1: the addresses were built from the roster read before the lock; a `roster
+            # seen` (a new ref) since then must not let this yes confirm a dead process's old ref.
+            moved = [n for n in names if (st["roster"].get(n, {}).get("ref"),
+                                          st["roster"].get(n, {}).get("state")) != built[n]]
+            if moved:
+                return (f"the roster changed since this yes was built ({', '.join(moved)}): show the "
+                        "roster again and ask the owner for the new refs")
+            return None
     elif a.action == "unreachable":
         if name not in roster:
             say(f"FAIL  input  {name} is not on the roster")
@@ -979,8 +1004,12 @@ def session_rows(st: dict, t_now: float, tz: str) -> list[list[str]]:
                 text = f"idle: NO REASON (assign {queued[0]['unit']})"
         doing = f"{inflight['unit']} {inflight['title']} ({inflight['size']})" if inflight else "-"
         since = st["since"].get(name)
-        rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-",
-                     queued[0]["unit"] if queued else "-"])
+        nxt = "-"
+        if queued:
+            after = blocker(st, queued[0])                 # PE-E9: what the next unit waits for
+            nxt = (queued[0]["unit"] + (f" (after {after})" if after else "")
+                   + (" (draft ready)" if queued[0].get("draft") else ""))
+        rows.append([name, text, doing, local_hhmm(since[0], since[1], today) if since else "-", nxt])
     return rows
 
 
@@ -1074,6 +1103,34 @@ def waiting_lines(c: "Ctx", t_now: float, tz: str) -> list[str]:
     return out
 
 
+def faster_line(st: dict, srows: list[list[str]]) -> str:
+    """PE-E15 (DECIDE 5, ruled as recommended): the one change the state shows would free the most
+    work, from the first rule that fires. Computed, never guessed; it names no outward action."""
+    for name, text, *_ in srows:                            # 1. an owner answer frees an idle worker
+        m = re.match(r"idle: waiting on your decision (\S+)$", text)
+        if m:
+            return f"Faster: your answer on {m[1]} frees {name}"
+    for name, text, *_ in srows:                            # 2. an idle worker with nothing assigned
+        m = re.match(r"idle: NO REASON \(assign (\S+)\)$", text)
+        if m:
+            return f"Faster: assign {m[1]} to {name} now"
+    units = st["units"]
+    for uid in st["order"]:                                 # 3. a large unit others wait on
+        u = units[uid]
+        waiting = [x for x in st["order"] if uid in (units[x].get("depends") or [])
+                   and units[x]["status"] not in ("verified",)]
+        if u["status"] == "queued" and u.get("size") in ("Slice", "Program") and len(waiting) >= 2:
+            return f"Faster: split {uid} ({u['size']}): {len(waiting)} units wait on it"
+    working = [r for r in srows if r[1] == "working"]
+    if srows and len(working) == len(srows):               # 4. everyone busy, one lane crowded
+        best = max(st["roster"].values(), key=lambda r: len(worker_units(st, r["name"])[1]))
+        queued = len(worker_units(st, best["name"])[1])
+        lane = lane_prefix((best.get("lane") or ["-"])[0]) or "-"
+        if queued >= 3:
+            return f"Faster: a worker for lane {lane} ({queued} queued)"
+    return "Faster: nothing the state shows"
+
+
 def table(head: list[str], rows: list[list[str]]) -> list[str]:
     return (["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
             + ["| " + " | ".join(cell.replace("|", "/") for cell in r) + " |" for r in rows])
@@ -1106,6 +1163,7 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             done = ", ".join(f"{k} {local_hhmm(s[0], s[1], today)}" for k, s in u["failures"][:2])
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
+    lines.append(faster_line(st, srows))                  # PE-E15; not in the digest below
     stable = [[r[0], r[1], r[2], "", r[4]] for r in srows] + [[r[0], r[1], "", r[3]] for r in mrows]
     digest = hashlib.sha256(json.dumps([stable, waiting], ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest
@@ -1188,6 +1246,8 @@ def cmd_queue(c: Ctx) -> int:
         return EXIT_OK
     if a.action == "next":
         return queue_next(c)
+    if a.action == "draft":
+        return queue_draft(c)
     if not a.unit or not a.worker or a.size not in TIERS:
         say("FAIL  input  queue add needs --unit, --worker and --size Delta|Focused|Slice|Program")
         return EXIT_INPUT
@@ -1198,6 +1258,14 @@ def cmd_queue(c: Ctx) -> int:
         say(f"FAIL  input  {a.worker} is not on the roster")
         return EXIT_INPUT
     depends = [d.strip() for d in (a.depends or "").split(",") if d.strip()]
+    cycle = dependency_cycle(st, a.unit, depends)
+    if cycle:
+        say(f"FAIL  input  {a.unit} would close a cycle: {' -> '.join(cycle)}")
+        return EXIT_INPUT
+    unknown = [d for d in depends if d not in st["units"]]
+    if unknown:                                          # PE-E9: it would block its unit forever
+        say(f"FAIL  input  {a.unit} depends on {', '.join(unknown)}, which is not queued")
+        return EXIT_INPUT
     lane = st["roster"][a.worker].get("lane") or []
     for other in other_active_teams(c.home, (st["init"] or {}).get("key", ""), c.folder):
         ost = fold(read_events(teams_root(c.home) / f"{other}@{st['init']['key']}")[0])
@@ -1216,6 +1284,79 @@ def cmd_queue(c: Ctx) -> int:
     return EXIT_OK
 
 
+def dependency_cycle(st: dict, unit: str, depends: list[str]) -> list[str] | None:
+    """PE-E9: the path unit -> ... -> unit that queueing `unit` on `depends` would close, else None.
+    A log written before the unknown-id check may hold a unit queued on a then-unknown id."""
+    graph = {u: list(st["units"][u].get("depends") or []) for u in st["units"]}
+    graph[unit] = list(depends)
+    path: list[str] = []
+
+    def walk(node: str, seen: set) -> list[str] | None:
+        path.append(node)
+        for nxt in graph.get(node, []):
+            if nxt == unit:
+                return path + [unit]
+            if nxt not in seen:
+                seen.add(nxt)
+                found = walk(nxt, seen)
+                if found:
+                    return found
+        path.pop()
+        return None
+
+    return walk(unit, {unit})
+
+
+def queue_draft(c: Ctx) -> int:
+    """PE-E4: record the next unit's draft parts file (in {home}/tmp/) and the HEAD it was grounded
+    on. The draft itself is never read or written here, and never sent: the guard compares every
+    message with an archive file."""
+    a, st = c.args, c.st
+    u = st["units"].get(a.unit)
+    if u is None:
+        say(f"FAIL  input  unit {a.unit or '-'} is not queued")
+        return EXIT_INPUT
+    if u["status"] in ("inflight", "verified"):
+        say(f"FAIL  input  {a.unit} is {'in flight' if u['status'] == 'inflight' else 'verified'}: a draft "
+            "is for a unit not yet sent")
+        return EXIT_INPUT
+    if not a.base:
+        say("FAIL  input  queue draft needs --base <the HEAD the draft was grounded on>")
+        return EXIT_INPUT
+    path = Path(a.file.replace("{home}", str(c.home))) if a.file else None
+    if path is not None and not path.is_absolute():
+        path = c.home / path
+    try:
+        inside = path is not None and bool(path.resolve().relative_to((c.home / "tmp").resolve()).parts)
+    except ValueError:
+        inside = False
+    if not inside:
+        say(f"FAIL  input  --file must be a parts file under {shown(c.home / 'tmp', c.home)}/")
+        return EXIT_INPUT
+    file = shown(path, c.home)
+    try:
+        lines = c.write([("drafted", "pe", {"unit": a.unit, "file": file, "base": a.base})])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    say(f"DRAFTED   {a.unit}  base {a.base}  {file}")
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def draft_lines(c: Ctx, u: dict) -> tuple[str, list[str]]:
+    """(the suffix for a NEXT line, the DRAFT line under it) when the unit has a draft."""
+    d = u.get("draft")
+    if not d:
+        return "", []
+    head = git(c.repo, "rev-parse", "HEAD")
+    base = str(d.get("base", "-"))
+    if head and base != "-" and head.startswith(base.lower()):
+        return "  draft ready", [f"DRAFT     base {base} = HEAD: archive it as it stands"]
+    now_at = head[:len(base)] if head and len(base) >= 4 else (head[:7] if head else "unknown")
+    return "  draft ready", [f"DRAFT     base {base}, HEAD now {now_at}: re-check the draft first"]
+
+
 def queue_next(c: Ctx) -> int:
     st, w = c.st, c.args.worker
     if w not in st["roster"]:
@@ -1230,7 +1371,10 @@ def queue_next(c: Ctx) -> int:
         if b:
             say(f"SKIPPED   {u['unit']}  blocked by {b}")
             continue
-        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue)")
+        tail, extra = draft_lines(c, u)
+        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue){tail}")
+        for ln in extra:
+            say(ln)
         return EXIT_OK
     running = [g for x in st["order"] if st["units"][x]["status"] == "inflight"
                for g in st["roster"].get(st["units"][x]["worker"], {}).get("lane") or []]
@@ -1240,7 +1384,10 @@ def queue_next(c: Ctx) -> int:
         for u in worker_units(st, o)[1]:
             own_lane = st["roster"].get(o, {}).get("lane") or []
             if not blocker(st, u) and not lanes_overlap(own_lane, running):
-                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue)")
+                tail, extra = draft_lines(c, u)
+                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue){tail}")
+                for ln in extra:
+                    say(ln)
                 return EXIT_OK
     coming = next((st["units"][x] for x in st["order"] if st["units"][x]["status"] == "queued"), None)
     say(f"NEXT      audit: {coming['unit']} (a read-only readiness check)" if coming else "NEXT      nothing")
@@ -1348,8 +1495,17 @@ def cmd_sent(c: Ctx) -> int:
     if a.result == "refused" and a.error.strip().startswith("No agent named"):
         new.append(("unreachable", "pe", {"name": m["name"], "ref": m["ref"], "how": "send-refused",
                                           "error": first_error_line(a.error)}))
+
+    def yes_ended(st: dict) -> str | None:
+        # BU-33 S-1, decided under the lock: a yes_expired or stop written after this call's read
+        # must not slip past. refused, held and copy are still recorded.
+        if a.result not in YES_SEND_RESULTS:
+            return None
+        until = yes_until(st)
+        return "the yes has ended; ask the owner again" if until is None or epoch(until) < now()[0] else None
+
     try:
-        lines = c.write(new)
+        lines = c.write(new, yes_ended)
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
@@ -1617,6 +1773,9 @@ def cmd_stop(c: Ctx) -> int:
     say("DO NOW    CronDelete the check-in job" + (f", and the timers {', '.join(timers)}" if timers else ""))
     if a.reason in ("owner", "closeout"):
         say("DO NOW    send each worker an :approve prompt: finish the current unit, commit by path, report")
+    drafts = [u for u in c.st["units"].values() if u.get("draft")]
+    if drafts:
+        say(f"DRAFTS    left in tmp/: {len(drafts)} (never archived; delete or reuse)")
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
 
@@ -1626,12 +1785,14 @@ def cmd_sweep(c: Ctx) -> int:
     t_now = now()[0]
     gone, rc = [], EXIT_OK
     reg = registry_dir(c.home)
-    teams = {}
+    teams, stopped = {}, []
     root = teams_root(c.home)
     for d in sorted(root.glob("*@*")) if root.is_dir() else []:
         st = fold(read_events(d)[0])
         if st["init"]:
             teams[st["init"].get("pe_nonce")] = st
+            if st["stopped"]:
+                stopped.append(st)
     for p in sorted(reg.glob("*.json")) if reg.is_dir() else []:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
@@ -1650,6 +1811,12 @@ def cmd_sweep(c: Ctx) -> int:
             why = "no team, registered over 7 days ago"
         if old:
             gone.append((p, why))
+    # DECIDE 4 (1.6.0, ruled as recommended): a stopped team's drafts (PE-E4) are never archived.
+    tmp = c.home / "tmp"
+    for st in stopped if tmp.is_dir() else []:
+        prefix = f"next-{st['init'].get('slug')}@{st['init'].get('key')}-"
+        gone += [(f, "draft of a stopped team") for f in sorted(tmp.glob("next-*.json"))
+                 if f.name.startswith(prefix)]
     # A stale events.lock is broken through doctor's serialized, text-checked break, never by a
     # plain unlink: a second, unserialized breaker could delete the next holder's lock (BU-31 N-2).
     lock = c.folder / "events.lock"
@@ -1727,13 +1894,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--tick", action="store_true")
 
     s = common(sub.add_parser("queue"))
-    s.add_argument("action", choices=("add", "next", "show"))
+    s.add_argument("action", choices=("add", "next", "show", "draft"))
     s.add_argument("--unit", default="")
     s.add_argument("--worker", default="")
     s.add_argument("--size", default="")
     s.add_argument("--title", default="")
     s.add_argument("--depends", default="")
     s.add_argument("--milestone", default="")
+    s.add_argument("--file", default="")                  # queue draft (PE-E4)
+    s.add_argument("--base", default="")
 
     s = common(sub.add_parser("message"))
     s.add_argument("--unit", required=True)

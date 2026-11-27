@@ -483,3 +483,30 @@ class CaseSpecTest(unittest.TestCase):
         spec, meta = self.er.case_spec("control-x")
         self.assertEqual(meta, ("D", "slice"))
         self.assertIs(spec, build_cases.SPEC["slice"])
+
+    # BU-35: the two call sites. A spy wraps the real case_spec; a site that went back to a
+    # lookup by the raw name would never call it.
+    def test_post_grade_looks_a_control_up_through_case_spec(self):
+        from unittest import mock
+        agg = {"cases": [{"name": "control-review-bad", "arms": {"with": [{}]}}]}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(self.er, "case_spec", wraps=self.er.case_spec) as spy:
+            rows = self.er.post_grade(agg, Path(tmp), False)
+        spy.assert_called_once_with("control-review-bad")
+        self.assertTrue(rows and rows[0]["control"])
+
+    def test_regrade_looks_a_control_up_through_case_spec(self):
+        import contextlib
+        import io
+        import json
+        from unittest import mock
+        row = {"case": "control-review-bad", "run": 1, "control": True, "eval_score": None,
+               "error": None, "eval_graders": [], "structural": []}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(self.er, "case_spec", wraps=self.er.case_spec) as spy, \
+                contextlib.redirect_stdout(io.StringIO()):
+            d = Path(tmp)
+            (d / "aggregate.json").write_text("{}", encoding="utf-8")
+            (d / "structural.json").write_text(json.dumps([row]), encoding="utf-8")
+            self.assertEqual(self.er.regrade(d), 0)
+        spy.assert_called_once_with("control-review-bad")
