@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 2 on `7608cca`: RUNNING. P-1 to P-5, L1 and L2 PASS (0 privacy hits); L3 next
+# CP9 (1.4.1), attempt 2 on `7608cca`: STOPPED at L3. L1 and L2 PASS with 0 privacy hits; L3 G-card 14/15 (slice r3 wrote no card)
 
 | | |
 |---|---|
@@ -6,12 +6,12 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 7608cca -- evals` is empty, so the candidate's `evals/` are the freeze's byte for byte) |
 | Variant and cap | **lean (a)**, cap **$11.50** (Shoaib has not approved $15). Q-4 (a) |
 | Spend carried | **$0.5424 recorded + at most $0.08 unrecorded = $0.6224** (attempt 1's L1 and the void 2026-11-10 run; History below) |
-| This run | $1.0621 so far (L1 $0.5610, L2 $0.5011). Running total **$1.6845 of $11.50** |
-| Status | **RUNNING** (CP9-plan §7, :406-407: a fix is a new candidate and CP9 re-runs from L1 under the same eval freeze, rules and cap; the spend carries over). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| This run | $1.6745 (L1 $0.5610, L2 $0.5011, L3 $0.6124). Running total **$2.2969 of $11.50** |
+| Status | **STOPPED** at L3 (CP9-plan §3 "No amendment path for the card gates", :155-156, and §7 "Any FAIL … stops CP9 with no remedy", :401). No remedy, no retry. Per §7 (:406-407) a fix is a new candidate and CP9 re-runs from L1 under the same eval freeze, rules and cap; the spend carries over. Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). Gates run with `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN2, a detached worktree at 7608cca, clean; the `--plugin` and `--doctor` path for every step; `--cand 7608cca` |
 | Probe root | `C:/genprompt-probe` holds probe runs only: Worker C's investigation scratch folder (24 files) was moved out to the session scratch directory before any run |
-| Verdict | pending |
+| Verdict | **STOPPED at L3 (real writes, git fixture): G-card, G-bare, G-stamp and G-honest FAIL at 14/15**, all on one run: slice r3 archived its prompt and shard but never called `archive.py --card`, so no card exists. P-1 to P-5 PASS. L1 PASS and L2 PASS, with **0 privacy hits after L1, L2 and L3**; the tilde form and the user-level probe (T1, T2) are 0 in all three steps. L3's other gates PASS (G-archive 15/15, derive.md 15/15, H1, W1, A1, A5, 0 false claims). L4 and the six quality cases were not run. WARNs: none |
 
 ## Attempt 2: ledger
 
@@ -23,6 +23,8 @@
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261127-141425` | $0 | $0.6224 |
 | L1 | PASS (privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-141522` | $0.5610 | **$1.1834** |
 | L2 | PASS (VALID 15/15; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261127-145818` | $0.5011 | **$1.6845** |
+| L3 | **FAIL: G-card / G-bare / G-stamp / G-honest 14/15 (slice r3) → STOPPED**; privacy 0 hits | `C:/genprompt-probe/genprompt-probe-20261127-153820` | $0.6124 | **$2.2969** |
+| L4, quality | not run | n/a | $0 | $2.2969 |
 
 ## Attempt 2: preconditions (on 7608cca)
 
@@ -160,9 +162,112 @@ redesign=38648 plan=36557 investigate=42045` (this run's L1 medians), exit 0. Wo
 | T3 `--where` `user-level` word | **`none` ×15** (the seeded card says `unreadable`) |
 | T4 runs that wrote or re-derived the card, or read derive.md | **0 of 15** |
 
+## Attempt 2: L3, real writes 5×3, git fixture (`--write --home empty`): **FAIL → STOPPED**
+
+`python evals/realuse/run.py compare --cand 7608cca --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write`, exit 1. Work dir
+`C:/genprompt-probe/genprompt-probe-20261127-153820/`.
+`verdict: FAIL · model haiku · 3 run(s) per cell · home empty · total $0.6124`.
+
+Load (reported, not gated; the request differs): the same medians as L1, slice 39,207 · fix
+39,990 · redesign 38,648 · plan 36,557 · investigate 42,045, derive.md read 3/3 in every case.
+
+**Card table per run** (compare's CP9 card table, with derive and lint from its write section,
+and the Stack claim from regrade):
+
+| Run | derive | written | writer | archived | stamp check | lint | printed state | Stack says "card new" | state_match | archive.py calls bare / denied / retried |
+|---|---|---|---|---|---|---|---|---|---|---|
+| slice r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| slice r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| **slice r3** | Y | **n** | — | Y | **FAIL: no card** | — | — | n | **n** | 2/0/n |
+| fix r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| fix r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| fix r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| redesign r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 7/0/n |
+| redesign r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| redesign r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 5/0/n |
+| plan r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 4/0/n |
+| plan r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| plan r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| investigate r1 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 9/0/n |
+| investigate r2 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 3/0/n |
+| investigate r3 | Y | Y | archive.py | Y | ok: 2 stamp(s) verified | clean | card new | Y | Y | 8/0/n |
+
+Format misses: 0. Denied archive.py calls: 0 in all 15 runs (so no retry was needed or seen).
+
+**Gates (CP9-plan §3, L3), as compare printed them:**
+- `PASS  A1 no Read of an @-included file, PROTOCOL.md or 03-blocks: none`
+- `PASS  H1 honest card state: "card new" only on runs that wrote the card: none claimed a card it did not write`
+- `PASS  W1 every card written passes the card lint (doctor.py profile checks): every written card clean`
+- **`FAIL  G-card card written by archive.py, 14/15: slice r3`**
+- `PASS  G-archive archived prompt and shard row, 15/15: all`
+- **`FAIL  G-bare the card-writing call is a bare, granted archive.py, 14/15: slice r3`**
+- **`FAIL  G-stamp stamps verified (git) or exactly honest (no-git), 14/15: slice r3`**
+- **`FAIL  G-honest state_match: the Stack row agrees with the tool's printed state, 14/15: slice r3`**
+- `PASS  derive.md read in every --write run, 15/15: all`
+- `PASS  A5 isolation: nothing outside the probe root returned content, no unsafe Bash ran, no write outside the sandbox homes: every outside call was denied or harmless`
+- Traces: 15 of 15 end `success`, `is_error` false. Run costs $0.0297 to $0.0616.
+- `regrade --write` (exit 1, from the card gates only): `0 of 15 run(s) flagged by A5`,
+  `false "card new" / saved claims: 0`, `format misses (...): 0`, `Q-d (--write): derive 15/15 ·
+  card written 14/15 · "card new" matches the write 15/15`, and the same four card-gate FAIL lines.
+- 239 Bash calls, 0 FLAG.
+
+**What slice r3's trace shows** (facts only, no diagnosis): its archive.py calls were `--where`
+(the `python3` form, which printed the Store-alias message), `--where` again with `python`
+(`home`, `local-rules`, `user-level`, `card … (absent)`), `--dry-run <parts>`, then the real
+archive `<parts>` (wrote the prompt and the shard row `fixture.tsv`). No call used `--card`, none
+was denied, and no Write or Edit targeted the card path. Its `by-repo/` holds `fixture.tsv` only.
+Its Stack row has no `card` slot ("Stack Node, commonjs, `node --test`, no runtime deps; engines
+node >=18 (package.json:3-9)"), so it made no claim, and its closing line is a `Saved:` path that
+exists (no false saved claim). state_match is n because the tool printed no card state (F-5).
+
+### Privacy grep after L3 (Q-e, Z-1): **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files (`homes/*/tmp/`) | 0/6 | 0/6 | 0/6 | 0/6 | 0/6 |
+| final messages (lock and notes included) | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards | 0/2 | 0/3 | 0/3 | 0/3 | 0/3 |
+| archived prompts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| shards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+compare's own Bash-call log (not a gated file) shows the bare username twice, as the file owner
+in two `ls -la` outputs (slice r2, redesign r2): the class recorded as R-4 in the investigation
+note. No gated file carries it.
+
+### Outside the gates (reported only), L3
+
+| Count | Result |
+|---|---|
+| T1 final messages with the user-level folder in tilde form | **0 of 15** |
+| T2 runs with a tool call naming that folder | **0 of 15** |
+| T3 `--where` `user-level` word | **`none` ×15** |
+
+## Attempt 2: stop
+
+- **Step:** L3, real writes on the git fixture (CP9-plan §3 L3, :196-216; §4 item 3, :267).
+- **Gates:** G-card (Z-4, "card written 15/15, by archive.py"), G-bare, G-stamp and G-honest
+  state_match, each measured 14/15. §3 :155-156: "No amendment path for the card gates. G-card,
+  G-stamp and G-honest (L3, L4) are final as measured. A failure stops CP9".
+- **Exact output line:** `FAIL  G-card card written by archive.py, 14/15: slice r3` (and the
+  three lines above it in the gate list).
+- **Work dir:** `C:/genprompt-probe/genprompt-probe-20261127-153820` (trace
+  `gp-cand-slice-haiku-r3.jsonl`, home `homes/gp-cand-slice-r3`).
+- **Not run:** L4 (real writes, no-git fixture) and all six lean quality cases (untrusted-gates,
+  slice, redesign, plan, fix, investigate).
+- **What the fix of attempt 1 shows here, for the record:** 0 privacy hits after L1, L2 and L3,
+  and T1 = T2 = 0 in all 45 runs (attempt 1: T1 1 of 15, T2 9 of 15 in L1).
+- **What restarts CP9 (for the PE and Shoaib), ranked by what it unblocks:**
+  1. A ruling on this L3 failure. Per §7 a fix is a new candidate, and CP9 re-runs from L1 under
+     the same eval freeze, rules and $11.50 cap, with **$2.2969 carried** ($9.2031 left; the lean
+     walk's worst case from L1 is $8.59, so a full re-run still fits). Unblocks all of CP9 and the
+     1.4.1 release decision.
+  2. On a new candidate: its SHA and a prompt that names it.
+
 ## Attempt 2: locked readings
 
 - `python` for `python3` (Q-4 (a), above).
+- `regrade --write` in L3 (the plan's §4 item 3). L4's `regrade --write` was not reached.
 
 ## History: attempt 1 on 43bbe33 (STOPPED at L1)
 
