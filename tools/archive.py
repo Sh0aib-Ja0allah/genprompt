@@ -540,6 +540,14 @@ def main(argv: list[str]) -> int:
     shard_new, row, how = new_shard_text(shard, p, row_fields,
                                          target.name if (replace and target is not None) else None)
     text = compose(p) if target is not None else ""
+    # 1.4.1 (CP9 L3): a run whose own git was denied skipped the card step and archived silently.
+    # A prompt (not a status row) of a non-dry-run request with no card for its repo says so,
+    # in the dry run too, so the run can still write it. A WARN only: nothing is created here.
+    repo_key = card_key(str(p.get("path") or ""))
+    if target is not None and repo_key and "--dry-run" not in str(p.get("flags") or "").split() \
+            and not (archive / "by-repo" / f"{repo_key}.profile.md").is_file():
+        say(f"WARN  card     no profile card for {repo_key}: derive it and run archive.py --card "
+            f"first (PROTOCOL Step 2)")
 
     if dry:
         say("DRY RUN: nothing written.")
