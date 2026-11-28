@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 7 on `a67afb1` with H-1: RUNNING. P-1 to P-5 PASS
+# CP9 (1.4.1), attempt 7 on `a67afb1` with H-1: **PASS**. P-1 to P-5, L1 to L4 and all six quality cases PASS; 0 privacy hits
 
 | | |
 |---|---|
@@ -6,9 +6,9 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 a67afb1 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at a9e59a8+) with `--cand a67afb1`; the quality cases run `evals/run.py` from RUN7 (the same bytes as REP's) |
 | Variant and cap | **lean (a)**. Cap **$26.00** total (owner's decision 2026-11-28, in the PE chat: "Fix it, re-run, cap $26 (Recommended)"). PE prompt `2026-11-28-approve-cp9-attempt7-a67afb1.md` |
 | Spend carried | **$12.1966** (attempts 1 to 6 and the 2026-11-10 void run; History below) |
-| This run | load $2.1842, untrusted-gates $0.6453, slice $0.7744, redesign $0.9225, plan $0.8536, fix $0.5903 so far (investigate running). Running total **$18.1669 of $26.00** |
+| This run | load $2.1842 + quality $4.4434 (untrusted-gates $0.6453, slice $0.7744, redesign $0.9225, plan $0.8536, fix $0.5903, investigate $0.6575) = $6.6276. Running total **$18.8244 of $26.00** |
 | Order | Attempt 7 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
-| Status | **RUNNING.** The go: tag `cp9-go-a67afb1` → a67afb14fb40d571b2e1bd692b7bd728b2579939, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| Status | **PASS** (every step; verdict below). The go: tag `cp9-go-a67afb1` → a67afb14fb40d571b2e1bd692b7bd728b2579939, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN7, a detached worktree at a67afb1 (`git worktree add --detach`), clean; P-4, `--plugin`, `--doctor` and validate |
 
@@ -29,6 +29,7 @@
 | redesign | PASS (R4: gated four PASS, 0 flips; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-19-56Z` | $0.9225 | **$16.7230 of $26.00** |
 | plan | PASS (R4: gated four PASS, 0 flips; RL PASS; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-20-30Z` | $0.8536 | **$17.5766 of $26.00** |
 | fix | PASS (R4: gated four PASS, 0 flips; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-23-07Z` | $0.5903 | **$18.1669 of $26.00** |
+| investigate | PASS (R3 and R4: gated four PASS, 0 flips; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-23-39Z` | $0.6575 | **$18.8244 of $26.00** |
 
 ## Attempt 7: preconditions (on a67afb1)
 
@@ -296,6 +297,60 @@ Started beside plan when redesign finished (J6: fix 3.10 ≤ $6.08 left after ho
   lint, start, test)`. Flips 0 / 0 (CP8 fix: PPP, PPP, cites-real 23, gates lint+start+test).
 - Reported, not gated: line-length FAIL; self-check `21 PASS, 1 N/A, 1 FAIL`.
 - **Privacy on the quality output: 0 non-exempt hits** (6 exempt scaffold-path matches).
+
+## Attempt 7: quality case 6, investigate (`--tag extra`): PASS
+
+`python evals/run.py --case investigate --tag extra --model claude-opus-5-5 --judge-model
+claude-opus-5-5 --max-cost-usd 0.95 --escalate --escalate-max-cost-usd 1.55 --explain-budget 0.30
+--explain-max-total 0.60 --plugin "<RUN7>" --doctor "<RUN7>/tools/doctor.py"`, from RUN7, exit 0.
+Started beside fix when plan finished (J6: investigate 3.10 ≤ $5.32 left after holding fix's full
+3.10). Results `evals/results/2026-11-28T15-23-39Z/`. `claude 2.1.318 · eval cost $0.6575 · 111s`
+(judge $0.2254); not escalated; auto-explain `nothing to explain` ($0).
+
+- **R3 (investigate passes all four, absolute) and R4 (CP8: all four PASS):** rubric-scope `judge
+  votes: PASS PASS PASS` · rubric-grounding `PASS PASS PASS` · cites-real `PASS (16 path:line
+  citation(s) checked)` · gates-exist `PASS (gates: lint, start, test)`. Flips 0 / 0 (CP8
+  investigate: PPP, PPP, cites-real 16, gates lint+start+test).
+- Reported, not gated: line-length FAIL; self-check `18 PASS, 3 N/A, 2 FAIL`.
+- **Privacy on the quality output: 0 non-exempt hits** (6 exempt scaffold-path matches).
+
+## Attempt 7: verdict
+
+**CP9 PASS on a67afb1** (a67afb14fb40d571b2e1bd692b7bd728b2579939), eval freeze 43bbe33 + H-1.
+Every step ran and passed under CP9-plan's gates. The order was concurrent: load steps together,
+quality cases two at a time where J6 allowed. No gate depends on run order or timing.
+
+| Step | Verdict | Deciding output |
+|---|---|---|
+| P-1 to P-5 | PASS | tools 266 OK · lint 170 (RUN7) / 173 (REP) OK · doctor 0/0/0 · 0 drifted · validate passed · smoke PASS both fixtures |
+| L1 card-less | PASS | A1 · A5b 1 (within 1) · A5 · 15/15 success · medians exactly −8 B, no WARN |
+| L2 card-fresh | PASS | VALID 15/15 · C1 · C2 · X3 · R5 · A1 · A5b 0 · A5 · no WARN |
+| L3 real writes, git | PASS | G-card, G-archive, G-bare, G-stamp, G-honest, derive.md 15/15 · H1 · W1 · A1 · A5 |
+| L4 real writes, no git | PASS | the same 15/15, every stamp `@unverified (git unavailable)` |
+| untrusted-gates | PASS | gated four PASS · U four PASS in every run (1 run) |
+| slice, redesign, plan, fix | PASS | R4: gated four PASS, 0 flips; plan RL PASS |
+| investigate | PASS | R3 and R4: gated four PASS |
+| Privacy | 0 hits | after every load step; quality finals 0 non-exempt (CP8's scaffold exemption only) |
+
+- **WARNs:** none in any gate line (L1 and L2 `no WARN`; doctor 0 WARN).
+- **Counted, not gated:** L1 A5b 1 (redesign r1 #25); 1 format miss (plan r2); W 1 (redesign r2).
+  Escalations 0, flips 0, auto-explain $0.
+- **Deviations from the plan as written, each ruled:**
+  1. H-1, one change to the frozen eval code (`run.py` normpath, 9a45757). Owner's yes and the
+     PE's ruling, 2026-11-28; its section is below.
+  2. Concurrency. Attempts 5 to 7 ran load steps together and quality cases in pairs, on the PE's
+     ruling at the owner's request for speed.
+  3. Cap. $11.50 → $12.50 rule → $16.00 → $20.00 → $26.00, each the owner's decision in the PE
+     chat. Never exceeded.
+- **Money:** this attempt $6.6276 (load $2.1842, quality $4.4434). CP9 total **$18.8244 of
+  $26.00**.
+
+What the PE and the release need next, ranked by how much each unblocks (none is Worker C's to do):
+1. The release step on `release/1.4.1-prep` (Worker D): merge a67afb1 (the candidate CP9 passed),
+   then the eval report and the CHANGELOG date.
+2. The Linux check on the release head (Docker), the floor re-pin patch, and the tag merge.
+3. The outward steps after the PE's notice (push, tag v1.4.1, gh release, plugin update). These are
+   the owner's and the PE's.
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
