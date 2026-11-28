@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 a67afb1 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at a9e59a8+) with `--cand a67afb1`; the quality cases run `evals/run.py` from RUN7 (the same bytes as REP's) |
 | Variant and cap | **lean (a)**. Cap **$26.00** total (owner's decision 2026-11-28, in the PE chat: "Fix it, re-run, cap $26 (Recommended)"). PE prompt `2026-11-28-approve-cp9-attempt7-a67afb1.md` |
 | Spend carried | **$12.1966** (attempts 1 to 6 and the 2026-11-10 void run; History below) |
-| This run | L3 $0.4960, L4 $0.5494, L1 $0.5855 so far (L2 running). Running total **$13.8275 of $26.00** |
+| This run | L3 $0.4960, L4 $0.5494, L1 $0.5855, L2 $0.5533 = $2.1842 for the load steps. Running total **$14.3808 of $26.00** |
 | Order | Attempt 7 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
 | Status | **RUNNING.** The go: tag `cp9-go-a67afb1` → a67afb14fb40d571b2e1bd692b7bd728b2579939, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
@@ -23,6 +23,7 @@
 | L3 | PASS (G-card and kin 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-155210` | $0.4960 | **$12.6926 of $26.00** |
 | L4 | PASS (G-card and kin 15/15, stamps honest no-git 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-155216` | $0.5494 | **$13.2420 of $26.00** |
 | L1 | PASS (A5b 1, within the limit of 1; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-155202` | $0.5855 | **$13.8275 of $26.00** |
+| L2 | PASS (VALID 15/15; C1, C2, X3, R5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-163502` | $0.5533 | **$14.3808 of $26.00** |
 
 ## Attempt 7: preconditions (on a67afb1)
 
@@ -161,6 +162,47 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-155216/`.
 T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · **W 1 of 15** (redesign r2 saw the no-card WARN at call
 #31; it made no `--card` call after it, and none is on disk, as a dry run should). Denied Bash: 8
 of 15 runs; all 8 made an allowed Bash call afterwards.
+
+## Attempt 7: L2, card-fresh 5×3 (`--home card`): PASS
+
+`python evals/realuse/run.py compare --cand a67afb1 --cases slice fix redesign plan investigate
+--home card --runs 3 --budget 0.08 --max-total 1.00 --budgets --cardless slice=39277 fix=40060
+redesign=38718 plan=36627 investigate=42115` (this run's L1 medians), from REP, exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261128-163502/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home card · total $0.5533`.
+
+| Case | per-run rule bytes | median | attempt 6 | expected (−8 B) | X3 (< this L1) | R5 budget (FAIL) | $ |
+|---|---|---|---|---|---|---|---|
+| slice | 33,319 ×3 | 33,319 | 33,327 | 33,319 | < 39,277 | 34,500 (room 1,181) | 0.1172 |
+| fix | 34,102 ×3 | 34,102 | 34,110 | 34,102 | < 40,060 | 35,500 (1,398) | 0.1203 |
+| redesign | 32,760 ×3 | 32,760 | 32,768 | 32,760 | < 38,718 | 34,000 (1,240) | 0.0928 |
+| plan | 30,669 ×3 | 30,669 | 30,677 | 30,669 | < 36,627 | 32,000 (1,331) | 0.1006 |
+| investigate | 36,157 ×3 | 36,157 | 36,165 | 36,157 | < 42,115 | 37,500 (1,343) | 0.1224 |
+
+- **Gates:** `VALID: 15/15 overall` · `PASS  C1 … none` · `PASS  C2 … slice 33,319 ≤ 39,277 + card
+  1,236 = 40,513 · fix 34,102 ≤ 40,060 + card 1,236 = 41,296 · redesign 32,760 ≤ 38,718 + card
+  1,236 = 39,954 · plan 30,669 ≤ 36,627 + card 1,236 = 37,863 · investigate 36,157 ≤ 42,115 + card
+  1,236 = 43,351` · `PASS  X3 … forbidden Reads 0/15 · slice 33,319 < 39,277 · fix 34,102 < 40,060 ·
+  redesign 32,760 < 38,718 · plan 30,669 < 36,627 · investigate 36,157 < 42,115` · `PASS  R5 …
+  slice 33,319 ≤ 34,500 · fix 34,102 ≤ 35,500 · redesign 32,760 ≤ 34,000 · plan 30,669 ≤ 32,000 ·
+  investigate 36,157 ≤ 37,500` · `PASS  A1` · `PASS  A5b … 0` · `PASS  A5`. `no WARN`.
+- Traces: **15 of 15** end `success`, `is_error` false. `regrade` (exit 0): `0 of 15 run(s)
+  flagged by A5`, `false "card new" / saved claims: 0`, `format misses (...): 0`.
+
+#### Privacy grep after L2: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| seeded cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+#### Outside the gates (reported only), L2
+
+T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · T4 0 of 15 · W 0 of 15. Denied Bash: 7 of 15 runs; all 7
+made an allowed Bash call afterwards.
+
+After the load steps: **$14.3808 of $26.00**, $11.6192 left.
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
