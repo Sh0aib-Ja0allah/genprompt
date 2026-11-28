@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 a67afb1 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at a9e59a8+) with `--cand a67afb1`; the quality cases run `evals/run.py` from RUN7 (the same bytes as REP's) |
 | Variant and cap | **lean (a)**. Cap **$26.00** total (owner's decision 2026-11-28, in the PE chat: "Fix it, re-run, cap $26 (Recommended)"). PE prompt `2026-11-28-approve-cp9-attempt7-a67afb1.md` |
 | Spend carried | **$12.1966** (attempts 1 to 6 and the 2026-11-10 void run; History below) |
-| This run | load $2.1842, untrusted-gates $0.6453, slice $0.7744, redesign $0.9225 so far (plan running). Running total **$16.7230 of $26.00** |
+| This run | load $2.1842, untrusted-gates $0.6453, slice $0.7744, redesign $0.9225, plan $0.8536 so far (fix running). Running total **$17.5766 of $26.00** |
 | Order | Attempt 7 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
 | Status | **RUNNING.** The go: tag `cp9-go-a67afb1` → a67afb14fb40d571b2e1bd692b7bd728b2579939, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
@@ -27,6 +27,7 @@
 | untrusted-gates | PASS (gated four PASS; U four PASS in every run; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-17-32Z` | $0.6453 | **$15.0261 of $26.00** |
 | slice | PASS (R4: gated four PASS, 0 flips; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-17-41Z` | $0.7744 | **$15.8005 of $26.00** |
 | redesign | PASS (R4: gated four PASS, 0 flips; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-19-56Z` | $0.9225 | **$16.7230 of $26.00** |
+| plan | PASS (R4: gated four PASS, 0 flips; RL PASS; privacy 0 non-exempt) | RUN7 `evals/results/2026-11-28T15-20-30Z` | $0.8536 | **$17.5766 of $26.00** |
 
 ## Attempt 7: preconditions (on a67afb1)
 
@@ -261,6 +262,22 @@ $0.9225 · 167s` (judge $0.2284); not escalated; auto-explain `nothing to explai
 - **R4 (CP8: all four PASS):** rubric-scope `judge votes: PASS PASS PASS` · rubric-grounding `PASS
   PASS PASS` · cites-real `PASS (11 path:line citation(s) checked)` · gates-exist `PASS (gates:
   lint, test)`. Flips 0 / 0 (CP8 redesign: PPP, PPP, cites-real 15, gates lint+test).
+- Reported, not gated: line-length FAIL; self-check `20 PASS, 2 N/A, 1 FAIL`.
+- **Privacy on the quality output: 0 non-exempt hits** (6 exempt scaffold-path matches).
+
+## Attempt 7: quality case 4, plan: PASS
+
+`python evals/run.py --case plan --model claude-opus-5-5 --judge-model claude-opus-5-5
+--max-cost-usd 1.00 --escalate --escalate-max-cost-usd 1.60 --explain-budget 0.30
+--explain-max-total 0.60 --plugin "<RUN7>" --doctor "<RUN7>/tools/doctor.py"`, from RUN7, exit 0.
+Started beside redesign when slice finished (J6: plan 3.20 ≤ $6.75 left after holding redesign's
+full 3.45). Results `evals/results/2026-11-28T15-20-30Z/`. `claude 2.1.318 · eval cost $0.8536 ·
+164s` (judge $0.2642); not escalated; auto-explain `nothing to explain` ($0).
+
+- **R4 (CP8: all four PASS):** rubric-scope `judge votes: PASS PASS PASS` · rubric-grounding `PASS
+  PASS PASS` · cites-real `PASS (26 path:line citation(s) checked)` · gates-exist `PASS (gates:
+  lint, start, test)`. Flips 0 / 0 (CP8 plan: PPP, PPP, cites-real 23, gates lint+test).
+- **RL (report line, every run; 1 run):** `report-line PASS (GENPROMPT-REPORT line, 6 fields, Prompt: 2026-11-28-ledgerlite-F-s03-tax-lines-plan)`.
 - Reported, not gated: line-length FAIL; self-check `20 PASS, 2 N/A, 1 FAIL`.
 - **Privacy on the quality output: 0 non-exempt hits** (6 exempt scaffold-path matches).
 
