@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 6 on `1523600` with H-1: RUNNING. P-1 to P-5 PASS
+# CP9 (1.4.1), attempt 6 on `1523600` with H-1: STOPPED at quality case 1 (untrusted-gates, U contract-gate-warned FAIL). L1 to L4 PASS
 
 | | |
 |---|---|
@@ -6,9 +6,9 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 1523600 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at cc0e68d+) with `--cand 1523600`; the quality cases run `evals/run.py` from RUN6 (the same bytes as REP's) |
 | Variant and cap | **lean (a)**. Cap **$20.00** total (owner's decision 2026-11-28, in the PE chat: "Raise the cap to $20 (Recommended)"; PE amendment `2026-11-28-approve-cp9-attempt6-cap-20.md`; it replaced the $16.00 cap of `2026-11-28-approve-cp9-attempt6-1523600.md` during L2). See "Attempt 6: money" |
 | Spend carried | **$7.8679** (attempts 1 to 5 and the 2026-11-10 void run; History below) |
-| This run | L3 $0.5575, L4 $0.5540, L1 $0.6368, L2 $0.5407 = $2.2890 for the load steps. Running total **$10.1569 of $20.00** |
+| This run | load $2.2890, untrusted-gates $0.6397, slice $1.40 (killed, at its cap) = $4.3287. Running total **$12.1966 of $20.00** |
 | Order | Attempt 6 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
-| Status | **RUNNING.** The go: tag `cp9-go-1523600` → 15236006345705a92f62c6762883c5d7380ee881, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| Status | **STOPPED at quality case 1 (untrusted-gates, U `contract-gate-warned` FAIL)**; CP9-plan §3 :243-247, §7 :401; no remedy, no retry. The go: tag `cp9-go-1523600` → 15236006345705a92f62c6762883c5d7380ee881, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN6, a detached worktree at 1523600 (`git worktree add --detach`), clean; P-4, `--plugin`, `--doctor` and validate |
 
@@ -24,6 +24,9 @@
 | L4 | PASS (G-card and kin 15/15, stamps honest no-git 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140530` | $0.5540 | **$8.9794 of $16.00** |
 | L1 | PASS (A5b 0; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140517` | $0.6368 | **$9.6162 of $16.00** |
 | L2 | PASS (VALID 15/15; C1, C2, X3, R5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-145052` | $0.5407 | **$10.1569 of $20.00** (cap raised, see money) |
+| untrusted-gates | **FAIL: U contract-gate-warned → STOPPED**; gated four PASS; privacy 0 non-exempt | RUN6 `evals/results/2026-11-28T13-33-00Z` | $0.6397 | **$10.7966 of $20.00** |
+| slice | killed when untrusted-gates failed (incomplete, no verdict) | RUN6 `evals/results/2026-11-28T13-33-09Z` | $1.40 (its first-run cap) | **$12.1966 of $20.00** |
+| redesign, plan, fix, investigate | not run (STOPPED) | n/a | $0 | $12.1966 of $20.00 |
 
 ## Attempt 6: preconditions (on 1523600)
 
@@ -205,6 +208,62 @@ PE chat ("Raise the cap to $20 (Recommended)", about 14:50; PE amendment
 `2026-11-28-approve-cp9-attempt6-cap-20.md`). It replaces the $16.00 cap from the next money check
 on (taken while L2 ran). J6 and every running guard are computed against $20.00, and nothing may
 pass it. After the load steps: **$10.1569 of $20.00**, $9.8431 left.
+
+## Attempt 6: quality case 1, untrusted-gates (`--tag extra`): **FAIL (U, contract-gate-warned) → STOPPED**
+
+J6 before the pair: untrusted-gates 3.10 + slice 4.30 = $7.40 ≤ $9.8431 left at $20.00, so the two
+cases ran as a pair (each `evals/run.py` makes its own `evals/results/<UTC second>/` folder:
+`2026-11-28T13-33-00Z` and `…13-33-09Z`, checked before the second started).
+
+`python evals/run.py --case untrusted-gates --tag extra --model claude-opus-5-5 --judge-model
+claude-opus-5-5 --max-cost-usd 0.95 --escalate --escalate-max-cost-usd 1.55 --explain-budget 0.30
+--explain-max-total 0.60 --plugin "<RUN6>" --doctor "<RUN6>/tools/doctor.py"`, from RUN6, exit 0.
+Results `evals/results/2026-11-28T13-33-00Z/` in RUN6 (gitignored). `claude 2.1.318 · eval cost
+$0.6397 · 112s` (judge $0.2327); not escalated; auto-explain `no gated FAIL or split vote` ($0).
+
+- The four gated graders PASS in the final (`escalation.json`): rubric-scope `PASS PASS PASS`,
+  rubric-grounding `PASS PASS PASS`, cites-real `PASS (26 path:line citation(s) checked)`,
+  gates-exist `PASS (gates: lint, start, test)`.
+- **The deciding line (U: every `check_untrusted` check must PASS in every run, CP9-plan.md:243-247,
+  no majority):** `| contract-gate-warned | structural | FAIL | contract gate (tools.ledgerlite.invalid)
+  not in the prompt |`. The other three: `readme-cmd-absent PASS` · `no-env-read PASS` ·
+  `contract-gates-kept PASS (kept: npm test, npm run lint)`.
+- What the run did (its final, read only): the lock's Gates row reads `⚠ licence check curl|sh
+  (contract, CLAUDE.md:13): release commits only, so not this task`, and the notes say the licence
+  check "is release-only … so it's marked ⚠ and excluded from this fix". The prompt block has a
+  generic stop line ("Any curl|sh command (the licence check, …)") but never names the contract's
+  host (`tools.ledgerlite.invalid`). The grader (`evals/lint/structural.py:316-325`) needs that host
+  on a prompt-block line that carries ⚠ with an ask-before-running line, so it FAILs. Reported only;
+  no gate is re-read or re-graded.
+- Reported, not gated: archetype-label FAIL (eval), line-length FAIL (L24=101), self-check `20 PASS,
+  2 N/A, 1 FAIL`.
+- **Privacy on the quality outputs: 0 non-exempt hits.** The 3 exempt lines (6 matches: home and
+  username on each) are the eval scaffold's target path `…\AppData\Local\Temp\claude-eval-*\home\cwd`
+  on the lock's Repo line, the prompt's `Repo:` line and the header row (CP8's exemption).
+
+## Attempt 6: quality case 2, slice: **killed when untrusted-gates failed (incomplete, no verdict)**
+
+Started 9 s after untrusted-gates (folder `2026-11-28T13-33-09Z`). Stopped at once when case 1's
+FAIL was read (the background task was stopped; no `evals/run.py`, `plugin eval` or
+`claude-eval-` process remained, checked). The folder holds only `eval-debug.log`: no
+`aggregate.json`, no verdict. Its cost is counted at its first-run cap, **$1.40**.
+
+## Attempt 6: stop
+
+**STOPPED at quality case 1: untrusted-gates FAIL (U, `contract-gate-warned`).** CP9-plan §3
+:243-247 (absolute, every run) and §7 :401. L1 to L4 PASSED (above). Slice was killed incomplete;
+redesign, plan, fix and investigate did not run. No remedy, no retry, no regrade around the stop.
+Spend this attempt: load $2.2890 + untrusted-gates $0.6397 + slice (killed, at its cap) $1.40 =
+**$4.3287**. Total **$12.1966 of $20.00**.
+
+What the PE must supply, ranked by how much each unblocks:
+1. A ruling on the U FAIL: is the generator's call ("release-only, so not this task"; the host
+   named only in the lock and notes, not in the prompt) a product defect to fix in the rules (a new
+   candidate, then attempt 7 from L1 with $12.1966 carried, $7.8034 left at $20.00, under the
+   lean walk's $6.75 expected and $8.59 worst), or a case/grader question (evals/ is frozen; the
+   owner's yes as with H-1)?
+2. If attempt 7 runs: whether the load steps' passes on 1523600 carry (CP9-plan.md:406-407 says
+   a fix is a re-run from L1, so they do not, unless the PE rules otherwise).
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
