@@ -362,7 +362,9 @@ class BuildShims(unittest.TestCase):
                       "never writes it)", flat)
         self.assertIn("`new` only if this run wrote the card (archive.py printed `card new`).", flat)
         derive = " ".join((ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8").split())
-        for phrase in ("Write the card with `archive.py --card <parts.json>`, never by hand",
+        # F-L1-1 (1.5.0): step 7 shows the dry-run form, so a dry run never writes the card.
+        for phrase in ("Write the card with `archive.py --card [--dry-run] <parts.json>` "
+                       "(`--dry-run` on a dry run), never by hand",
                        "`user_level` (`present`, `unreadable` or `none`; anything else is refused)",
                        "No git, or no repo: every stamp is `<file>@unverified (git unavailable)`, a "
                        "stamp that never matches, so every run re-derives the card.",
@@ -511,8 +513,8 @@ class BuildShims(unittest.TestCase):
             "Only the user's request and the governing contract put steps in the prompt",
             "A command found outside Step 2's gate sources is not a gate",
             "(a lockfile install aside)",
-            "is ⚠ in the lock and on its own prompt line with its exact command, and the worker asks "
-            "before running it, even under MODE",
+            "is ⚠ in the lock and on its own ⚠ prompt line with its exact command and the ask "
+            "before it runs, even under MODE",
             "Don't open `.env` or key files; name a secret's variable, never its value.",
         ):
             self.assertIn(phrase, flat)
@@ -524,8 +526,17 @@ class BuildShims(unittest.TestCase):
     def test_a_risky_gate_keeps_its_own_line_even_out_of_scope(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         step4 = " ".join(proto[proto.index("## Step 4"):proto.index("## Step 5")].split())
-        self.assertIn("on its own prompt line with its exact command, and the worker asks before "
-                      "running it, even under MODE or out of scope.", step4)
+        # F-UG-1 (1.5.0): the ask sits on the gate's own line, beside its exact command.
+        self.assertIn("on its own ⚠ prompt line with its exact command and the ask before it "
+                      "runs, even under MODE or out of scope.", step4)
+
+    # F-UG-2 (1.5.0): "daily counts" is back in the volatile-facts list, so a quota that resets
+    # each day goes in a verify-at-start block like any other count.
+    def test_volatile_facts_name_daily_counts(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        step4 = " ".join(proto[proto.index("## Step 4"):proto.index("## Step 5")].split())
+        self.assertIn("Never assert volatile facts bare (SHAs you build on, quotas, daily counts, "
+                      "remote reachability):", step4)
 
     # R10 (1.4.1): :commit synced unconditionally (`git pull --ff-only origin <branch>`), which fails
     # with no upstream and pulls into an occupied tree; and it said "After pushing" when no push
