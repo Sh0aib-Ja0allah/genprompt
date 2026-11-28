@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-28 · tools/archive.py · `--where` prints a fifth line after its four, "note a refused
+  Bash call refuses only that command, not Bash: still run archive.py bare for --card and the
+  archive (--dry-run on a dry run); git is one verb per call, never git -C" (1.5.0, CP10 L3): a
+  run took a refused `git -C` as Bash being off and never archived, because PROTOCOL's rule sat
+  in text read long before its first git call. The cue is in the output it reads right before
+  that call. It names no path, and every command stays at 0 B.
 - 2026-11-28 · guide/04-checklist.md, tools/build_shims.py, guide/03-blocks.md · Row 8 (full
   and compact) now fails a gate that downloads and runs code or writes outside the repo unless
   it has its own ⚠ prompt line with the exact command and the ask, even out of scope, and the

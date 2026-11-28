@@ -35,6 +35,24 @@ def load(path: Path, name: str):
 
 DOC = load(TOOLS / "doctor.py", "doctor_home_test")
 
+# CP10 L3 (1.5.0): --where prints a fifth line, the cue a run reads right before its first git
+# call. The line checks below drop it the way test_archive drops USER_LEVEL_ROW, so they compare
+# the first four lines unchanged; test_where_ends_with_the_refused_call_cue pins it.
+WHERE_NOTE = ("note a refused Bash call refuses only that command, not Bash: still run archive.py "
+              "bare for --card and the archive (--dry-run on a dry run); git is one verb per call, "
+              "never git -C")
+WHERE_NOTE_ROW = re.compile("^" + re.escape(WHERE_NOTE) + r"\r?\n", re.M)
+
+
+def drop_note(out: str) -> str:
+    return WHERE_NOTE_ROW.sub("", out, count=1)
+
+
+def where_tool(script: Path, *args: str, home: Path, cwd: Path) -> tuple[int, str]:
+    """run_tool with the cue row dropped (see WHERE_NOTE)."""
+    code, out = run_tool(script, *args, home=home, cwd=cwd)
+    return code, drop_note(out)
+
 
 def run_where(home: Path, user_home: Path, cwd: Path = ROOT) -> tuple[int, str]:
     """archive.py --where with a fake user home (HOME and USERPROFILE), so its user-level word does
@@ -44,7 +62,7 @@ def run_where(home: Path, user_home: Path, cwd: Path = ROOT) -> tuple[int, str]:
     proc = subprocess.run([sys.executable, str(TOOLS / "archive.py"), "--where"], cwd=str(cwd),
                           env=env, capture_output=True, encoding="utf-8", errors="replace",
                           check=False)
-    return proc.returncode, proc.stdout + proc.stderr
+    return proc.returncode, drop_note(proc.stdout + proc.stderr)
 
 
 def parts() -> dict:
@@ -161,17 +179,17 @@ class ToolsHonourTheOverride(unittest.TestCase):
         (repo / ".git").mkdir(parents=True)
         (repo / "src").mkdir()
         card = home / "generated-prompts" / "by-repo" / "my-repo-app.profile.md"
-        code, out = run_tool(TOOLS / "archive.py", "--where", home=home, cwd=repo / "src")
+        code, out = where_tool(TOOLS / "archive.py", "--where", home=home, cwd=repo / "src")
         self.assertEqual(code, 0, out)
         self.assertEqual(out.splitlines()[-1], f"card {card.as_posix()} (absent)")
         self.assertFalse(home.exists())
         card.parent.mkdir(parents=True)
         card.write_text("key: my-repo-app\n", encoding="utf-8")
-        _code, out = run_tool(TOOLS / "archive.py", "--where", home=home, cwd=repo)
+        _code, out = where_tool(TOOLS / "archive.py", "--where", home=home, cwd=repo)
         self.assertEqual(out.splitlines()[-1], f"card {card.as_posix()} (present)")
         bare = self.tmp / "no-git"
         bare.mkdir()
-        _code, out = run_tool(TOOLS / "archive.py", "--where", home=home, cwd=bare)
+        _code, out = where_tool(TOOLS / "archive.py", "--where", home=home, cwd=bare)
         self.assertEqual(out.splitlines()[-1], "card none")
 
     # CP9 L4 (1.4.1): in a no-git project folder --where said `card none`, the word used where no
@@ -266,6 +284,25 @@ class ToolsHonourTheOverride(unittest.TestCase):
         card = home / "generated-prompts" / "by-repo" / "app.profile.md"
         with self.subTest(case=4, cwd="app"):
             self.assertEqual(where_card(user, app), f"card {card.as_posix()} (absent)")
+
+    def test_where_ends_with_the_refused_call_cue(self):
+        # CP10 L3 (1.5.0): a run read PROTOCOL's refused-call rule long before its first git call,
+        # then took a refused `git -C` as Bash being off and never archived. --where's output is
+        # the text it reads right before that call, so the cue sits there, after the four lines.
+        home, user = self.tmp / "gp-home", self.tmp / "user-home"
+        user.mkdir()
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
+                   GENPROMPT_HOME=str(home), HOME=str(user), USERPROFILE=str(user))
+        proc = subprocess.run([sys.executable, str(TOOLS / "archive.py"), "--where"], cwd=str(ROOT),
+                              env=env, capture_output=True, encoding="utf-8", check=False)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        lines = proc.stdout.splitlines()
+        self.assertEqual(len(lines), 5, proc.stdout)
+        self.assertEqual([ln.split()[0] for ln in lines[:4]], ["home", "local-rules", "user-level", "card"])
+        self.assertEqual(lines[4], WHERE_NOTE)
+        self.assertEqual(drop_note(proc.stdout).splitlines(), lines[:4])
+        self.assertNotIn("/", WHERE_NOTE.replace("--", ""))      # names no path, home or other
+        self.assertFalse(home.exists(), "--where writes nothing")
 
     def test_where_takes_no_other_argument(self):
         code, out = run_tool(TOOLS / "archive.py", "--where", str(self.src), home=self.tmp / "h")
