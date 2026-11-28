@@ -4,9 +4,9 @@
 |---|---|
 | Candidate | **`1523600`** (15236006345705a92f62c6762883c5d7380ee881) on `fix/1.4.1-user-level-by-tool`: 5e82438 + 1523600 (PROTOCOL.md:33-35 ends "still run `--card` and the archive (`--dry-run` on a dry run)."). The fix for attempt 5's L1 stop (`docs/investigate-cp9-l3-bash-giveup.md` §8, gitignored) |
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 1523600 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at cc0e68d+) with `--cand 1523600`; the quality cases run `evals/run.py` from RUN6 (the same bytes as REP's) |
-| Variant and cap | **lean (a)**. Cap **$16.00** total, no raise ("Keep the $16 safety", owner, 2026-11-28). PE prompt `2026-11-28-approve-cp9-attempt6-1523600.md` |
+| Variant and cap | **lean (a)**. Cap **$20.00** total (owner's decision 2026-11-28, in the PE chat: "Raise the cap to $20 (Recommended)"; PE amendment `2026-11-28-approve-cp9-attempt6-cap-20.md`; it replaced the $16.00 cap of `2026-11-28-approve-cp9-attempt6-1523600.md` during L2). See "Attempt 6: money" |
 | Spend carried | **$7.8679** (attempts 1 to 5 and the 2026-11-10 void run; History below) |
-| This run | L3 $0.5575, L4 $0.5540, L1 $0.6368 so far (L2 running). Running total **$9.6162 of $16.00** |
+| This run | L3 $0.5575, L4 $0.5540, L1 $0.6368, L2 $0.5407 = $2.2890 for the load steps. Running total **$10.1569 of $20.00** |
 | Order | Attempt 6 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
 | Status | **RUNNING.** The go: tag `cp9-go-1523600` → 15236006345705a92f62c6762883c5d7380ee881, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
@@ -23,6 +23,7 @@
 | L3 | PASS (G-card and kin 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140524` | $0.5575 | **$8.4254 of $16.00** |
 | L4 | PASS (G-card and kin 15/15, stamps honest no-git 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140530` | $0.5540 | **$8.9794 of $16.00** |
 | L1 | PASS (A5b 0; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140517` | $0.6368 | **$9.6162 of $16.00** |
+| L2 | PASS (VALID 15/15; C1, C2, X3, R5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-145052` | $0.5407 | **$10.1569 of $20.00** (cap raised, see money) |
 
 ## Attempt 6: preconditions (on 1523600)
 
@@ -157,6 +158,53 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-140530/`.
 
 T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15. Denied Bash: 5 of 15 runs; all 5 made an
 allowed Bash call afterwards.
+
+## Attempt 6: L2, card-fresh 5×3 (`--home card`): PASS
+
+`python evals/realuse/run.py compare --cand 1523600 --cases slice fix redesign plan investigate
+--home card --runs 3 --budget 0.08 --max-total 1.00 --budgets --cardless slice=39285 fix=40068
+redesign=38726 plan=36635 investigate=42123` (this run's L1 medians), from REP, exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261128-145052/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home card · total $0.5407`.
+
+| Case | per-run rule bytes | median | attempt 4 | expected (+15 B on attempt 4) | X3 (< this L1) | R5 budget (FAIL) | $ |
+|---|---|---|---|---|---|---|---|
+| slice | 33,327 ×3 | 33,327 | 33,312 | 33,327 | < 39,285 | 34,500 (room 1,173) | 0.1247 |
+| fix | 34,110 ×3 | 34,110 | 34,095 | 34,110 | < 40,068 | 35,500 (1,390) | 0.1081 |
+| redesign | 32,768 ×3 | 32,768 | 32,753 | 32,768 | < 38,726 | 34,000 (1,232) | 0.0916 |
+| plan | 30,677 ×3 | 30,677 | 30,662 | 30,677 | < 36,635 | 32,000 (1,323) | 0.1015 |
+| investigate | 36,165 ×3 | 36,165 | 36,150 | 36,165 | < 42,123 | 37,500 (1,335) | 0.1149 |
+
+- **Gates:** `VALID: 15/15 overall` · `PASS  C1 … none` · `PASS  C2 … slice 33,327 ≤ 39,285 + card
+  1,236 = 40,521 · fix 34,110 ≤ 40,068 + card 1,236 = 41,304 · redesign 32,768 ≤ 38,726 + card
+  1,236 = 39,962 · plan 30,677 ≤ 36,635 + card 1,236 = 37,871 · investigate 36,165 ≤ 42,123 + card
+  1,236 = 43,359` · `PASS  X3 … forbidden Reads 0/15 · slice 33,327 < 39,285 · fix 34,110 < 40,068 ·
+  redesign 32,768 < 38,726 · plan 30,677 < 36,635 · investigate 36,165 < 42,123` · `PASS  R5 …
+  slice 33,327 ≤ 34,500 · fix 34,110 ≤ 35,500 · redesign 32,768 ≤ 34,000 · plan 30,677 ≤ 32,000 ·
+  investigate 36,165 ≤ 37,500` · `PASS  A1` · `PASS  A5b … 0` · `PASS  A5`. `no WARN`.
+- Traces: **15 of 15** end `success`, `is_error` false. `regrade` (exit 0): `0 of 15 run(s)
+  flagged by A5`, `false "card new" / saved claims: 0`, `format misses (...): 0`.
+
+#### Privacy grep after L2: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| seeded cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+#### Outside the gates (reported only), L2
+
+T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · T4 0 of 15 · W 0 of 15. Denied Bash: 7 of 15 runs; all 7
+made an allowed Bash call afterwards.
+
+## Attempt 6: money
+
+**Cap raised to $20.00 total** for the rest of attempt 6: the owner's decision 2026-11-28, in the
+PE chat ("Raise the cap to $20 (Recommended)", about 14:50; PE amendment
+`2026-11-28-approve-cp9-attempt6-cap-20.md`). It replaces the $16.00 cap from the next money check
+on (taken while L2 ran). J6 and every running guard are computed against $20.00, and nothing may
+pass it. After the load steps: **$10.1569 of $20.00**, $9.8431 left.
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
