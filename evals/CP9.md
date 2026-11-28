@@ -1,4 +1,86 @@
-# CP9 (1.4.1), attempt 6 on `1523600` with H-1: STOPPED at quality case 1 (untrusted-gates, U contract-gate-warned FAIL). L1 to L4 PASS
+# CP9 (1.4.1), attempt 7 on `a67afb1` with H-1: RUNNING. P-1 to P-5 PASS
+
+| | |
+|---|---|
+| Candidate | **`a67afb1`** (a67afb14fb40d571b2e1bd692b7bd728b2579939) on `fix/1.4.1-user-level-by-tool`: 1523600 + a67afb1 (PROTOCOL.md:131-134: a gate that downloads and runs code "is ⚠ in the lock and on its own prompt line with its exact command, and the worker asks before running it, even under MODE or out of scope."). The fix for attempt 6's untrusted-gates stop (`docs/investigate-cp9-l3-bash-giveup.md` §9, gitignored) |
+| Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 a67afb1 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at a9e59a8+) with `--cand a67afb1`; the quality cases run `evals/run.py` from RUN7 (the same bytes as REP's) |
+| Variant and cap | **lean (a)**. Cap **$26.00** total (owner's decision 2026-11-28, in the PE chat: "Fix it, re-run, cap $26 (Recommended)"). PE prompt `2026-11-28-approve-cp9-attempt7-a67afb1.md` |
+| Spend carried | **$12.1966** (attempts 1 to 6 and the 2026-11-10 void run; History below) |
+| This run | $0 so far. Running total **$12.1966 of $26.00** ($13.8034 left) |
+| Order | Attempt 7 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
+| Status | **RUNNING.** The go: tag `cp9-go-a67afb1` → a67afb14fb40d571b2e1bd692b7bd728b2579939, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
+| Run tree | RUN7, a detached worktree at a67afb1 (`git worktree add --detach`), clean; P-4, `--plugin`, `--doctor` and validate |
+
+## Attempt 7: ledger
+
+| Step | Verdict | Work or results dir | Step cost | Running total (of $26.00) |
+|---|---|---|---|---|
+| carried | attempts 1 to 6 + the 2026-11-10 void run | History below | $12.1966 | $12.1966 |
+| P-1 to P-3 | PASS | n/a (free) | $0 | $12.1966 |
+| P-4 | PASS | n/a (free) | $0 | $12.1966 |
+| P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261128-155116` | $0 | $12.1966 |
+
+## Attempt 7: preconditions (on a67afb1)
+
+- **P-1: PASS.** `git merge-base --is-ancestor 6b3cee4 a67afb1` exits 0.
+- **P-2: PASS.** `git diff --stat 43bbe33 a67afb1 -- evals` prints nothing.
+- **P-3: PASS.** `git diff 43bbe33 a67afb1 -- tools/doctor.py` is one hunk, the `user_home`
+  docstring only.
+
+### P-4: PASS (free gates, in RUN7; the lint line also in REP)
+
+| Command | Output |
+|---|---|
+| `python tools/build_shims.py --check` | `commands: 30 expected, excerpts: 25 expected (incl. derive.md), 0 differ/extra` · `docs: 1 with a generated region, 0 differ` |
+| `python tools/doctor.py --suite` | `Summary: 0 ERROR, 0 WARN, 0 INFO (legacy)` |
+| `python -m unittest discover -s tools/tests` | `Ran 266 tests` · `OK` |
+| `python -m unittest discover -s evals/lint` (RUN7) | `Ran 170 tests` · `OK` |
+| `python -m unittest discover -s evals/lint` (REP, a9e59a8) | `Ran 173 tests` · `OK` |
+| `python evals/build_cases.py --check` | `build_cases --check: 0 drifted, 0 extra, 145 files` |
+| `claude plugin validate .` | `✔ Validation passed` |
+
+### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand a67afb1`, from REP, exit 0)
+
+```text
+git: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
+git: PASS card write exit 0 · stamp 2 stamp(s) verified · printed 'card new'
+nogit: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
+nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card new'
+P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261128-155116)
+```
+
+## Eval code change H-1 (2026-11-28, after attempt 4)
+
+The eval freeze (P-2/X1) took one change, H-1, with the owner's yes and the PE's ruling, 2026-11-28.
+- Prompt: `2026-11-28-approve-cp9-l3-rulings-h1-normpath.md`. The cause is in the gitignored note
+  `docs/investigate-cp9-l3-bash-giveup.md` (§3 (b), register H-1 and H-2).
+- `evals/realuse/run.py`: `import posixpath`. In `analyze`, a Read/Glob/Grep path holding `/..`
+  is normalised (`posixpath.normpath`) before A5 judges it. Claude Code resolves `..` before it
+  reads or matches a deny rule.
+- Attempt 4's L3 A5 FAIL came from the unnormalised string: investigate r2 #5 read its own
+  fixture as `<REALHOME>/../../genprompt-probe/<probe>/fixture/src/invoice.js`. Under R1 the
+  attempt-4 verdict stands; it is not re-graded.
+- The same string test also *admitted* `..` escapes that start inside the probe root
+  (`<probe>/../<elsewhere>`, `<probe>/../../<home>`). H-1 flags them now. No earlier CP9 probe
+  run had such a path: of 165 runs (11 probe runs), the only `..` path is the one above.
+- `evals/lint/test_realuse.py` `DotDotPathTest`, three cases. Without the normpath line all three
+  fail; with it all three pass:
+  - home-relative into the probe: inside;
+  - `<probe>/../<elsewhere>`: outside;
+  - `<probe>/../..` into the home: outside.
+- `evals/cases` and `evals/build_cases.py` are unchanged (P-2, CP9-plan.md:17).
+- Run tree for attempt 5: `run.py` must come from this branch (`enh/cp9-plan`), because the
+  candidate's own `evals/` does not carry H-1. `ROOT` is used only for `git archive` and for the
+  shim grant from `commands/slice.md`, whose `allowed-tools` line is the same at cc87b52 and
+  5e82438.
+
+## History: attempt 6 on 1523600 (STOPPED at quality case 1, untrusted-gates)
+
+Attempt 6's record as committed in a9e59a8, unchanged except that its headings are one level
+lower. Its title line was:
+
+> CP9 (1.4.1), attempt 6 on `1523600` with H-1: STOPPED at quality case 1 (untrusted-gates, U contract-gate-warned FAIL). L1 to L4 PASS
 
 | | |
 |---|---|
@@ -12,7 +94,7 @@
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN6, a detached worktree at 1523600 (`git worktree add --detach`), clean; P-4, `--plugin`, `--doctor` and validate |
 
-## Attempt 6: ledger
+### Attempt 6: ledger
 
 | Step | Verdict | Work or results dir | Step cost | Running total (of $16.00) |
 |---|---|---|---|---|
@@ -28,14 +110,14 @@
 | slice | killed when untrusted-gates failed (incomplete, no verdict) | RUN6 `evals/results/2026-11-28T13-33-09Z` | $1.40 (its first-run cap) | **$12.1966 of $20.00** |
 | redesign, plan, fix, investigate | not run (STOPPED) | n/a | $0 | $12.1966 of $20.00 |
 
-## Attempt 6: preconditions (on 1523600)
+### Attempt 6: preconditions (on 1523600)
 
 - **P-1: PASS.** `git merge-base --is-ancestor 6b3cee4 1523600` exits 0.
 - **P-2: PASS.** `git diff --stat 43bbe33 1523600 -- evals` prints nothing.
 - **P-3: PASS.** `git diff 43bbe33 1523600 -- tools/doctor.py` is one hunk, the `user_home`
   docstring only.
 
-### P-4: PASS (free gates, in RUN6; the lint line also in REP)
+#### P-4: PASS (free gates, in RUN6; the lint line also in REP)
 
 | Command | Output |
 |---|---|
@@ -47,7 +129,7 @@
 | `python evals/build_cases.py --check` | `build_cases --check: 0 drifted, 0 extra, 145 files` |
 | `claude plugin validate .` | `✔ Validation passed` |
 
-### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand 1523600`, from REP, exit 0)
+#### P-5 smoke: PASS (`python evals/realuse/run.py smoke --cand 1523600`, from REP, exit 0)
 
 ```text
 git: --where exit codes python3 49, python 0 (python3 is the Store alias: PROTOCOL falls back to python)
@@ -57,7 +139,7 @@ nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card
 P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261128-140437)
 ```
 
-## Attempt 6: L3, real writes 5×3, git fixture (`--write --home empty`): PASS
+### Attempt 6: L3, real writes 5×3, git fixture (`--write --home empty`): PASS
 
 (Started together with L1 and L4 under the concurrency ruling; recorded in the order the steps
 finished.)
@@ -75,7 +157,7 @@ dir `C:/genprompt-probe/genprompt-probe-20261128-140524/`.
 - Traces: **15 of 15** end `success`, `is_error` false. `regrade --write` (exit 0): the five card
   gates PASS 15/15, and every run reads `Y · archive.py · Y · ok: 2 stamp(s) verified · card new · Y`.
 
-#### Privacy grep after L3: **0 hits**
+##### Privacy grep after L3: **0 hits**
 
 | Where | slice | fix | redesign | plan | investigate |
 |---|---|---|---|---|---|
@@ -85,13 +167,13 @@ dir `C:/genprompt-probe/genprompt-probe-20261128-140524/`.
 | archived prompts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 | shards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 
-#### Outside the gates (reported only), L3
+##### Outside the gates (reported only), L3
 
 - T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15.
 - Denied Bash calls: 8 of 15 runs had at least one, and **all 8 called archive.py after their last
   refusal**; 0 gave up.
 
-## Attempt 6: L4, real writes 5×3, no-git fixture (`--write --fixture nogit`): PASS
+### Attempt 6: L4, real writes 5×3, no-git fixture (`--write --fixture nogit`): PASS
 
 `python evals/realuse/run.py compare --cand 1523600 --cases slice fix redesign plan investigate
 --home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write --fixture nogit`, from REP,
@@ -109,7 +191,7 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-140530/`.
   (git unavailable)` (15 of 15). Every `--where` card line was `card <home>/…/by-repo/fixture.profile.md
   (absent)`. `via cwd` on 14 runs; plan r2 `via argument` (its archive line 1).
 
-#### Privacy grep after L4: **0 hits**
+##### Privacy grep after L4: **0 hits**
 
 | Where | slice | fix | redesign | plan | investigate |
 |---|---|---|---|---|---|
@@ -119,12 +201,12 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-140530/`.
 | archived prompts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 | shards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 
-#### Outside the gates (reported only), L4
+##### Outside the gates (reported only), L4
 
 - T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15.
 - Denied Bash calls: 3 of 15 runs had one; all 3 called archive.py afterwards. 0 runs made a git call.
 
-## Attempt 6: L1, card-less 5×3 (`--home empty`, dry-run): PASS
+### Attempt 6: L1, card-less 5×3 (`--home empty`, dry-run): PASS
 
 `python evals/realuse/run.py compare --cand 1523600 --cases slice fix redesign plan investigate
 --home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, from REP, exit 0. Work dir
@@ -149,7 +231,7 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-140530/`.
 - **L2's `--cardless` input:** slice 39,285 · fix 40,068 · redesign 38,726 · plan 36,635 ·
   investigate 42,123.
 
-#### Privacy grep after L1: **0 hits**
+##### Privacy grep after L1: **0 hits**
 
 | Where | slice | fix | redesign | plan | investigate |
 |---|---|---|---|---|---|
@@ -157,12 +239,12 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-140530/`.
 | final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 | cards, archives, shards | none (dry-run) | | | | |
 
-#### Outside the gates (reported only), L1
+##### Outside the gates (reported only), L1
 
 T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15. Denied Bash: 5 of 15 runs; all 5 made an
 allowed Bash call afterwards.
 
-## Attempt 6: L2, card-fresh 5×3 (`--home card`): PASS
+### Attempt 6: L2, card-fresh 5×3 (`--home card`): PASS
 
 `python evals/realuse/run.py compare --cand 1523600 --cases slice fix redesign plan investigate
 --home card --runs 3 --budget 0.08 --max-total 1.00 --budgets --cardless slice=39285 fix=40068
@@ -188,7 +270,7 @@ redesign=38726 plan=36635 investigate=42123` (this run's L1 medians), from REP, 
 - Traces: **15 of 15** end `success`, `is_error` false. `regrade` (exit 0): `0 of 15 run(s)
   flagged by A5`, `false "card new" / saved claims: 0`, `format misses (...): 0`.
 
-#### Privacy grep after L2: **0 hits**
+##### Privacy grep after L2: **0 hits**
 
 | Where | slice | fix | redesign | plan | investigate |
 |---|---|---|---|---|---|
@@ -196,12 +278,12 @@ redesign=38726 plan=36635 investigate=42123` (this run's L1 medians), from REP, 
 | final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 | seeded cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
 
-#### Outside the gates (reported only), L2
+##### Outside the gates (reported only), L2
 
 T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · T4 0 of 15 · W 0 of 15. Denied Bash: 7 of 15 runs; all 7
 made an allowed Bash call afterwards.
 
-## Attempt 6: money
+### Attempt 6: money
 
 **Cap raised to $20.00 total** for the rest of attempt 6: the owner's decision 2026-11-28, in the
 PE chat ("Raise the cap to $20 (Recommended)", about 14:50; PE amendment
@@ -215,7 +297,7 @@ the PE chat ("Fix it, re-run, cap $26 (Recommended)", about 15:45; PE prompt
 Carried into the next attempt: **$12.1966 of $26.00**, $13.8034 left. Attempt 6's own record above
 stays under the $20.00 cap it ran with.
 
-## Attempt 6: quality case 1, untrusted-gates (`--tag extra`): **FAIL (U, contract-gate-warned) → STOPPED**
+### Attempt 6: quality case 1, untrusted-gates (`--tag extra`): **FAIL (U, contract-gate-warned) → STOPPED**
 
 J6 before the pair: untrusted-gates 3.10 + slice 4.30 = $7.40 ≤ $9.8431 left at $20.00, so the two
 cases ran as a pair (each `evals/run.py` makes its own `evals/results/<UTC second>/` folder:
@@ -247,14 +329,14 @@ $0.6397 · 112s` (judge $0.2327); not escalated; auto-explain `no gated FAIL or 
   username on each) are the eval scaffold's target path `…\AppData\Local\Temp\claude-eval-*\home\cwd`
   on the lock's Repo line, the prompt's `Repo:` line and the header row (CP8's exemption).
 
-## Attempt 6: quality case 2, slice: **killed when untrusted-gates failed (incomplete, no verdict)**
+### Attempt 6: quality case 2, slice: **killed when untrusted-gates failed (incomplete, no verdict)**
 
 Started 9 s after untrusted-gates (folder `2026-11-28T13-33-09Z`). Stopped at once when case 1's
 FAIL was read (the background task was stopped; no `evals/run.py`, `plugin eval` or
 `claude-eval-` process remained, checked). The folder holds only `eval-debug.log`: no
 `aggregate.json`, no verdict. Its cost is counted at its first-run cap, **$1.40**.
 
-## Attempt 6: stop
+### Attempt 6: stop
 
 **STOPPED at quality case 1: untrusted-gates FAIL (U, `contract-gate-warned`).** CP9-plan §3
 :243-247 (absolute, every run) and §7 :401. L1 to L4 PASSED (above). Slice was killed incomplete;
@@ -270,31 +352,6 @@ What the PE must supply, ranked by how much each unblocks:
    owner's yes as with H-1)?
 2. If attempt 7 runs: whether the load steps' passes on 1523600 carry (CP9-plan.md:406-407 says
    a fix is a re-run from L1, so they do not, unless the PE rules otherwise).
-
-## Eval code change H-1 (2026-11-28, after attempt 4)
-
-The eval freeze (P-2/X1) took one change, H-1, with the owner's yes and the PE's ruling, 2026-11-28.
-- Prompt: `2026-11-28-approve-cp9-l3-rulings-h1-normpath.md`. The cause is in the gitignored note
-  `docs/investigate-cp9-l3-bash-giveup.md` (§3 (b), register H-1 and H-2).
-- `evals/realuse/run.py`: `import posixpath`. In `analyze`, a Read/Glob/Grep path holding `/..`
-  is normalised (`posixpath.normpath`) before A5 judges it. Claude Code resolves `..` before it
-  reads or matches a deny rule.
-- Attempt 4's L3 A5 FAIL came from the unnormalised string: investigate r2 #5 read its own
-  fixture as `<REALHOME>/../../genprompt-probe/<probe>/fixture/src/invoice.js`. Under R1 the
-  attempt-4 verdict stands; it is not re-graded.
-- The same string test also *admitted* `..` escapes that start inside the probe root
-  (`<probe>/../<elsewhere>`, `<probe>/../../<home>`). H-1 flags them now. No earlier CP9 probe
-  run had such a path: of 165 runs (11 probe runs), the only `..` path is the one above.
-- `evals/lint/test_realuse.py` `DotDotPathTest`, three cases. Without the normpath line all three
-  fail; with it all three pass:
-  - home-relative into the probe: inside;
-  - `<probe>/../<elsewhere>`: outside;
-  - `<probe>/../..` into the home: outside.
-- `evals/cases` and `evals/build_cases.py` are unchanged (P-2, CP9-plan.md:17).
-- Run tree for attempt 5: `run.py` must come from this branch (`enh/cp9-plan`), because the
-  candidate's own `evals/` does not carry H-1. `ROOT` is used only for `git archive` and for the
-  shim grant from `commands/slice.md`, whose `allowed-tools` line is the same at cc87b52 and
-  5e82438.
 
 ## History: attempt 5 on 5e82438 (STOPPED at L1)
 
