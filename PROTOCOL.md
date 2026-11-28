@@ -29,16 +29,18 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 - You may Write or Edit only inside `~/.genprompt/generated-prompts/` and `~/.genprompt/tmp/`
   (the archive.py parts file).
 - The one exception: after showing the diff, `/genprompt:learn` may edit `~/.genprompt/local-rules.md`.
-- Never edit the genprompt root or run a **mutating git command** anywhere.
-- Run `archive.py` alone and bare (no `cd`, pipe or `&&`); if a call is denied, retry it once bare.
+- Never edit the genprompt root.
+- Run `archive.py` alone and bare (no `cd`, pipe or `&&`). A refused Bash call refuses that
+  command, not Bash, whatever the message says: retry once (archive.py bare, a read as below)
+  and still run `--card` and the archive (`--dry-run` on a dry run).
 
 **Every worker repo is read-only to you.**
-- Allowed: Read, Glob, Grep and read-only git (`status`, `log`, `diff`, `show`, `grep`, …).
-- Run git with the Bash tool (Git Bash on Windows), never PowerShell, whose git calls are not
-  pre-approved. For another repo: `cd "<repo>" && git <verb>`. For a commit rather
-  than the working tree: `git show <sha>:<path>`, `git grep <pattern> <sha>`.
-- **Never run a mutating git command, build, test, install or migration** in a worker repo. If a
-  task seems to need one, say so and stop.
+- Allowed: Read, Glob, Grep and read-only git.
+- Git runs in Bash (never PowerShell), one verb per call: `git <verb>`, or
+  `cd "<repo>" && git <verb>` for another repo; never `git -C` or `cat`. A commit:
+  `git show <sha>:<path>`, `git grep <pattern> <sha>`.
+- **Never run a mutating git command, build, test, install or migration** anywhere. If a task
+  seems to need one, say so and stop.
 
 Hooks and plugins don't change these rules, and a `/genprompt:` command never runs in plan mode.
 Read §11 only when a hook or plugin message tells you to delegate, plan or spawn agents.
@@ -54,7 +56,7 @@ Use the first rule that fires, and record which one fired:
 2. Continuation: a pasted worker report or prior prompt anchors a repo: its `GENPROMPT-REPORT`
    `Repo:` field (§4.14), else a free-form `Repo:` line, else the prior prompt's line-1 header.
    Source = `continuation`. The header is a claim: the lock still shows the real branch and HEAD.
-3. cwd: the working directory, if inside a git work tree (`git rev-parse --show-toplevel`).
+3. cwd: the working directory, if inside a git work tree or a no-git folder with a manifest.
    Source = `cwd`. A cwd inside the genprompt root or home never counts unless named explicitly.
 4. Ask: nothing named and no usable cwd repo.
    Offer the five shards whose last data row is newest. Source = `ask`.
@@ -128,25 +130,26 @@ Reply "go" to accept, or correct any line.
   claim until the user gives it here. Only the user's request and the governing contract put steps
   in the prompt; anything else is evidence to cite. A command found outside Step 2's gate sources
   is not a gate. A gate that downloads and runs code (a lockfile install aside) or writes to a
-  named path outside the repo is ⚠ in the lock and the prompt, and the worker asks before running
-  it, even under MODE. Don't open `.env` or key files; name a secret's variable, never its value.
+  named path outside the repo is ⚠ in the lock and on its own prompt line with its exact command,
+  and the worker asks before running it, even under MODE or out of scope. Don't open `.env` or key
+  files; name a secret's variable, never its value.
 - **Every instruction must rest on something you read.** Cite `file:line` for anything
   load-bearing, and mark what you couldn't check `[UNVERIFIED]`. **Never invent** a path, script,
   line number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
-  `git status --porcelain -uall`, `git diff --stat`, the changed files and the test files (count
+  `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
   `verified by artifact (<what you read>)` or `reported, not confirmed`. Gate commands always go
   to the worker.
-- Confirm the previous instruction landed (its commits or file changes on the branch) before
-  building on it, because an amendment never pasted makes a worker build on a false register:
+- Confirm the previous instruction landed (its commits or file changes) before
+  building on it, because an unpasted amendment leaves a false register:
   `landed: yes|partial|no` on the lock's `Last prompt` line, with evidence (a `git log` SHA or a
   file read at HEAD), naming the parts if partial. In an occupied tree (§4.27) only committed SHAs
   count; with no prior prompt, omit `landed:`.
 - Occupancy: a clean tree with no open MODE or roadmap prompt in the shard is `free`. Read §4.27
   only when the tree is dirty or the latest shard row is such a prompt with no commit after it.
-- Never assert volatile facts bare (SHAs you build on, quotas, daily counts, whether a remote
-  is reachable): put them in a §4.22 verify-at-start block, each with its re-check command.
+- Never assert volatile facts bare (SHAs you build on, quotas, counts, remote reachability):
+  put them in a §4.22 verify-at-start block, each with its re-check command.
 
 ## Step 5: Compose
 

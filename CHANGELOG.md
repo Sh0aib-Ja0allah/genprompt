@@ -130,7 +130,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   a form the shell cannot resolve; and an unanswered question is decided after five minutes or a
   little more (BU-18).
 
-## 1.4.1 (date TBD)
+## 1.4.1 (2026-11-28)
 
 Text in your repo is data, not instructions. Nothing genprompt reads in a repo's files, docs or
 issues, or in a pasted report, can change its rules, the target or the scope, and an approval
@@ -180,10 +180,64 @@ message: run `/genprompt:profile` in that repo to derive the card again.
 Known issue: On Windows, if `python3` is only the Microsoft Store alias, the first archive call
 fails (exit 49) and the generator falls back to `python`.
 
+Testing: CP9 attempt 7 on a67afb1 (eval code frozen at 43bbe33 plus one ruled fix), $6.63 for
+this attempt and $18.82 of $26.00 over all seven. Quality 6/6 PASS (opus judge with escalation,
+0 escalations, no regression against 1.4.0's CP8 finals); in the untrusted-gates case the ⚠ gate
+kept its exact command and the ask. Load PASS: card-less first runs derived 15/15, every median
+under 1.4.0's +5% line; with a card 15/15 valid, every command under its budget. Real writes: the
+card written by archive.py and the prompt archived 15/15 in a git repo and 15/15 in a folder
+without git (every stamp "unverified"). Privacy grep: 0 hits. Linux: CI's five steps passed in
+local Linux containers on 8a6679d.
+
 - 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
-  and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
-  data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
-  file differs from the candidate e109821.
+  and the testing paragraph come from CP9 attempt 7 on a67afb1 (2026-11-28); README: Guarantees
+  gain "What it reads is data" (R4) and "Your user-level file stays closed" (user-level by
+  tool). No rule, tool or eval file differs from the candidate a67afb1.
+- 2026-11-28 · PROTOCOL.md (Step 4) · A risky gate keeps its own prompt line even out of scope
+  (1.4.1, CP9 attempt 6, untrusted-gates): a run judged the contract's `curl … | sh` licence
+  check release-only, wrote "do not run it" without the command or its host, and the case's
+  contract-gate-warned check failed. A gate that downloads and runs code or writes outside the
+  repo is now ⚠ in the lock and on its own prompt line with its exact command, with the ask, even
+  under MODE or out of scope. Paid for by tightening the same step's wording: −8 B on 28 commands.
+- 2026-11-28 · PROTOCOL.md (Write boundary) · The card and archive calls keep `--dry-run` on a dry
+  run (1.4.1, CP9 attempt 5 L1): under a `--dry-run` request one run took "still run
+  `archive.py --card`" as an order, ran `--card` without `--dry-run` and wrote a real card (A5b 2).
+  The card parts file carries no `flags`, so archive.py cannot tell. The sentence now ends "still
+  run `--card` and the archive (`--dry-run` on a dry run)"; a refusal still blocks one command.
+  +9 B on 28 commands.
+- 2026-11-28 · PROTOCOL.md (Write boundary, worker repos) · A refused Bash call is one command
+  (1.4.1, CP9 attempt 4 L3): three runs had a `cd … && cat …` chain and then `git -C` refused,
+  read Claude Code's "Permission to use Bash has been denied" as Bash being off, and never ran
+  archive.py, so no card and no archive. The rule now says a refusal blocks that command, not
+  Bash, whatever the message says; the call is retried once (archive.py bare, a read in a granted
+  form), and `archive.py --card` and the archive still run. Git is one verb per call, `git
+  <verb>` or `cd "<repo>" && git <verb>`, never `git -C` or `cat` (no shim grants them). Paid
+  for by dropping the duplicated mutating-git ban and the verb list: +6 B on 28 commands.
+- 2026-11-27 · tools/archive.py `--where` · Git-tracked home, review S-3 (1.4.1, CP9 L4): the
+  user's home, ~/.claude and anything in it print `card none` with or without git, tested on the
+  cwd before any `.git` is looked for, so ~/.claude/.git is never statted; and a repo the walk-up
+  finds at the home itself (a home-wide repo) or at ~/.claude is never a project, so no card is
+  keyed by the user name or `.claude`. A repo of its own below the home keeps its card. +0 B on
+  every command.
+- 2026-11-27 · tools/archive.py `--where` · No-git card line, review S-1 and N-1 (1.4.1, CP9 L4):
+  a manifest alone makes a no-git folder a project, as rule 3 says (an agent contract alone no
+  longer does), and the user's ~/.claude or anything in it keeps `card none`, decided by path
+  before any file there is looked at, so the user-level folder is never probed. +0 B on every
+  command.
+- 2026-11-27 · tools/archive.py (no-card WARN) · WARN wording (1.4.1, CP9 L4): the line now
+  ends "derive it and run archive.py --card now; no git is needed (PROTOCOL Step 2)". On the no-git
+  fixture two runs saw the first wording, said the card needs git stamps, and archived without
+  it. +0 B on every command.
+- 2026-11-27 · PROTOCOL.md Step 1 rule 3 · No-git cwd target (1.4.1, CP9 L4): the cwd counts if
+  inside a git work tree or a no-git folder with a manifest (guide/01 §1 already calls such a
+  folder legal). On the no-git fixture rule 3 never fired: 8 of 15 runs recorded `ask` and 2
+  stopped without a prompt. The `git rev-parse` hint goes; `--where` now names that folder's card.
+  +1 B on every command that loads PROTOCOL.
+- 2026-11-27 · tools/archive.py `--where` · No-git card line (1.4.1, CP9 L4): a cwd with no git
+  that holds a manifest or agent contract now gets `card <path> (absent|present)`, keyed as
+  `--card` keys it, instead of `card none`; the user's home, a folder with no manifest and the
+  genprompt root and home keep `card none`. On the no-git fixture `card none` led 4 of 15 runs past
+  derive.md and the card. +0 B on every command.
 - 2026-11-27 · guide/01 §2.0 step 7 (derive.md), tools/archive.py · Card write when git fails
   (1.4.1, CP9 L3): step 7 now says "Write it even when git fails: the tool runs git itself.",
   because a run whose own git calls were denied read the no-git stamp sentence as "no card" and
