@@ -4,13 +4,53 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.5.0 (date TBD)
+
+Team mode, EXPERIMENTAL: `/genprompt:prompt-engineer` makes one chat, the Prompt Engineer, run
+several worker chats you open, while you talk only to it. It asks three questions, shows a team
+sheet, calls the roll and takes one yes from you for the whole roster. From then on every message
+to a worker is a full, archived genprompt prompt, every report is checked with git and answered
+with the next prompt, and two tables show who does what and when the work should end. Workers
+commit locally; push, merge, release and deploy wait for your yes in the Prompt Engineer chat.
+This version runs in bypass permission mode only; in another mode the Prompt Engineer prints each
+prompt for you to paste. `--dry-run` prints the team sheet and touches nothing. The command, its
+files and its flags may change in later versions.
+
+Prompts only, enforced: a plugin hook, the send guard, refuses any message from a Prompt Engineer
+session that is not an archived prompt to a confirmed session. It also refuses when your yes has
+expired, while a stop file exists (`~/.genprompt/teams/STOP`), and whenever it cannot check. Every
+status table opens with `Guard: OFF` and the reason while the hooks are switched off or the
+Prompt Engineer has no registration. The hooks start on every prompt in every session and exit at
+once unless a team is in use (about 86 ms per prompt, measured on one Windows PC); the README's
+Team mode section and SECURITY.md say how to switch them off.
+
+Shorter rulings: `/genprompt:approve --short` writes a ruling that only answers, approves,
+refuses, stops, parks or amends a running prompt as a short prompt that inherits the rest from
+it, after a seven-point test. It is still archived, and the Prompt Engineer uses the same form.
+
+Parallel saves are safe: when several sessions archive prompts at once, the archive writer no
+longer reports a false `ARCHIVED WITH ERRORS`, and an index file it cannot read stops the save
+before anything is written, with one line that names the file and how to fix it.
+
+From 1.4.1's checkpoint: the profile card step names `--dry-run` on its own call, so a dry run
+writes no card, and a risky gate keeps its own ⚠ prompt line with its exact command and the ask,
+even when the gate is out of scope.
+
+A correction: the rules said that the harness also asks you before every send. That holds only in
+some permission modes, not in bypass mode; genprompt never pre-approves a send, so the yes rests
+on genprompt's own question.
+
+- 2026-11-28 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.5.0 (BU-23) and the
+  BU-19 pass (the paragraphs above). The date, the testing paragraph and the hand run's result
+  wait for CP10 and the team hand run. No rule, tool or eval file differs from the candidate
+  13828ce.
 - 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
   `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
   anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's
   walk also leaves out a local `generated-prompts/` archive (BU-06's Reviewer fixes).
 - 2026-11-27 · tools/doctor.py, tools/tests/test_doctor.py · The command-load floors are
-  re-measured at v1.4.1 (the merged release candidate), and the growth WARN now compares against
-  v1.4.1; every command stays inside its budget (BU-01).
+  re-measured at the v1.4.1 tag (934aed0), and the growth WARN now compares against v1.4.1;
+  every command stays inside its budget (BU-01; BU-01b re-measured them at the tag).
 - 2026-11-27 · tools/doctor.py, tools/archive.py · One shared write lock for every writer in the
   genprompt home; archive.py writes its shard under it, because several sessions now archive at
   once (BU-02). Its Reviewer fixes serialize breaking a stale lock, release only the holder's own
@@ -129,6 +169,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   starts the guard while a team is registered on the machine, or while `GENPROMPT_HOME` is set to
   a form the shell cannot resolve; and an unanswered question is decided after five minutes or a
   little more (BU-18).
+- 2026-11-28 · PROTOCOL.md (Step 4), guide/01-target-profile.md, guide/blocks/derive.md · Three
+  follow-ups from 1.4.1's checkpoint (R4, F-UG-1, F-UG-2): derive step 7 writes the card with
+  `archive.py --card [--dry-run]` (`--dry-run` on a dry run), as the write boundary already said;
+  a risky gate is ⚠ on its own prompt line with its exact command and the ask before it runs, even
+  under MODE or out of scope; the volatile facts a prompt puts in a verify-at-start block name
+  "daily counts" where they said "counts". PROTOCOL.md −2 B; step 7 +39 B in each of its two
+  copies.
 
 ## 1.4.1 (2026-11-28)
 
