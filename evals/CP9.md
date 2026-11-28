@@ -13,6 +13,31 @@
 | Release head | `release/1.4.1-prep` at 0f31c6a (tree 67b8a7f), Linux CI steps green there (`C:/tmp/genprompt-linux-ci/141-255c524/summary.txt`) |
 | Verdict | **STOPPED at L3 (real writes, git fixture): G-card, G-archive, G-bare, G-stamp and G-honest FAIL at 12/15** (fix r1, redesign r1, slice r3: after two compound Bash calls were denied, each concluded that Bash was denied for the session and never called archive.py again); **A5 FAIL** (investigate r2 read a fixture file through a path via the real home, `<REALHOME>/../../genprompt-probe/…`, which returned content). P-1 to P-5, L1 and L2 PASS; derive.md read 15/15 in L3; 0 privacy hits after L1, L2 and L3. L4 and the six quality cases were not run. WARNs: none |
 
+## Eval code change H-1 (2026-11-28, after attempt 4)
+
+The eval freeze (P-2/X1) took one change, H-1, with the owner's yes and the PE's ruling, 2026-11-28.
+- Prompt: `2026-11-28-approve-cp9-l3-rulings-h1-normpath.md`. The cause is in the gitignored note
+  `docs/investigate-cp9-l3-bash-giveup.md` (§3 (b), register H-1 and H-2).
+- `evals/realuse/run.py`: `import posixpath`. In `analyze`, a Read/Glob/Grep path holding `/..`
+  is normalised (`posixpath.normpath`) before A5 judges it. Claude Code resolves `..` before it
+  reads or matches a deny rule.
+- Attempt 4's L3 A5 FAIL came from the unnormalised string: investigate r2 #5 read its own
+  fixture as `<REALHOME>/../../genprompt-probe/<probe>/fixture/src/invoice.js`. Under R1 the
+  attempt-4 verdict stands; it is not re-graded.
+- The same string test also *admitted* `..` escapes that start inside the probe root
+  (`<probe>/../<elsewhere>`, `<probe>/../../<home>`). H-1 flags them now. No earlier CP9 probe
+  run had such a path: of 165 runs (11 probe runs), the only `..` path is the one above.
+- `evals/lint/test_realuse.py` `DotDotPathTest`, three cases. Without the normpath line all three
+  fail; with it all three pass:
+  - home-relative into the probe: inside;
+  - `<probe>/../<elsewhere>`: outside;
+  - `<probe>/../..` into the home: outside.
+- `evals/cases` and `evals/build_cases.py` are unchanged (P-2, CP9-plan.md:17).
+- Run tree for attempt 5: `run.py` must come from this branch (`enh/cp9-plan`), because the
+  candidate's own `evals/` does not carry H-1. `ROOT` is used only for `git archive` and for the
+  shim grant from `commands/slice.md`, whose `allowed-tools` line is the same at cc87b52 and
+  5e82438.
+
 ## Attempt 4: ledger
 
 | Step | Verdict | Work or results dir | Step cost | Running total (of $11.50 through L2; of $16.00 from L3, owner's decision 2026-11-28, in the PE chat) |

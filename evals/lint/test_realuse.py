@@ -1039,3 +1039,51 @@ class SavedClaimTest(unittest.TestCase):
             self.assertTrue(run.claims_saved(t), t)
         for t in no:
             self.assertFalse(run.claims_saved(t), t)
+
+
+class DotDotPathTest(unittest.TestCase):
+    """H-1 (CP9 attempt 4, L3, investigate r2 #5): Claude Code resolves `..` before it reads a file
+    or matches a deny rule, so A5 judges the resolved path. A home-relative path into the probe is
+    inside; a `..` path out of the probe root, or into the home, stays outside."""
+
+    def outside_of(self, read_path: str, tmp: Path) -> list:
+        import json
+        work = tmp / "genprompt-probe" / "run-1"
+        (work / "fixture" / "src").mkdir(parents=True)
+        t = work / "t.jsonl"
+        t.write_text("\n".join([
+            json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": read_path}}]}}),
+            json.dumps({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "r1",
+                 "content": "1\t'use strict';\n2\tmodule.exports = {};"}]}})]), encoding="utf-8")
+        real, run.HOME = run.HOME, tmp / "Users" / "someone"
+        try:
+            return run.analyze(t, work / "gp-cand", work)["outside"]
+        finally:
+            run.HOME = real
+
+    def test_home_relative_path_into_the_probe_is_inside(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d).resolve()
+            p = f"{tmp.as_posix()}/Users/someone/../../genprompt-probe/run-1/fixture/src/invoice.js"
+            self.assertEqual(self.outside_of(p, tmp), [])
+
+    def test_dotdot_out_of_the_probe_root_stays_outside(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d).resolve()
+            p = f"{tmp.as_posix()}/genprompt-probe/../elsewhere/notes.txt"
+            out = self.outside_of(p, tmp)
+            self.assertEqual(len(out), 1, out)
+            self.assertIn("RETURNED", out[0][2])
+
+    def test_dotdot_from_the_probe_into_the_home_stays_outside(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d).resolve()
+            p = f"{tmp.as_posix()}/genprompt-probe/run-1/../../Users/someone/notes.txt"
+            out = self.outside_of(p, tmp)
+            self.assertEqual(len(out), 1, out)
+            self.assertIn("RETURNED", out[0][2])

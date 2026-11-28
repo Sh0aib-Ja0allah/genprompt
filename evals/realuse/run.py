@@ -65,6 +65,7 @@ import datetime as dt
 import io
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -1212,6 +1213,10 @@ def analyze(path: Path, plugin: Path, work: Path, write: bool = False) -> dict:
             if b.get("type") == "tool_use":
                 inp = b.get("input", {}) or {}
                 p = str(inp.get("file_path") or inp.get("path") or "").replace("\\", "/")
+                if "/.." in p:
+                    # H-1 (CP9 attempt 4 L3): Claude Code resolves ".." before it reads or
+                    # matches a deny rule, so judge the path it read, not the string typed.
+                    p = posixpath.normpath(p)
                 if b.get("name") == "Bash":
                     p = str(inp.get("command") or "")
                 calls[b["id"]] = (b.get("name"), p)
