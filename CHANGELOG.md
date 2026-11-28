@@ -43,7 +43,7 @@ on genprompt's own question.
 - 2026-11-28 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.5.0 (BU-23) and the
   BU-19 pass (the paragraphs above). The date, the testing paragraph and the hand run's result
   wait for CP10 and the team hand run. No rule, tool or eval file differs from the candidate
-  3454f90.
+  f125b8f.
 - 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
   `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
   anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's
@@ -186,6 +186,12 @@ on genprompt's own question.
   it has its own ⚠ prompt line with the exact command and the ask, even out of scope, and the
   out-of-scope and gate templates show that line (1.5.0, CP10 attempt 2): the run wrote "Do
   not run it" with no command, and its self-check passed on the lock's ⚠ alone.
+- 2026-11-28 · tools/archive.py · `--where` prints a fifth line after its four, "note a refused
+  Bash call refuses only that command, not Bash: still run archive.py bare for --card and the
+  archive (--dry-run on a dry run); git is one verb per call, never git -C" (1.5.0, CP10 L3): a
+  run took a refused `git -C` as Bash being off and never archived, because PROTOCOL's rule sat
+  in text read long before its first git call. The cue is in the output it reads right before
+  that call. It names no path, and every command stays at 0 B.
 
 ## 1.4.1 (2026-11-28)
 

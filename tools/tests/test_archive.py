@@ -457,6 +457,8 @@ class DryRunGuard(unittest.TestCase):
     USER_LEVEL_ROW = re.compile(r"^user-level (?:present|unreadable|none)\r?\n", re.M)
     # 1.4.1 (CP9 L3) adds the no-card WARN to a non-dry-run request's dry run; dropped the same way.
     CARD_WARN_ROW = re.compile(r"^WARN  card     no profile card for .*\r?\n", re.M)
+    # 1.5.0 (CP10 L3) adds --where's refused-call cue line after the four; dropped the same way.
+    WHERE_NOTE_ROW = re.compile(r"^note a refused Bash call refuses only that command, .*\r?\n", re.M)
 
     def test_where_and_a_clean_dry_run_are_byte_identical_to_the_base(self):
         self.src.write_text(json.dumps(parts()), encoding="utf-8")
@@ -469,8 +471,10 @@ class DryRunGuard(unittest.TestCase):
                 self.assertEqual(words, 1 if args[0] == "--where" else 0, new[1])
                 cards = len(self.CARD_WARN_ROW.findall(new[1]))   # parts() flags "-": no card
                 self.assertEqual(cards, 1 if args[0] == "--dry-run" else 0, new[1])
-                new_out = self.CARD_WARN_ROW.sub("", self.USER_LEVEL_ROW.sub(
-                    "", self.HOME_PATH_ROW.sub("", new[1])))
+                notes = len(self.WHERE_NOTE_ROW.findall(new[1]))
+                self.assertEqual(notes, 1 if args[0] == "--where" else 0, new[1])
+                new_out = self.WHERE_NOTE_ROW.sub("", self.CARD_WARN_ROW.sub("", self.USER_LEVEL_ROW.sub(
+                    "", self.HOME_PATH_ROW.sub("", new[1]))))
                 self.assertEqual((new[0], new_out), base)
                 self.assertEqual(base[0], 0, base[1])
         self.assertFalse(self.home.exists())

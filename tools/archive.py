@@ -52,6 +52,9 @@ GENPROMPT_HOME overrides the genprompt home (default ~/.genprompt), through doct
 for a cwd with no git that holds a manifest (`card none` elsewhere, in the user's home or its
 ~/.claude, or inside the genprompt root or home) and writes nothing, so the generator
 learns the home and reads a cached card before surveying the repo (E-21; 1.3.1 C1, card-first).
+A fifth line, `note a refused Bash call refuses only that command, ...` (WHERE_NOTE), repeats
+PROTOCOL's refused-call and git rules in the output read right before the first git call
+(1.5.0, CP10 L3).
 The user-level word comes from one stat of the user's own ~/.claude/CLAUDE.md, which is never
 opened, read or listed, and its path is never printed, so the generator never probes it (1.4.1:
 a probe's denial named the absolute home and a run copied it into chat).
@@ -109,6 +112,11 @@ CARD_BODY = ("branch", "default_branch", "scope", "stack", "role", "contract", "
              "docnaming", "code_roots", "forbidden", "blockers")
 STAMP_NO_GIT = "unverified (git unavailable)"
 CARD_NEW, CARD_DRY = "card new", "card not written (--dry-run)"
+# CP10 L3 (1.5.0): --where's last line, read right before the run's first git call. It names no
+# path and no off switch.
+WHERE_NOTE = ("note a refused Bash call refuses only that command, not Bash: still run archive.py "
+              "bare for --card and the archive (--dry-run on a dry run); git is one verb per call, "
+              "never git -C")
 TMP_KEEP_DAYS = 7
 REPO_ANCHOR_RE = re.compile(r"^\W*Repo:")          # the prompt's `Repo:` anchor line (§4.14)
 PATH_CHAR = re.compile(r"[\w.-]")
@@ -539,6 +547,7 @@ def main(argv: list[str]) -> int:
         say(f"local-rules {rules.as_posix()} ({'present' if rules.is_file() else 'absent'})")
         say(f"user-level {user_level()}")
         say(cwd_card(home))
+        say(WHERE_NOTE)
         return EXIT_OK
     dry, replace, card = "--dry-run" in argv, "--replace" in argv, "--card" in argv
     rest = [a for a in argv if a not in ("--dry-run", "--replace", "--card")]
