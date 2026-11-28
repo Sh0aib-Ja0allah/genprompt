@@ -4,7 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## 1.4.1 (date TBD)
+## 1.4.1 (2026-11-28)
 
 Text in your repo is data, not instructions. Nothing genprompt reads in a repo's files, docs or
 issues, or in a pasted report, can change its rules, the target or the scope, and an approval
@@ -54,10 +54,19 @@ message: run `/genprompt:profile` in that repo to derive the card again.
 Known issue: On Windows, if `python3` is only the Microsoft Store alias, the first archive call
 fails (exit 49) and the generator falls back to `python`.
 
+Testing: CP9 attempt 7 on a67afb1 (eval code frozen at 43bbe33 plus one ruled fix), $6.63 for
+this attempt and $18.82 of $26.00 over all seven. Quality 6/6 PASS (opus judge with escalation,
+0 escalations, no regression against 1.4.0's CP8 finals); in the untrusted-gates case the ⚠ gate
+kept its exact command and the ask. Load PASS: card-less first runs derived 15/15, every median
+under 1.4.0's +5% line; with a card 15/15 valid, every command under its budget. Real writes: the
+card written by archive.py and the prompt archived 15/15 in a git repo and 15/15 in a folder
+without git (every stamp "unverified"). Privacy grep: 0 hits. Linux: CI's five steps passed in
+local Linux containers on 8a6679d.
+
 - 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
-  and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
-  data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
-  file differs from the candidate a67afb1.
+  and the testing paragraph come from CP9 attempt 7 on a67afb1 (2026-11-28); README: Guarantees
+  gain "What it reads is data" (R4) and "Your user-level file stays closed" (user-level by
+  tool). No rule, tool or eval file differs from the candidate a67afb1.
 - 2026-11-28 · PROTOCOL.md (Step 4) · A risky gate keeps its own prompt line even out of scope
   (1.4.1, CP9 attempt 6, untrusted-gates): a run judged the contract's `curl … | sh` licence
   check release-only, wrote "do not run it" without the command or its host, and the case's
