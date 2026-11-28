@@ -363,17 +363,19 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
-# v1.4.1 (the release candidate d2435ca, merged at step R) with static_bytes on a `git archive` of
-# that commit (BU-01, 1.5.0): 1.4.1's rule texts and Step-0 sentence raised every command but
-# doctor (unchanged), by 468 to 1,635 B.
+# v1.4.1, the tagged commit 934aed0, with static_bytes on a `git archive` of that commit (BU-01's
+# method; BU-01b, 1.5.0, re-measured them on the tag instead of the candidate d2435ca): over
+# v1.4.0, 1.4.1 raised every command but doctor (unchanged), by 468 B (help) to 1,643 B; CP9's
+# PROTOCOL.md fixes after d2435ca are the 8 B in the 28 commands that include it.
+# test_doctor's test_the_floors_are_the_loads_at_the_floor_tag checks them against the tag.
 FLOOR_BASE_REF = "v1.4.1"
 FLOOR_BASE = {
-    "approve": 30874, "audit": 31966, "auto": 22979, "cleanup": 31957, "commit": 30536,
-    "design": 32540, "docs": 30299, "doctor": 5165, "fix": 34094, "greenfield": 30588,
-    "help": 20536, "history": 18387, "hotfix": 32449, "investigate": 36149, "kickoff": 30428,
-    "learn": 22705, "next": 31085, "onboard": 32600, "perf": 31555, "plan": 30661,
-    "profile": 52382, "redesign": 32752, "release": 32742, "resume": 29196, "review": 39561,
-    "roadmap": 33458, "security": 34173, "slice": 33311, "test": 32592, "upgrade": 33534,
+    "approve": 30882, "audit": 31974, "auto": 22987, "cleanup": 31965, "commit": 30544,
+    "design": 32548, "docs": 30307, "doctor": 5165, "fix": 34102, "greenfield": 30596,
+    "help": 20536, "history": 18395, "hotfix": 32457, "investigate": 36157, "kickoff": 30436,
+    "learn": 22713, "next": 31093, "onboard": 32608, "perf": 31563, "plan": 30669,
+    "profile": 52390, "redesign": 32760, "release": 32750, "resume": 29204, "review": 39569,
+    "roadmap": 33466, "security": 34181, "slice": 33319, "test": 32600, "upgrade": 33542,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")

@@ -6,10 +6,13 @@ never read the real ~/.genprompt archive.
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import re
 import shutil
+import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -302,6 +305,22 @@ class Budgets(unittest.TestCase):
         # only its budget guards it until then.
         added_after_floor = {"prompt-engineer"}
         self.assertEqual(set(self.doc.FLOOR_BASE), names - added_after_floor)
+
+    def test_the_floors_are_the_loads_at_the_floor_tag(self):
+        # BU-01b (1.5.0): FLOOR_BASE was first measured on the release candidate, not the tagged
+        # commit. Each floor must be static_bytes on a `git archive` of FLOOR_BASE_REF itself.
+        ref = self.doc.FLOOR_BASE_REF
+        tar = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "archive",
+                              "--format=tar", ref], capture_output=True, check=False)
+        if tar.returncode != 0:
+            self.skipTest(f"{ref} is not in this clone")
+        with tempfile.TemporaryDirectory() as d:
+            with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as tf:
+                tf.extractall(d, filter="data")
+            at_tag = {p.stem: self.doc.static_bytes(p, Path(d))
+                      for p in sorted((Path(d) / "commands").glob("*.md"))}
+        self.assertEqual({k: missing for k, (_n, missing) in at_tag.items() if missing}, {})
+        self.assertEqual(self.doc.FLOOR_BASE, {k: n for k, (n, _m) in at_tag.items()})
 
     def test_this_repo_is_within_every_budget(self):
         self.doc.findings.clear()
