@@ -43,7 +43,7 @@ on genprompt's own question.
 - 2026-11-28 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.5.0 (BU-23) and the
   BU-19 pass (the paragraphs above). The date, the testing paragraph and the hand run's result
   wait for CP10 and the team hand run. No rule, tool or eval file differs from the candidate
-  406e8d7.
+  3454f90.
 - 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
   `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
   anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's
@@ -181,6 +181,11 @@ on genprompt's own question.
   not find the rest, re-edited and re-linted three times, and ran out of its budget with no
   prompt. Now `lines 20 (101), 35 (104), …` (first 10, then `(+k more)`) and "fix them in one
   pass, or archive as is: this WARN does not block". 0 B on every command.
+- 2026-11-28 · guide/04-checklist.md, tools/build_shims.py, guide/03-blocks.md · Row 8 (full
+  and compact) now fails a gate that downloads and runs code or writes outside the repo unless
+  it has its own ⚠ prompt line with the exact command and the ask, even out of scope, and the
+  out-of-scope and gate templates show that line (1.5.0, CP10 attempt 2): the run wrote "Do
+  not run it" with no command, and its self-check passed on the lock's ⚠ alone.
 
 ## 1.4.1 (2026-11-28)
 

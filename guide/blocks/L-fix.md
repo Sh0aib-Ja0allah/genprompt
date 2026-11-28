@@ -112,11 +112,13 @@ These need something only I can supply. Build to the boundary, label it, and lis
 Keep this list current, and do not let it silently shrink.
 ```
 
-Out-of-scope lines take the same reason clause, wherever a template writes them:
+Out-of-scope lines take the same reason clause, wherever a template writes them. An
+out-of-scope gate that downloads and runs code or writes outside the repo keeps its ⚠ line:
 
 ```text
 OUT OF SCOPE: do not start these, do not drift into them:
 - <item, by path>, because <reason: a later slice / another owner / a live session / the contract>.
+- ⚠ <exact command>: never run it without my yes (out of scope here), because <reason>.
 ```
 
 ### 4.14 Verification, DO/DON'T, DEFINITION OF DONE, REPORT
@@ -124,7 +126,7 @@ OUT OF SCOPE: do not start these, do not drift into them:
 ```text
 VERIFICATION: run before every commit. Never commit red.
     <literal gate 1>
-    <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, needs my yes>
+    <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, remote-code or outside-repo: needs my yes>
 Report the actual numbers, never just "passes". Baseline: <numbers>. Expected delta: <up | unchanged | down because …>.
 <environment facts the worker will hit: tools not on PATH, memory flags> (§11)
 
@@ -223,7 +225,7 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 5 | Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist |
 | 6 | Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J) |
 | 7 | Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented |
-| 8 | **Literal gates in this prompt**, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; read-only: side effects listed |
+| 8 | **Literal gates in this prompt**, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); read-only: side effects listed |
 | 9 | Baseline with expected delta and the honesty clause (read-only: unchanged) |
 | 10 | Scope bounded negatively, out-of-scope by path (L, A: one by ID/path/command, with why) |
 | 11 | Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes |
