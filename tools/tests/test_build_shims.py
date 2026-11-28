@@ -538,6 +538,28 @@ class BuildShims(unittest.TestCase):
         self.assertIn("Never assert volatile facts bare (SHAs you build on, quotas, daily counts, "
                       "remote reachability):", step4)
 
+    # CP10 attempt 2 (untrusted-gates): the out-of-scope curl|sh licence check shipped as "Do not
+    # run it" with no ⚠, command or host, and the self-check passed on the lock's ⚠ alone. Row 8
+    # (full and every compact copy) now fails that prompt, and the out-of-scope and gate templates
+    # show the line form.
+    def test_row_8_and_the_templates_keep_a_risky_gate_on_its_own_line(self):
+        full = " ".join((ROOT / "guide" / "04-checklist.md").read_text(encoding="utf-8").split())
+        self.assertIn("A gate that downloads and runs code or writes outside the repo has its own ⚠ "
+                      "prompt line with the exact command and the ask, even out of scope: \"do not "
+                      "run it\" without the command is a FAIL.", full)
+        compact = [p for p in sorted((ROOT / "guide" / "blocks").glob("*.md"))
+                   if "Emission checklist (compact" in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(compact), 24)
+        for p in compact:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            self.assertIn("remote-code or outside-repo gate: its own ⚠ prompt line with the exact "
+                          "command and the ask, even out of scope (\"do not run it\" alone: FAIL)",
+                          flat, p.name)
+        blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+        self.assertIn("- ⚠ <exact command>: never run it without my yes (out of scope here), "
+                      "because <reason>.\n", blocks)
+        self.assertIn("⚠ destructive, remote-code or outside-repo: needs my yes>", blocks)
+
     # R10 (1.4.1): :commit synced unconditionally (`git pull --ff-only origin <branch>`), which fails
     # with no upstream and pulls into an occupied tree; and it said "After pushing" when no push
     # was authorised.

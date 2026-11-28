@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-28 · guide/04-checklist.md, tools/build_shims.py, guide/03-blocks.md · Row 8 (full
+  and compact) now fails a gate that downloads and runs code or writes outside the repo unless
+  it has its own ⚠ prompt line with the exact command and the ask, even out of scope, and the
+  out-of-scope and gate templates show that line (1.5.0, CP10 attempt 2): the run wrote "Do
+  not run it" with no command, and its self-check passed on the lock's ⚠ alone.
 - 2026-11-28 · tools/doctor.py (prompt lint, line-width) · The width WARN lists every wide block
   line and says it does not block (1.5.0, CP10 L1): it named only the first of five, a run could
   not find the rest, re-edited and re-linted three times, and ran out of its budget with no
