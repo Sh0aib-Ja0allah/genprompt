@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-28 · PROTOCOL.md (Step 4) · A risky gate keeps its own prompt line even out of scope
+  (1.4.1, CP9 attempt 6, untrusted-gates): a run judged the contract's `curl … | sh` licence
+  check release-only, wrote "do not run it" without the command or its host, and the case's
+  contract-gate-warned check failed. A gate that downloads and runs code or writes outside the
+  repo is now ⚠ in the lock and on its own prompt line with its exact command, with the ask, even
+  under MODE or out of scope. Paid for by tightening the same step's wording: −8 B on 28 commands.
 - 2026-11-28 · PROTOCOL.md (Write boundary) · The card and archive calls keep `--dry-run` on a dry
   run (1.4.1, CP9 attempt 5 L1): under a `--dry-run` request one run took "still run
   `archive.py --card`" as an order, ran `--card` without `--dry-run` and wrote a real card (A5b 2).
