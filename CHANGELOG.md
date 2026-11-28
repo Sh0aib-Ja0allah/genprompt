@@ -57,7 +57,15 @@ fails (exit 49) and the generator falls back to `python`.
 - 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
   and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
   data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
-  file differs from the candidate 255c524.
+  file differs from the candidate 5e82438.
+- 2026-11-28 · PROTOCOL.md (Write boundary, worker repos) · A refused Bash call is one command
+  (1.4.1, CP9 attempt 4 L3): three runs had a `cd … && cat …` chain and then `git -C` refused,
+  read Claude Code's "Permission to use Bash has been denied" as Bash being off, and never ran
+  archive.py, so no card and no archive. The rule now says a refusal blocks that command, not
+  Bash, whatever the message says; the call is retried once (archive.py bare, a read in a granted
+  form), and `archive.py --card` and the archive still run. Git is one verb per call, `git
+  <verb>` or `cd "<repo>" && git <verb>`, never `git -C` or `cat` (no shim grants them). Paid
+  for by dropping the duplicated mutating-git ban and the verb list: +6 B on 28 commands.
 - 2026-11-27 · tools/archive.py `--where` · Git-tracked home, review S-3 (1.4.1, CP9 L4): the
   user's home, ~/.claude and anything in it print `card none` with or without git, tested on the
   cwd before any `.git` is looked for, so ~/.claude/.git is never statted; and a repo the walk-up
