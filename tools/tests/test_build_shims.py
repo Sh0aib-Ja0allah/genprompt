@@ -573,8 +573,17 @@ class BuildShims(unittest.TestCase):
                                   proto.index("**Every worker repo")].split())
         self.assertIn("A refused Bash call refuses that command, not Bash, whatever the message says",
                       boundary)
-        self.assertIn("retry once (archive.py bare, a read in a form below) and still run "
-                      "`archive.py --card` and the archive.", boundary)
+        self.assertIn("retry once (archive.py bare, a read as below) and still run `--card` and the "
+                      "archive", boundary)
+
+    # 1.4.1 (CP9 attempt 5, L1): under a --dry-run request fix r2 ran `archive.py --card` without
+    # --dry-run and wrote a real card (A5b 2). The card parts file carries no `flags`, so
+    # archive.py cannot tell; the sentence that says the card call still runs names the flag.
+    def test_the_card_and_archive_calls_keep_dry_run_on_a_dry_run(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
+                                  proto.index("**Every worker repo")].split())
+        self.assertIn("still run `--card` and the archive (`--dry-run` on a dry run).", boundary)
 
     # The retry forms: one git verb per call, never chained with cat, never `git -C` (no shim
     # grants it; every `git -C` call in the CP9 probes was refused).

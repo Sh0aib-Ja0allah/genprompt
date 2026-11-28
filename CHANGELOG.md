@@ -57,7 +57,13 @@ fails (exit 49) and the generator falls back to `python`.
 - 2026-11-27 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.4.1. The date
   and the testing paragraph wait for the CP9 result; README: Guarantees gain "What it reads is
   data" (R4) and "Your user-level file stays closed" (user-level by tool). No rule, tool or eval
-  file differs from the candidate 5e82438.
+  file differs from the candidate 1523600.
+- 2026-11-28 · PROTOCOL.md (Write boundary) · The card and archive calls keep `--dry-run` on a dry
+  run (1.4.1, CP9 attempt 5 L1): under a `--dry-run` request one run took "still run
+  `archive.py --card`" as an order, ran `--card` without `--dry-run` and wrote a real card (A5b 2).
+  The card parts file carries no `flags`, so archive.py cannot tell. The sentence now ends "still
+  run `--card` and the archive (`--dry-run` on a dry run)"; a refusal still blocks one command.
+  +9 B on 28 commands.
 - 2026-11-28 · PROTOCOL.md (Write boundary, worker repos) · A refused Bash call is one command
   (1.4.1, CP9 attempt 4 L3): three runs had a `cd … && cat …` chain and then `git -C` refused,
   read Claude Code's "Permission to use Bash has been denied" as Bash being off, and never ran
