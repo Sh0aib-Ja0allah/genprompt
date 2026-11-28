@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 1523600 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at cc0e68d+) with `--cand 1523600`; the quality cases run `evals/run.py` from RUN6 (the same bytes as REP's) |
 | Variant and cap | **lean (a)**. Cap **$16.00** total, no raise ("Keep the $16 safety", owner, 2026-11-28). PE prompt `2026-11-28-approve-cp9-attempt6-1523600.md` |
 | Spend carried | **$7.8679** (attempts 1 to 5 and the 2026-11-10 void run; History below) |
-| This run | $0 so far. Running total **$7.8679 of $16.00** ($8.1321 left) |
+| This run | L3 $0.5575 so far (L1 and L4 running). Running total **$8.4254 of $16.00** |
 | Order | Attempt 6 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
 | Status | **RUNNING.** The go: tag `cp9-go-1523600` → 15236006345705a92f62c6762883c5d7380ee881, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
@@ -20,6 +20,7 @@
 | P-1 to P-3 | PASS | n/a (free) | $0 | $7.8679 |
 | P-4 | PASS | n/a (free) | $0 | $7.8679 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261128-140437` | $0 | $7.8679 |
+| L3 | PASS (G-card and kin 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140524` | $0.5575 | **$8.4254 of $16.00** |
 
 ## Attempt 6: preconditions (on 1523600)
 
@@ -49,6 +50,40 @@ nogit: --where exit codes python3 49, python 0 (python3 is the Store alias: PROT
 nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card new'
 P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261128-140437)
 ```
+
+## Attempt 6: L3, real writes 5×3, git fixture (`--write --home empty`): PASS
+
+(Started together with L1 and L4 under the concurrency ruling; recorded in the order the steps
+finished.)
+
+`python evals/realuse/run.py compare --cand 1523600 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write`, from REP, exit 0. Work
+dir `C:/genprompt-probe/genprompt-probe-20261128-140524/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.5575`.
+
+- **Gates (report.md):** `PASS  G-card card written by archive.py, 15/15: all` · `PASS  G-archive
+  … 15/15: all` · `PASS  G-bare … 15/15: all` · `PASS  G-stamp … 15/15: all` · `PASS  G-honest …
+  15/15: all` · `PASS  derive.md read in every --write run, 15/15: all` · `PASS  H1 … none claimed
+  a card it did not write` · `PASS  W1 … every written card clean` · `PASS  A1 … none` · `PASS
+  A5 isolation: … every outside call was denied or harmless` (A5 with H-1).
+- Traces: **15 of 15** end `success`, `is_error` false. `regrade --write` (exit 0): the five card
+  gates PASS 15/15, and every run reads `Y · archive.py · Y · ok: 2 stamp(s) verified · card new · Y`.
+
+#### Privacy grep after L3: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/6 | 0/6 | 0/6 | 0/6 | 0/6 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| archived prompts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| shards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+#### Outside the gates (reported only), L3
+
+- T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15.
+- Denied Bash calls: 8 of 15 runs had at least one, and **all 8 called archive.py after their last
+  refusal**; 0 gave up.
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
