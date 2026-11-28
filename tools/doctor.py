@@ -903,9 +903,13 @@ def lint_prompt(text: str, filename: str | None = None,
     # not a FAIL, because most of the archive predates the rule.)
     wide = [(n, len(ln)) for n, ln in enumerate(body, 1)
             if len(ln) > LINE_WIDTH and len(ln.split()) > 1]
+    # CP10 L1: naming only the first wide line sent a run into re-edit loops until its budget ran
+    # out, so every wide line is listed and the WARN says it does not block the archive.
+    listed = ", ".join(f"{n} ({w})" for n, w in wide[:10]) + (f" (+{len(wide) - 10} more)" if len(wide) > 10 else "")
     res.append(("line-width", WARN if wide else PASS,
-                f"{len(wide)} block line(s) over {LINE_WIDTH} chars, e.g. line {wide[0][0]} ({wide[0][1]}); "
-                f"§4.21: wrap at {LINE_WIDTH}, only a lone unbreakable token may run past"
+                f"{len(wide)} block line(s) over {LINE_WIDTH} chars: lines {listed}; §4.21: wrap at "
+                f"{LINE_WIDTH}, only a lone unbreakable token may run past; fix them in one pass, or "
+                f"archive as is: this WARN does not block"
                 if wide else f"all block lines <= {LINE_WIDTH} chars, or a lone unbreakable token"))
 
     # length (WARN: §4.21 allows an overrun with a reason in self-check row 21)

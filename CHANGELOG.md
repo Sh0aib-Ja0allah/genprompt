@@ -43,7 +43,7 @@ on genprompt's own question.
 - 2026-11-28 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.5.0 (BU-23) and the
   BU-19 pass (the paragraphs above). The date, the testing paragraph and the hand run's result
   wait for CP10 and the team hand run. No rule, tool or eval file differs from the candidate
-  13828ce.
+  406e8d7.
 - 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
   `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
   anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's
@@ -176,6 +176,11 @@ on genprompt's own question.
   under MODE or out of scope; the volatile facts a prompt puts in a verify-at-start block name
   "daily counts" where they said "counts". PROTOCOL.md −2 B; step 7 +39 B in each of its two
   copies.
+- 2026-11-28 · tools/doctor.py (prompt lint, line-width) · The width WARN lists every wide block
+  line and says it does not block (1.5.0, CP10 L1): it named only the first of five, a run could
+  not find the rest, re-edited and re-linted three times, and ran out of its budget with no
+  prompt. Now `lines 20 (101), 35 (104), …` (first 10, then `(+k more)`) and "fix them in one
+  pass, or archive as is: this WARN does not block". 0 B on every command.
 
 ## 1.4.1 (2026-11-28)
 
