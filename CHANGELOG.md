@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-28 · PROTOCOL.md (Write boundary) · The card and archive calls keep `--dry-run` on a dry
+  run (1.4.1, CP9 attempt 5 L1): under a `--dry-run` request one run took "still run
+  `archive.py --card`" as an order, ran `--card` without `--dry-run` and wrote a real card (A5b 2).
+  The card parts file carries no `flags`, so archive.py cannot tell. The sentence now ends "still
+  run `--card` and the archive (`--dry-run` on a dry run)"; a refusal still blocks one command.
+  +9 B on 28 commands.
 - 2026-11-28 · PROTOCOL.md (Write boundary, worker repos) · A refused Bash call is one command
   (1.4.1, CP9 attempt 4 L3): three runs had a `cd … && cat …` chain and then `git -C` refused,
   read Claude Code's "Permission to use Bash has been denied" as Bash being off, and never ran

@@ -31,8 +31,8 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 - The one exception: after showing the diff, `/genprompt:learn` may edit `~/.genprompt/local-rules.md`.
 - Never edit the genprompt root.
 - Run `archive.py` alone and bare (no `cd`, pipe or `&&`). A refused Bash call refuses that
-  command, not Bash, whatever the message says: retry once (archive.py bare, a read in a form
-  below) and still run `archive.py --card` and the archive.
+  command, not Bash, whatever the message says: retry once (archive.py bare, a read as below)
+  and still run `--card` and the archive (`--dry-run` on a dry run).
 
 **Every worker repo is read-only to you.**
 - Allowed: Read, Glob, Grep and read-only git.
