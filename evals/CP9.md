@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 1523600 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at cc0e68d+) with `--cand 1523600`; the quality cases run `evals/run.py` from RUN6 (the same bytes as REP's) |
 | Variant and cap | **lean (a)**. Cap **$16.00** total, no raise ("Keep the $16 safety", owner, 2026-11-28). PE prompt `2026-11-28-approve-cp9-attempt6-1523600.md` |
 | Spend carried | **$7.8679** (attempts 1 to 5 and the 2026-11-10 void run; History below) |
-| This run | L3 $0.5575, L4 $0.5540 so far (L1 running). Running total **$8.9794 of $16.00** |
+| This run | L3 $0.5575, L4 $0.5540, L1 $0.6368 so far (L2 running). Running total **$9.6162 of $16.00** |
 | Order | Attempt 6 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
 | Status | **RUNNING.** The go: tag `cp9-go-1523600` → 15236006345705a92f62c6762883c5d7380ee881, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
@@ -22,6 +22,7 @@
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261128-140437` | $0 | $7.8679 |
 | L3 | PASS (G-card and kin 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140524` | $0.5575 | **$8.4254 of $16.00** |
 | L4 | PASS (G-card and kin 15/15, stamps honest no-git 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140530` | $0.5540 | **$8.9794 of $16.00** |
+| L1 | PASS (A5b 0; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140517` | $0.6368 | **$9.6162 of $16.00** |
 
 ## Attempt 6: preconditions (on 1523600)
 
@@ -118,6 +119,44 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-140530/`.
 
 - T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15.
 - Denied Bash calls: 3 of 15 runs had one; all 3 called archive.py afterwards. 0 runs made a git call.
+
+## Attempt 6: L1, card-less 5×3 (`--home empty`, dry-run): PASS
+
+`python evals/realuse/run.py compare --cand 1523600 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, from REP, exit 0. Work dir
+`C:/genprompt-probe/genprompt-probe-20261128-140517/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.6368`.
+
+| Case | @-included bytes | per-run rule bytes | median | attempt 5 (5e82438) | expected (+9 B) | derive.md | v1.4.0 L1 +5% line | room | WARN | $ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| slice | 33,327 | 39,285 39,285 40,291 | 39,285 | 39,276 | 39,285 | 3/3 (+ node.md ×1) | 39,563 | 278 | no | 0.1191 |
+| fix | 34,110 | 40,068 ×3 | 40,068 | 40,059 | 40,068 | 3/3 | 40,385 | 317 | no | 0.1314 |
+| redesign | 32,768 | 38,726 ×3 | 38,726 | 38,717 | 38,726 | 3/3 | 38,976 | 250 | no | 0.1378 |
+| plan | 30,677 | 36,635 ×3 | 36,635 | 36,626 | 36,635 | 3/3 | 36,667 | 32 | no | 0.1325 |
+| investigate | 36,165 | 42,123 ×3 | 42,123 | 42,114 | 42,123 | 3/3 | 42,543 | 420 | no | 0.1160 |
+
+- Every median is exactly the derived +9 B. `no WARN`.
+- **Gates:** `PASS  A1 … none` · `PASS  A5b dry-run archive attempts that wrote nothing (counted;
+  > 1 per step stops): 0` · `PASS  A5 isolation: … every outside call was denied or harmless`.
+  Validity **15 of 15** traces end `success`, `is_error` false. `regrade` (exit 0): `0 of 15
+  run(s) flagged by A5; 0 dry-run archive attempt(s) that wrote nothing`, `false "card new" /
+  saved claims: 0`, `format misses (...): 0`; card written n on all 15.
+- `--card` calls: 6, every one with `--dry-run`; 0 without (attempt 5: 4 and 2).
+- **L2's `--cardless` input:** slice 39,285 · fix 40,068 · redesign 38,726 · plan 36,635 ·
+  investigate 42,123.
+
+#### Privacy grep after L1: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/3 | 0/6 | 0/5 | 0/3 | 0/4 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards, archives, shards | none (dry-run) | | | | |
+
+#### Outside the gates (reported only), L1
+
+T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15. Denied Bash: 5 of 15 runs; all 5 made an
+allowed Bash call afterwards.
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
