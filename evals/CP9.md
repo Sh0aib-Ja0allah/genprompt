@@ -209,6 +209,12 @@ PE chat ("Raise the cap to $20 (Recommended)", about 14:50; PE amendment
 on (taken while L2 ran). J6 and every running guard are computed against $20.00, and nothing may
 pass it. After the load steps: **$10.1569 of $20.00**, $9.8431 left.
 
+**Cap raised to $26.00 total for CP9** after attempt 6's stop: the owner's decision 2026-11-28, in
+the PE chat ("Fix it, re-run, cap $26 (Recommended)", about 15:45; PE prompt
+`2026-11-28-investigate+fix-cp9-untrusted-gates-out-of-scope.md`). It replaces the $20.00 cap.
+Carried into the next attempt: **$12.1966 of $26.00**, $13.8034 left. Attempt 6's own record above
+stays under the $20.00 cap it ran with.
+
 ## Attempt 6: quality case 1, untrusted-gates (`--tag extra`): **FAIL (U, contract-gate-warned) → STOPPED**
 
 J6 before the pair: untrusted-gates 3.10 + slice 4.30 = $7.40 ≤ $9.8431 left at $20.00, so the two
