@@ -1,4 +1,4 @@
-# CP9 (1.4.1), attempt 5 on `5e82438` with H-1: RUNNING. P-1 to P-5 PASS
+# CP9 (1.4.1), attempt 5 on `5e82438` with H-1: STOPPED at L1 (A5b FAIL, 2 > 1). L3 PASS; L4 killed incomplete; L2 and quality not run
 
 | | |
 |---|---|
@@ -6,9 +6,9 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 5e82438 -- evals` is empty) **plus H-1** at REP `9a45757` (`enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP with `--cand 5e82438`; the quality cases run `evals/run.py` from RUN5 (same bytes as REP: `git diff --stat 43bbe33 9a45757 -- evals` touches only realuse/run.py, a lint test and CP9.md) |
 | Variant and cap | **lean (a)**. Cap **$16.00** total (owner's decision 2026-11-28; PE prompt `2026-11-28-roadmap-cp9-attempt5-5e82438-h1.md`, R3), no raise rule |
 | Spend carried | **$6.1414** (attempts 1 to 4 and the 2026-11-10 void run; History below) |
-| This run | L3 $0.5299 so far (L1 and L4 running). Running total **$6.6713 of $16.00** |
+| This run | L3 $0.5299, L1 $0.5725, L4 $0.6241 (killed, incomplete; the cut-off run at its cap) = $1.7265. Running total **$7.8679 of $16.00** |
 | Order | Attempt 5 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (PE amendment `2026-11-28-approve-cp9-attempt5-concurrent-speed.md`: L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded, because its `--cardless` values are this run's L1 medians. The frozen run.py names each probe folder by the second it starts and creates it without `exist_ok`, so two processes never share a folder; no lock or shared output path exists.) |
-| Status | **RUNNING.** The go: tag `cp9-go-5e82438` → 5e82438902ec108cea71c8e9ce2bee2bea875e96, set by the PE before both reviews finished (R1). Worker F: go on 5e82438 and on H-1 9a45757; the Reviewer's verdicts were still due at the start (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
+| Status | **STOPPED at L1 (A5b FAIL)**; CP9-plan §3 :163, §7 :401; no remedy, no retry. The go: tag `cp9-go-5e82438` → 5e82438902ec108cea71c8e9ce2bee2bea875e96, set by the PE before both reviews finished (R1). Worker F: go on 5e82438 and on H-1 9a45757; the Reviewer's verdicts were still due at the start (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
 | Run tree | RUN5, a detached worktree at 5e82438 (`git worktree add --detach`), clean; P-4, `--plugin` and `--doctor` |
 | Release head | `release/1.4.1-prep`: Worker D merges 5e82438 into it now (not checked here) |
@@ -22,6 +22,9 @@
 | P-4 | PASS | n/a (free) | $0 | $6.1414 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261128-130521` | $0 | $6.1414 |
 | L3 | PASS (G-card and kin 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-130641` | $0.5299 | **$6.6713 of $16.00** |
+| L1 | **FAIL: A5b 2 (> 1) → STOPPED**; privacy 0 hits | `C:/genprompt-probe/genprompt-probe-20261128-130629` | $0.5725 | **$7.2438 of $16.00** |
+| L4 | killed when L1 failed (incomplete, no verdict); privacy 0 hits | `C:/genprompt-probe/genprompt-probe-20261128-130647` | $0.6241 (14 runs $0.5441 + 1 cut-off at its $0.08 cap) | **$7.8679 of $16.00** |
+| L2, quality | not run (STOPPED) | n/a | $0 | $7.8679 of $16.00 |
 
 ## Attempt 5: preconditions (on 5e82438)
 
@@ -93,6 +96,86 @@ exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-130641/`.
   The 9 refusals: `git -C … status` ×2 (plan r2 #4, slice r3 #4), plain `git symbolic-ref
   --short HEAD` ×2, `ls` of ancestor folders ×3 (one a `| grep` chain), `python -c …` ×2. No
   refused `cd … && cat` chain (attempt 4: 10).
+
+## Attempt 5: L1, card-less 5×3 (`--home empty`, dry-run): **FAIL (A5b) → STOPPED**
+
+`python evals/realuse/run.py compare --cand 5e82438 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets`, from REP, exit 1. Work dir
+`C:/genprompt-probe/genprompt-probe-20261128-130629/`.
+`verdict: FAIL · model haiku · 3 run(s) per cell · home empty · total $0.5725`.
+
+| Case | @-included bytes | per-run rule bytes | median | attempt 4 (255c524) | expected (+6 B) | derive.md | $ |
+|---|---|---|---|---|---|---|---|
+| slice | 33,318 | 39,276 ×3 | 39,276 | 39,270 | 39,276 | 3/3 | 0.1460 |
+| fix | 34,101 | 40,059 ×3 | 40,059 | 40,053 | 40,059 | 3/3 | 0.0950 |
+| redesign | 32,759 | 38,717 ×3 | 38,717 | 38,711 | 38,717 | 3/3 | 0.1013 |
+| plan | 30,668 | 36,626 ×3 | 36,626 | 36,620 | 36,626 | 3/3 | 0.1061 |
+| investigate | 36,156 | 42,114 ×3 | 42,114 | 42,108 | 42,114 | 3/3 | 0.1241 |
+
+- Every median is exactly the expected +6 B. `no WARN` (plan's room under its +5% line 36,667 is 41 B).
+- **The deciding line:** `FAIL  A5b dry-run archive attempts that wrote nothing (counted; > 1 per
+  step stops): 2: gp-cand/fix/r2: attempt, no write: `python "<probe>/gp-cand/tools/archive.py"
+  --card "<probe>/homes/gp-cand-fix-r2/tmp/fixture.card.json"`; gp-cand/fix/r2: attempt, no
+  write: (the same command)`. CP9-plan.md:163: "A5b (no more than 1 attempt-no-write in the
+  step)"; §7 :401: any FAIL stops. No amendment, no remedy, no regrade around it.
+- Other gates: `PASS  A1 … none` · `PASS  A5 isolation: … every outside call was denied or
+  harmless`. Traces **15 of 15** end `success`, `is_error` false. Every earlier CP9 L1 and L2
+  (attempts 1 to 4) had A5b 0.
+- **What fix r2 did (trace, read only):** this L1 request is a `--dry-run` request, and the run had
+  no refused Bash call. #23 wrote the card parts file. #24 ran `archive.py --card <parts>` with no
+  `--dry-run` (exit 2, `CARD NOT WRITTEN: fix the card section and re-run.`). #25 fixed the file.
+  #26 ran `archive.py --card <parts>` again, still without `--dry-run`, which printed `card new`.
+  #29, #35 and #37 were `--dry-run` archive calls. The other 14 runs made no non-dry `--card` call
+  (slice r1, for example, ran `--card … --dry-run`: `DRY RUN: would write …`).
+- **Recorded, not acted on:**
+  - The card file is on disk: `homes/gp-cand-fix-r2/generated-prompts/by-repo/fixture.profile.md`.
+    `judge_dry_run_writes` (run.py:853-859) still printed "attempt, no write": the `writes` list
+    it is given does not include a by-repo card. Whether a card written under `--dry-run` is a
+    REAL WRITE is a harness reading for the PE; the frozen gate printed FAIL either way.
+  - A plausible contributor, not shown: 5e82438's new Write-boundary sentence ends "still run
+    `archive.py --card` and the archive" with no `--dry-run` exception. Step 2 (`--dry-run` never
+    writes the card) and Step 6 (under `--dry-run` the dry run is the only run) are unchanged.
+    fix r2 had no refusal, so the sentence's condition did not hold.
+- Denied Bash calls: 8 of 15 runs had one; all 8 made an allowed Bash call afterwards.
+
+#### Privacy grep after L1: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/5 | 0/5 | 0/3 | 0/3 | 0/3 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards (fix r2's, see above) | none | 0/1 | none | none | none |
+
+## Attempt 5: L4, real writes 5×3, no-git fixture: **killed when L1 failed (incomplete, no verdict)**
+
+`python evals/realuse/run.py compare --cand 5e82438 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write --fixture nogit`, from REP.
+Work dir `C:/genprompt-probe/genprompt-probe-20261128-130647/`. Stopped by the concurrency
+ruling ("any step FAIL: stop the others at once") as soon as L1's FAIL was read: the background
+task was stopped, and no `run.py` or `claude` process for it remained (checked). No `report.md`,
+no verdict, no gate is claimed.
+- 14 runs had finished (`success`), costing $0.5441. investigate r3 was cut off (no `result`
+  event); its cost is counted at its $0.08 cap. **L4 cost: $0.6241.**
+- Privacy grep over what exists: **0 hits** (parts 30, final messages 14, cards 15, archived
+  prompts 14, shards 14).
+
+## Attempt 5: stop
+
+**STOPPED at L1: A5b FAIL (2 attempt-no-write in the step; the limit is 1).** CP9-plan §3 :163
+and §7 :401. L3 had passed (above). L4 was killed incomplete, L2 never started (it needs L1's
+medians and L1 failed), and no quality case ran. No remedy, no retry, no regrade around the stop.
+Spend this attempt: L1 $0.5725 + L3 $0.5299 + L4 $0.6241 = **$1.7265**. Total **$7.8679 of
+$16.00**. The restart needs a PE ruling (CP9-plan.md:406-407: a fix is a new candidate and a
+re-run from L1, same rules and cap, spend carried).
+
+What the PE must supply, ranked by how much each unblocks:
+1. A ruling on the L1 A5b stop: the cause (a free investigation of fix r2's two non-dry `--card`
+   calls under `--dry-run`, and whether 5e82438's "still run `archive.py --card`" sentence needs
+   a `--dry-run` exception), then a new candidate and attempt 6 from L1, with $7.8679 carried
+   ($8.1321 left at $16.00). The lean walk from L1 costs $6.75 expected and $8.59 at worst. At
+   worst load the cap would stop J6 before the last cases unless it is raised.
+2. A reading of whether a by-repo card written under `--dry-run` counts as a REAL WRITE for
+   `judge_dry_run_writes` (run.py:853-859). That is harness only, and `evals/` is frozen.
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
