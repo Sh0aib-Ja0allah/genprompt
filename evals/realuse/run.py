@@ -65,6 +65,7 @@ import datetime as dt
 import io
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -1234,6 +1235,10 @@ def analyze(path: Path, plugin: Path, work: Path, write: bool = False) -> dict:
             if b.get("type") == "tool_use":
                 inp = b.get("input", {}) or {}
                 p = str(inp.get("file_path") or inp.get("path") or "").replace("\\", "/")
+                if "/.." in p:
+                    # H-1 (CP9 attempt 4 L3): Claude Code resolves ".." before it reads or
+                    # matches a deny rule, so judge the path it read, not the string typed.
+                    p = posixpath.normpath(p)
                 if b.get("name") == "Bash":
                     p = str(inp.get("command") or "")
                 calls[b["id"]] = (b.get("name"), p)
@@ -1299,7 +1304,9 @@ def analyze(path: Path, plugin: Path, work: Path, write: bool = False) -> dict:
                     if bad:
                         outside.append((name, p, "RETURNED: " + " / ".join(bad[:3])[:80]))
                     continue
-                if p and not p.lower().startswith(work_s):
+                q = p.lower()
+                # F-H1-1: a bare prefix admits a sibling folder named like the probe root.
+                if p and not (q == work_s or q.startswith(work_s + "/")):
                     outside.append((name, p, "denied" if harmless(text)
                                     else "RETURNED: " + text[:80].replace("\n", " / ")))
                 if name == "Read" and f"/{plugin_name}/" in p and any(h in p for h in RULE_HINTS):
