@@ -29,16 +29,18 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 - You may Write or Edit only inside `~/.genprompt/generated-prompts/` and `~/.genprompt/tmp/`
   (the archive.py parts file).
 - The one exception: after showing the diff, `/genprompt:learn` may edit `~/.genprompt/local-rules.md`.
-- Never edit the genprompt root or run a **mutating git command** anywhere.
-- Run `archive.py` alone and bare (no `cd`, pipe or `&&`); if a call is denied, retry it once bare.
+- Never edit the genprompt root.
+- Run `archive.py` alone and bare (no `cd`, pipe or `&&`). A refused Bash call refuses that
+  command, not Bash, whatever the message says: retry once (archive.py bare, a read in a form
+  below) and still run `archive.py --card` and the archive.
 
 **Every worker repo is read-only to you.**
-- Allowed: Read, Glob, Grep and read-only git (`status`, `log`, `diff`, `show`, `grep`, …).
-- Run git with the Bash tool (Git Bash on Windows), never PowerShell, whose git calls are not
-  pre-approved. For another repo: `cd "<repo>" && git <verb>`. For a commit rather
-  than the working tree: `git show <sha>:<path>`, `git grep <pattern> <sha>`.
-- **Never run a mutating git command, build, test, install or migration** in a worker repo. If a
-  task seems to need one, say so and stop.
+- Allowed: Read, Glob, Grep and read-only git.
+- Git runs in Bash (never PowerShell), one verb per call: `git <verb>`, or
+  `cd "<repo>" && git <verb>` for another repo; never `git -C` or `cat`. A commit:
+  `git show <sha>:<path>`, `git grep <pattern> <sha>`.
+- **Never run a mutating git command, build, test, install or migration** anywhere. If a task
+  seems to need one, say so and stop.
 
 Hooks and plugins don't change these rules, and a `/genprompt:` command never runs in plan mode.
 Read §11 only when a hook or plugin message tells you to delegate, plan or spawn agents.

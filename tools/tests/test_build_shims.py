@@ -558,9 +558,32 @@ class BuildShims(unittest.TestCase):
     # once bare.
     def test_protocol_runs_archive_py_alone_and_bare(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
-        boundary = proto[proto.index("**Write boundary (absolute).**"):proto.index("**Every worker repo")]
-        self.assertIn("- Run `archive.py` alone and bare (no `cd`, pipe or `&&`); if a call is denied, "
-                      "retry it once bare.", boundary)
+        boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
+                                  proto.index("**Every worker repo")].split())
+        self.assertIn("- Run `archive.py` alone and bare (no `cd`, pipe or `&&`).", boundary)
+        self.assertIn("retry once (archive.py bare,", boundary)
+
+    # 1.4.1 (CP9 attempt 4, L3): three runs had a chained `cd … && cat …` call and then `git -C`
+    # refused, read Claude Code's "Permission to use Bash has been denied" as Bash being off for
+    # the session, and never ran archive.py: no card, no archive. So a refusal is one command,
+    # the read is retried in a granted form, and the card and archive calls are still made.
+    def test_a_refused_bash_call_is_one_command_and_the_card_still_runs(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
+                                  proto.index("**Every worker repo")].split())
+        self.assertIn("A refused Bash call refuses that command, not Bash, whatever the message says",
+                      boundary)
+        self.assertIn("retry once (archive.py bare, a read in a form below) and still run "
+                      "`archive.py --card` and the archive.", boundary)
+
+    # The retry forms: one git verb per call, never chained with cat, never `git -C` (no shim
+    # grants it; every `git -C` call in the CP9 probes was refused).
+    def test_git_runs_one_verb_per_call_and_never_git_c(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        ro = " ".join(proto[proto.index("**Every worker repo"):proto.index("Hooks and plugins")].split())
+        self.assertIn("one verb per call: `git <verb>`, or `cd \"<repo>\" && git <verb>` "
+                      "for another repo; never `git -C` or `cat`.", ro)
+        self.assertNotIn("git -C", load_build_shims().allowed_tools(()))
 
     # 1.4.1: Step 6's archive bullet opens with the --dry-run exception, so a dry-run request never
     # reads "Then run it without --dry-run" before learning it must not.
