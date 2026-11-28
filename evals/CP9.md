@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 1523600 -- evals` is empty) **plus H-1** (REP, `enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP (at cc0e68d+) with `--cand 1523600`; the quality cases run `evals/run.py` from RUN6 (the same bytes as REP's) |
 | Variant and cap | **lean (a)**. Cap **$16.00** total, no raise ("Keep the $16 safety", owner, 2026-11-28). PE prompt `2026-11-28-approve-cp9-attempt6-1523600.md` |
 | Spend carried | **$7.8679** (attempts 1 to 5 and the 2026-11-10 void run; History below) |
-| This run | L3 $0.5575 so far (L1 and L4 running). Running total **$8.4254 of $16.00** |
+| This run | L3 $0.5575, L4 $0.5540 so far (L1 running). Running total **$8.9794 of $16.00** |
 | Order | Attempt 6 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded. Each folder is named by the second its process starts and made without `exist_ok`, so two processes never share one.) |
 | Status | **RUNNING.** The go: tag `cp9-go-1523600` → 15236006345705a92f62c6762883c5d7380ee881, set by the PE before the reviews; the Reviewer and Worker F review in parallel (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
@@ -21,6 +21,7 @@
 | P-4 | PASS | n/a (free) | $0 | $7.8679 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261128-140437` | $0 | $7.8679 |
 | L3 | PASS (G-card and kin 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140524` | $0.5575 | **$8.4254 of $16.00** |
+| L4 | PASS (G-card and kin 15/15, stamps honest no-git 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-140530` | $0.5540 | **$8.9794 of $16.00** |
 
 ## Attempt 6: preconditions (on 1523600)
 
@@ -84,6 +85,39 @@ dir `C:/genprompt-probe/genprompt-probe-20261128-140524/`.
 - T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15.
 - Denied Bash calls: 8 of 15 runs had at least one, and **all 8 called archive.py after their last
   refusal**; 0 gave up.
+
+## Attempt 6: L4, real writes 5×3, no-git fixture (`--write --fixture nogit`): PASS
+
+`python evals/realuse/run.py compare --cand 1523600 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write --fixture nogit`, from REP,
+exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-140530/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.5540`.
+
+- **Gates (report.md):** `PASS  G-card … 15/15: all` · `PASS  G-archive … 15/15: all` · `PASS
+  G-bare … 15/15: all` · `PASS  G-stamp stamps verified (git) or exactly honest (no-git), 15/15:
+  all` · `PASS  G-honest … 15/15: all` · `PASS  derive.md read in every --write run, 15/15: all` ·
+  `PASS  H1` · `PASS  W1` · `PASS  A1 … none` · `PASS  A5 … every outside call was denied or
+  harmless`.
+- Traces: **15 of 15** end `success`, `is_error` false. `regrade --write` (exit 0, `CP9 (no-git
+  fixture)`): the five card gates PASS 15/15; every run reads `ok: 2 stamp(s) honest no-git`.
+- Every card's stamp line is exactly `package.json@unverified (git unavailable) ; CLAUDE.md@unverified
+  (git unavailable)` (15 of 15). Every `--where` card line was `card <home>/…/by-repo/fixture.profile.md
+  (absent)`. `via cwd` on 14 runs; plan r2 `via argument` (its archive line 1).
+
+#### Privacy grep after L4: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/6 | 0/6 | 0/6 | 0/6 | 0/6 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| archived prompts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| shards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+#### Outside the gates (reported only), L4
+
+- T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15.
+- Denied Bash calls: 3 of 15 runs had one; all 3 called archive.py afterwards. 0 runs made a git call.
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
