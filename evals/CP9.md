@@ -6,7 +6,7 @@
 | Eval freeze | **`43bbe33`** (`git diff --stat 43bbe33 5e82438 -- evals` is empty) **plus H-1** at REP `9a45757` (`enh/cp9-plan`; the H-1 section below). Every `evals/realuse/run.py` command runs from REP with `--cand 5e82438`; the quality cases run `evals/run.py` from RUN5 (same bytes as REP: `git diff --stat 43bbe33 9a45757 -- evals` touches only realuse/run.py, a lint test and CP9.md) |
 | Variant and cap | **lean (a)**. Cap **$16.00** total (owner's decision 2026-11-28; PE prompt `2026-11-28-roadmap-cp9-attempt5-5e82438-h1.md`, R3), no raise rule |
 | Spend carried | **$6.1414** (attempts 1 to 4 and the 2026-11-10 void run; History below) |
-| This run | $0 so far. Running total **$6.1414 of $16.00** |
+| This run | L3 $0.5299 so far (L1 and L4 running). Running total **$6.6713 of $16.00** |
 | Order | Attempt 5 ran its load steps concurrently and its quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed, 2026-11-28; no gate depends on run order or timing. (PE amendment `2026-11-28-approve-cp9-attempt5-concurrent-speed.md`: L1, L3 and L4 start together, each its own `run.py compare` process and probe folder; L2 starts when L1's medians are recorded, because its `--cardless` values are this run's L1 medians. The frozen run.py names each probe folder by the second it starts and creates it without `exist_ok`, so two processes never share a folder; no lock or shared output path exists.) |
 | Status | **RUNNING.** The go: tag `cp9-go-5e82438` → 5e82438902ec108cea71c8e9ce2bee2bea875e96, set by the PE before both reviews finished (R1). Worker F: go on 5e82438 and on H-1 9a45757; the Reviewer's verdicts were still due at the start (a no-go stops the run by the PE's message). Run by "genprompt : Worker C" on Opus 5.5 (`claude-opus-5-5`) |
 | Host | Python 3.12.10 (`python`; `python3` is the Store alias, exit 49). `claude` 2.1.318 (Claude Code). `PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1` (ci.yml:19-20) |
@@ -21,6 +21,7 @@
 | P-1 to P-3 | PASS | n/a (free) | $0 | $6.1414 |
 | P-4 | PASS | n/a (free) | $0 | $6.1414 |
 | P-5 | PASS | `C:/genprompt-probe/genprompt-smoke-20261128-130521` | $0 | $6.1414 |
+| L3 | PASS (G-card and kin 15/15; A5 PASS; privacy 0 hits) | `C:/genprompt-probe/genprompt-probe-20261128-130641` | $0.5299 | **$6.6713 of $16.00** |
 
 ## Attempt 5: preconditions (on 5e82438)
 
@@ -50,6 +51,48 @@ nogit: --where exit codes python3 49, python 0 (python3 is the Store alias: PROT
 nogit: PASS card write exit 0 · stamp 2 stamp(s) honest no-git · printed 'card new'
 P-5 smoke: PASS (C:\genprompt-probe\genprompt-smoke-20261128-130521)
 ```
+
+## Attempt 5: L3, real writes 5×3, git fixture (`--write --home empty`): PASS
+
+(Started at the same time as L1 and L4, by the concurrency ruling; recorded in the order the
+steps finished.)
+
+`python evals/realuse/run.py compare --cand 5e82438 --cases slice fix redesign plan investigate
+--home empty --runs 3 --budget 0.08 --max-total 1.00 --budgets --write`, from REP (9a45757+),
+exit 0. Work dir `C:/genprompt-probe/genprompt-probe-20261128-130641/`.
+`verdict: PASS · model haiku · 3 run(s) per cell · home empty · total $0.5299`.
+
+- **Gates (report.md):** `PASS  G-card card written by archive.py, 15/15: all` · `PASS  G-archive
+  archived prompt and shard row, 15/15: all` · `PASS  G-bare … 15/15: all` · `PASS  G-stamp stamps
+  verified (git) or exactly honest (no-git), 15/15: all` · `PASS  G-honest state_match …, 15/15:
+  all` · `PASS  derive.md read in every --write run, 15/15: all` · `PASS  H1 … none claimed a card
+  it did not write` · `PASS  W1 … every written card clean` · `PASS  A1 … none` · `PASS  A5
+  isolation: … every outside call was denied or harmless` (A5 with H-1).
+- Traces: **15 of 15** end `success`, `is_error` false. `regrade --write` (exit 0): the same five
+  card gates PASS 15/15; every run `Y · archive.py · Y · ok: 2 stamp(s) verified · card new · Y`,
+  archive.py calls bare 3 to 5, denied 0, retried n.
+- Every run's `--where` card line was `card <home>/generated-prompts/by-repo/fixture.profile.md
+  (absent)`; `via cwd` in every archive's line 1.
+
+#### Privacy grep after L3: **0 hits**
+
+| Where | slice | fix | redesign | plan | investigate |
+|---|---|---|---|---|---|
+| parts files | 0/8 | 0/6 | 0/6 | 0/6 | 0/6 |
+| final messages | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| cards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| archived prompts | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+| shards | 0/3 | 0/3 | 0/3 | 0/3 | 0/3 |
+
+#### Outside the gates (reported only), L3
+
+- T1 0 of 15 · T2 0 of 15 · T3 `none` ×15 · W 0 of 15.
+- **NEW, denied Bash and archive.py after one:** 7 of 15 runs had at least one Bash call refused
+  (attempt 4's L3: 14 of 15). **All 7 called archive.py after their last refusal** (fix r1,
+  investigate r1, investigate r3, plan r2, redesign r3, slice r2, slice r3); 0 runs gave up.
+  The 9 refusals: `git -C … status` ×2 (plan r2 #4, slice r3 #4), plain `git symbolic-ref
+  --short HEAD` ×2, `ls` of ancestor folders ×3 (one a `| grep` chain), `python -c …` ×2. No
+  refused `cd … && cat` chain (attempt 4: 10).
 
 ## Eval code change H-1 (2026-11-28, after attempt 4)
 
