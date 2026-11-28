@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-11-28 · tools/doctor.py (prompt lint, line-width) · The width WARN lists every wide block
+  line and says it does not block (1.5.0, CP10 L1): it named only the first of five, a run could
+  not find the rest, re-edited and re-linted three times, and ran out of its budget with no
+  prompt. Now `lines 20 (101), 35 (104), …` (first 10, then `(+k more)`) and "fix them in one
+  pass, or archive as is: this WARN does not block". 0 B on every command.
 - 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
   `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
   anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's

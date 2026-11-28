@@ -7,6 +7,7 @@ self-check table), WARN for advisory or heuristic checks.
 from __future__ import annotations
 
 import importlib.util
+import re
 import shutil
 import sys
 import tempfile
@@ -160,6 +161,17 @@ class Warnings(Base):
         status, detail = lint(in_block(BASE, "word " * 25))["line-width"]
         self.assertEqual(status, "WARN", detail)
         self.assertIn("only a lone unbreakable token may run past", detail)
+
+    # 1.5.0 (CP10 L1, slice r1): the WARN named only the first of five wide lines; the run could
+    # not find the rest, re-edited and re-linted three times, and ran out of its budget with no
+    # prompt. The detail now lists every wide line and says the WARN does not block.
+    def test_line_width_lists_every_wide_line_and_does_not_block(self):
+        wide = "word " * 25
+        status, detail = lint(in_block(BASE, "\n".join([wide, "short", wide, wide])))["line-width"]
+        self.assertEqual(status, "WARN", detail)
+        self.assertIn("3 block line(s) over 100 chars: lines ", detail)
+        self.assertEqual(len(re.findall(r"\b\d+ \(125\)", detail)), 3, detail)
+        self.assertIn("fix them in one pass, or archive as is: this WARN does not block", detail)
 
     def test_lone_unbreakable_token_may_run_past_100(self):
         self.assertStatus(in_block(BASE, "https://example.com/" + "a" * 100), "line-width", "PASS")
