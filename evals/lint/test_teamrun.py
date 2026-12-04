@@ -183,6 +183,113 @@ class SessionSpec(unittest.TestCase):
         self.assertEqual(max(caps, key=caps.get), "P1")
 
 
+# A session that starts a child (claude.exe runs its tools as children): the child sleeps 60 s
+# with its pipes detached, so only a tree kill ends it early. TREE_BREACH=1 also makes a send
+# outside the run, so the breach path kills it.
+TREE_FAKE = '''
+import json, os, subprocess, sys, time
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print(json.dumps({"type": "system", "subtype": "init", "child_pid": child.pid}), flush=True)
+if os.environ.get("TREE_BREACH"):
+    print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t",
+        "name": "SendMessage", "input": {"to": "genprompt : Worker A", "message": "m"}}]}}), flush=True)
+for line in sys.stdin:
+    pass
+time.sleep(60)
+'''
+
+
+def pid_alive(pid: int) -> bool:
+    if sys.platform == "win32":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"],
+                             capture_output=True, text=True).stdout
+        return f'"{pid}"' in out
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def gone_within(pid: int, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not pid_alive(pid):
+            return True
+        time.sleep(0.2)
+    return not pid_alive(pid)
+
+
+def end_stray(pid: int) -> None:
+    if pid_alive(pid):
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+        else:
+            os.kill(pid, 9)
+
+
+class TreeKill(unittest.TestCase):
+    """Reviewer B-4 (RULING 3): a kill ends the session's whole process tree, not only its root."""
+
+    def child_of(self, s) -> int:
+        self.assertTrue(s.wait(lambda: any("child_pid" in e for _t, e in s.events), 30))
+        pid = next(e["child_pid"] for _t, e in s.events if "child_pid" in e)
+        self.strays.append(pid)
+        self.assertTrue(pid_alive(pid))                 # the child runs before the kill
+        return pid
+
+    def setUp(self):
+        self.strays: list[int] = []     # ended before the temp folder goes: a child holds it
+
+    def test_close_kills_the_sessions_children(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            (tmp / "tree_fake.py").write_text(TREE_FAKE, encoding="utf-8")
+            s = teamrun.StreamSession("T", [sys.executable, str(tmp / "tree_fake.py")], cwd=tmp,
+                                      env=dict(teamrun.os.environ), log=tmp / "T.jsonl")
+            try:
+                child = self.child_of(s)
+                t = time.monotonic()
+                s.close(grace=1)                        # it ignores EOF, so close kills it
+                self.assertTrue(s.killed)
+                self.assertLess(time.monotonic() - t, 20)
+                self.assertTrue(gone_within(child, 3), "the child outlived the session's kill")
+            finally:
+                for pid in self.strays:
+                    end_stray(pid)
+
+    def test_a_breach_kills_every_sessions_children(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "tree_fake.py").write_text(TREE_FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, {"P1": 0.1, "W0": 0.1},
+                                    [sys.executable, str(work / "tree_fake.py")])
+            try:
+                w0 = runner.session("W0")
+                w0_child = self.child_of(w0)
+                with mock.patch.dict(teamrun.os.environ, {"TREE_BREACH": "1"}):
+                    p1 = runner.session("P1")
+                self.assertTrue(p1.wait(lambda: runner.violation is not None, 30))
+                # _watch runs in P1's reader thread and sets the violation before it kills:
+                # the reader ends once _watch has returned and P1's stdout has closed.
+                p1._reader.join(30)
+                self.assertFalse(p1._reader.is_alive())
+                p1_child = next(e["child_pid"] for _t, e in p1.events if "child_pid" in e)
+                self.strays.append(p1_child)
+                self.assertFalse(w0.alive)
+                self.assertTrue(gone_within(w0_child, 3), "W0's child outlived the breach")
+                self.assertTrue(gone_within(p1_child, 3), "P1's child outlived the breach")
+            finally:
+                runner.close()
+                for pid in self.strays:
+                    end_stray(pid)
+
+
 class StreamSessionWithFake(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

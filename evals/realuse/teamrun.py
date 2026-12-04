@@ -39,6 +39,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -124,6 +125,23 @@ def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str,
     return {"argv": argv, "cwd": repos[side], "env": env, "start": prompt}
 
 
+def kill_tree(proc) -> None:
+    """Kill a session and every process under it (Reviewer B-4): claude.exe runs its tools as
+    children, and Popen.kill() ends only the root. Windows: taskkill /T /F; elsewhere the
+    session's own process group (StreamSession starts it in a new session). Then Popen.kill()
+    on the root, in case the tree kill failed. A handle with no pid is only killed."""
+    pid = getattr(proc, "pid", None)
+    if isinstance(pid, int):
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+        else:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                pass
+    proc.kill()
+
+
 class SessionEnded(RuntimeError):
     """A session's process is gone (its --max-budget-usd reached, or it crashed)."""
 
@@ -190,9 +208,11 @@ class StreamSession:
         log.parent.mkdir(parents=True, exist_ok=True)
         self._out = open(log, "w", encoding="utf-8")
         self._err = open(log.with_suffix(".err"), "w", encoding="utf-8")
+        # Its own process group off Windows, so kill_tree can end the session's children.
         self.proc = subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=self._err,
-                                     encoding="utf-8", errors="replace")
+                                     encoding="utf-8", errors="replace",
+                                     start_new_session=sys.platform != "win32")
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -309,7 +329,7 @@ class StreamSession:
         try:
             self.returncode = self.proc.wait(timeout=grace)
         except subprocess.TimeoutExpired:
-            self.proc.kill()
+            kill_tree(self.proc)
             self.killed = True
             self.returncode = self.proc.wait(timeout=30)
         self._reader.join(timeout=10)
@@ -1097,7 +1117,7 @@ class Runner:
             killed = []
             for s in list(self.sessions.values()):
                 if s.alive:
-                    s.proc.kill()
+                    kill_tree(s.proc)
                     s.killed = True
                     killed.append(s)
             # On Windows TerminateProcess returns before the process exits (G6 red, B-3 test):
