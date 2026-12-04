@@ -4,6 +4,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · tools/tests/test_hooks.py · a Windows CI runner's 8.3 short temp path failed one
+  hook test's path prefix check; the test now compares resolved paths
+
 ## 1.5.0 (2026-12-04)
 
 Team mode, EXPERIMENTAL: `/genprompt:prompt-engineer` makes one chat, the Prompt Engineer, run
