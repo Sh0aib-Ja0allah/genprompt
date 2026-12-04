@@ -6,9 +6,9 @@
 | Candidate | **to be named:** the 1.6.0 freeze on `release/1.6.0`, after every AFTER unit and the Linux check (BU6-25). Frozen once named (R5) |
 | Eval code | **frozen at the candidate**: the candidate's own `evals/` (cases, `build_cases.py`, `run.py`, `lint/`, `realuse/`) |
 | Reference | **CP10's finals** on the 1.5.0 candidate for R4; where CP10 holds no final for a case, CP9's; where neither does, CP8's on bcb1e05 (P6-15 of the 1.6.0 build plan) |
-| Estimate | about **$12.28 to $13.99** expected for every CP11 line (the IMP-07 probe included) of **$14.08** left in 1.6.0's $15; remainder **$1.80 to $0.09** (§5) |
+| Estimate | about **$12.28 to $13.99** expected for every CP11 line (the IMP-07 probe included) of **$13.08** left in 1.6.0's $15 (one pot per release, Q-5 ruled); remainder **$0.80 to −$0.91**, so the J6 walk drops the tail at expected costs and audit at the high end (§5) |
 | Outside CP11 | slice-monorepo and next-hybrid move to 1.7.0's before-fill (the ruled drop order, §5, Q-7). approve, review and next-plain run only as the tail, if J6 leaves their cap. The hand-run checks, the team rows and the IMP-07 probe are CP11 steps in the same walk |
-| Revised | 2026-12-04, Worker C (prompt `2026-12-04-approve-worker-c-bu638-cp11-plan.md`): parts (a) to (e) below, and the BU6-34 rulings (part 8.1). Still a draft |
+| Revised | 2026-12-04, Worker C (prompt `2026-12-04-approve-worker-c-bu638-cp11-plan.md`): parts (a) to (e) below, and the BU6-34 rulings (part 8.1). Re-walked the same day on the PE's Q-4 to Q-7 rulings (prompt `2026-12-04-approve-worker-c-n1-n2-cp11-rewalk-cp12-plan.md`). Still a draft |
 
 What 1.6.0 changes that CP11 must see (the 1.6.0 build plan, parts 3-4):
 - **WS-F:** every Step-0 command calls `tools/genprompt-archive` by its full path, Step 0 arrives
@@ -188,11 +188,11 @@ Script and output: `C:/tmp/genprompt-c-bu635/triage/lltally.py`, `lltally.txt` (
 (team-dry-run is left out: its block is the one-line team sheet, not a worker prompt.)
 
 Verdict, variance or rule defect:
-- **Rule defect, new (recorded, not acted; Q-6).** The VERIFY BEFORE STARTING line is 102
-  characters as shipped (`guide/03-blocks.md:306` on `wip/c-1.6.0`, built into each
-  `guide/blocks/*.md`). Filled with a date it is 101, so every prompt that copies it verbatim
-  fails. In CP10, slice, redesign and plan copied it; fix, investigate and untrusted-gates
-  shortened it.
+- **Rule defect, new (recorded, not acted; Q-6, now BU6-39 for Worker A).** The VERIFY BEFORE
+  STARTING line is 102 characters as shipped (`guide/03-blocks.md:306` on `wip/c-1.6.0`, built
+  into each `guide/blocks/*.md`). Filled with a date it is 101, so every prompt that copies it
+  verbatim fails. In CP10, slice, redesign and plan copied it; fix, investigate and
+  untrusted-gates shortened it.
 - **Rule defect, ruled:** review's §4.25 register header (+43) is BU6-36 (part 8.1).
 - **Variance:** the other 12 lines over 100 (10 in the lean six, 2 in audit) are model-written
   prose, list items and wraps. 7 of them are over by 1 or 2; none comes from a template. The
@@ -261,11 +261,16 @@ Verdict, variance or rule defect:
 
 **Basis** (every number labelled: "measured" is a recorded cost, "reported" is copied from a
 record, "estimate" is neither):
-- **The pot.** 1.6.0's $15 less **$0.92** spent: the launcher spike $0.67, BU6-01 $0.14799 and
-  BU6-08 $0.08176 (reported, as in the earlier revision), plus spike S-1 $0.01772 (measured,
-  `C:/tmp/genprompt-b-s1/S1-results.md`). S-1 is not yet in the `docs/PLAN.md` spend log, which
-  read "$0.00 so far" at E.2026-12-04 15:45 (Q-5). Left: **$14.08**. The +$1 is used only if the
-  cap alone would stop a step (the standing orders).
+- **The pot (Q-5, ruled: one pot per release).** 1.6.0's $15 less everything spent on 1.6.0 or
+  approved for it, which comes to **$1.92**:
+  - the launcher spike $0.67, BU6-01 $0.14799 and BU6-08 $0.08176 (reported, as in the earlier
+    revision);
+  - spike S-1 $0.01772 (measured, `C:/tmp/genprompt-b-s1/S1-results.md`);
+  - Worker B's approved validation run, `teamrun.py run --rows P`, held at its cap of $1.00
+    (estimate, the PE's approval, 2026-12-04).
+
+  Left for CP11: **$13.08**. The +$1 is used only if the cap alone would stop a step (the
+  standing orders).
 - **Load L1 to L4:** $2.16 (CP9 plan, reported) to $2.2210 (CP10 attempt 4, measured: L3
   $0.5468, L4 $0.5540, L1 $0.6005, L2 $0.5197, `evals/CP10.md:27-30`), so $2.16 to $2.22.
 - **The lean six:** CP10 attempt 4, measured: untrusted-gates $0.7928, slice $0.7697, redesign
@@ -282,8 +287,8 @@ record, "estimate" is neither):
 - **The tail:** CP10 measured approve $0.7453, review $1.0088, next-plain $0.8177
   (`evals/CP10.md:37-40`); cap $1.10 each (design-IMP-04 §1). Not in the total: each runs only
   if J6 leaves its cap.
-- **Moved out:** slice-monorepo $0.88 and next-hybrid $0.90 (estimates, unchanged) go to 1.7.0's
-  before-fill, paid from 1.7.0's $15 (the ruled drop order, Q-7).
+- **Moved out (Q-7, ruled):** slice-monorepo $0.88 and next-hybrid $0.90 (estimates, unchanged)
+  go to 1.7.0's before-fill, paid from 1.7.0's $15.
 
 | Part | Line | Expected ($) | Label |
 |---|---|---:|---|
@@ -298,46 +303,56 @@ record, "estimate" is neither):
 | (b) 3.5 | The line-length tally | 0.00 | done, local |
 | (e) P-6 | BU6-38's check | 0.00 | free |
 | | **CP11 in all** | **12.28 to 13.99** | |
-| | **Remainder of $14.08** | **1.80 to 0.09** | |
+| | **Remainder of $13.08** | **0.80 to −0.91** | |
 | | The tail, only if J6 allows (next-plain, review, approve) | up to 2.57 | measured (CP10); not in the total |
 
-The sum holds no escalation. One escalation (caps $1.55 to $2.30) uses the remainder: the tail
-goes first, then audit, and the +$1 applies only where the cap alone would stop a step.
+At the high end the sum passes the pot, so the J6 walk decides what drops (below). The sum holds
+no escalation. One escalation (caps $1.55 to $2.30) uses the remainder: the tail goes first, then
+audit, and the +$1 applies only where the cap alone would stop a step.
 
-**The J6 walk (expected costs, the low end).** "spent" starts with load $2.16 and the probe
-$0.15. "left" is of $14.08. "needs" is the step's cap: a case's cap sum (first / escalation /
-explain, CP9's caps), audit's 3.00 + 0.30, the tail's first-run caps, and the other steps' caps:
+**The J6 walk (expected costs, the low end), re-walked on $13.08.** "spent" starts with load $2.16
+and the probe $0.15. "left" is of $13.08. "needs" is the step's cap: a case's cap sum (first /
+escalation / explain, CP9's caps), audit's 3.00 + 0.30, the tail's first-run caps, and the other
+steps' caps:
 
 | Before | spent (exp.) | left | needs | slack |
 |---|---:|---:|---:|---:|
-| untrusted-gates | 2.31 | 11.77 | 3.10 | 8.67 |
-| slice | 3.10 | 10.98 | 4.30 | 6.68 |
-| redesign | 3.87 | 10.21 | 3.45 | 6.76 |
-| plan | 4.69 | 9.39 | 3.20 | 6.19 |
-| fix | 5.56 | 8.52 | 3.10 | 5.42 |
-| investigate | 6.16 | 7.92 | 3.10 | 4.82 |
-| hand-run checks | 6.85 | 7.23 | 0.30 | 6.93 |
-| the team rows (d) | 6.95 | 7.13 | 4.00 | 3.13 |
-| repeat-send (c) | 9.40 | 4.68 | 0.30 | 4.38 |
-| audit (a) | 9.55 | 4.53 | 3.30 | 1.23 |
-| next-plain (tail) | 12.28 | 1.80 | 1.10 | 0.70 |
-| review (tail) | 13.10 | 0.98 | 1.10 | −0.12: not run (nor approve) |
-| end | **13.10** | | | |
+| untrusted-gates | 2.31 | 10.77 | 3.10 | 7.67 |
+| slice | 3.10 | 9.98 | 4.30 | 5.68 |
+| redesign | 3.87 | 9.21 | 3.45 | 5.76 |
+| plan | 4.69 | 8.39 | 3.20 | 5.19 |
+| fix | 5.56 | 7.52 | 3.10 | 4.42 |
+| investigate | 6.16 | 6.92 | 3.10 | 3.82 |
+| hand-run checks | 6.85 | 6.23 | 0.30 | 5.93 |
+| the team rows (d) | 6.95 | 6.13 | 4.00 | 2.13 |
+| repeat-send (c) | 9.40 | 3.68 | 0.30 | 3.38 |
+| audit (a) | 9.55 | 3.53 | 3.30 | 0.23 |
+| next-plain (tail) | 12.28 | 0.80 | 1.10 | −0.30: not run (nor review, approve) |
+| end | **12.28** | | | |
 
-- **At expected costs every planned part fits**, and the tail reaches next-plain, which shows
-  BU6-37's effect.
+**What drops:**
+- **At expected costs, the whole tail drops.** next-plain, review and approve do not run: $0.80
+  is left, and next-plain needs $1.10. Every planned part (a) to (e) runs, and audit fits with
+  $0.23 slack, without the +$1. CP11 ends near $12.28 + $1.92 = **$14.20 of $15**.
+  - So CP11 does not show BU6-36 or BU6-37. BU6-36 needs a free template-width check (Q-6's
+    suggestion, not ruled); BU6-37 waits for CP12.
+  - These three cases have no CP11 final, so 1.7.0 needs a before for them (`evals/CP12-plan.md`
+    part 5).
 - **At the high end of every line** (load 2.22, probe 0.20, checks 0.30, team rows 3.40,
-  repeat-send 0.30), audit is $0.18 short by its cap alone: $10.96 spent, $3.12 left, 3.30
-  needed, while its expected $2.73 to $3.03 fits. That is the one place the +$1 applies ($4.12
-  left). CP11 then ends near $13.99 + $0.92 = **$14.91 of $15**, with no tail.
-- **At CP9's worst load** ($4.00, every guard hit) the lean six still fit ($6.08 left before
-  investigate), and so do the team rows ($5.09 left). audit is then $1.91 short, more than the
-  +$1, so it drops. The owner is not asked: the load plus the lean six is $8.54.
-- **The drop order (ruled, extended):** the tail first, then audit. slice-monorepo and
-  next-hybrid are already in 1.7.0's before-fill. A J6 shortfall at the team rows or the
-  repeat-send scenario moves them to 1.7.0, recorded "not run: J6". **The owner is asked only if
-  the load steps plus the lean six would pass $15**; at $6.70 to $6.76 expected ($8.54 at worst
-  load) they do not.
+  repeat-send 0.30), **audit drops**: $10.96 spent, $2.12 left, 3.30 needed. Even with the +$1
+  ($3.12 left) it is still $0.18 short. The walk goes on to the tail:
+  - next-plain runs ($2.12 left, 1.10 needed);
+  - review runs ($1.30 left);
+  - approve does not run ($0.30 left).
+
+  CP11 ends near $12.78 + $1.92 = $14.70 of $15.
+- **At CP9's worst load** ($4.00, every guard hit) the lean six still fit ($5.08 left before
+  investigate), and so do the team rows ($4.09 left). audit and the tail then drop. The owner is
+  not asked: the load plus the lean six is $8.54.
+- **The drop order (Q-7, ruled):** the tail first, then audit. slice-monorepo and next-hybrid are
+  already in 1.7.0's before-fill. A J6 shortfall at the team rows or the repeat-send scenario
+  moves them to 1.7.0, recorded "not run: J6". **The owner is asked only if the load steps plus
+  the lean six would pass $15**; at $6.70 to $6.76 expected ($8.54 at worst load) they do not.
 - **The PE's CP11 ruling (18:05)** stands for the tail: first-run cap only, no escalation, no
   auto-explain. audit is the exception, graded with explain on (part a).
 - Per-case caps: CP9's table (`evals/CP9-plan.md` §5); audit 3.00 for 3 runs (its first-run cap
@@ -361,7 +376,7 @@ explain, CP9's caps), audit's 3.00 + 0.30, the tail's first-run caps, and the ot
   rows listed as NOT RUN unless the owner ran them.
 - **P-6 (part e):** the mark count and "short spelling: yes/no"; the 8.3 test run, not skipped.
 - **Hand-run:** each check PASS, FAIL or not run, with its reason.
-- **Spend:** the running total against $14.08 after every step.
+- **Spend:** the running total against $13.08 after every step, and 1.6.0's against $15.
 
 ## 7. Stops
 
@@ -383,25 +398,21 @@ explain, CP9's caps), audit's 3.00 + 0.30, the tail's first-run caps, and the ot
   majority verdict. Now in 1.7.0's before-fill while Q-7 stands; the recommendation carries there.
 - **Q-3, check 4's method** (part 3.4). Recommended as written; if no PowerShell-only session can be
   made on this PC, the check is recorded "not run" with that reason.
-- **Q-4, audit's verdict (part a).** Recommended: graded and recorded, not blocking in CP11. There
-  is no reference audit final for R4, and no absolute rule like R3 for it. Its majority becomes
-  the reference for 1.7.0 and CP12. The other way: make its gated majority a FAIL that stops
-  CP11, as R3 does for investigate.
-- **Q-5, the 1.6.0 pot.** This plan keeps the earlier revision's $0.90 spent, plus S-1's measured
-  $0.01772, while `docs/PLAN.md` E.2026-12-04 15:45 reads "Spend log 1.6.0: $0.00 so far".
-  Recommended: keep $0.92, the cautious reading, until the PE's ledger says which is right. At
-  $0.00 the pot is $15.00, and the remainder grows by $0.92.
-- **Q-6, the VERIFY BEFORE STARTING line (part 3.5)**, 102 characters as shipped
-  (`guide/03-blocks.md:306`). Recommended: a unit for Worker A beside BU6-36. Wrap the line or
-  shorten it by at least 2 characters, rebuild the blocks, and land it after the chain's BU6-13,
-  since guide/03 is serial. A free check would catch both: no line in a built
-  `guide/blocks/*.md` template over 100 outside code fences. Recorded only; nothing is edited.
-- **Q-7, what makes room for parts (a), (c) and (d).** Recommended: slice-monorepo and
-  next-hybrid go to 1.7.0's before-fill (the ruled drop order), and approve, review and next-plain
-  become the tail. The other way: keep them, and move the team rows (d) and the repeat-send
-  scenario (c) to 1.7.0, so team mode stays EXPERIMENTAL one release longer.
+- **Q-4 to Q-7: ruled** (the PE, prompt
+  `2026-12-04-approve-worker-c-n1-n2-cp11-rewalk-cp12-plan.md`, release/1.6.0 = 29045dc); the
+  rulings are in part 8.1.
 
-### 8.1 Rulings recorded (PE, `docs/PLAN.md` E.2026-12-04 16:30; no rule file edited here)
+### 8.1 Rulings recorded (PE, `docs/PLAN.md` E.2026-12-04 16:30, and the PE's prompt
+`2026-12-04-approve-worker-c-n1-n2-cp11-rewalk-cp12-plan.md`; no rule file edited here)
+
+- **Q-4, audit (part a):** graded, 3 runs with explain; recorded, **not blocking**.
+- **Q-5, the pot:** one pot per release. $15 less everything spent on 1.6.0: $0.92 (S-1
+  included) plus Worker B's approved validation run (`teamrun.py run --rows P`, up to $1.00).
+  CP11 plans against **$13.08** (part 5, re-walked).
+- **Q-6:** the VERIFY BEFORE STARTING line (102 characters as shipped, `guide/03-blocks.md:306`)
+  goes to Worker A as **BU6-39**.
+- **Q-7:** the drop order is accepted: the tail first, then audit; slice-monorepo and
+  next-hybrid go to 1.7.0's before-fill.
 
 - **BU6-34 and BU6-35 accepted.** BU6-35 is 4b3f379 and BU6-34 (a) is 4f9cb37, both on
   `wip/c-1.6.0`.
@@ -409,14 +420,20 @@ explain, CP9's caps), audit's 3.00 + 0.30, the tail's first-run caps, and the ot
   (`guide/03-blocks.md:335`). Fix: a header of at most 100, the severity scale moved to the Rules
   line, and the blocks rebuilt. It lands after the chain's BU6-13 (guide/03 is serial). CP11's
   review (the tail) shows it, if J6 reaches it; otherwise the free check of Q-6 does.
+- **BU6-39 (Worker A):** the VERIFY BEFORE STARTING line, as Q-6 above (part 3.5's tally).
 - **BU6-37 (Worker A):** the scope sentence in `J-next.md` (:46 "prefer the thorough option",
   :62 "label hybrids honestly") goes after "Derive the next step". **The ruling: a continuation
   keeps the running prompt's scope.** next-plain's case is right; the design note says plain J.
   It lands after the chain's BU6-19 (J-next.md is serial). CP11's next-plain (the tail's first
-  case) shows its effect.
+  case) would show its effect, but on $13.08 the tail drops at expected costs (part 5), so CP12
+  shows it.
 - **BU6-38 (Worker C):** 9de439d on `wip/c-1.6.0`: the 8.3 privacy marks, checked by P-6.
+- **N-1 and N-2 (Worker C, the Reviewer's notes on BU6-35 and BU6-34):** 863621e
+  (`card_writer` resolves before lower-casing) and 0dc648e (team-sheet anchored to a table
+  row), on `wip/c-1.6.0`; neither touches a gated grader.
 
 ## 9. Build status
 
 Draft, no spend, not frozen. The candidate, CP10's medians and the v1.5.0 floors are filled in at
-the freeze. Revised 2026-12-04 (parts (a) to (e), part 8.1), still $0.
+the freeze. Revised 2026-12-04 (parts (a) to (e), part 8.1), then re-walked on $13.08 after the
+PE's rulings (part 5), still $0.
