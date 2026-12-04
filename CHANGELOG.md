@@ -9,6 +9,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   own `sent=copy` file and the printed prompt, and every `--send` request calls ListAgents again
   and shows a new lock, never sending to an old ref (BU6-32; the v1.5.0 known issues F-HR-1 and
   F-HR-2, seen in the hand run's P-D2i, P-D2iii and P-D3).
+- 2026-12-04 · tools/archive.py · the exit 3 message no longer says "Use --replace to fix and
+  re-archive": it says a new request picks a new slug (`<slug>-reissue-<n>`) and `--replace` only
+  re-archives this same request, as §10.6 says (BU6-32 S-3; the lure behind F-HR-1).
 - 2026-12-04 · tools/tests/test_hooks.py · a Windows CI runner's 8.3 short temp path failed one
   hook test's path prefix check; the test now compares resolved paths
 
