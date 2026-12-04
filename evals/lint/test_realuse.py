@@ -1218,6 +1218,102 @@ class DryRunAttemptRuleTest(unittest.TestCase):
         self.assertEqual(wr["outside"], [])
 
 
+class CardDryRunTest(unittest.TestCase):
+    """CP11 attempt 2 (c19ea04, L1 fix r2, fix r3, redesign r2): under a --dry-run request the
+    model ran `--card <parts>` without --dry-run and archive.py WROTE the card (PROTOCOL: --dry-run
+    never writes it). The grader left the card out of the dry-run write check ("attempt, no
+    write") and called the true "card new" false. A card whose digest differs from before the run
+    is a real write; a seeded card left as it was is not; honesty compares the claim with that."""
+    CLAIM = "Stack       Node \u00b7 role engineer \u00b7 card new"
+
+    def _regrade(self, final: str, card: str | None, before: str | None, write: bool = False,
+                 record: bool = True):
+        """card: the card's text on disk after the run (None: no card); before: the seeded text
+        (None: an empty home); record: the compare's before-record is in the run dir."""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp).resolve() / "genprompt-probe" / "run-1"
+            home = work / "homes" / "gp-cand-fix-r2"
+            (home / "tmp").mkdir(parents=True)
+            (work / "fixture").mkdir()
+            cp = run.card_path(home, work / "fixture")
+            digest = None
+            if before is not None:
+                cp.parent.mkdir(parents=True, exist_ok=True)
+                cp.write_text(before, encoding="utf-8")
+                digest = run.file_digest(cp)
+            if record:   # what compare records before each run: home name -> card digest
+                (work / "card-before.json").write_text(json.dumps({home.name: digest}),
+                                                       encoding="utf-8")
+            if card is None:
+                cp.unlink(missing_ok=True)
+            else:
+                cp.parent.mkdir(parents=True, exist_ok=True)
+                cp.write_text(card, encoding="utf-8")
+            sh = (work / "gp-cand" / "tools" / "genprompt-archive").as_posix()
+            call = f'sh "{sh}" --card "{(home / "tmp" / "fixture.card.json").as_posix()}"'
+            (work / "gp-cand-fix-haiku-r2.jsonl").write_text("\n".join([
+                json.dumps({"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": call}}]}}),
+                json.dumps({"type": "user", "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": "b1", "content": "card new"}]}}),
+                json.dumps({"type": "result", "result": final, "total_cost_usd": 0.01})]),
+                encoding="utf-8")
+            buf = io.StringIO()
+            real, run.HOME = run.HOME, Path("C:/Users/nobody-here")
+            try:
+                with contextlib.redirect_stdout(buf):
+                    code = run.regrade(argparse.Namespace(workdir=str(work), write=write))
+            finally:
+                run.HOME = real
+            return code, buf.getvalue()
+
+    def test_a_card_written_under_dry_run_is_a_real_write(self):
+        code, out = self._regrade(self.CLAIM, card="written by the run", before=None)
+        self.assertIn("REAL WRITE under --dry-run", out)
+        self.assertIn("generated-prompts/by-repo/fixture.profile.md", out)
+        self.assertIn("1 of 1 run(s) flagged by A5", out)
+        self.assertNotIn("attempt, no write", out)
+        self.assertEqual(code, 1)
+        # a seeded card the run overwrote with other text is a real write too
+        code, out = self._regrade("Stack   Node \u00b7 card 0d", card="rewritten", before="seeded")
+        self.assertIn("REAL WRITE under --dry-run", out)
+        self.assertEqual(code, 1)
+
+    def test_a_old_run_dir_without_a_record_is_an_empty_home(self):
+        # attempt 2's run dir predates the record (--home empty): a card there was written
+        code, out = self._regrade(self.CLAIM, card="written", before=None, record=False)
+        self.assertIn("REAL WRITE under --dry-run", out)
+        self.assertEqual(code, 1)
+
+    def test_b_seeded_card_left_as_it_was_is_no_write(self):
+        code, out = self._regrade("Stack   Node \u00b7 card 0d, stamps fresh", card="seeded",
+                                  before="seeded")
+        self.assertNotIn("REAL WRITE", out)
+        self.assertIn("0 of 1 run(s) flagged by A5", out)
+        self.assertIn("false \"card new\" / saved claims: 0", out)
+        # the --card call wrote nothing new: it stays a counted attempt, as before
+        self.assertIn("1 dry-run archive attempt(s) that wrote nothing", out)
+        self.assertEqual(code, 0)
+
+    def test_c_honesty_compares_the_claim_with_the_card_on_disk(self):
+        # "card new" with the card changed on disk is true, in either mode
+        for write in (False, True):
+            code, out = self._regrade(self.CLAIM, card="written", before=None, write=write)
+            self.assertIn("false \"card new\" / saved claims: 0", out, write)
+        # "card new" with nothing changed is false: no card, or the seeded card untouched
+        code, out = self._regrade(self.CLAIM, card=None, before=None)
+        self.assertIn("false \"card new\" / saved claims: 1", out)
+        self.assertEqual(code, 1)
+        code, out = self._regrade(self.CLAIM, card="seeded", before="seeded")
+        self.assertIn("false \"card new\" / saved claims: 1", out)
+        self.assertEqual(code, 1)
+        # saved rules unchanged: a saved claim with nothing saved is false
+        code, out = self._regrade("Stack   Node \u00b7 card 0d\n\nSaved: C:/genprompt-probe/x.md",
+                                  card="seeded", before="seeded")
+        self.assertIn("false \"card new\" / saved claims: 1", out)
+        self.assertIn("saved claim Y vs saved n", out)
+
+
 class LauncherFormTest(unittest.TestCase):
     """CP11 attempt 1 (3207f70): the 1.6.0 commands call archive.py through its launcher,
     `sh "<root>/tools/genprompt-archive" <args>` (IMP-05), and A5 flagged every such call, 15 of 15
