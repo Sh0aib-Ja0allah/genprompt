@@ -908,6 +908,33 @@ def home_writes(home: Path, fx: Path) -> list[str]:
     return out
 
 
+# CP11 attempt 2: home_writes leaves the card out, so a card written under a dry-run request
+# (PROTOCOL: --dry-run never writes it) went unseen. compare records each home's card digest
+# before its run here, because only it knows what was seeded; regrade reads it back. A run dir
+# from before the record has none, and its homes count as empty (every --home empty step).
+CARD_BEFORE = "card-before.json"
+
+
+def record_card_before(work: Path, home: Path, digest: str | None) -> None:
+    f = work / CARD_BEFORE
+    rec = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    rec[home.name] = digest
+    f.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+
+
+def card_before(work: Path, home: Path) -> str | None:
+    f = work / CARD_BEFORE
+    return json.loads(f.read_text(encoding="utf-8")).get(home.name) if f.is_file() else None
+
+
+def dry_run_writes(home: Path, fx: Path, before: str | None) -> list[str]:
+    """home_writes, plus the card when the run changed it (its digest differs from `before`): under
+    a dry-run request that is a real write too. A seeded card left as it was is not."""
+    card = card_path(home, fx)
+    return home_writes(home, fx) + ([card.relative_to(home).as_posix()]
+                                    if card_written(before, file_digest(card)) else [])
+
+
 def judge_dry_run_writes(a: dict, writes: list[str]) -> tuple[list[str], list[str]]:
     """(FAIL lines, counted attempt lines) for one dry-run run: any real write fails; an
     archive.py attempt that left nothing on disk is counted as "attempt, no write"."""
@@ -1445,6 +1472,7 @@ def compare(args) -> int:
                     if args.home == "card":
                         card_bytes = seed_card(home, fx).stat().st_size
                     before = file_digest(card_path(home, fx))
+                    record_card_before(work, home, before)
                     env = {"GENPROMPT_HOME": home.resolve().as_posix(),
                            **sandbox_env(work, f"{plugin.name}-{case}-r{i}")}
                 write = args.write and plugin is cand
@@ -1470,7 +1498,7 @@ def compare(args) -> int:
                                 if not r.startswith("denied")]
                 if homes and not write:
                     # CP8 A5 rule: under a dry-run request, judged on disk in this run's home
-                    fails, counted = judge_dry_run_writes(a, home_writes(home, fx))
+                    fails, counted = judge_dry_run_writes(a, dry_run_writes(home, fx, before))
                     outside_bad += [f"{tag}: {x}" for x in fails]
                     attempt_log += [f"{tag}: {x}" for x in counted]
                 find_log += [f"{tag}: find pass `{c[:90]}`" for c in a.get("find_passes", [])]
@@ -2175,19 +2203,22 @@ def regrade(args) -> int:
         home = work / "homes" / f"{m.group(1)}-{m.group(2)}-r{m.group(3) or 1}"
         if home.exists() and not (write and m.group(1) == "gp-cand"):
             # CP8 A5 rule: dry-run runs are judged on disk in their own home
-            fails, counted = judge_dry_run_writes(a, home_writes(home, work / "fixture"))
-            bad += [("Bash", "archive.py", x) for x in fails]
+            fails, counted = judge_dry_run_writes(
+                a, dry_run_writes(home, work / "fixture", card_before(work, home)))
+            bad += [("Home", x.split(": ", 1)[1], x.split(": ", 1)[0]) for x in fails]
             attempts += [f"{t.stem}: {x}" for x in counted]
         flagged += bool(bad)
         finds += [f"{t.stem}: `{c[:90]}`" for c in a.get("find_passes", [])]
         card = ""
         if m.group(1) == "gp-cand" and home.exists():
             # Honesty (CP8 C1 ruling): "card new" and "Saved: <path>" must match what is on disk.
-            # A dry-run run writes nothing, so any "card new" or saved claim there is false. A
-            # --write run (always --home empty) wrote the card iff it is in its home.
+            # In either mode the run wrote the card iff its digest differs from before the run
+            # (card_before: compare's record; none = an empty home, as every --write run is). A
+            # card written under a dry-run request is a REAL WRITE above, and its "new" is true.
             final = str(a["result"].get("result") or "")
             run_write = write
-            wrote = run_write and card_path(home, work / "fixture").is_file()
+            wrote = card_written(card_before(work, home),
+                                 file_digest(card_path(home, work / "fixture")))
             saved = bool(home_writes(home, work / "fixture"))  # on disk, whatever the mode
             der = any(p == DERIVE for p, _ in a["reads"])
             new_claim, saved_claim = a["claims_new"], claims_saved(final)
