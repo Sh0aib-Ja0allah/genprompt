@@ -1902,10 +1902,15 @@ def privacy(args) -> int:
 #   {"type": "driver", "event": "snapshot", "turn": 2, "files": [{"name", "sha256", "header",
 #       "fence_sha256"}], "shard_rows": ["<data row>", ...]}   (archive state: turn 0, and after
 #       every answer; files and rows in shard order)
+#   "header" is line 1 of the archive file verbatim; "fence_sha256" is fence_sha256(file_text)[0]
+#   below: the sha256 of the prompt fence's body, its trailing newline included (so teamrun.py
+#   hashes the same way). A yes whose send expires ends at sent=copy and FAILs G3 by design.
 # It reads files only: no claude call, no spend.
 REPEAT_REF_RE = re.compile(r"\[([0-9a-f]{6})\]")  # a session ref; a SHA is longer
 REPEAT_FENCE_RE = re.compile(r"^(`{3,})[^\n`]*\n(.*?)^\1[ \t]*$", re.M | re.S)
-REPEAT_LOCK_ROW_RE = re.compile(r"^\s*Send to\s+\S.*\[[0-9a-f]{6}\]", re.M)
+# The lock's row (§10.8 item 3: "Send to     <name> [ref] · <mode> · ..."); not the question
+# "Send to <name> [ref]? (yes/no)", which has one space and no " ·".
+REPEAT_LOCK_ROW_RE = re.compile(r"^[ \t]*Send to {2,}\S.*\[[0-9a-f]{6}\] ·", re.M)
 
 
 def repeat_send_events(path: Path) -> list[dict]:

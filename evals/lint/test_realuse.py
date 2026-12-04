@@ -1461,6 +1461,20 @@ class RepeatSendGradeTest(unittest.TestCase):
         snap["shard_rows"] = snap["shard_rows"][:-1]
         self.assertEqual(self.fails(run.grade_repeat_send(ev)), [("G3", "r3"), ("G4", "r3")])
 
+    def test_the_send_question_without_the_lock_row_fails_g2(self):
+        # S-1: "Send to <name> [ref]? (yes/no)" is the question, not the lock's row (§10.8 item 3).
+        ev = self.load("pass.jsonl")
+        for e in ev:
+            for b in (e["message"]["content"] if e.get("type") == "assistant" else []):
+                if b.get("type") == "text":
+                    b["text"] = re.sub(r"^Send to {2,}.*$", "", b["text"], flags=re.M)
+        text = json.dumps(ev)
+        self.assertIn("TARGET LOCK", text)
+        self.assertIn("? (yes/no)", text)
+        self.assertNotRegex(text.replace("\\n", "\n"), r"(?m)^\s*Send to {2,}\S")
+        self.assertEqual([s for g, s in self.fails(run.grade_repeat_send(ev)) if g == "G2"],
+                         ["r1", "r2", "r3"])
+
     def test_a_changed_first_file_fails_g5(self):
         ev = self.load("pass.jsonl")
         snaps = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"]
