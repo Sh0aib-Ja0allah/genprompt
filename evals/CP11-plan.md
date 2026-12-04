@@ -173,6 +173,18 @@ may run it. A FAIL is a fix prompt inside the cap.
 Haiku wherever a session's model is free to choose. A hand-run FAIL is a fix prompt; a check
 that cannot be run is recorded with its reason.
 
+Check 4 loads the candidate with `--plugin-dir '<CAND>'` (quoted, because PowerShell reserves
+`<`). Its shell is Windows PowerShell 5.1, where one line drops every PATH folder that holds
+`sh.exe` or `bash.exe` and clears `CLAUDE_CODE_GIT_BASH_PATH` for that shell only, then starts
+the session (it parses with 0 errors in PowerShell 5.1.26100, `<CAND>` filled in or not):
+
+```powershell
+$env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'sh.exe')) -and -not (Test-Path (Join-Path $_ 'bash.exe')) }) -join ';'; Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue; claude -p --model haiku --plugin-dir '<CAND>' --max-budget-usd 0.15 "<the check's request>"
+```
+
+The record names the shell the session reports. If Claude Code still finds Git Bash outside
+PATH (for example beside `git.exe`), the check is recorded "not run: Git Bash still found".
+
 **The owner declined manual testing** (PE ruling, `docs/PLAN.md` E.2026-12-04 14:51): hand-run
 checks run automated where possible and are otherwise recorded as not run, and the CHANGELOG
 says so. So checks **2 and 5**, which need the owner, are recorded **NOT RUN** unless the owner
@@ -231,11 +243,15 @@ Verdict, variance or rule defect:
 - **Run:** the team rows' `--rows P` run (part 3.7) drives P-D2i and P-D2iii, the repeat-send
   rows. The verdict is teamrun's own P-D2i and P-D2iii verdicts plus the privacy grep
   (`python evals/realuse/run.py privacy <work>/teamrun`). A FAIL is a fix prompt, as for the
-  IMP-07 probe. `python evals/realuse/run.py repeat-send-grade <work>/teamrun/P1.jsonl --home
-  <work>/homes/P1` is run too ($0) and recorded report-only (preflight PF-6): P1's log holds every
-  Part P row, so the analyzer grades every request in it, not only the two repeat-send rows. On
-  teamrun run 1's log it gave 14 PASS, 17 FAIL, 6 N/A, and its privacy line counted 24 raw stream
-  events naming the real home, where `run.py privacy` over the same folder found 0 hits.
+  IMP-07 probe.
+- **G1 to G7 (Reviewer M-1):** graded only from B's repeat-send row with snapshot and restart
+  events, named at the freeze: `python evals/realuse/run.py repeat-send-grade <that row's events
+  file> --home <its sandbox home>` ($0). If teamrun has none, record "not run: no repeat-send
+  row", $0. teamrun's per-session logs (`<work>/teamrun/<sid>.jsonl`) carry no snapshot or
+  restart events and no repeat-send row, so G3 to G6 cannot be graded from them. Run on teamrun
+  run 1's `P1.jsonl` offline (preflight PF-6), the analyzer graded every request in it: 14 PASS,
+  17 FAIL, 6 N/A, and its privacy line counted 24 raw stream events naming the real home, where
+  `run.py privacy` over the same folder found 0 hits.
 - **Fallback:** only if the P run did not reach those two rows (it stopped on a cap or a crash,
   as teamrun run 1 did) is a separate run made, J6 before it: `python evals/realuse/teamrun.py
   run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.42 --yes-spend`. Its session caps are P1 0.36
@@ -391,6 +407,10 @@ starts with load $2.16 and the probe $0.15. "left" is of $13.08. "needs" is the 
 case's cap sum (first / escalation / explain, CP9's caps), audit's 3.00 + 0.30, the tail's
 first-run caps, and the other steps' caps. The +$1 is never used for the tail (the tail drops
 first). Script and all three walks: `C:/tmp/genprompt-c-bu635/triage/cp11walk.py`, `cp11walk.txt`.
+`--max-cost-usd` is not a hard cap (Reviewer N-2): the eval CLI checks it before each run
+launches, so an invocation can overrun it by at most the runs in flight, one at concurrency 1
+(CP7: $1.0107 on a $1.00 cap, `evals/CP7.md:351-353`). At expected costs the $0.92 left plus
+the +$1 headroom ($1.92) covers one whole run (the largest CP10 run: review, $1.0088).
 
 | Before | spent (exp.) | left | needs | slack |
 |---|---:|---:|---:|---:|
@@ -444,7 +464,8 @@ first). Script and all three walks: `C:/tmp/genprompt-c-bu635/triage/cp11walk.py
 - **audit (part a):** the 3 runs' votes per gated grader, the majority verdicts, and the explain
   notes (or "unexplained (cap)") with their cost.
 - **Line-length (part b):** part 3.5's table for CP11's finals, beside CP10's.
-- **Repeat-send (part c):** G1 to G7 and privacy, or "not run" with its reason.
+- **Repeat-send (part c):** teamrun's P-D2i and P-D2iii verdicts and the privacy grep; G1 to G7
+  from B's repeat-send row if one is named at the freeze, else "not run: no repeat-send row".
 - **Team rows (part d):** each automated row PASS, FAIL or not run, with its reason; the human
   rows listed as NOT RUN unless the owner ran them.
 - **P-6 (part e):** the mark count and "short spelling: yes/no"; the 8.3 test run, not skipped.
