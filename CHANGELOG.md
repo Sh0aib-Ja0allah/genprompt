@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · guide/03-blocks.md · §4.22's first line reads "These were true when written
+  (<date/time>)", not "when this prompt was written": it was 102 characters as shipped and longer
+  once filled, so every verbatim copy broke the 100-character line rule (BU6-39, from BU6-34's
+  triage). It now fits with a date, time and zone filled in.
 - 2026-12-04 · archetypes/J-next.md · a continuation keeps the running prompt's scope: a defect
   found outside it, even one the next step depends on, goes in §4.16 corrections or an
   Interpretations line that asks the user, not into the prompt as new work (BU6-37, from BU6-34's
