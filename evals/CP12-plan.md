@@ -236,9 +236,9 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
 - Script: `C:/tmp/genprompt-c-bu635/triage/cp12walk.py` (scratch; the arithmetic is the table).
 - **`--max-cost-usd` is not a hard cap** (CP11's Reviewer N-2): the eval CLI checks it before
   each run launches, so an invocation can overrun it by at most the runs in flight, one at
-  concurrency 1 (CP7: $1.0107 on a $1.00 cap, `evals/CP7.md:351-353`). At expected costs the
-  $0.94 to $1.10 left of $15 is the +$1 headroom, and it covers that (CP7's overrun was $0.0107;
-  a whole run, at most $1.0088 measured in CP10, fits at the low end only).
+  concurrency 1 (CP7: $1.0107 on a $1.00 cap, `evals/CP7.md:351-353`). At expected costs
+  $0.94 to $1.10 is left of $15, which covers CP7's $0.0107 overrun. With the +$1 it is $1.94
+  to $2.10 of $16, which covers a whole run too (at most $1.0088, measured in CP10).
 
 ## 6. What the report gives
 

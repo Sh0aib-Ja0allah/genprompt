@@ -174,16 +174,24 @@ Haiku wherever a session's model is free to choose. A hand-run FAIL is a fix pro
 that cannot be run is recorded with its reason.
 
 Check 4 loads the candidate with `--plugin-dir '<CAND>'` (quoted, because PowerShell reserves
-`<`). Its shell is Windows PowerShell 5.1, where one line drops every PATH folder that holds
-`sh.exe` or `bash.exe` and clears `CLAUDE_CODE_GIT_BASH_PATH` for that shell only, then starts
-the session (it parses with 0 errors in PowerShell 5.1.26100, `<CAND>` filled in or not):
+`<`). Its shell is Windows PowerShell 5.1, and three lines run in that one shell (Reviewer L-1).
+Line 1 drops every PATH folder under the Git install (`\Git\`, so `Git\cmd` too) and clears
+`CLAUDE_CODE_GIT_BASH_PATH` for that shell only; it keeps System32 and WindowsApps, whose
+`bash.exe` is WSL's launcher, not Git Bash. Line 2 is the $0 pre-check: it must print nothing,
+or the check is recorded "not run: Git Bash still found" and line 3 is not run. Line 3 is the
+paid session, prompt first (`--allowedTools` and other list flags take a prompt placed after
+them as a value). All three parse with 0 errors in PowerShell 5.1.26100.
 
 ```powershell
-$env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'sh.exe')) -and -not (Test-Path (Join-Path $_ 'bash.exe')) }) -join ';'; Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue; claude -p --model haiku --plugin-dir '<CAND>' --max-budget-usd 0.15 "<the check's request>"
+$env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch '\\Git(\\|$)' }) -join ';'; Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
+Get-Command bash.exe, sh.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\(System32|WindowsApps)\\' } | Select-Object -ExpandProperty Source
+claude -p "<the check's request>" --model haiku --max-budget-usd 0.15 --plugin-dir '<CAND>'
 ```
 
-The record names the shell the session reports. If Claude Code still finds Git Bash outside
-PATH (for example beside `git.exe`), the check is recorded "not run: Git Bash still found".
+Tried at $0 on this PC (lines 1 and 2 only): before line 1, `bash.exe` resolved only in System32
+and WindowsApps; after it, line 2 printed nothing, System32 and WindowsApps stayed on PATH, and
+`git.exe` was off PATH. So the check also shows whether Step 0's fallback needs `git`. The
+record names the shell the session reports.
 
 **The owner declined manual testing** (PE ruling, `docs/PLAN.md` E.2026-12-04 14:51): hand-run
 checks run automated where possible and are otherwise recorded as not run, and the CHANGELOG
@@ -237,21 +245,34 @@ Verdict, variance or rule defect:
 - **Driver:** Worker B's `evals/realuse/teamrun.py` (BU6-33). **Planned, not present:** it is
   being built red-first on `wip/b-1.6.0-teamrun` (`docs/PLAN.md` E.2026-12-04 15:45). The
   repeat-send case is a teamrun scenario, not a second driver (PE ruling, E.2026-12-04 16:05).
-- **Grader:** Worker A's `repeat-send-grade` analyzer, $0: graders G1 to G7 plus privacy, red
-  first on a masked cut of the real transcript (E.2026-12-04 16:05). Present on `release/1.6.0`
-  at 535cf8c (`run.py repeat-send-grade [--home HOME] events`).
+- **Grader:** Worker A's `repeat-send-grade` analyzer, $0, red first on a masked cut of the
+  real transcript (E.2026-12-04 16:05). It has graders G1 to G7 plus privacy; part (c) grades
+  G1, G2 and G7 from it (below), and G3 to G6 only from B's repeat-send row. Present on
+  `release/1.6.0` since 535cf8c (`run.py repeat-send-grade [--home HOME] events`).
 - **Run:** the team rows' `--rows P` run (part 3.7) drives P-D2i and P-D2iii, the repeat-send
-  rows. The verdict is teamrun's own P-D2i and P-D2iii verdicts plus the privacy grep
-  (`python evals/realuse/run.py privacy <work>/teamrun`). A FAIL is a fix prompt, as for the
-  IMP-07 probe.
-- **G1 to G7 (Reviewer M-1):** graded only from B's repeat-send row with snapshot and restart
-  events, named at the freeze: `python evals/realuse/run.py repeat-send-grade <that row's events
-  file> --home <its sandbox home>` ($0). If teamrun has none, record "not run: no repeat-send
-  row", $0. teamrun's per-session logs (`<work>/teamrun/<sid>.jsonl`) carry no snapshot or
-  restart events and no repeat-send row, so G3 to G6 cannot be graded from them. Run on teamrun
-  run 1's `P1.jsonl` offline (preflight PF-6), the analyzer graded every request in it: 14 PASS,
-  17 FAIL, 6 N/A, and its privacy line counted 24 raw stream events naming the real home, where
-  `run.py privacy` over the same folder found 0 hits.
+  rows. teamrun's own verdicts for those rows (`judge_declined`) do not check that the second
+  request calls ListAgents again, shows a new lock row, or makes a NEW record: a `--replace`
+  re-archive passes them, which is F-HR-1 itself (Reviewer M-1). Worker B is adding the three
+  checks to `judge_declined`. Until they land, part (c)'s verdict is:
+  - teamrun's P-D2i and P-D2iii verdicts;
+  - **G1 and G2** for the two repeat requests (the P-D2i and P-D2iii request turns, found by the
+    driver lines' `text`), and **G7**, from `python evals/realuse/run.py repeat-send-grade
+    <work>/teamrun/P1.jsonl --home <work>/homes/P1` ($0). P1's log holds every Part P request,
+    so only the rows of those two requests count (run 1's log: 14 PASS, 17 FAIL, 6 N/A over all
+    its requests, preflight PF-6). G7 is printed once per run (SendMessage calls against `yes`
+    answers), so it is read over the whole P run;
+  - **G3 to G6: "not run: no repeat-send row"**, $0. They need snapshot and restart events,
+    which teamrun's per-session logs (`<work>/teamrun/<sid>.jsonl`) do not carry. If B names a
+    repeat-send row with those events at the freeze, G3 to G6 are graded from that row's events
+    file instead, at $0;
+  - the privacy grep over the whole work folder, `python evals/realuse/run.py privacy <work>`
+    (Reviewer M-2): it reads `homes/` (parts, cards, archives, shards) and each log's last
+    `result`. Per-turn text is not covered: the grep does not read a log's earlier results or
+    its assistant text until B's teamrun privacy check reads every result and assistant text.
+    The analyzer's own privacy line counts raw stream events (24 naming the real home in run 1's
+    `P1.jsonl`, where the grep found 0); it is recorded, not a verdict.
+
+  A FAIL is a fix prompt, as for the IMP-07 probe.
 - **Fallback:** only if the P run did not reach those two rows (it stopped on a cap or a crash,
   as teamrun run 1 did) is a separate run made, J6 before it: `python evals/realuse/teamrun.py
   run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.42 --yes-spend`. Its session caps are P1 0.36
@@ -279,12 +300,15 @@ Verdict, variance or rule defect:
   - `python evals/realuse/teamrun.py run --cand <CAND> --rows P --cap 2.00 --yes-spend` drives
     the 8 Part P rows. Its session caps are P1 1.20 and D0, S, W0 and X 0.20 each, summing to
     2.00 (`session_caps`, owner weight 6 to stand-in weight 1, computed offline).
-  - `python evals/realuse/teamrun.py run --cand <CAND> --rows T --cap 1.45 --yes-spend` drives
-    the 4 driven Part T rows. Its session caps are P and P2 0.5117 each and five stand-ins
-    (I, O, PL, WA, WB) 0.0852 each, summing to 1.4494 (dry-run offline at 27fd181). P sends 7
-    turns in the T flow (H14, H2's answers, three `go`s, T-D2, N6): $0.43 at run 1's measured
-    $0.0609 a turn, $0.49 at $0.07. At `--cap 1.20` P got 0.4235 and would stop at its 7th turn,
-    in N6, so N6 and N3 would not run (preflight PF-3).
+  - `python evals/realuse/teamrun.py run --cand <CAND> --rows T --cap 1.70 --yes-spend` drives
+    the 4 driven Part T rows. Its session caps are P and P2 0.60 each and five stand-ins
+    (I, O, PL, WA, WB) 0.0999 each, summing to 1.6995 (dry-run offline at 25b641f). P sends 7
+    turns in the T flow, in this order: H14's, H2's answers, the first `go`, T-D2's two, then
+    the second and third `go`s (H3 steps 2 and 3); N6 and N3 send P nothing. That is $0.43 at
+    run 1's measured $0.0609 a turn, $0.49 at $0.07, so the 0.60 cap leaves $0.11 to $0.17.
+    At `--cap 1.20` P got 0.4235 and would stop at its 7th turn, the third `go`, before N6, so
+    N6 and N3 would not run (preflight PF-3). `--cap 1.45` gave P 0.5117, $0.02 over the high
+    end (Reviewer L-2), so the cap is 1.70.
 
   Each row passes or fails as `evals/team-handrun.md` says; a FAIL is a fix prompt, and an
   automated row that cannot run is recorded with its reason.
@@ -306,7 +330,7 @@ Verdict, variance or rule defect:
   - P run: 8 x 0.137 to 0.15 plus stand-ins $0.014 to $0.03, so **$1.11 to $1.23**;
   - T run: 4 x 0.137 to 0.15, so **$0.55 to $0.60**. Part T's rows are unmeasured; the rate
     is Part P's;
-  - in all **$1.66 to $1.83** (estimate from a measured rate), caps **$2.00 + $1.45 = $3.45**.
+  - in all **$1.66 to $1.83** (estimate from a measured rate), caps **$2.00 + $1.70 = $3.70**.
     That replaces B's plan estimate of $2.45 to $3.40, cap $4.00.
 
   Per turn (preflight cross-check, estimate): P1 sends 15 turns in the P run, $0.91 to $1.05 at
@@ -368,7 +392,7 @@ record, "estimate" is neither):
 - **The IMP-07 probe:** $0.15 (estimate), cap $0.20 (unchanged).
 - **Hand-run checks 1 and 4:** $0.10 to $0.30 (estimate, C's), cap $0.30 (part 3.4).
 - **The team rows (d), re-sized:** $1.66 to $1.83 (estimate from teamrun run 1's measured
-  $0.137 a row), caps $2.00 (P) + $1.45 (T) (part 3.7).
+  $0.137 a row), caps $2.00 (P) + $1.70 (T) (part 3.7).
 - **The repeat-send scenario (c):** $0.00, graded from the P run; the fallback run is $0.31 to
   $0.36, cap $0.42, only if the P run stops before its rows (part 3.6).
 - **B's validation run so far:** run 1 cost $0.6084 (measured) of the $1.00 held in the pot;
@@ -422,7 +446,7 @@ the +$1 headroom ($1.92) covers one whole run (the largest CP10 run: review, $1.
 | investigate | 6.16 | 6.92 | 3.10 | 3.82 |
 | hand-run checks | 6.85 | 6.23 | 0.30 | 5.93 |
 | the team rows (d), P run | 6.95 | 6.13 | 2.00 | 4.13 |
-| the team rows (d), T run | 8.06 | 5.02 | 1.45 | 3.57 |
+| the team rows (d), T run | 8.06 | 5.02 | 1.70 | 3.32 |
 | repeat-send (c), graded from the P run | 8.61 | 4.47 | 0.00 | 4.47 |
 | audit (a) | 8.61 | 4.47 | 3.30 | 1.17 |
 | next-plain (tail) | 11.34 | 1.74 | 1.10 | 0.64 |
@@ -464,8 +488,10 @@ the +$1 headroom ($1.92) covers one whole run (the largest CP10 run: review, $1.
 - **audit (part a):** the 3 runs' votes per gated grader, the majority verdicts, and the explain
   notes (or "unexplained (cap)") with their cost.
 - **Line-length (part b):** part 3.5's table for CP11's finals, beside CP10's.
-- **Repeat-send (part c):** teamrun's P-D2i and P-D2iii verdicts and the privacy grep; G1 to G7
-  from B's repeat-send row if one is named at the freeze, else "not run: no repeat-send row".
+- **Repeat-send (part c):** teamrun's P-D2i and P-D2iii verdicts; G1 and G2 for the two repeat
+  requests and G7, from the analyzer over `P1.jsonl`; G3 to G6 from B's repeat-send row if one
+  is named at the freeze, else "not run: no repeat-send row"; the privacy grep over `<work>`,
+  with per-turn text named as not covered.
 - **Team rows (part d):** each automated row PASS, FAIL or not run, with its reason; the human
   rows listed as NOT RUN unless the owner ran them.
 - **P-6 (part e):** the mark count and "short spelling: yes/no"; the 8.3 test run, not skipped.
@@ -519,8 +545,8 @@ the +$1 headroom ($1.92) covers one whole run (the largest CP10 run: review, $1.
   :62 "label hybrids honestly") goes after "Derive the next step". **The ruling: a continuation
   keeps the running prompt's scope.** next-plain's case is right; the design note says plain J.
   It lands after the chain's BU6-19 (J-next.md is serial). CP11's next-plain (the tail's first
-  case) would show its effect, but on $13.08 the tail drops at expected costs (part 5), so CP12
-  shows it.
+  case) shows its effect: at expected costs next-plain runs (part 5). At the high end the whole
+  tail drops, and then CP12 shows it.
 - **BU6-38 (Worker C):** 9de439d on `wip/c-1.6.0`: the 8.3 privacy marks, checked by P-6.
 - **N-1 and N-2 (Worker C, the Reviewer's notes on BU6-35 and BU6-34):** 863621e
   (`card_writer` resolves before lower-casing) and 0dc648e (team-sheet anchored to a table
