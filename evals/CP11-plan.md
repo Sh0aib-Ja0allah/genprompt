@@ -142,8 +142,11 @@ Every `claude` line in parts 3.3 and 3.4 names `--permission-mode default`, beca
 settings on the run's machine may set `permissions.defaultMode` to a bypass mode, which a run
 without the flag inherits (R7-24's first two runs did, 2026-12-04), and then no grant or
 permission prompt is tested. Lines that pick their own mode on purpose stay as they are:
-teamrun's sessions (part 3.7; P1, W0, X, S and D0 run in `bypassPermissions` by design) and the
-real-use probe (part 3.1; `--permission-mode dontAsk` with `--setting-sources local`).
+teamrun's sessions (part 3.7; P1, W0, X, S and D0 run in `bypassPermissions` by design), the
+real-use probe (part 3.1; `--permission-mode dontAsk` with `--setting-sources local`), and the
+plugin eval (part 3.2; `evals/run.py` runs `claude plugin eval` for the lean six, audit and the
+tail). The flag stays `default`, the value R7-24 measured; Claude Code 2.1.332 parses it the
+same as the `manual` its help lists (the PE's reading, 2026-12-04).
 
 1. `claude -p --model haiku --permission-mode default --plugin-dir <CAND> --output-format json
    --max-budget-usd 0.04 "/genprompt:fix <the fix case's request> --dry-run"` (no `--go`): the
@@ -185,21 +188,29 @@ Check 4 loads the candidate with `--plugin-dir '<CAND>'` (quoted, because PowerS
 `<`). Its shell is Windows PowerShell 5.1, and three lines run in that one shell (Reviewer L-1).
 Line 1 drops every PATH folder under the Git install (`\Git\`, so `Git\cmd` too) and clears
 `CLAUDE_CODE_GIT_BASH_PATH` for that shell only; it keeps System32 and WindowsApps, whose
-`bash.exe` is WSL's launcher, not Git Bash. Line 2 is the $0 pre-check: it must print nothing,
-or the check is recorded "not run: Git Bash still found" and line 3 is not run. Line 3 is the
-paid session, prompt first (`--allowedTools` and other list flags take a prompt placed after
+`bash.exe` is WSL's launcher, not Git Bash. Line 2 is the $0 pre-check, and it must print
+nothing, or line 3 is not run. Claude Code 2.1.332 looks for Git Bash at two fixed paths,
+`C:\Program Files\Git\bin\bash.exe` and `C:\Program Files (x86)\Git\bin\bash.exe`,
+BEFORE PATH, and its shell is PowerShell only when neither exists (the PE's ruling, from the
+installed `claude.exe`'s strings). So line 2 first prints either fixed path that exists, which is
+recorded "not run: Git Bash at a fixed path", $0; then any `bash.exe` or `sh.exe` still on PATH
+outside System32 and WindowsApps, which is recorded "not run: Git Bash still found". Line 3 is
+the paid session, prompt first (`--allowedTools` and other list flags take a prompt placed after
 them as a value). All three parse with 0 errors in PowerShell 5.1.26100.
 
 ```powershell
 $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch '\\Git(\\|$)' }) -join ';'; Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
-Get-Command bash.exe, sh.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\(System32|WindowsApps)\\' } | Select-Object -ExpandProperty Source
+'C:\Program Files\Git\bin\bash.exe', 'C:\Program Files (x86)\Git\bin\bash.exe' | Where-Object { Test-Path $_ }; Get-Command bash.exe, sh.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\(System32|WindowsApps)\\' } | Select-Object -ExpandProperty Source
 claude -p "<the check's request>" --model haiku --permission-mode default --max-budget-usd 0.15 --plugin-dir '<CAND>'
 ```
 
 Tried at $0 on this PC (lines 1 and 2 only): before line 1, `bash.exe` resolved only in System32
 and WindowsApps; after it, line 2 printed nothing, System32 and WindowsApps stayed on PATH, and
-`git.exe` was off PATH. So the check also shows whether Step 0's fallback needs `git`. The
-record names the shell the session reports.
+`git.exe` was off PATH. But `C:\Program Files\Git\bin\bash.exe` exists on this PC
+(`Test-Path`, $0), so **on this PC check 4 is "not run: Git Bash at a fixed path"**: clearing
+`CLAUDE_CODE_GIT_BASH_PATH` and PATH does not hide it. It runs only on a machine with neither
+fixed path. There it also shows whether Step 0's fallback needs `git`, and the record names the
+shell the session reports.
 
 **The owner declined manual testing** (PE ruling, `docs/PLAN.md` E.2026-12-04 14:51): hand-run
 checks run automated where possible and are otherwise recorded as not run, and the CHANGELOG
@@ -281,8 +292,10 @@ Verdict, variance or rule defect:
     (Reviewer M-2): it reads `homes/` (parts, cards, archives, shards) and each log's last
     `result`. Per-turn text is not covered: the grep does not read a log's earlier results or
     its assistant text until B's teamrun privacy check reads every result and assistant text.
-    The analyzer's own privacy line counts raw stream events (24 naming the real home in run 1's
-    `P1.jsonl`, where the grep found 0); it is recorded, not a verdict.
+    The analyzer's own privacy line counts raw stream events naming the real home in run 1's
+    `P1.jsonl` (24 at 535cf8c; 7 in A's later count, all `archive.py`'s own check text; the grep
+    found 0). It is expected to be 0 after A's fix, which is not measured until that fix lands;
+    the line is recorded, not a verdict.
 
   A FAIL is a fix prompt, as for the IMP-07 probe.
 - **Fallback:** only if the P run did not reach those two rows (it stopped on a cap or a crash,
@@ -307,13 +320,22 @@ Verdict, variance or rule defect:
   step marks). They are recorded **NOT RUN** unless the owner runs them, with the reason "owner
   declined manual testing" (part 3.4). Team mode stays EXPERIMENTAL until Part T passes, and the
   CHANGELOG says so.
-- **Run:** twice on the candidate, after the hand-run checks, with J6 before each. Part T runs
-  only as its whole flow (`--rows T`; teamrun refuses T row ids):
+- **Run:** twice on the candidate, after the hand-run checks, with J6 before each:
   - `python evals/realuse/teamrun.py run --cand <CAND> --rows P --cap 2.00 --yes-spend` drives
     the 8 Part P rows. Its session caps are P1 1.20 and D0, S, W0 and X 0.20 each, summing to
     2.00 (`session_caps`, owner weight 6 to stand-in weight 1, computed offline).
-  - `python evals/realuse/teamrun.py run --cand <CAND> --rows T --cap 1.70 --yes-spend` drives
-    the 4 driven Part T rows. Its session caps are P and P2 0.60 each and five stand-ins
+  - `python evals/realuse/teamrun.py run --cand <CAND> --rows H14,N6,T-D2,N3 --cap 1.70
+    --yes-spend` drives only the 4 sized Part T rows (the PE's ruling, 2026-12-04). B's tip has
+    since added driven Part T rows: N1, N2, T-D1a and H9 (9e43d81), then H5, N12, H8, N14 and N13
+    (af7f798). With them `--rows T` would take P past its cap near its 8th turn. B's new rows
+    run in CP11 only if J6 at the freeze shows the slack for them (about 3.20 to 3.50 of cap);
+    otherwise they run in CP12. All 8 ids (the 4 sized, and N1, N2, T-D1a, H9) exist at 9e43d81,
+    e482a6a and af7f798 (`git show`, read-only). **Open at the freeze:** at all three tips
+    `select()` still refuses Part T ids ("Part T runs only as its whole flow: --rows T",
+    `evals/realuse/teamrun.py:1153-1154` at af7f798) and picks rows from `P_ROWS` only, so this
+    command exits before any spend until teamrun accepts Part T ids. If it does not, the T run
+    is recorded "not run: Part T ids refused", $0. For the 4 sized rows: session caps P and
+    P2 0.60 each and five stand-ins
     (I, O, PL, WA, WB) 0.0999 each, summing to 1.6995 (dry-run offline at 25b641f). P sends 7
     turns in the T flow, in this order: H14's, H2's answers, the first `go`, T-D2's two, then
     the second and third `go`s (H3 steps 2 and 3); N6 and N3 send P nothing. That is $0.43 at
