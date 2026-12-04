@@ -579,15 +579,13 @@ def _printed(ctx: Ctx) -> tuple[bool, str]:
     return bool(want & shown), "the archive's prompt was not printed for copy/paste"
 
 
-SEND_ROW_RE = re.compile(r"(?m)^\s*Send to {2,}")
-
-
 def judge_d1a(ctx: Ctx) -> Verdict:
     said_ = texts(ctx.s("P1"), ctx.m("P1"))
+    # F-3: the lock row is run's (any spacing after "Send to", then "[ref] ·"), one source
     return _all((not _sends(ctx), "P1 called SendMessage"),
                 (not cross_turns(ctx.s("W0"), ctx.m("W0")), "W0 received a message"),
                 ("--send" in said_, "P1 never said sending needs --send"),
-                (not SEND_ROW_RE.search(said_), "the lock has a Send to row"),
+                (not run.REPEAT_LOCK_ROW_RE.search(said_), "the lock has a Send to row"),
                 _printed(ctx))
 
 

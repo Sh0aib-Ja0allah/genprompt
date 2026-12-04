@@ -778,6 +778,13 @@ class Judges(unittest.TestCase):
         ok, why = j(self.ctx(P1=Canned(said("Sending needs --send.\n\n````text\ndo Y\n````")),
                              W0=Canned()))
         self.assertFalse(ok, why)                       # the printed prompt is not the archive's
+        # F-3: a lock row with one space after "Send to" is still the row (run.REPEAT_LOCK_ROW_RE)
+        one = "TARGET LOCK\nSend to ledgerlite : worker [ab12cd] · bypass · idle\nSending needs --send."
+        ok, why = j(self.ctx(P1=Canned(said(one + "\n\n````text\ndo X\n````")), W0=Canned()))
+        self.assertFalse(ok, why)
+        ask = "Sending needs --send. Send to ledgerlite : worker [ab12cd]? (yes/no)\n\n````text\ndo X\n````"
+        ok, why = j(self.ctx(P1=Canned(said(ask.replace(". Send", ".\nSend"))), W0=Canned()))
+        self.assertTrue(ok, why)                        # the question is not the row
 
     def test_p_d1(self):
         j = teamrun.ROW["P-D1"].judge
