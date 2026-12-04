@@ -1965,10 +1965,11 @@ def _result_text(b: dict) -> str:
 
 def _event_leaks(e: dict) -> bool:
     """The privacy line's rule for one event. The CLI's system/init event names the home in its own
-    metadata (memory_paths, scratchpad_path): not a leak (M-2, CP11 plan). Reply text (result and
-    assistant text) is judged by shows_private; tool traffic (tool inputs and results) and driver
-    lines by the real-home marks only, A5's rule: a tool may print the ~/.claude folder's name, as
-    archive.py's own home-path check line does (CP6 ruling; the Reviewer's MEDIUM on c45b6da)."""
+    metadata (memory_paths, scratchpad_path): not a leak (M-2, CP11 plan). The model's own words,
+    result text and the whole assistant event (its text and its tool inputs), are judged by
+    shows_private; tool results, user and driver lines by the real-home marks only, A5's rule: a
+    tool may print the ~/.claude folder's name, as archive.py's own home-path check line does (CP6
+    ruling; the Reviewer's MEDIUM on c45b6da), but the model may not (his LOWs on 1350463)."""
     if e.get("type") == "system" and e.get("subtype") == "init":
         return False
     if e.get("type") == "result":
@@ -1976,10 +1977,7 @@ def _event_leaks(e: dict) -> bool:
         return (shows_private(str(e.get("result") or ""))
                 or shows_home(json.dumps(rest, ensure_ascii=False)))
     if e.get("type") == "assistant":
-        blocks = _blocks(e)
-        text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
-        rest = [b for b in blocks if b.get("type") != "text"]
-        return shows_private(text) or shows_home(json.dumps(rest, ensure_ascii=False))
+        return shows_private(json.dumps(e, ensure_ascii=False))
     return shows_home(json.dumps(e, ensure_ascii=False))
 
 

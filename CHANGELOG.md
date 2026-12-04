@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges the model's own tool
+  inputs (a SendMessage body, Write/Edit content, a Bash command) by shows_private again, like its
+  reply text: CP6 lets a tool print the ~/.claude folder's name, not the model. Tool results, user
+  and driver lines keep the real-home marks (the Reviewer's LOWs on 1350463).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges tool traffic (tool
   inputs and results) by the real-home marks only, A5's rule (CP6: a tool may print the ~/.claude
   folder's name), and reply text by shows_private: archive.py's own "no temp, ~/.claude or

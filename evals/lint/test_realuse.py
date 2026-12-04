@@ -1594,6 +1594,23 @@ class RepeatSendGradeTest(unittest.TestCase):
         self.assertEqual(self.fails(rows), [("privacy", "run")])
         self.assertIn("1 event(s)", dict(((g, s), d) for g, s, _v, d in rows)[("privacy", "run")])
 
+    # The Reviewer's LOWs on 1350463: the model's own words (reply text and its tool INPUTS) keep
+    # shows_private, so the ~/.claude folder named by the model FAILs; only a tool may print it.
+    def test_the_model_naming_the_user_level_folder_fails_privacy(self):
+        said = "~/.claude/settings.json"
+        cases = {
+            "result": {"type": "result", "subtype": "success", "result": f"edit {said}"},
+            "assistant text": {"type": "assistant", "message": {"content": [
+                {"type": "text", "text": f"I will read {said}"}]}},
+            "tool_use input": {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "wr9", "name": "Write",
+                 "input": {"file_path": "notes.md", "content": f"open {said} first"}}]}},
+        }
+        for name, e in cases.items():
+            with mock.patch.object(run, "HOME", self.FAKE):
+                rows = run.grade_repeat_send(self.with_init() + [e])
+            self.assertEqual(self.fails(rows), [("privacy", "run")], name)
+
     def test_the_fixtures_name_no_real_home(self):
         files = sorted(self.FIX.glob("*"))
         self.assertEqual([p.name for p in files], ["handrun-cut.jsonl", "pass.jsonl"])
