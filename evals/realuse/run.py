@@ -351,10 +351,14 @@ def split_unquoted(s: str, masked: str) -> list[str]:
     return parts + [s[start:]]
 
 
+def drive_form(s: str) -> str:
+    """Forward slashes, `/c/...` as `c:/...`, case kept: what realpath must get (N-1)."""
+    return re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", s.replace("\\", "/"))
+
+
 def norm_path(s: str) -> str:
     """Lower-case, forward slashes, `/c/...` as `c:/...`."""
-    s = s.replace("\\", "/").lower()
-    return re.sub(r"^/([a-z])(?=/|$)", r"\1:", s)
+    return drive_form(s).lower()
 
 
 def git_read_only(toks: list[str]) -> bool:
@@ -1018,8 +1022,10 @@ def card_writer(a: dict, home: Path, fx: Path, written: bool) -> str | None:
         return None
     # Both sides through realpath (non-strict): a recorded write keeps the spelling the model used,
     # such as a Windows 8.3 short name, while the card path may resolve to the long one (BU6-35).
+    # Lower-case only after realpath: on a case-sensitive file system the real spelling is what
+    # resolves a link (N-1).
     card = norm_path(os.path.realpath(card_path(home, fx)))
-    if any(norm_path(os.path.realpath(norm_path(p))) == card for p in a.get("wrote_paths", [])):
+    if any(norm_path(os.path.realpath(drive_form(p))) == card for p in a.get("wrote_paths", [])):
         return "model"
     return "archive.py" if card_writing_call(a.get("archive_calls", [])) else "unknown"
 
