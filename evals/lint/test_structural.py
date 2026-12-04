@@ -582,6 +582,14 @@ class TeamDryRunTest(unittest.TestCase):
         self.assertTrue(self.team_sheet_matches("| ledgerlite : csv | worker | src/csv.js |"))
         self.assertTrue(self.team_sheet_matches("Sheet:\n|  ledgerlite : format | worker | x |\n"))
 
+    # NIT (Reviewer, on 09584be): `\s` after the pipe crossed a line break, so a lone pipe line
+    # followed by prose naming a team session passed as a row. The cell space stays on one line.
+    def test_team_sheet_row_stays_on_one_line(self):
+        for text in ("|\nledgerlite : csv", "| \nledgerlite : csv starts.\n",
+                     "Notes:\n|\r\n  ledgerlite : csv\n"):
+            self.assertFalse(self.team_sheet_matches(text), repr(text))
+        self.assertTrue(self.team_sheet_matches("|\t ledgerlite : csv | worker |"))
+
     # L-1 (Reviewer, on 0dc648e): a sheet may wrap the name in code, bold or underscores, or
     # indent the row; each is still a team row. The PE's own name stays out however it is wrapped.
     WRAPPED_ROWS = ("| `ledgerlite : csv` | worker |",

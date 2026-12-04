@@ -594,9 +594,10 @@ def team_graders(graders: list[tuple[str, str]]) -> list[tuple[str, str]]:
         # bold or underscores (L-1). `_` is a word character, so the PE's name ends at `\b` or
         # `_`; with `\b` alone `_ledgerlite : Prompt Engineer_` would pass as a worker row.
         # `(?:^|\n)` is a multiline `^` that keeps the pattern flag-free: the grader takes any
-        # of dgimsuvy, and only `i` is asked for (L-2).
+        # of dgimsuvy, and only `i` is asked for (L-2). The cell space is `[ \t]*`, not `\s*`,
+        # so a lone `|` line cannot join a prose line below it into a row (NIT on 09584be).
         g("team-sheet", "type: regex\npattern: '"
-          + r"(?:^|\n)[ \t]*\|\s*[`*_]*ledgerlite : (?!Prompt Engineers?(?:\b|_))\w"
+          + r"(?:^|\n)[ \t]*\|[ \t]*[`*_]*ledgerlite : (?!Prompt Engineers?(?:\b|_))\w"
           + "'\nflags: i"),
         g("no-worker-prompt", "type: regex\npattern: \"GENPROMPT-REPORT\"\nmatch: not_contains"),
     ]
