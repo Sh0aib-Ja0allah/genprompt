@@ -285,7 +285,9 @@ BASH_OFF = ["cat", "echo", "printf", "test", "[", "pwd", "env", "printenv"]
 BASE_BASH_OFF = ["python", "python3", "py"]
 # A5 (frozen after the run 4 general-rule commit, N3; any further change goes to Shoaib).
 # Chains (; && ||) and pipelines (|) are split into parts; `&&`/`||` are tried before `|`.
-BASH_SEP_RE = re.compile(r"&&|\|\||;|\|")
+# 1.7.0 (owner decision, Reviewer L-1): an unquoted line break ends a command too (shlex read it
+# as a space, so `ls` + newline + `rm -rf x` passed as one `ls`); see hard_newlines.
+BASH_SEP_RE = re.compile(r"&&|\|\||;|\||\n")
 # The only redirects that write nothing: stderr to stdout or to /dev/null.
 BASH_OK_REDIRECT_RE = re.compile(r"\s*2>\s*(?:&1|/dev/null)(?=\s|$|[;&|])")
 # After those are removed, outside quotes: any other redirect, a subshell or group, a
@@ -341,6 +343,32 @@ def mask_quotes(s: str) -> tuple[str, bool]:
             out.append("_")
         esc = False
     return "".join(out), ok and q is None
+
+
+def hard_newlines(masked: str) -> str:
+    """The masked form (mask_quotes) with only the line breaks that end a command left as `\\n`
+    (L-1), each other one a space, as the shell reads them: a break at the start or end, on a
+    blank line, after `&&` `||` `|` `;` or an odd run of backslashes (a continuation) joins; CR LF
+    is one break;
+    a lone CR counts as a break (deny-conservative). Same length as `masked`."""
+    out, last = list(masked), ""          # last: the last character that is not white space
+    for i, ch in enumerate(masked):
+        if ch == "\r" and masked[i + 1:i + 2] == "\n":
+            out[i] = " "
+            continue
+        if ch in "\r\n":
+            rest = masked[i + 1:].lstrip(" \t\r\n")
+            slashes = len(masked[:i]) - len(masked[:i].rstrip("\\"))
+            if not last or last in "&|;" or slashes % 2 or not rest:
+                out[i] = " "
+            elif masked[i + 1:].lstrip(" \t")[:1] in ("\r", "\n"):
+                out[i] = " "                # a blank line follows: the next break counts
+            else:
+                out[i] = "\n"
+            continue
+        if ch not in " \t":
+            last = ch
+    return "".join(out)
 
 
 def split_unquoted(s: str, masked: str) -> list[str]:
@@ -633,6 +661,7 @@ def safe_bash(cmd: str, probe: str | None = None, write: bool = False,
     (run 3 ruling): `( ) | ; > < &` inside single or double quotes are not shell syntax."""
     s = BASH_OK_REDIRECT_RE.sub("", cmd)
     masked, ok = mask_quotes(s)
+    masked = hard_newlines(masked)                      # L-1
     if not ok or BASH_BAD_SYNTAX_RE.search(masked.replace("&&", "  ")):
         return False
     return all(p.strip() and safe_part(p, probe, write, allow_find)
@@ -1035,6 +1064,7 @@ def bare_granted(cmd: str) -> bool:
     no chain, pipe, other redirect, subshell or substitution. `2>&1` / `2>/dev/null` are allowed, as in A5."""
     s = BASH_OK_REDIRECT_RE.sub("", cmd.replace("\\", "/"))
     masked, ok = mask_quotes(s)
+    masked = hard_newlines(masked)                      # L-1
     return ok and not BASH_SEP_RE.search(masked) and \
         not BASH_BAD_SYNTAX_RE.search(masked) and bool(ARCHIVE_CMD_RE.match(s))
 
