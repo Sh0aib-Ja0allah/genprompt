@@ -17,6 +17,9 @@
   - `Branch` / `HEAD` → what to verify with git below. `Gates` → the numbers to label.
   - `Status`: `done` → the next step; `partial` → say which checkpoints landed and resume the rest;
     `blocked` → rulings on the blocker (`J+E`) or a §4.26 closeout.
+  - Rework (the report shows `partial` or `no`, a red gate, or a WHEN STUCK stop): add one general,
+    repo-free `rule` to the parts, and print `Lesson: <rule>. Save it: /genprompt:learn <rule>`
+    after the prompt.
   - No header (older workers, hand-pasted reports): fall back to the free-form report, and say so in
     the grounding notes.
   - The fields are claims, verified by artifact, never by trust. If `Branch`, `HEAD` or
@@ -33,21 +36,30 @@
   what the worker says it finished, deferred or hit. Ask only about a fork that cannot be derived
   and matters.
 - A continuation keeps the running prompt's scope. A defect found outside it, even one the next
-  step depends on, goes in §4.16 corrections or an Interpretations line that asks the user, not
-  into the prompt as new work, unless the user or the running prompt asked for it.
+  step depends on, goes in an Interpretations line that asks the user, not into the prompt as new
+  work, unless the user or the running prompt asked for it.
 - **Verify the report by reading, never by running:**
   - `git log --oneline -10` and `git status --porcelain -uall`
   - `git diff --stat <prev>..HEAD`
   - the changed files, and the test files (count the test functions if the numbers matter)
 
   Label every number `verified by artifact (<what>)` or `reported, not confirmed`.
+- Check the report body item by item, by reading:
+  - commits: `git log --oneline <base>..HEAD` prints the same SHAs, with `<base>` from the prompt;
+  - files: `git diff --stat <base>..HEAD` and `git status --porcelain -uall` match the list;
+  - gates: a test count against `git grep -c` on the test files at HEAD; a summary line is
+    `reported, not confirmed`, because gates run only in the worker;
+  - each DON'T: the diff touches no OUT path and no file the prompt froze;
+  - what was not done, the questions and the suggested next step are claims: carry each question
+    and its recommendation to the user, and derive the next step yourself.
 - Confirm the previous instruction actually landed. Check the branch, not the report. An
   amendment that was never pasted is the most expensive failure on record.
 - If the report shows the previous prompt was wrong, lead with §4.16 corrections.
 - Nothing left? If the verified state shows the work is done, or blocked only on the user,
   emit a §4.26 closeout and a status row (§10). Do not force a prompt.
-- Prefer the thorough option within that scope (a whole-surface review over a scoped one, a
-  root-cause fix over a patch, clean multi-commit history), and still surface the trade-off.
+- Prefer the thorough option within the running prompt's scope (a whole-surface review over a
+  scoped one, a root-cause fix over a patch, clean multi-commit history), and still surface the
+  trade-off.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 

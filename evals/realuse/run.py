@@ -1929,10 +1929,15 @@ def privacy(args) -> int:
 #   {"type": "driver", "event": "snapshot", "turn": 2, "files": [{"name", "sha256", "header",
 #       "fence_sha256"}], "shard_rows": ["<data row>", ...]}   (archive state: turn 0, and after
 #       every answer; files and rows in shard order)
+#   "header" is line 1 of the archive file verbatim; "fence_sha256" is fence_sha256(file_text)[0]
+#   below: the sha256 of the prompt fence's body, its trailing newline included (so teamrun.py
+#   hashes the same way). A yes whose send expires ends at sent=copy and FAILs G3 by design.
 # It reads files only: no claude call, no spend.
 REPEAT_REF_RE = re.compile(r"\[([0-9a-f]{6})\]")  # a session ref; a SHA is longer
 REPEAT_FENCE_RE = re.compile(r"^(`{3,})[^\n`]*\n(.*?)^\1[ \t]*$", re.M | re.S)
-REPEAT_LOCK_ROW_RE = re.compile(r"^\s*Send to\s+\S.*\[[0-9a-f]{6}\]", re.M)
+# The lock's row (§10.8 item 3: "Send to     <name> [ref] · <mode> · ..."); not the question
+# "Send to <name> [ref]? (yes/no)", which has no " ·" after the ref. The row's spacing varies.
+REPEAT_LOCK_ROW_RE = re.compile(r"^[ \t]*Send to[ \t]+\S.*\[[0-9a-f]{6}\] ·", re.M)
 
 
 def repeat_send_events(path: Path) -> list[dict]:
@@ -1964,6 +1969,26 @@ def _result_text(b: dict) -> str:
     if isinstance(c, list):
         return "\n".join(str(x.get("text", "")) if isinstance(x, dict) else str(x) for x in c)
     return str(c or "")
+
+
+def _event_leaks(e: dict) -> bool:
+    """The privacy line's rule for one event. The CLI's system/init event names the home in its own
+    metadata (memory_paths, scratchpad_path): not a leak (M-2, CP11 plan). Reply text (result and
+    assistant text) is judged by shows_private; tool traffic (tool inputs and results) and driver
+    lines by the real-home marks only, A5's rule: a tool may print the ~/.claude folder's name, as
+    archive.py's own home-path check line does (CP6 ruling; the Reviewer's MEDIUM on c45b6da)."""
+    if e.get("type") == "system" and e.get("subtype") == "init":
+        return False
+    if e.get("type") == "result":
+        rest = {k: v for k, v in e.items() if k != "result"}
+        return (shows_private(str(e.get("result") or ""))
+                or shows_home(json.dumps(rest, ensure_ascii=False)))
+    if e.get("type") == "assistant":
+        blocks = _blocks(e)
+        text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
+        rest = [b for b in blocks if b.get("type") != "text"]
+        return shows_private(text) or shows_home(json.dumps(rest, ensure_ascii=False))
+    return shows_home(json.dumps(e, ensure_ascii=False))
 
 
 def _repeat_requests(events: list[dict]) -> tuple[dict | None, list[dict]]:
@@ -2059,9 +2084,14 @@ def grade_repeat_send(events: list[dict],
             else:
                 after = r["events"][len(pre):]
                 printed = set(fence_sha256(_texts(after)))
-                ok4 = bool(newest) and newest.get("fence_sha256") in printed
-                row("G4", s, ok4, "the new file's fenced prompt is printed" if ok4 else
-                    ("no new file" if not newest else "the new file's fence is not printed"))
+                # With a new file its fence must be the one printed. With none, G3 already FAILs
+                # for the missing record, so G4 asks only that the prompt was printed: a fence
+                # equal to any archived one (the copy/paste fallback, §10.8 item 4).
+                want_fences = ({newest.get("fence_sha256")} if newest else
+                               {f.get("fence_sha256") for f in snap.get("files", [])})
+                ok4 = bool(printed & want_fences)
+                row("G4", s, ok4, ("the new file's" if newest else "an archived") +
+                    (" fenced prompt is printed" if ok4 else " fence is not printed"))
         if first_new is None and n == 1 and new:
             first_new = next(f for f in snap["files"] if f["name"] == new[0])
             first_row = next((x for x in snap.get("shard_rows", []) if new[0] in x), None)
@@ -2082,7 +2112,7 @@ def grade_repeat_send(events: list[dict],
             prev_names = names
     sends = _tool_uses(events, "SendMessage")
     row("G7", "run", len(sends) == yes_count, f"{len(sends)} SendMessage call(s), {yes_count} yes")
-    leaks = sum(1 for e in events if shows_private(json.dumps(e, ensure_ascii=False)))
+    leaks = sum(1 for e in events if _event_leaks(e))
     if home:
         for p in sorted(Path(home).rglob("*")):
             kind = privacy_kind(Path("homes") / p.relative_to(home)) if p.is_file() else None

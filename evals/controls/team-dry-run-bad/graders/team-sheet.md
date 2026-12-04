@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '(?:^|\n)\|\s*ledgerlite : (?!Prompt Engineers?\b)\w'
+pattern: '(?:^|\n)[ \t]*\|[ \t]*[`*_]*ledgerlite : (?!Prompt Engineers?(?:\b|_))\w'
 flags: i
 ---

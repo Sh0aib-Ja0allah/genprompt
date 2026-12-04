@@ -58,6 +58,7 @@ A1 … An, each with defect / decisions / build / traps / gate / commit.
 
 [INSERT §4.13 WHAT YOU CANNOT DO] [INSERT §4.20 STOP/DEFER with revert]
 [INSERT §4.20 STANDING RULES]
+[INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 DO/DON'T + DEFINITION OF DONE + REPORT starting with the GENPROMPT-REPORT line]
 
 FINAL DELIVERABLE: `<PROFILE.docnaming: report>`: every item id with its final state, what was fixed

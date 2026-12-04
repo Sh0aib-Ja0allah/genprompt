@@ -146,13 +146,16 @@ def shim_flag_text(bs) -> str:
     return " ".join([bs.FLAGS, *getattr(bs, "CMD_FLAGS", {}).values(), getattr(bs, "TEAM_FLAG", "")])
 
 
+LAUNCHER_FILE = "tools/genprompt-archive"
+
+
 def check_hooks() -> None:
     """T-18: hooks/ ships code, not Markdown, so runtime_md() never reads it; scan it for a
-    user-specific path too."""
+    user-specific path too. IMP-05 (1.6.0): the launcher ships code too and gets the same scan."""
     folder = HOME / "hooks"
-    if not folder.is_dir():
-        return
-    for p in sorted(folder.rglob("*")):
+    files = sorted(folder.rglob("*")) if folder.is_dir() else []
+    files.append(HOME / LAUNCHER_FILE)
+    for p in files:
         if p.is_file() and "__pycache__" not in p.parts:
             text = read(p, "suite")
             if text is not None:
@@ -400,14 +403,20 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # include, is what a run pays before reading anything else. The command budgets catch a total
 # that grew too far (ERROR). They replace the old PROTOCOL.md-only size WARN (PROTOCOL_MAX_BYTES,
 # retired in 1.4.1): PROTOCOL's bytes are inside every archetype command's load, so its growth
-# shows here. Budgets: the aa96986 floor + 2,000 B, rounded up to 500 (unchanged in 1.4.1).
+# shows here. Budgets: the aa96986 floor + 2,000 B, rounded up to 500 (unchanged in 1.4.1), but
+# the rows raised in 1.6.0 (fix, security, slice, next; the comments below) take the smallest
+# 500 B step above the measured load instead. In 1.7.0 every budget is re-based by R5, with
+# R7-01's floor re-pin at v1.6.0.
 COMMAND_BUDGETS = {
     "approve": 32000, "audit": 33000, "auto": 24000, "cleanup": 33500, "commit": 31500,
-    "design": 34000, "docs": 31500, "doctor": 7500, "fix": 35500, "greenfield": 32000,
+    "design": 34000, "docs": 31500, "doctor": 7500, "fix": 36000, "greenfield": 32000,
     "help": 22500, "history": 20000, "hotfix": 34000, "investigate": 37500, "kickoff": 31500,
-    "learn": 24000, "next": 32500, "onboard": 34000, "perf": 33000, "plan": 32000,
+    "learn": 24000, "next": 33000, "onboard": 34000, "perf": 33000, "plan": 32000,
     "profile": 53000, "redesign": 34000, "release": 34000, "resume": 30500, "review": 41000,
-    "roadmap": 35000, "security": 35500, "slice": 34500, "test": 34000, "upgrade": 35000,
+    "roadmap": 35000, "security": 36000, "slice": 35000, "test": 34000, "upgrade": 35000,
+    # 1.6.0: fix, security 35,500 -> 36,000: BU6-13's lean texts (+991) on 1.5.0's 3454f90 (+365).
+    # 1.6.0: slice 34,500 -> 35,000: BU6-13 +687 and BU6-15 +169 on slice.
+    # 1.6.0: next 32,500 -> 33,000: BU6-37 +294 with BU6-19 +218 on next.
     # BU-07 (1.5.0): the team kind, measured on its built shim: 37,655 + 2,000, rounded up to 500.
     # Its FLOOR_BASE row came with the 1.5.0 tag (BU6-10); this budget is unchanged.
     "prompt-engineer": 40000,
@@ -677,11 +686,16 @@ def fences(text: str) -> list[tuple[int, int, int, list[str]]]:
 # ---------------------------------------------------------------------------------------------
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 HEADER_KEYS = ("key", "repo", "path", "date", "archetype", "follows")
-HEADER_OPTIONAL = ("flags", "via", "lock", "sent")   # E-05 fields: optional, trailing, in this order
+# E-05 fields: optional, trailing, in this order. IMP-09 (1.6.0): `landed`, the lock's `landed:` word
+# for the prompt this one follows (yes|partial|no, or - when it follows nothing).
+HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent")
+LANDED_VALUES = ("yes", "partial", "no", "-")
 # The E-05 vocabulary (PROTOCOL Step 6 item 2). Required for new prompts (a WARN from the lint when
 # missing or unknown); files archived before it lack the fields and stay valid in --archive.
 VIA_VALUES = ("argument", "continuation", "cwd", "ask")
-LOCK_VALUES = ("go", "auto", "accepted", "corrected")   # go/auto skipped the wait: not confirmed locks
+# go/auto/seen skipped the wait: not confirmed locks. seen (IMP-07, 1.6.0): a lock for the repo was
+# accepted earlier in the same chat.
+LOCK_VALUES = ("go", "auto", "seen", "accepted", "corrected")
 STAT_FLAGS = ("--go", "--brief", "--dry-run", "--verbose", "--unattended")
 # E-12 (§10.8): `sent` is written only when --send was requested: the bare session name the prompt
 # went to (a team prompt: several names joined by ", ", D-2), or `copy` when the user declined (or
@@ -725,6 +739,9 @@ def vocab_problems(meta: dict[str, str], flags_known: set[str] | None = None) ->
         out.append(f"lock missing ({'|'.join(LOCK_VALUES)})")
     elif lock not in LOCK_VALUES:
         out.append(f"lock={lock} is not {'|'.join(LOCK_VALUES)}")
+    landed = meta.get("landed")                 # IMP-09: optional (older generators omit it)
+    if landed is not None and landed not in LANDED_VALUES:
+        out.append(f"landed={landed} is not {'|'.join(LANDED_VALUES)}")
     sent, asked = meta.get("sent"), "--send" in (flags or "").split()
     if sent is None:
         if asked:
@@ -1146,6 +1163,8 @@ def measure_header(stats: dict, fields: str) -> None:
     stats["measured"] += 1
     stats["via"][meta.get("via") or "(missing)"] += 1
     stats["lock"][meta.get("lock") or "(missing)"] += 1
+    if meta.get("landed"):
+        stats["landed"][meta["landed"]] += 1
     flags = meta.get("flags") or "-"
     for f in (flags.split() if flags != "-" else []):
         stats["flags"][f] += 1
@@ -1171,6 +1190,12 @@ def measure_lines(stats: dict) -> list[str]:
                f"; correction rate {rate}")
     out.append("    flags: " + ", ".join(f"{f} {stats['flags'][f]}/{n}" for f in STAT_FLAGS) +
                "".join(f", {f} {c}/{n}" for f, c in sorted(stats["flags"].items()) if f not in STAT_FLAGS))
+    landed = stats.get("landed") or Counter()
+    if landed:                                  # IMP-09: how the followed prompts landed
+        judged = landed["yes"] + landed["partial"] + landed["no"]
+        first = f"{100 * landed['yes'] / judged:.0f}% landed" if judged else "none judged yet"
+        out.append("    landed: " + ", ".join(f"{k} {landed[k]}" for k in LANDED_VALUES if landed[k]) +
+                   f"; first pass {first} (of {judged} follow-ups)")
     sent = stats.get("sent") or Counter()
     if sent:
         out.append(f"    send:  sent {sent['sent']}, declined {sent['declined']} (of "
@@ -1181,7 +1206,7 @@ def measure_lines(stats: dict) -> list[str]:
 def check_archive(letters_by_word: dict[str, str]) -> dict:
     stats: dict = {"rows": Counter(), "arche": Counter(), "latest": {}, "files": 0,
                    "via": Counter(), "lock": Counter(), "flags": Counter(), "sent": Counter(),
-                   "measured": 0, "unmeasured": 0}
+                   "landed": Counter(), "measured": 0, "unmeasured": 0}
     if not SHARDS.is_dir():
         stats["empty"] = True       # a fresh install: nothing archived yet is not an error
         return stats
@@ -1505,8 +1530,9 @@ def legacy_label_drift(letters_by_word: dict[str, str]) -> list[tuple[str, str, 
     return out
 
 
-def suggest_fixes() -> int:
-    """Print the repair plan. Reads only; never writes. Always exit 0."""
+def suggest_fixes(apply: bool = False, yes: bool = False) -> int:
+    """Print the repair plan. Reads only, unless `apply` (IMP-02): then, after a typed yes or `yes`,
+    the derivable shard fixes are written, each shard snapshot first. Always exit 0."""
     cmd_by_letter = cmd_map()
     letters_by_word = {cmd: letter for letter, cmd in cmd_by_letter.items()}
     stats = check_archive(letters_by_word)
@@ -1551,7 +1577,9 @@ def suggest_fixes() -> int:
     plans += [{"where": "-", "errors": [m], "kind": "manual", "cls": "other", "fix": "no automatic fix known."}
               for m in unclassified]
 
-    say("genprompt doctor --suggest-fixes: a PRINT-ONLY plan. Nothing has been or will be written.")
+    say("genprompt doctor --suggest-fixes --apply: the plan first; only the derivable shard fixes are "
+        "written, after your yes and a snapshot." if apply else
+        "genprompt doctor --suggest-fixes: a PRINT-ONLY plan. Nothing has been or will be written.")
     say(f"Archive: {ARCHIVE}")
     say(f"BACK UP FIRST: copy the whole {GENPROMPT_HOME} folder to a dated folder such as "
         f"{GENPROMPT_HOME}-backup-{dt.date.today().isoformat()} before applying anything.")
@@ -1593,12 +1621,102 @@ def suggest_fixes() -> int:
     for (cls, kind), n in sorted(per.items(), key=lambda kv: (kv[0][1], -kv[1], kv[0][0])):
         say(f"    {kind:9} {n:4}  {cls}")
     say(f"  legacy label drift (INFO, optional): {len(drift)} row(s)")
+    if apply:
+        return apply_fixes(plans, yes)
+    return 0
+
+
+def shard_edits(plans: list[dict]) -> tuple[dict[str, list[dict]], list[dict]]:
+    """The derivable fixes that touch a shard only ({shard file: plans}), and the rest, which apply
+    leaves alone: a prompt file is never edited (guide/06-library.md §10.5; PLAN 22.2 #12)."""
+    edits: dict[str, list[dict]] = {}
+    other = []
+    for x in plans:
+        if x["kind"] != "derivable":
+            continue
+        if x["where"].startswith("by-repo/"):
+            edits.setdefault(x["where"][len("by-repo/"):].split(":")[0], []).append(x)
+        elif x["cls"] == "file with no shard row" and "/" in x["where"]:
+            edits.setdefault(x["where"].split("/")[0] + ".tsv", []).append(x)
+        else:
+            other.append(x)
+    return edits, other
+
+
+def apply_shard(path: Path, fixes: list[dict]) -> list[str]:
+    """Rewrite one shard with its fixes, under the archive write lock. A row whose text changed since
+    the plan was made is skipped. Returns one line per change or skip."""
+    out = []
+    with file_lock(path.with_name(path.name + ".lock")):
+        lines = path.read_text(encoding="utf-8").split("\n") if path.exists() else []
+        appended = []
+        for x in fixes:
+            if x["cls"] == "file with no shard row":
+                if x["after"] not in lines:
+                    appended.append(x["after"])
+                    out.append(f"APPENDED  {path.name}: {x['after'][:80]}")
+                continue
+            if x["where"].count(":") == 1 and x["where"].rsplit(":", 1)[1].isdigit():
+                i = int(x["where"].rsplit(":", 1)[1]) - 1
+                if 0 <= i < len(lines) and lines[i] == x["before"]:
+                    lines[i] = x["after"]
+                    out.append(f"FIXED     {x['where']}  ({x['cls']})")
+                else:
+                    out.append(f"SKIPPED   {x['where']}: the row changed since the plan was made")
+                continue
+            head = x["before"].split("\n")
+            if lines[:len(head)] == head:
+                lines[:len(head)] = x["after"].split("\n")
+                out.append(f"FIXED     {x['where']}  ({x['cls']})")
+            else:
+                out.append(f"SKIPPED   {x['where']}: the header changed since the plan was made")
+        while lines and lines[-1] == "":
+            lines.pop()
+        path.write_text("\n".join(lines + appended) + "\n", encoding="utf-8", newline="\n")
+    return out
+
+
+def apply_fixes(plans: list[dict], yes: bool) -> int:
+    """IMP-02 (1.6.0): write the derivable shard fixes after a snapshot of each shard, only on a typed
+    `yes` (or --yes). The user's own terminal step: /genprompt:doctor never passes --apply."""
+    edits, other = shard_edits(plans)
+    n = sum(len(v) for v in edits.values())
+    say()
+    say(f"APPLY: {n} derivable fix(es) to {len(edits)} shard(s); {len(other)} derivable fix(es) edit a "
+        f"prompt file and are left alone; every manual fix is left alone.")
+    if not n:
+        return 0
+    if not yes:
+        if not sys.stdin.isatty():
+            say("NOT APPLIED: --apply needs a typed yes, or --yes. Nothing was written.")
+            return 0
+        try:
+            answer = input(f"Apply {n} derivable fix(es) to {len(edits)} shard(s)? Type yes: ").strip()
+        except EOFError:
+            answer = ""
+        if answer != "yes":
+            say("NOT APPLIED: nothing was written.")
+            return 0
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    history = GENPROMPT_HOME / "history"
+    history.mkdir(parents=True, exist_ok=True)
+    for shard in sorted(edits):
+        path = SHARDS / shard
+        if path.exists():
+            snap = history / f"{stamp}-{shard}"
+            snap.write_bytes(path.read_bytes())
+            say(f"SNAPSHOT  {snap.name}")
+        try:
+            for line in apply_shard(path, edits[shard]):
+                say(line)
+        except LockTimeout as exc:
+            say(f"BUSY      {shard}: {exc}; nothing written to it")
     return 0
 
 
 # --- BU-02: one write lock for every writer in the genprompt home -----------------------------------
-# Used by archive.py (the shard) and team.py (team state). doctor itself never calls it, so doctor
-# still writes nothing. It lives here because every tool already loads this module (archive.py:90-92),
+# Used by archive.py (the shard), team.py (team state) and doctor's own --suggest-fixes --apply
+# (IMP-02, 1.6.0); every other doctor mode writes nothing. It lives here because every tool already loads this module (archive.py:90-92),
 # and a second home for shared code is how two copies of it appear.
 LOCK_WAIT_S = 10.0          # how long a writer waits for a busy lock before giving up (writes nothing)
 LOCK_RETRY_S = 0.001
@@ -1728,12 +1846,12 @@ def main(argv: list[str]) -> int:
             return 2
         return run_prompt_lint(argv[1])
     if "--suggest-fixes" in argv:
-        extra = [a for a in argv if a not in ("--suggest-fixes", "--verbose")]
-        if extra:
-            say("usage: doctor.py --suggest-fixes [--verbose]")
+        extra = [a for a in argv if a not in ("--suggest-fixes", "--verbose", "--apply", "--yes")]
+        if extra or ("--yes" in argv and "--apply" not in argv):
+            say("usage: doctor.py --suggest-fixes [--verbose] [--apply [--yes]]")
             return 2
         VERBOSE = "--verbose" in argv
-        return suggest_fixes()
+        return suggest_fixes(apply="--apply" in argv, yes="--yes" in argv)
     allowed = {"--suite", "--archive", "--verbose"}
     unknown = [a for a in argv if a not in allowed]
     if unknown:

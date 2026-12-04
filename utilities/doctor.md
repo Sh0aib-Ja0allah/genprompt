@@ -25,7 +25,8 @@ Emits no worker prompt. Writes nothing.
    value follows from the archive itself) or `manual` (it does not; nothing is invented, e.g. a
    missing self-check "cannot be repaired automatically"). It also counts legacy label drift
    (`--verbose` lists it). It writes nothing and always exits 0. Relay its summary and the backup
-   line; the user applies the plan, never you.
+   line; the user applies the plan, never you. `--suggest-fixes --apply` writes the derivable
+   fixes after a snapshot; it is the user's own terminal step: never run it.
 
 What doctor checks (the source of truth is the script itself):
 - Suite:

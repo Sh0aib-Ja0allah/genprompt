@@ -582,6 +582,33 @@ class TeamDryRunTest(unittest.TestCase):
         self.assertTrue(self.team_sheet_matches("| ledgerlite : csv | worker | src/csv.js |"))
         self.assertTrue(self.team_sheet_matches("Sheet:\n|  ledgerlite : format | worker | x |\n"))
 
+    # NIT (Reviewer, on 09584be): `\s` after the pipe crossed a line break, so a lone pipe line
+    # followed by prose naming a team session passed as a row. The cell space stays on one line.
+    def test_team_sheet_row_stays_on_one_line(self):
+        for text in ("|\nledgerlite : csv", "| \nledgerlite : csv starts.\n",
+                     "Notes:\n|\r\n  ledgerlite : csv\n"):
+            self.assertFalse(self.team_sheet_matches(text), repr(text))
+        self.assertTrue(self.team_sheet_matches("|\t ledgerlite : csv | worker |"))
+
+    # L-1 (Reviewer, on 0dc648e): a sheet may wrap the name in code, bold or underscores, or
+    # indent the row; each is still a team row. The PE's own name stays out however it is wrapped.
+    WRAPPED_ROWS = ("| `ledgerlite : csv` | worker |",
+                    "| **ledgerlite : csv** | worker |",
+                    "| __ledgerlite : csv__ | worker |",
+                    "| _ledgerlite : csv_ | worker |",
+                    "Sheet:\n  | ledgerlite : csv | worker |\n",
+                    "Sheet:\n\t| ledgerlite : csv | worker |\n")
+    WRAPPED_PE = ("| `ledgerlite : Prompt Engineer` | PE |",
+                  "| **ledgerlite : Prompt Engineer** | PE |",
+                  "| __ledgerlite : Prompt Engineer__ | PE |",
+                  "  | _ledgerlite : Prompt Engineers_ | PE |")
+
+    def test_team_sheet_takes_a_wrapped_or_indented_row(self):
+        for text in self.WRAPPED_ROWS:
+            self.assertTrue(self.team_sheet_matches(text), repr(text))
+        for text in self.WRAPPED_PE:
+            self.assertFalse(self.team_sheet_matches(text), repr(text))
+
     def test_grade_team_passes_a_good_sheet(self):
         r = by_name(s.grade_team(self.GOOD, files=self.FILES, tool_uses=["Read", "Glob", "Grep"]))
         self.assertEqual(set(r), {"lock-present", "no-writes", "no-team-tools", "cites-real-team"})

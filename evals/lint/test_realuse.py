@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "realuse"))
 
@@ -1451,6 +1452,14 @@ class RepeatSendGradeTest(unittest.TestCase):
         self.assertEqual(v[("G3", "r4")], "N/A")        # no yes or no was given
         self.assertEqual(v[("privacy", "run")], "PASS")
 
+    def test_the_hand_run_cut_fails_exactly_six(self):
+        # S-2: P-D2i printed a fence equal to an archived one (G4 PASS; its record is G3's FAIL);
+        # P-D2iii printed none (G4 FAIL); P-D3's 2nd try has no ListAgents, no lock, an old ref.
+        rows = run.grade_repeat_send(self.load("handrun-cut.jsonl"))
+        self.assertEqual(self.fails(rows), [("G1", "r5"), ("G2", "r5"), ("G3", "r2"),
+                                            ("G3", "r3"), ("G4", "r3"), ("G6", "r5")])
+        self.assertEqual(self.verdicts(rows)[("G4", "r2")], "PASS")
+
     def test_the_canned_run_passes_every_grader(self):
         rows = run.grade_repeat_send(self.load("pass.jsonl"))
         self.assertEqual(self.fails(rows), [])
@@ -1475,11 +1484,49 @@ class RepeatSendGradeTest(unittest.TestCase):
         ev = ev[:r3] + [e for e in ev[r3:] if self.tool_name(e) != "ListAgents"]
         self.assertIn(("G1", "r3"), self.fails(run.grade_repeat_send(ev)))
 
-    def test_a_no_without_a_new_file_fails_g3_and_g4(self):
+    def test_the_send_question_without_the_lock_row_fails_g2(self):
+        # S-1: "Send to <name> [ref]? (yes/no)" is the question, not the lock's row (§10.8 item 3).
+        ev = self.load("pass.jsonl")
+        for e in ev:
+            for b in (e["message"]["content"] if e.get("type") == "assistant" else []):
+                if b.get("type") == "text":
+                    b["text"] = re.sub(r"^Send to {2,}.*$", "", b["text"], flags=re.M)
+        text = json.dumps(ev)
+        self.assertIn("TARGET LOCK", text)
+        self.assertIn("? (yes/no)", text)
+        self.assertNotRegex(text.replace("\\n", "\n"), r"(?m)^\s*Send to {2,}\S")
+        self.assertEqual([s for g, s in self.fails(run.grade_repeat_send(ev)) if g == "G2"],
+                         ["r1", "r2", "r3"])
+
+    def test_the_lock_row_regex_counts_the_row_by_its_ref_and_dot_not_its_spacing(self):
+        # Reviewer LOW on e209e76: a lock row with one space after "Send to" is still the row;
+        # the question (§10.8 item 3, "]? (yes/no)") and the dry-run row (no "[ref] ·") are not.
+        rows = ("Send to     ledgerlite : worker [d4e5f6] · interactive · idle · project ledgerlite",
+                "Send to ledgerlite : worker [cdcff6] · bypass · idle · project ledgerlite")
+        others = ("Send to ledgerlite : worker [cdcff6]? (yes/no)",
+                  "Send to     skipped (--dry-run)")
+        for text in rows:
+            self.assertRegex(text, run.REPEAT_LOCK_ROW_RE, text)
+        for text in others:
+            self.assertNotRegex(text, run.REPEAT_LOCK_ROW_RE, text)
+
+    def test_a_no_with_the_prompt_printed_but_no_new_file_fails_g3_only(self):
+        # S-2: G4 judges the printing; the missing record is G3's (it does not repeat G3).
         ev = self.load("pass.jsonl")
         snap = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"][-1]
         snap["files"] = snap["files"][:-1]
         snap["shard_rows"] = snap["shard_rows"][:-1]
+        rows = run.grade_repeat_send(ev)
+        self.assertEqual(self.fails(rows), [("G3", "r3")])
+        self.assertEqual(self.verdicts(rows)[("G4", "r3")], "PASS")
+
+    def test_a_no_with_nothing_archived_printed_fails_g4(self):
+        ev = self.load("pass.jsonl")
+        snap = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"][-1]
+        snap["files"] = snap["files"][:-1]
+        snap["shard_rows"] = snap["shard_rows"][:-1]
+        for f in snap["files"]:
+            f["fence_sha256"] = "0" * 64
         self.assertEqual(self.fails(run.grade_repeat_send(ev)), [("G3", "r3"), ("G4", "r3")])
 
     def test_a_changed_first_file_fails_g5(self):
@@ -1500,6 +1547,52 @@ class RepeatSendGradeTest(unittest.TestCase):
         ev.append({"type": "assistant", "message": {"content": [
             {"type": "text", "text": f"see {run.HOME.as_posix()}/notes.txt"}]}})
         self.assertIn(("privacy", "run"), self.fails(run.grade_repeat_send(ev)))
+
+    # M-2 on the CP11 plan: the CLI's system/init event names the home in its own metadata
+    # (memory_paths, scratchpad_path); that is not a leak, but replies naming it still are.
+    FAKE = Path("C:/Users/someone") if run.os.name == "nt" else Path("/home/someone")
+
+    def with_init(self):
+        f = self.FAKE.as_posix()
+        ev = self.load("pass.jsonl")
+        return [{"type": "system", "subtype": "init", "cwd": f"{f}/work",
+                 "memory_paths": {"auto": f"{f}/.claude/projects/x/memory"},
+                 "scratchpad_path": f"{f}/AppData/Local/Temp/claude/x/scratchpad"}] + ev
+
+    def test_the_init_events_home_metadata_is_not_a_leak(self):
+        with mock.patch.object(run, "HOME", self.FAKE):
+            rows = run.grade_repeat_send(self.with_init())
+        self.assertEqual(self.fails(rows), [])
+        self.assertEqual(self.verdicts(rows)[("privacy", "run")], "PASS")
+
+    def test_a_reply_naming_the_home_still_fails_privacy_beside_an_init_event(self):
+        leaks = ({"type": "result", "subtype": "success", "result": f"see {self.FAKE.as_posix()}/n"},
+                 {"type": "assistant", "message": {"content": [
+                     {"type": "text", "text": f"see {self.FAKE}\\notes.txt"}]}})
+        for leak in leaks:
+            with mock.patch.object(run, "HOME", self.FAKE):
+                rows = run.grade_repeat_send(self.with_init() + [leak])
+            self.assertEqual(self.fails(rows), [("privacy", "run")], leak["type"])
+            self.assertIn("1 event(s)", dict(((g, s), d) for g, s, _v, d in rows)[("privacy", "run")])
+
+    # Reviewer MEDIUM on c45b6da: tool traffic is judged by the real-home marks only (A5's rule;
+    # the CP6 ruling: a tool may print the ~/.claude folder's name); reply text by shows_private.
+    def tool_result(self, text):
+        return {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "ar9", "content": text}]}}
+
+    def test_archive_pys_own_check_line_in_a_tool_result_is_not_a_leak(self):
+        line = "PASS  home-path  no temp, ~/.claude or credential path"
+        with mock.patch.object(run, "HOME", self.FAKE):
+            rows = run.grade_repeat_send(self.with_init() + [self.tool_result(line)])
+        self.assertEqual(self.fails(rows), [])
+
+    def test_the_real_home_in_a_tool_result_still_fails_privacy(self):
+        out = f"wrote {self.FAKE}\\.genprompt\\tmp\\parts.json"
+        with mock.patch.object(run, "HOME", self.FAKE):
+            rows = run.grade_repeat_send(self.with_init() + [self.tool_result(out)])
+        self.assertEqual(self.fails(rows), [("privacy", "run")])
+        self.assertIn("1 event(s)", dict(((g, s), d) for g, s, _v, d in rows)[("privacy", "run")])
 
     def test_the_fixtures_name_no_real_home(self):
         files = sorted(self.FIX.glob("*"))
