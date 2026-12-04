@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py · `--card` parts carry the request's `flags` at their top level, as
+  prompt parts do: `--dry-run` there writes nothing and prints `card not written (--dry-run)`, and
+  card parts with no `flags` exit 2 before the home is touched. Card parts held no flags, so a
+  --card call that left off --dry-run under a --dry-run request wrote the card (CP11 attempt 2, L1:
+  fix r2, fix r3, redesign r2). An outside caller that sends card parts without `flags` now gets
+  exit 2. derive step 7 (guide/01-target-profile.md, its generated copy) and the PE utility say so.
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges the model's own tool
   inputs (a SendMessage body, Write/Edit content, a Bash command) by shows_private again, like its
   reply text: CP6 lets a tool print the ~/.claude folder's name, not the model. Tool results, user
