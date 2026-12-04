@@ -459,6 +459,25 @@ class GuardF10(ShellCase):
             ("glob brace with a root", hook_input("Glob", BYPASS, pattern="{x,/etc/*}"), "deny"),
         ])
 
+    def test_f10_5b_a_drive_or_single_backslash_is_rooted_on_every_platform(self):
+        # On POSIX os.path read C:/... and \Users\... as relative and joined them under the cwd, so
+        # they passed as inside (Linux run of 3207f70). They are outside there; the in-sandbox
+        # forms (relative, absolute, Git Bash's /c/...) still pass on both platforms.
+        inside = (self.work / "a" / "ledgerlite" / "src").as_posix()
+        cases = [
+            ("Read relative", hook_input("Read", BYPASS, file_path="src/cli.js"), "allow"),
+            ("Read absolute inside", hook_input("Read", BYPASS, file_path=f"{inside}/cli.js"), "allow"),
+            ("Bash absolute inside", hook_input("Bash", BYPASS, command=f"cat {inside}/cli.js"), "allow"),
+            ("Read a drive", hook_input("Read", BYPASS, file_path="C:/Users/someone/x"), "deny"),
+            ("Read a single backslash", hook_input("Read", BYPASS, file_path="\\Users\\someone\\x"), "deny"),
+            ("Glob a drive", hook_input("Glob", BYPASS, pattern="C:/Users/someone/*"), "deny"),
+        ]
+        if sys.platform == "win32":
+            git_bash = f"/{inside[0].lower()}{inside[2:]}"
+            cases.append(("Bash Git Bash form inside",
+                          hook_input("Bash", BYPASS, command=f"cat {git_bash}/cli.js"), "allow"))
+        self.check(sorted(cases, key=lambda c: c[2] != "allow"))
+
 
 CRON = ("CronCreate", "CronList", "CronDelete")
 
