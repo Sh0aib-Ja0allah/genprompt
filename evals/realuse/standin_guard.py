@@ -119,7 +119,7 @@ GLOB_ROOT_RE = re.compile(r"(?:^|(?<=[{,]))((?:[A-Za-z]:)?[\\/][^*?\[{},]*|[A-Za
 # out, is a path from a root on every platform. Windows' os.path reads it so and judges where it
 # lands; POSIX's reads it as relative and joined it under the cwd, so it passed as inside. <work>
 # is never under one on POSIX and no stand-in needs one there: outside (PE ruling, deny-conservative).
-# `\\server` is not a single backslash: it keeps its verdict.
+# `\\server` is not a single backslash; _outside refuses it on POSIX with every other backslash.
 WIN_ROOT_RE = re.compile(r"^(?:[A-Za-z]:|\\(?!\\))")
 
 
@@ -168,7 +168,9 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
     """Why a path is outside <work>, or None. `~` and home variables are refused as written."""
     if TILDE_RE.match(path) or HOME_VAR_RE.search(path):
         return "names the home"
-    if os.name != "nt" and WIN_ROOT_RE.match(path):
+    # POSIX: and any backslash (\\?\C:\..., \\server\..., ..\..\x), which POSIX reads as part of
+    # one relative name; deny-conservative, like WIN_ROOT_RE (Linux run of 4b42fb2).
+    if os.name != "nt" and (WIN_ROOT_RE.match(path) or "\\" in path):
         return "outside the sandbox"
     root, target = _norm(work), _resolve(path, cwd or work)
     if target != root and not target.startswith(root + "/"):
