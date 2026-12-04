@@ -115,9 +115,9 @@ class DispatchText(unittest.TestCase):
     def test_every_tick_runs_team_py_status_first(self):
         # §10.9 item 7 says the check-in carries the compaction line's "run team.py status first";
         # in 1.6.0 the tick steps live in item 8, which the spec has every CronCreate copy in full;
-        # BU-54 (F-NX-1): a tick runs it with --tick, or no tick is recorded and no quiet line shows
+        # BU-54 (F-NX-1): a tick runs it with --tick, or no tick is recorded and no quiet line shows;
+        # item 8's own step is pinned, scoped to item 8, by the check-in test above (N-1 on S2)
         lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
-        self.assertIn("- run `team.py status --tick` first; the roster against ListAgents", lib)  # F-NX-1
         self.assertIn("Read §10.9 item 8 and copy its steps in full", self.spec_flat())
         self.assertIn("The check-in carries the same line, as `team.py status --tick`", lib)
 

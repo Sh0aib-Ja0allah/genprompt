@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · guide/06-library.md · A repeated `--send` request is a new record: §10.6 exit 3
+  picks a new slug (`<slug>-reissue-<n>`) even when the text is the same, a `no` still gets its
+  own `sent=copy` file and the printed prompt, and every `--send` request calls ListAgents again
+  and shows a new lock, never sending to an old ref (BU6-32; the v1.5.0 known issues F-HR-1 and
+  F-HR-2, seen in the hand run's P-D2i, P-D2iii and P-D3).
 - 2026-12-04 · tools/tests/test_hooks.py · a Windows CI runner's 8.3 short temp path failed one
   hook test's path prefix check; the test now compares resolved paths
 
