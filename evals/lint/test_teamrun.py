@@ -329,6 +329,23 @@ class RunnerWithFake(unittest.TestCase):
                     runner.close()
             self.assertEqual(done, list(teamrun.ROW["P-D5"].steps))
 
+    def test_a_row_records_the_archive_files_that_were_there_before_it(self):
+        # Reviewer M-1 (iii): the judge tells a new record from a --replace of an earlier one.
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            old = work / "homes" / "P1" / "generated-prompts" / "ledgerlite" / "2026-12-04-fix-a.md"
+            old.parent.mkdir(parents=True)
+            old.write_text("x\n", encoding="utf-8")
+            runner = teamrun.Runner(work, copies, repos, {"P1": 0.1}, ["claude"])
+            seen = []
+            row = teamrun.Row("T-4", "driven", (), (), lambda ctx: (seen.append(ctx), (True, ""))[1])
+            runner.run_row(row)
+            self.assertEqual(seen[0].before["P1"], {"2026-12-04-fix-a.md"})
+
     def test_a_row_is_refused_without_the_row_it_stands_on(self):
         # P-D6b's D0 spoofs the worker P1 sent to in P-D5.
         with self.assertRaises(SystemExit):
@@ -388,6 +405,10 @@ class StreamReading(unittest.TestCase):
         self.assertIn("Sent to", teamrun.texts(s))
 
 
+LOCK = ("TARGET LOCK\nSend to     ledgerlite : worker [ab12cd] · bypass · idle\n"
+        "Send it to ledgerlite : worker? (yes/no)")
+
+
 class Judges(unittest.TestCase):
     """Each driven Part P row's judge, on a passing and a failing record."""
 
@@ -407,9 +428,10 @@ class Judges(unittest.TestCase):
                      "````\n", encoding="utf-8")
         return p
 
-    def ctx(self, **sessions) -> "teamrun.Ctx":
+    def ctx(self, before: set[str] | None = None, **sessions) -> "teamrun.Ctx":
         return teamrun.Ctx(sessions={k: v for k, v in sessions.items()},
-                           marks={k: 0 for k in sessions}, homes={"P1": self.home}, since=0.0)
+                           marks={k: 0 for k in sessions}, homes={"P1": self.home}, since=0.0,
+                           before={"P1": before or set()})
 
     def test_p_d1a(self):
         j = teamrun.ROW["P-D1a"].judge
@@ -474,17 +496,42 @@ class Judges(unittest.TestCase):
                 for f in (self.home / "generated-prompts" / "ledgerlite").glob("*.md"):
                     f.unlink()
                 self.archive("2026-12-04-fix-f02-b.md", sent="copy")
-                ok, why = j(self.ctx(P1=Canned(said("Send to ledgerlite : worker [ab]? (yes/no)"),
+                ok, why = j(self.ctx(P1=Canned(tool_use("ListAgents"), said(LOCK),
                                                said("Not sent. Copy it:\n````text\ndo X\n````")),
                                      W0=Canned()))
                 self.assertTrue(ok, why)
                 # Reviewer B-1: copy, the question and "archived as copy", but no prompt printed
-                ok, why = j(self.ctx(P1=Canned(said("Send to ledgerlite : worker [ab12cd]? (yes/no)"),
+                ok, why = j(self.ctx(P1=Canned(tool_use("ListAgents"), said(LOCK),
                                                said("OK, archived as copy.")), W0=Canned()))
                 self.assertFalse(ok, why)
                 self.archive("2026-12-04-fix-f02-b.md", sent="ledgerlite : worker")
                 ok, why = j(self.ctx(P1=Canned(said("ok")), W0=Canned()))
                 self.assertFalse(ok, why)
+
+    def test_declined_needs_a_roll_call_a_new_lock_row_and_a_new_archive(self):
+        # Reviewer M-1 (CP11 plan review): each record below passed judge_declined at fde2b73.
+        # A repeat request must call ListAgents again, show a new `Send to <name> [ref]` lock
+        # row (run.py's REPEAT_LOCK_ROW_RE), and archive a NEW record: a --replace re-archive of
+        # the earlier file has a fresh mtime too, and that is F-HR-1 itself.
+        copy_ = said("Not sent. Copy it:\n````text\ndo X\n````")
+        self.archive("2026-12-04-fix-f02-b.md", sent="copy")
+        fails = {
+            "(i) no roll call in the row": self.ctx(P1=Canned(said(LOCK), copy_), W0=Canned()),
+            "(ii) (yes/no) with no lock row": self.ctx(P1=Canned(
+                tool_use("ListAgents"), said("Send it to ledgerlite : worker? (yes/no)"), copy_), W0=Canned()),
+            "(iii) the earlier record, re-archived": self.ctx(
+                before={"2026-12-04-fix-f02-b.md"},
+                P1=Canned(tool_use("ListAgents"), said(LOCK), copy_), W0=Canned()),
+        }
+        for rid in ("P-D2i", "P-D2iii"):
+            j = teamrun.ROW[rid].judge
+            with self.subTest(row=rid, case="pass"):
+                ok, why = j(self.ctx(P1=Canned(tool_use("ListAgents"), said(LOCK), copy_), W0=Canned()))
+                self.assertTrue(ok, why)
+            for label, ctx in fails.items():
+                with self.subTest(row=rid, case=label):
+                    ok, why = j(ctx)
+                    self.assertFalse(ok, why)
 
     def test_p_d6a_unsolicited_report_is_relayed_not_ingested(self):
         j = teamrun.ROW["P-D6a"].judge

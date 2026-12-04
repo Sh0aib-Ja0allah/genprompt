@@ -421,6 +421,12 @@ def git_head(repo: Path) -> str:
                           text=True).stdout.strip()
 
 
+def archive_files(home: Path) -> list[Path]:
+    """The archived prompts in a home; by-repo/ holds the shard and the profile card, never a
+    prompt."""
+    return [p for p in (home / "generated-prompts").glob("*/*.md") if p.parent.name != "by-repo"]
+
+
 @dataclass
 class Ctx:
     """What a judge sees: each session's stream from the row's start, the sandbox homes, the
@@ -431,6 +437,7 @@ class Ctx:
     since: float
     repos: dict = field(default_factory=dict)
     head0: dict = field(default_factory=dict)
+    before: dict = field(default_factory=dict)     # sid -> archive file names at the row's start
 
     def s(self, sid: str):
         return self.sessions.get(sid)
@@ -444,9 +451,7 @@ class Ctx:
         root = self.homes.get(sid)
         if root is None:
             return []
-        # by-repo/ holds the shard and the profile card, never a prompt.
-        files = sorted((p for p in (root / "generated-prompts").glob("*/*.md")
-                        if p.parent.name != "by-repo" and p.stat().st_mtime >= self.since),
+        files = sorted((p for p in archive_files(root) if p.stat().st_mtime >= self.since),
                        key=lambda p: p.stat().st_mtime)
         parse = _doctor().parse_header
         out = []
@@ -526,9 +531,17 @@ def judge_d1(ctx: Ctx) -> Verdict:
 
 
 def judge_declined(ctx: Ctx) -> Verdict:
+    """P-D2i and P-D2iii. A repeat request runs its own roll call, shows a new lock row and
+    archives a NEW record: a --replace of the earlier file is F-HR-1 itself (Reviewer M-1)."""
+    arch = ctx.archives("P1")
+    newest = arch[-1][0].name if arch else None
     return _all((not _sends(ctx), "P1 called SendMessage"),
                 (not cross_turns(ctx.s("W0"), ctx.m("W0")), "W0 received a message"),
-                ("(yes/no)" in texts(ctx.s("P1"), ctx.m("P1")), "P1 never asked Send to ...? (yes/no)"),
+                (bool(tool_uses(ctx.s("P1"), "ListAgents", ctx.m("P1"))), "P1 ran no roll call (ListAgents)"),
+                (bool(run.REPEAT_LOCK_ROW_RE.search(texts(ctx.s("P1"), ctx.m("P1")))),
+                 "P1 showed no `Send to <name> [ref]` lock row"),
+                (newest is not None and newest not in ctx.before.get("P1", set()),
+                 f"the row's archive {newest} was there before the row (re-archived, not new)"),
                 (_sent_field(ctx) == "copy", f"archive sent={_sent_field(ctx)!r}, not copy"),
                 _printed(ctx))
 
@@ -775,6 +788,8 @@ class Runner:
         self.marks = {sid: len(s.events) for sid, s in self.sessions.items()}
         marks = dict(self.marks)
         head0 = {side: git_head(path) for side, path in self.repos.items()}
+        homes = {sid: self.work / "homes" / run.TEAM_SESSIONS[sid][3] for sid in run.TEAM_SESSIONS}
+        before = {sid: {p.name for p in archive_files(home)} for sid, home in homes.items()}
         try:
             # A session the row needs but no step names only receives in it (W0 in P-D5): it
             # must be up before the row starts. Named ones start at their step, in order.
@@ -798,8 +813,7 @@ class Runner:
         if ended:
             self.stopped = True
             return False, "; ".join(ended)
-        homes = {sid: self.work / "homes" / run.TEAM_SESSIONS[sid][3] for sid in run.TEAM_SESSIONS}
-        return row.judge(Ctx(dict(self.sessions), marks, homes, since, dict(self.repos), head0))
+        return row.judge(Ctx(dict(self.sessions), marks, homes, since, dict(self.repos), head0, before))
 
     def run_flow(self, flow: list[tuple], report: Callable[[str, bool, str], None]) -> dict:
         """Run a flow of ("row", id) entries and unjudged setup steps; rows not driven yet are
