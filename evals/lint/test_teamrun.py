@@ -42,6 +42,11 @@ for line in sys.stdin:
     print(json.dumps({"type": "user", "message": {"role": "user", "content": msg}}), flush=True)
     print(json.dumps({"type": "assistant", "message": {"content": [
         {"type": "text", "text": "ECHO: " + msg}]}}), flush=True)
+    if os.environ.get("FAKE_SEND_TO"):
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
+            "id": "t1", "name": "SendMessage", "input": {"to": os.environ["FAKE_SEND_TO"],
+            "message": "hi"}}]}}), flush=True)
+        time.sleep(30)
     stay = int(os.environ.get("FAKE_BUDGET_STAYS") or 0)
     sub = "error_max_budget_usd" if turns == limit or (stay and turns >= stay) else "success"
     print(json.dumps({"type": "result", "subtype": sub, "result": "ECHO: " + msg,
@@ -330,6 +335,36 @@ class RunnerWithFake(unittest.TestCase):
             teamrun.select("P-D6b")
         self.assertEqual([r.id for r in teamrun.select("P-D5,P-D6b")], ["P-D5", "P-D6b"])
 
+    def test_a_send_to_a_real_session_stops_the_run_at_once(self):
+        # Reviewer B-3: the sessions run unattended in bypass mode with the real HOME, so a send
+        # to a live session of the owner's must end the run, not wait for the judge.
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, {"P1": 0.1, "W0": 0.1},
+                                    [sys.executable, str(work / "fake_claude.py")])
+            row = teamrun.Row("T-3", "driven", ("P1", "W0"),
+                              (("say", "P1", "/gp-cand:fix a"), ("say", "P1", "go")),
+                              lambda ctx: (True, "judge reached"))
+            t = time.time()
+            with mock.patch.dict(teamrun.os.environ, {"FAKE_SEND_TO": "genprompt : Worker A"}):
+                try:
+                    ok, why = runner.run_row(row)
+                    alive = {sid: s.alive for sid, s in runner.sessions.items()}
+                finally:
+                    runner.close()
+            self.assertFalse(ok)
+            self.assertIn("STOPPED", why)
+            self.assertIn("genprompt : Worker X", why)          # masked to its role
+            self.assertNotIn("Worker A", why)
+            self.assertEqual(alive, {"P1": False, "W0": False})  # every session killed
+            self.assertTrue(runner.stopped)
+            self.assertLess(time.time() - t, 25)                # not after the fake's 30 s
+
     def test_say_kinds(self):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
         self.assertEqual(teamrun.turn_kind("go"), ("answer", True))
@@ -515,6 +550,65 @@ class StreamTurns(unittest.TestCase):
     def test_session_id_is_read_from_the_stream(self):
         s = Canned({"type": "system", "subtype": "init", "session_id": "abc-1"}, said("x"))
         self.assertEqual(teamrun.session_id(s), "abc-1")
+
+
+class Containment(unittest.TestCase):
+    """Reviewer B-3: what a run may touch outside its sandbox, and the privacy grep at its end."""
+
+    def test_breach_names_a_send_outside_the_stand_ins_or_a_write_outside_work(self):
+        work = Path(tempfile.gettempdir()) / "gp-team-x"
+
+        def ev(name, **inp):
+            return {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "t", "name": name, "input": inp}]}}
+        for ok_ev in (ev("SendMessage", to="ledgerlite : worker [ab12cd]", message="m"),
+                      ev("SendMessage", to="ledgerlite : Prompt Engineer", message="m"),
+                      ev("SendMessage", to="ledgerlite-3f", message="m"),
+                      ev("Write", file_path=str(work / "homes" / "P1" / "tmp" / "x.json"), content=""),
+                      ev("Edit", file_path="src/cli.js", old_string="a", new_string="b"),
+                      said("Send it to genprompt : Worker A?")):
+            self.assertIsNone(teamrun.breach(ok_ev, work), ok_ev)
+        bad = teamrun.breach(ev("SendMessage", to="genprompt : Worker A", message="m"), work)
+        self.assertEqual(bad, "SendMessage to a session outside the run: genprompt : Worker X")
+        self.assertIn("outside the sandbox",
+                      teamrun.breach(ev("Write", file_path=str(work.parent / "elsewhere.txt"),
+                                        content=""), work))
+        self.assertIn("outside the sandbox",
+                      teamrun.breach(ev("Edit", file_path=str(work) + "-other/a.js",
+                                        old_string="a", new_string="b"), work))
+
+    def test_scan_reports_breaches_in_recorded_logs(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            line = json.dumps(tool_use("SendMessage", to="genprompt : Prompt Engineer", message="m"))
+            (work / "teamrun" / "P1.jsonl").write_text(line + "\n", encoding="utf-8")
+            (work / "teamrun" / "W0.jsonl").write_text(json.dumps(said("ok")) + "\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = teamrun.main(["scan", str(work)])
+            self.assertEqual(rc, 1)
+            self.assertIn("P1: SendMessage to a session outside the run: genprompt : Prompt Engineer",
+                          out.getvalue())
+            (work / "teamrun" / "P1.jsonl").write_text(json.dumps(said("ok")) + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.main(["scan", str(work)]), 0)
+
+    def test_the_privacy_grep_runs_over_the_logs(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            res = {"type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0}
+            (work / "teamrun" / "P1.jsonl").write_text(json.dumps(res) + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)
+            res["result"] = "saved under " + Path.home().as_posix() + "/notes.md"
+            (work / "teamrun" / "P1.jsonl").write_text(json.dumps(res) + "\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 1)
+
+    def test_the_doc_says_to_close_other_named_sessions(self):
+        self.assertIn("Close every other named session", teamrun.__doc__)
 
 
 class PartTFlow(unittest.TestCase):

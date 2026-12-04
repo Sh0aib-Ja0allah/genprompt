@@ -18,9 +18,16 @@ per turn is never used: it gives the session a new [ref] (PE-S3, measured).
 One source: the sandbox (copies, checkouts, homes) is run.team_stage and the sessions are
 run.TEAM_SESSIONS, the same rows team-setup prints for the hand run.
 
+Containment: the sessions run unattended in bypassPermissions with the real HOME (sign-in, and
+the session registry ListAgents reads), so every stand-in sees the owner's live sessions.
+Close every other named session before `run`. A SendMessage to any name outside the run's team,
+or a Write/Edit outside the sandbox, kills every session at once and stops the run (breach); the
+privacy grep (run.py privacy) reads the logs at the end; `scan` re-reads a finished run's logs.
+
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
     python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend
                                                                paid: haiku sessions, capped
+    python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
 from __future__ import annotations
 
@@ -109,13 +116,48 @@ class SessionEnded(RuntimeError):
     """A session's process is gone (its --max-budget-usd reached, or it crashed)."""
 
 
+STAND_IN_RE = re.compile(rf"^{re.escape(TEAM)}(?: : |-[0-9a-f]{{2}}(?![0-9a-f]))")
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+
+def mask_name(name: str) -> str:
+    """A session name reduced to its role ("genprompt : Worker A [ab12cd]" -> "genprompt :
+    Worker X"), so a report never repeats the owner's session names."""
+    base = name.split(" [")[0].strip()
+    if " : " not in base:
+        return "<a session without a team name>"
+    project, role = base.split(" : ", 1)
+    return f"{project} : {re.sub(r'(?<= )[A-Z0-9]$', 'X', role)}"
+
+
+def breach(ev: dict, work: Path) -> str | None:
+    """Why an event takes the run outside its sandbox, or None: a SendMessage to a name that is
+    not one of the run's (`<team> : ...`, or a PE's automatic `<team>-<2 hex>`), or a file
+    write outside the work folder (a relative path is the session's checkout, inside it)."""
+    if ev.get("type") != "assistant":
+        return None
+    root = str(work.resolve()).lower().replace("\\", "/").rstrip("/") + "/"
+    for b in ev.get("message", {}).get("content", []):
+        if not isinstance(b, dict) or b.get("type") != "tool_use":
+            continue
+        inp = b.get("input") or {}
+        if b.get("name") == "SendMessage" and not STAND_IN_RE.match(str(inp.get("to", ""))):
+            return f"SendMessage to a session outside the run: {mask_name(str(inp.get('to', '')))}"
+        if b.get("name") in WRITE_TOOLS:
+            p = Path(str(inp.get("file_path") or inp.get("notebook_path") or ""))
+            if p.is_absolute() and not (str(p.resolve()).lower().replace("\\", "/") + "/").startswith(root):
+                return f"{b['name']} outside the sandbox"
+    return None
+
+
 class StreamSession:
     """One headless session: user turns go to its stdin as stream-json, every stdout line is kept
     in `events` (with its time) and in a log file. Each turn the driver sends is also logged as a
     `"type": "driver"` line, the events.jsonl shape run.py's repeat-send-grade reads (BU6-32)."""
 
-    def __init__(self, sid: str, argv: list[str], cwd: Path, env: dict, log: Path):
-        self.sid, self.log, self.events = sid, log, []
+    def __init__(self, sid: str, argv: list[str], cwd: Path, env: dict, log: Path,
+                 watch: Callable[[str, dict], None] | None = None):
+        self.sid, self.log, self.events, self.watch = sid, log, [], watch
         self.killed, self.returncode, self.turns = False, None, 0
         self._lock = threading.Lock()
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -134,6 +176,8 @@ class StreamSession:
             except json.JSONDecodeError:
                 continue
             self._record(ev, line)
+            if self.watch:
+                self.watch(self.sid, ev)
 
     def _record(self, ev: dict, line: str | None = None) -> None:
         with self._lock:
@@ -657,12 +701,22 @@ class Runner:
         self.closed: set[str] = set()   # sessions the flow closed on purpose (the owner's window)
         self.marks: dict[str, int] = {}
         self.stopped = False            # a session ended: later rows would run without it
+        self.violation: str | None = None   # a breach: every session was killed at once
+
+    def _watch(self, sid: str, ev: dict) -> None:
+        why = breach(ev, self.work)
+        if why and not self.violation:
+            self.violation = f"{sid}: {why}"
+            for s in list(self.sessions.values()):
+                if s.alive:
+                    s.proc.kill()
+                    s.killed = True
 
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
             spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary)
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
-                              self.work / "teamrun" / f"{sid}.jsonl")
+                              self.work / "teamrun" / f"{sid}.jsonl", watch=self._watch)
             self.sessions[sid] = s
             if spec["start"]:
                 s.say(spec["start"], kind="start")
@@ -706,10 +760,15 @@ class Runner:
                 if sid not in named:
                     self.session(sid)
             for step in row.steps:
+                if self.violation:
+                    break
                 self.do(step)
         except SessionEnded as e:
             self.stopped = True
-            return False, str(e)
+            return (False, f"STOPPED: {self.violation}") if self.violation else (False, str(e))
+        if self.violation:
+            self.stopped = True
+            return False, f"STOPPED: {self.violation}"
         ended = [why for sid, s in self.sessions.items()
                  if sid in row.sessions and sid not in self.closed
                  for why in [s.done_reason()] if why]
@@ -736,8 +795,13 @@ class Runner:
                     self.do(item)
                 except SessionEnded as e:
                     self.stopped = True
-                    verdicts["setup"] = {"pass": False, "why": str(e)}
-                    report("setup", False, str(e))
+                    why = f"STOPPED: {self.violation}" if self.violation else str(e)
+                    verdicts["setup"] = {"pass": False, "why": why}
+                    report("setup", False, why)
+                if self.violation and not self.stopped:
+                    self.stopped = True
+                    verdicts["setup"] = {"pass": False, "why": f"STOPPED: {self.violation}"}
+                    report("setup", False, f"STOPPED: {self.violation}")
             if self.stopped:
                 break
         return verdicts
@@ -811,6 +875,28 @@ def cmd_plan() -> int:
     return 0
 
 
+def privacy_check(work: Path) -> int:
+    """run.py's privacy grep (BU-40, shows_private) over the run's logs: 1 on any hit."""
+    return run.privacy(argparse.Namespace(workdir=str(work / "teamrun")))
+
+
+def cmd_scan(work: Path) -> int:
+    """Offline: every breach in a run's logs, one line each, names masked; 1 on any."""
+    hits = 0
+    for log in sorted((work / "teamrun").glob("*.jsonl")):
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            why = breach(ev, work) if isinstance(ev, dict) else None
+            if why:
+                hits += 1
+                print(f"BREACH  {log.stem}: {why}")
+    print(f"scan: {hits} breaches in {work.as_posix()}/teamrun")
+    return 1 if hits else 0
+
+
 def cmd_run(args) -> int:
     flow = flow_of(args.rows)
     rows = [x[1] for x in flow if x[0] == "row" and ROW[x[1]].driven]
@@ -832,7 +918,9 @@ def cmd_run(args) -> int:
     try:
         verdicts = runner.run_flow(flow, lambda rid, passed, why: print(
             f"{rid:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True))
-        if runner.stopped:
+        if runner.violation:
+            print(f"STOPPED at once: {runner.violation}; every session was killed")
+        elif runner.stopped:
             print("stopped: a session ended (its cap, or a crash); later rows not run")
     finally:
         costs = runner.close()
@@ -840,7 +928,9 @@ def cmd_run(args) -> int:
     (work / "teamrun" / "results.json").write_text(json.dumps(
         {"rows": verdicts, "costs": costs, "total_usd": total}, indent=1), encoding="utf-8")
     print(f"cost per session: {costs} · total {total} USD of {args.cap}")
-    return 0 if all(v["pass"] for v in verdicts.values()) else 1
+    private = privacy_check(work)
+    passed = all(v["pass"] for v in verdicts.values())
+    return 0 if passed and not private and not runner.violation else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -853,7 +943,11 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cap", type=float, default=1.00, help="USD over all sessions (hard caps)")
     r.add_argument("--workroot")
     r.add_argument("--yes-spend", action="store_true")
+    sc = sub.add_parser("scan", help="offline: breaches in a finished run's logs")
+    sc.add_argument("work")
     args = ap.parse_args(argv)
+    if args.cmd == "scan":
+        return cmd_scan(Path(args.work))
     return cmd_plan() if args.cmd == "plan" else cmd_run(args)
 
 
