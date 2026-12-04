@@ -4,7 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## 1.5.0 (date TBD)
+## 1.5.0 (2026-12-04)
 
 Team mode, EXPERIMENTAL: `/genprompt:prompt-engineer` makes one chat, the Prompt Engineer, run
 several worker chats you open, while you talk only to it. It asks three questions, shows a team
@@ -40,10 +40,42 @@ A correction: the rules said that the harness also asks you before every send. T
 some permission modes, not in bypass mode; genprompt never pre-approves a send, so the yes rests
 on genprompt's own question.
 
+Known issue: In a long session that has already made prompts, answering `no` to the send question
+may leave no new archive file marked sent=copy, and the prompt may not be printed: the generator
+says the text equals an earlier archived file. Seen twice in the team hand run (P-D2i and
+P-D2iii). With `/clear` before a repeated request, the run followed every rule. Fix planned for
+1.6.0, with an eval case that repeats a request in one session.
+
+Known issue: When a request is repeated in the same session, the generator may skip listing the
+open sessions and the lock, and reuse the address of a session that has since closed. Nothing was
+sent to the wrong session in the team hand run. With `/clear` before a repeated request, the run
+followed every rule. Fix planned for 1.6.0, with an eval case that repeats a request in one
+session.
+
+Known issue: On Windows, if `python3` is only the Microsoft Store alias, the first archive call
+fails (exit 49) and the generator falls back to `python`.
+
+Testing: CP10 attempt 4 on f125b8f, $10.69 for this attempt and $18.16 of $30.00 over all four
+before the hand run; in all, $18.16 for CP10 plus about $0.68 for the hand run. Claude Code
+2.1.318 ran the load steps and 2.1.332 the quality cases (it updated itself between them; no gate
+pins the version). Quality 6/6 PASS (untrusted-gates, slice, redesign, plan, fix, investigate;
+opus judge with escalation, 0 escalations, no regression against 1.4.1's CP9 finals). Load PASS:
+card-less first runs valid 15/15, every median 5.1% to 5.7% over 1.4.0's (a warning, not a
+block); with a card 15/15 valid, every command under its budget; real writes 15/15 in a git repo
+and 15/15 in a folder without git (honest no-git stamps). Privacy grep: 0 hits. Recorded, not
+gated: team-dry-run passed 13 of 14 graders (team-sheet failed); approve passed 23 of 23; review
+passed 22 of 23 (one line over 100 columns); audit passed 21 of 23 (the grounding judge failed 3
+of 3 votes, and two lines over 100 columns); next-plain passed 21 of 23 (the archetype label and
+the delta judge failed). Team hand run (haiku), ended early by the owner, so PARTIAL: Row 0,
+P-D1a, P-D1 and P-D3 passed; P-D2i and P-D2iii failed (the first known issue above; the send
+guard held and nothing was sent wrongly); P-D4, P-D5, P-D6a, P-D6b, End, N16 and N17 were not
+run. Team mode (Part T) had no hand run this release. Linux: G6 passed in 7 local Linux
+containers on f125b8f.
+
 - 2026-11-28 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.5.0 (BU-23) and the
   BU-19 pass (the paragraphs above). The date, the testing paragraph and the hand run's result
-  wait for CP10 and the team hand run. No rule, tool or eval file differs from the candidate
-  f125b8f.
+  come from CP10 on f125b8f (2026-12-04) and the team hand run. No rule or tool file differs from
+  the candidate f125b8f; evals/CP10.md is the one eval file added.
 - 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
   `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
   anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's
