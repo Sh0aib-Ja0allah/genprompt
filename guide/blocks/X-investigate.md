@@ -205,9 +205,10 @@ If any other entry differs, STOP and report the difference. Do not adapt silentl
 
 ```text
 Findings: one row each, ranked by severity:
-| ID | Severity (critical/high/medium/low/info) | file:line<@sha> | <Commit> | Evidence (quoted) | Repro | Recommendation | FIX-NOW or RECORD |
-Rules: every finding has evidence at file:line. There are no speculative findings. A false positive
-you checked and retired goes in a FALSE POSITIVES table with its evidence.
+| ID | Sev | file:line<@sha> | <Commit> | Evidence | Repro | Recommendation | FIX-NOW or RECORD |
+Rules: Sev is critical/high/medium/low/info. Every finding has evidence quoted at file:line. There
+are no speculative findings. A false positive you checked and retired goes in a FALSE POSITIVES
+table with its evidence.
 ```
 
 For a multi-commit review, cite lines at the range head (`file:line@<sha>`) and add the Commit

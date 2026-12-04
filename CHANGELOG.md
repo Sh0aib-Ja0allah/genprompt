@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · guide/03-blocks.md · §4.25's findings-register header fits in 100 characters
+  (`| ID | Sev | … | Evidence | … |`, was 143), and the severity scale and "evidence quoted" move
+  to its Rules line: a faithful copy always broke §4.21's 100-character wrap and the line-length
+  grader (BU6-36, from BU6-34's triage). Every column keeps its meaning.
 - 2026-12-04 · tools/tests/test_hooks.py · a Windows CI runner's 8.3 short temp path failed one
   hook test's path prefix check; the test now compares resolved paths
 
