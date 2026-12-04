@@ -403,7 +403,10 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # include, is what a run pays before reading anything else. The command budgets catch a total
 # that grew too far (ERROR). They replace the old PROTOCOL.md-only size WARN (PROTOCOL_MAX_BYTES,
 # retired in 1.4.1): PROTOCOL's bytes are inside every archetype command's load, so its growth
-# shows here. Budgets: the aa96986 floor + 2,000 B, rounded up to 500 (unchanged in 1.4.1).
+# shows here. Budgets: the aa96986 floor + 2,000 B, rounded up to 500 (unchanged in 1.4.1), but
+# the rows raised in 1.6.0 (fix, security, slice, next; the comments below) take the smallest
+# 500 B step above the measured load instead. In 1.7.0 every budget is re-based by R5, with
+# R7-01's floor re-pin at v1.6.0.
 COMMAND_BUDGETS = {
     "approve": 32000, "audit": 33000, "auto": 24000, "cleanup": 33500, "commit": 31500,
     "design": 34000, "docs": 31500, "doctor": 7500, "fix": 36000, "greenfield": 32000,
