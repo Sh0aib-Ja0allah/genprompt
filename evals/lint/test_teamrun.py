@@ -654,6 +654,52 @@ class Containment(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(teamrun.privacy_check(work), 1)
 
+    def test_the_privacy_grep_reads_every_result_text_and_home_file(self):
+        # Reviewer M-2 (CP11 plan review): run.privacy reads only each log's last result, and
+        # only under <work>/teamrun, so a leak in an earlier turn or in a home file passed.
+        leak = "saved under " + Path.home().as_posix() + "/notes.md"
+        clean = {"type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0}
+        cases = {
+            "a leak in a result that is not the last": [
+                {**clean, "result": leak}, clean],
+            "a leak in an assistant text block": [said(leak), clean],
+        }
+        for label, events in cases.items():
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as d:
+                work = Path(d)
+                (work / "teamrun").mkdir()
+                (work / "teamrun" / "P.jsonl").write_text(
+                    "".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(teamrun.privacy_check(work), 1)
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            (work / "teamrun" / "P.jsonl").write_text(json.dumps(clean) + "\n", encoding="utf-8")
+            arch = work / "homes" / "P" / "generated-prompts" / "ledgerlite" / "2026-12-04-fix-a.md"
+            arch.parent.mkdir(parents=True)
+            arch.write_text("<!-- genprompt v3 -->\n" + leak + "\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1, "a leak in a homes/ archive")
+            self.assertNotIn(Path.home().as_posix(), out.getvalue())   # kind and file, never the text
+
+    def test_the_privacy_grep_skips_the_init_metadata(self):
+        # The CLI's init event names the real home in memory_paths.auto and scratchpad_path: CLI
+        # metadata, not a leak; counting it would fail every Windows run.
+        home = Path.home().as_posix()
+        init = {"type": "system", "subtype": "init", "session_id": "s", "scratchpad_path": home + "/x",
+                "memory_paths": {"auto": home + "/.claude/projects/x/memory"}}
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            (work / "teamrun" / "P.jsonl").write_text(
+                json.dumps(init) + "\n" + json.dumps(said("clean text")) + "\n"
+                + json.dumps({"type": "result", "subtype": "success", "result": "done"}) + "\n",
+                encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)
+
     def test_the_doc_says_to_close_other_named_sessions(self):
         self.assertIn("Close every other named session", teamrun.__doc__)
 

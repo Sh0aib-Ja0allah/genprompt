@@ -24,7 +24,7 @@ Close every other named session before `run`. Every session loads a PreToolUse h
 sandbox --settings (standin_guard.py, B-6) that denies, before the call runs, a SendMessage to a
 name outside the run's team and a Write/Edit outside the sandbox. As a second line, such a call
 seen in a stream kills every session at once and stops the run (breach); the privacy grep
-(run.py privacy) reads the logs at the end; `scan` re-reads a finished run's logs.
+(privacy_check) reads the logs and the homes at the end; `scan` re-reads a finished run's logs.
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
     python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend
@@ -912,9 +912,43 @@ def cmd_plan() -> int:
     return 0
 
 
+def log_text(path: Path) -> str:
+    """What a session wrote in a run log: every result and every assistant text block. The init
+    event's metadata (memory_paths.auto, scratchpad_path) names the real home by design: CLI
+    metadata, not a leak, so system events are not read (Reviewer M-2)."""
+    out = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict):
+            continue
+        if e.get("type") == "result":
+            out.append(str(e.get("result") or ""))
+        elif e.get("type") == "assistant":
+            out += [str(b.get("text", "")) for b in e.get("message", {}).get("content", [])
+                    if isinstance(b, dict) and b.get("type") == "text"]
+    return "\n".join(out)
+
+
 def privacy_check(work: Path) -> int:
-    """run.py's privacy grep (BU-40, shows_private) over the run's logs: 1 on any hit."""
-    return run.privacy(argparse.Namespace(workdir=str(work / "teamrun")))
+    """The privacy grep (BU-40, run.shows_private) over a run: every log's results and assistant
+    text, and the homes' parts, cards, shards and archives (run.privacy_kind). Each hit is printed
+    as its kind and file, never the text; 1 on any hit. run.privacy reads only a log's last result
+    (Reviewer M-2)."""
+    hits = []
+    for p in sorted((work / "teamrun").glob("*.jsonl")):
+        if run.shows_private(log_text(p)):
+            hits.append(("log", p.relative_to(work).as_posix()))
+    for p in sorted((work / "homes").rglob("*")):
+        kind = run.privacy_kind(p.relative_to(work)) if p.is_file() else None
+        if kind and kind != "final" and run.shows_private(p.read_text(encoding="utf-8", errors="replace")):
+            hits.append((kind, p.relative_to(work).as_posix()))
+    for kind, f in hits:
+        print(f"HIT  {kind}  {f}")
+    print(f"privacy: {len(hits)} hits")
+    return 1 if hits else 0
 
 
 def cmd_scan(work: Path) -> int:
