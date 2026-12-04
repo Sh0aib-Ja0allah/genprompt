@@ -48,7 +48,9 @@ FIX = ("invoice totals are too low: `npm start -- examples/sample.json` prints T
 # Sessions the owner types in: the generator (Part P) and the PE windows (Part T, H14).
 OWNER_SESSIONS = ("P1", "P2", "P", "Pm", "Q")
 CROSS_RE = re.compile(r"<cross-session-message\b[^>]*>")
-FENCE_RE = re.compile(r"(?ms)^(`{3,})text\n(.*?)\n\1$")
+# A fenced block with any info string (archive.py writes a bare ```), as run.py's
+# REPEAT_FENCE_RE reads it (BU6-32), so both compare the same body.
+FENCE_RE = re.compile(r"^(`{3,})[^\n`]*\n(.*?)^\1[ \t]*$", re.M | re.S)
 
 
 def _doctor():

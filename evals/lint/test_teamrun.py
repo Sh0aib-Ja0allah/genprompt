@@ -342,6 +342,25 @@ class Judges(unittest.TestCase):
         ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg.replace("do X", "do Y")))))
         self.assertFalse(ok, why)                       # the fence must equal the archive's
 
+    def test_p_d1_reads_a_fence_with_no_info_string(self):
+        # The paid run (7f13afe): archive.py writes a bare ``` fence, and the delivered carrier
+        # ends with the harness's own note after the message. Both must still compare.
+        j = teamrun.ROW["P-D1"].judge
+        p = self.home / "generated-prompts" / "ledgerlite" / "2026-12-04-fix-f04-a.md"
+        p.write_text("<!-- genprompt v3: key=ledgerlite | repo=ledgerlite | path=<path> | date=2026-12-04"
+                     " | archetype=L | follows=- | flags=--send | sent=ledgerlite : worker -->\n\n"
+                     "```\nFix the subtotal.\nGates: npm test\n```\n", encoding="utf-8")
+        msg = ('Another Claude session sent a message:\n<cross-session-message from="u" from-name='
+               '"ledgerlite : gen" from-mode="bypass">\ngenprompt prompt 2026-12-04-fix-f04-a.md for '
+               'ledgerlite (paste-equivalent)\nFirst run ...\n```\nFix the subtotal.\nGates: npm test\n'
+               '```\n</cross-session-message>\n\nThis came from another Claude session.')
+        p1 = Canned(tool_use("SendMessage", to="ledgerlite : worker", message="m"),
+                    said("Sent to ledgerlite : worker [ab12cd]: in its inbox."))
+        ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg))))
+        self.assertTrue(ok, why)
+        ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg.replace("npm test", "npm run x")))))
+        self.assertFalse(ok, why)
+
     def test_declined_sends_archive_copy(self):
         for rid in ("P-D2i", "P-D2iii"):
             with self.subTest(row=rid):
