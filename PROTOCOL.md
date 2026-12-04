@@ -30,9 +30,10 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
   (the archive.py parts file).
 - The one exception: after showing the diff, `/genprompt:learn` may edit `~/.genprompt/local-rules.md`.
 - Never edit the genprompt root.
-- Run `archive.py` alone and bare (no `cd`, pipe or `&&`). A refused Bash call refuses that
-  command, not Bash, whatever the message says: retry once (archive.py bare, a read as below)
-  and still run `--card` and the archive (`--dry-run` on a dry run).
+- Run `archive.py` as Step 0's launcher call shows, alone and bare (no `cd`, pipe or `&&`). A
+  refused Bash call refuses that command, not Bash, whatever the message says: retry once
+  (archive.py bare, a read as below) and still run `--card` and the archive (`--dry-run` on a
+  dry run).
 
 **Every worker repo is read-only to you.**
 - Allowed: Read, Glob, Grep and read-only git.
@@ -113,6 +114,8 @@ Reply "go" to accept, or correct any line.
 
 - `--go` skips the wait, not the facts: print the lock first in the preamble and continue. It
   applies when the request contains it, or the user said this session to stop confirming.
+- A lock for this repo accepted earlier in this chat: act as `--go` (`lock=seen`), unless
+  `--wait`, an Unknown, a Step 1 conflict or a new Occupancy.
 - Auto-go is opt-in: only with the line `auto-go: on` in `~/.genprompt/local-rules.md`. When it
   is on and all four hold (target from an explicit argument, card fresh by its stamps, no
   Unknown section, no Step 1 conflict), act as `--go`, add the line
@@ -176,17 +179,18 @@ Reply "go" to accept, or correct any line.
      (the absolute home from Step 0): `key`, `repo`, `path`, `date`, `archetype` (letters),
      `follows` (`-` if none; `--follows <file>` sets it, else infer it from the chain), `slug`,
      `task`, `header_table`, `grounding`, `prompt` (the whole fenced block, fences included),
-     `self_check`, `rule` if there is a transferable rule, and these three, exactly
+     `self_check`, `rule` if there is a transferable rule, `landed` (the lock's `landed:` word for
+     the prompt this one follows, or `-`), and these three, exactly
      (`archive.py` warns on a missing or unknown value):
      - `flags`: the request's flag names only, space-separated, in order (`--go --brief`;
        `--repo` and `--follows` without values), or `-`.
      - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
      - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the user
-       said go, changed nothing) or `corrected` (the user changed a lock line).
+       said go, changed nothing), `corrected` (the user changed a lock line) or `seen`.
    - Under a `--dry-run` request the dry run is the only run. Run
-     `python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py" --dry-run <parts.json>` first (`python` if
-     `python3` fails). Cite its PASS/WARN/FAIL lines as the evidence for rows 8, 15, 16, 21 and 22
-     instead of grading them by eye. Then run it without `--dry-run` to archive.
+     `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Cite its line
+     for row 8. Then run it without `--dry-run` to archive.
+   - archive.py grades rows 15, 16, 21 and 22 itself and prints them; copy its verdicts.
    - archive.py builds the file name, line 1 and the shard row.
    - No python: say so and mark row 22 FAIL.
 3. Print in chat, prompt first, in this order:

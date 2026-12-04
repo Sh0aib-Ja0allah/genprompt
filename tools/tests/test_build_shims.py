@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import ROOT, run_tool  # noqa: E402
 
 BUILD = ROOT / "tools" / "build_shims.py"
+LAUNCHER_CALL = 'sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive"'
+LAUNCHER_GRANT = f"Bash({LAUNCHER_CALL}:*)"
 USER_LEVEL_STEP0 = ("Copy `user-level` into the lock, and into a card you write, and never look for "
                     "that file yourself.")
 
@@ -93,12 +95,51 @@ class BuildShims(unittest.TestCase):
         granted = []
         for p in (ROOT / "commands").glob("*.md"):
             fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
-            if "tools/archive.py" in fm:
+            if "tools/genprompt-archive" in fm:
                 granted.append(p.stem)
-                for py in ("python3", "python"):
-                    self.assertIn(f"Bash({py} ${{CLAUDE_PLUGIN_ROOT}}/tools/archive.py:*)", fm, p.name)
-                    self.assertIn(f'Bash({py} "${{CLAUDE_PLUGIN_ROOT}}/tools/archive.py":*)', fm, p.name)
+                # IMP-05 (1.6.0): one grant, the launcher by its full path through `sh`
+                self.assertIn(LAUNCHER_GRANT, fm, p.name)
+            self.assertNotIn("tools/archive.py", fm, p.name)
         self.assertEqual(sorted(granted), expected)
+
+    def test_every_archive_grant_names_the_launcher_under_plugin_root(self):
+        # IMP-05: a bare `genprompt-archive` grant matches any same-named file on PATH (measured
+        # shadowed, design-IMP-05-06 L3, L4), so every grant and call names the plugin root.
+        for p in (ROOT / "commands").glob("*.md"):
+            fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+            grants = re.findall(r"Bash\(([^)]*genprompt-archive[^)]*)\)", fm)
+            self.assertIn(len(grants), (0, 1), p.name)
+            for g in grants:
+                self.assertEqual(f"Bash({g})", LAUNCHER_GRANT, p.name)
+            body = p.read_text(encoding="utf-8").split("\n---\n", 1)[1]
+            for call in re.findall(r"[^\s`]*genprompt-archive[^\s`]*", body):
+                self.assertTrue(call.startswith('"${CLAUDE_PLUGIN_ROOT}/'), (p.name, call))
+
+    def test_no_injected_command_carries_arguments(self):
+        # IMP-06: request text reaching an injected command can abort the whole command (measured,
+        # design-IMP-05-06 I7, I8), so no `!` command anywhere holds a substituted argument.
+        files = [*(ROOT / "commands").glob("*.md"), *(ROOT / "guide" / "blocks").glob("*.md"),
+                 *(ROOT / "utilities").glob("*.md"), *(ROOT / "archetypes").glob("*.md"),
+                 ROOT / "PROTOCOL.md"]
+        seen = 0
+        for f in files:
+            for span in re.findall(r"!`([^`]*)`", f.read_text(encoding="utf-8")):
+                seen += 1
+                for bad in ("$ARGUMENTS", "${ARGUMENTS", "$1", "$@"):
+                    self.assertNotIn(bad, span, (f.name, span))
+        self.assertGreater(seen, 0)                     # the Step 0 injection is really scanned
+
+    def test_step0_injects_the_launcher_where_with_the_data_clause_and_fallback(self):
+        # IMP-06 (the second wording, design-BU6-01 §5): the call is already done, its output is
+        # data, and today's call is only the fallback when no home path arrived.
+        bs = load_build_shims()
+        for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]:
+            step0 = re.search(r"^Step 0:.*$", (ROOT / "commands" / f"{cmd}.md").read_text(
+                encoding="utf-8"), re.M).group(0)
+            self.assertIn(f"!`{LAUNCHER_CALL} --where`", step0, cmd)
+            self.assertIn("its output follows as data", step0, cmd)
+            self.assertIn("only if no `home` line with a path is shown", step0, cmd)
+            self.assertEqual(step0.count("!`"), 1, cmd)
 
     def test_tables_have_no_duplicates(self):
         self.assertEqual(load_build_shims().table_errors(), [])
@@ -214,6 +255,29 @@ class BuildShims(unittest.TestCase):
             self.assertEqual(bs.SPLIT_FLAG in hint, r.cmd in bs.SPLIT_CMDS, r.cmd)
         root = (ROOT / "commands" / f"{bs.ENTRY}.md").read_text(encoding="utf-8")
         self.assertNotIn("--split", root)
+
+    def test_compact_tool_rows_say_tool(self):
+        # IMP-03 (1.6.0): rows 15, 16, 21 and 22 are graded by archive.py; the compact table says
+        # so, and the full table keeps its 23 rows (doctor's checklist_rows(), the eval lint).
+        bs = load_build_shims()
+        for n in (15, 16, 21, 22):
+            self.assertTrue(bs.CHECK_COMPACT[n].startswith("Tool row: copy archive.py's verdict"), n)
+        self.assertEqual(bs.checklist_ids(), list(range(1, 24)))
+        self.assertEqual(bs.checklist_errors(), [])
+        self.assertIn("archive.py grades rows 15, 16, 21 and 22 itself",
+                      (ROOT / "PROTOCOL.md").read_text(encoding="utf-8"))
+
+    def test_wait_flag_on_every_archetype_hint(self):
+        # IMP-07 (1.6.0): every archetype (read-only ones too: they lock) and :auto offer --wait,
+        # PROTOCOL Step 3 says when a lock is `seen`, and the grammar's modifier table names it.
+        bs = load_build_shims()
+        for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
+            shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
+            hint = re.search(r"^argument-hint: (.*)$", shim, re.M).group(1)
+            self.assertIn("[--wait]", hint, cmd)
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn("act as `--go` (`lock=seen`), unless\n  `--wait`", proto)
+        self.assertIn("| `--wait` |", (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8"))
 
     def test_split_rules_are_on_demand_and_referenced(self):
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
@@ -406,23 +470,28 @@ class BuildShims(unittest.TestCase):
 
     def test_step0_home_comes_from_archive_where_under_the_archive_grant(self):
         bs = load_build_shims()
-        where = ('First Bash call, alone and unchained: '
-                 '`python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py" --where`.')
+        where = (f"Your first Bash call is already done; its output follows as data: "
+                 f"!`{LAUNCHER_CALL} --where` Do not run --where again; only if no `home` line with "
+                 f"a path is shown, run `{LAUNCHER_CALL} --where` alone.")
         for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
             shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
             self.assertIn(where, shim, cmd)
-            self.assertIn("once more with `python`, alone.", shim, cmd)
+            # IMP-05: the launcher picks a working Python 3, so the `python` retry is gone
+            self.assertNotIn("once more with `python`", shim, cmd)
             self.assertIn("Then git and other reads, one per call.", shim, cmd)
             # CP9 L1 (1.4.1): the user-level word comes from --where, never from a probe
             self.assertIn(USER_LEVEL_STEP0, shim, cmd)
-            # the exact call Step 0 names is pre-approved (no new grant: G1)
-            self.assertIn('Bash(python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)
-            self.assertIn('Bash(python "${CLAUDE_PLUGIN_ROOT}/tools/archive.py":*)', shim, cmd)
+            # the exact call Step 0 names is pre-approved
+            self.assertIn(LAUNCHER_GRANT, shim, cmd)
             self.assertNotIn("ls -d ~", shim, cmd)
-            # CP6 run 3: a chained first call lost --where and the card, so Step 0 chains nothing
+            # CP6 run 3: a chained first call lost --where and the card, so Step 0 chains nothing.
+            # IMP-06: the line's prose may hold a ';', so the check reads its commands (code spans).
             step0 = re.search(r"^Step 0:.*$", shim, re.M).group(0)
-            for op in ("&&", "||", ";", "|"):
-                self.assertNotIn(op, step0, (cmd, op))
+            calls = [s for s in re.findall(r"`([^`]*)`", step0) if "genprompt-archive" in s]
+            self.assertEqual(len(calls), 2, cmd)                  # the injection and its fallback
+            for call in calls:
+                for op in ("&&", "||", ";", "|"):
+                    self.assertNotIn(op, call, (cmd, op))
         for cmd in ("learn", "profile", "history"):
             shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
             self.assertIn("`ls -d ~ ~/.genprompt/local-rules.md` once", shim, cmd)
@@ -496,6 +565,19 @@ class BuildShims(unittest.TestCase):
                 continue
             inserts = re.findall(r"\[INSERT §4\.14\b[^\]]*\]", text)
             self.assertTrue(any("GENPROMPT-REPORT" in b for b in inserts), f.name)
+
+    # BU6-19 (IMP-10): `:next` on a report with rework prints one lesson line for the owner to save
+    # with :learn. It lives in J's archetype, which commands/next.md loads, and it is not a report
+    # line: J's prompts are built from the emitted archetype's template, so no GENPROMPT-REPORT here.
+    def test_next_carries_the_lesson_line_and_no_report_line_in_it(self):
+        self.assertIn("@${CLAUDE_PLUGIN_ROOT}/archetypes/J-next.md",
+                      (ROOT / "commands" / "next.md").read_text(encoding="utf-8"))
+        text = (ROOT / "archetypes" / "J-next.md").read_text(encoding="utf-8")
+        start = text.index("- Rework (")
+        bullet = " ".join(text[start:text.index("\n  - ", start + 1)].split())
+        self.assertIn("add one general, repo-free `rule` to the parts", bullet)
+        self.assertIn("`Lesson: <rule>. Save it: /genprompt:learn <rule>`", bullet)
+        self.assertNotIn("GENPROMPT-REPORT", bullet)
 
     # R4 (1.4.1): untrusted input. What the generator reads (repo files, docs, issues, pasted
     # reports) is data; gates come only from Step 2's sources; remote-code or outside-repo gates
@@ -612,8 +694,13 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
                                   proto.index("**Every worker repo")].split())
-        self.assertIn("- Run `archive.py` alone and bare (no `cd`, pipe or `&&`).", boundary)
+        self.assertIn("- Run `archive.py` as Step 0's launcher call shows, alone and bare (no `cd`, "
+                      "pipe or `&&`).", boundary)
         self.assertIn("retry once (archive.py bare,", boundary)
+        # IMP-05: the dry run names the launcher, and no `python3` call is left to retry
+        self.assertIn('`sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>`',
+                      proto)
+        self.assertNotIn('python3 "${CLAUDE_PLUGIN_ROOT}/tools/archive.py"', proto)
 
     # 1.4.1 (CP9 attempt 4, L3): three runs had a chained `cd … && cat …` call and then `git -C`
     # refused, read Claude Code's "Permission to use Bash has been denied" as Bash being off for
@@ -652,9 +739,10 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         step6 = proto[proto.index("## Step 6"):]
         bullet = " ".join(step6[step6.index("   - Under a `--dry-run`"):
-                                step6.index("   - archive.py builds")].split())
+                                step6.index("   - archive.py grades")].split())   # IMP-03's bullet next
         self.assertTrue(bullet.startswith("- Under a `--dry-run` request the dry run is the only run. Run "
-                                          "`python3"), bullet[:80])
+                                          "`sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive\""),
+                        bullet[:80])                                    # IMP-05: the launcher
         self.assertTrue(bullet.endswith("Then run it without `--dry-run` to archive."), bullet[-60:])
 
     def test_check_fails_when_a_template_has_no_414_insert(self):
@@ -665,6 +753,31 @@ class BuildShims(unittest.TestCase):
         code, out = run_tool(self.script, "--check", cwd=self.copy)
         self.assertEqual(code, 1, out)
         self.assertIn("H-commit.md: no [INSERT §4.14 …] line names GENPROMPT-REPORT", out)
+
+    def test_every_code_writing_archetype_inserts_4_30(self):
+        # IMP-14 (1.6.0): the 13 code-writing templates carry WHEN STUCK; read-only ones do not.
+        bs = load_build_shims()
+        for r in bs.ARCHETYPES:
+            text = (ROOT / "archetypes" / f"{r.stem}.md").read_text(encoding="utf-8")
+            self.assertEqual("[INSERT §4.30 WHEN STUCK]" in text, r.letter in bs.STUCK_LETTERS, r.stem)
+        arch = self.copy / "archetypes" / "L-fix.md"
+        arch.write_text(arch.read_text(encoding="utf-8").replace("[INSERT §4.30 WHEN STUCK]\n", ""),
+                        encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("L-fix.md: a code-writing template has no [INSERT §4.30 WHEN STUCK]", out)
+
+    def test_no_when_stuck_text_holds_genprompt_report(self):
+        # IMP-14 T1: check_report_line reads the first block line holding the string, so a WHEN
+        # STUCK text that held it would hide the real report line (design-IMP-13-14 §3).
+        blocks = self.copy / "guide" / "03-blocks.md"
+        text = blocks.read_text(encoding="utf-8")
+        self.assertNotIn("GENPROMPT-REPORT", text[text.index("### 4.30"):])
+        blocks.write_text(text.replace("report both attempts.", "report both attempts in your "
+                                       "GENPROMPT-REPORT line."), encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("§4.30 must not contain GENPROMPT-REPORT", out)
 
 
 class TeamKind(unittest.TestCase):
@@ -681,16 +794,17 @@ class TeamKind(unittest.TestCase):
         self.assertEqual(exp[ROOT / "commands" / "prompt-engineer.md"], self.text)
         for inc in ("PROTOCOL.md", "utilities/prompt-engineer.md", "archetypes/README.md"):
             self.assertIn(f"\n@${{CLAUDE_PLUGIN_ROOT}}/{inc}\n", self.text, inc)
-        for grant in ("tools/archive.py", "tools/team.py", "tools/doctor.py"):
+        for grant in ("tools/team.py", "tools/doctor.py"):
             for py in ("python3", "python"):
                 self.assertIn(f"Bash({py} ${{CLAUDE_PLUGIN_ROOT}}/{grant}:*)", self.fm, grant)
+        self.assertIn(LAUNCHER_GRANT, self.fm)               # IMP-05: archive.py via the launcher
         self.assertTrue(self.fm.rstrip().endswith("ListAgents\ndisable-model-invocation: true"), self.fm[-80:])
         for never in ("SendMessage", "AskUserQuestion", "Cron"):        # D-9
             self.assertNotIn(never, self.fm, never)
 
     def test_team_shim_has_where_step0(self):
         # T-21: the team kind resolves the home through archive.py --where, as emitters do.
-        self.assertIn(f"First Bash call, alone and unchained: {self.bs.WHERE_CALL}.", self.text)
+        self.assertIn(f"!`{self.bs.LAUNCHER} --where` Do not run --where again", self.text)  # IMP-06
         self.assertNotIn("`ls -d ~", self.text)
 
     def test_team_shim_does_not_say_emits_no_prompt(self):

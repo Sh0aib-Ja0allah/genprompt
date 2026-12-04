@@ -117,15 +117,22 @@ by file mtime, because legacy backfilled rows are not strictly ordered.
   `~/.genprompt/history/` first. Prompt files are never edited after they are archived. The one
   exception is `archive.py --replace` in the same turn, to fix a prompt it flagged with a FAIL:
   it rewrites that file and its shard row in place.
+- `doctor.py --suggest-fixes --apply` (the user's own terminal step, never the generator's) writes
+  the plan's derivable shard fixes after a snapshot of each shard in `~/.genprompt/history/` and a
+  typed `yes` (`--yes` skips the question); it never edits a prompt file.
 - The integrity check is `tools/doctor.py` (`/genprompt:doctor`). v3 rules are enforced from
   2026-09-23; earlier drift is reported as legacy INFO.
 
 ### 10.6 archive.py exit codes (moved here from PROTOCOL Step 6)
 
-`archive.py` writes first, then validates, so a printed prompt is never missing from the archive.
+`archive.py` checks the composed prompt before it writes anything (IMP-02, 1.6.0), so a broken
+prompt never lands in the archive; the parts file keeps the whole prompt until it does.
 - 0: archived. WARN lines are advisory; mention them.
-- 1: archived with errors. Show its FAIL lines, mark self-check row 22 FAIL, fix the prompt and
-  re-run with `--replace` (same file, shard row rewritten in place).
+- 4: refused: a check FAILED and nothing was written. Show its FAIL lines, mark self-check row 22
+  FAIL, fix the parts file and re-run (no `--replace`: no file was written).
+- 1: archived, but a check that needs the written state failed (the shard row does not parse back,
+  or the shard lock stayed busy). Show its FAIL lines, mark row 22 FAIL, and re-run with
+  `--replace` (same file, shard row rewritten in place).
 - 3: the file already exists. A new request is a new record: pick a new slug
   (`<slug>-reissue-<n>`) even when the text is the same. `--replace` only re-archives this same
   request (exit 1, §10.8 item 8).
@@ -133,7 +140,8 @@ by file mtime, because legacy backfilled rows are not strictly ordered.
   written. Fix it and re-run.
 
 The file it produces and the shard row are specified in §10.1–§10.3. Since 2026-11-07 the line-1
-header also carries `flags`, `via` and `lock` after `follows`; older files lack them. A
+header also carries `flags`, `via` and `lock` after `follows`, and since 1.6.0 `landed` after
+`lock` (yes|partial|no for the prompt it follows, or -; IMP-09); older files lack them. A
 `--send` request adds `sent` last (§10.8).
 
 The parts file in `~/.genprompt/tmp/` is scratch: it is not deleted, because a `--replace` re-run
@@ -185,7 +193,7 @@ row reads `Send to     skipped (--dry-run)`.
      `Send to <name> [ref]? (yes/no)` and wait.
    - Project differs or is unknown: ask
      `Send the <repo key> prompt to <name>, whose project is <key | unknown>? (yes/no)` and wait.
-   - Under `--go`, auto-go or `lock=auto`, stop anyway, before composing, with
+   - Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway, before composing, with
      `Send to <name> [ref]? (yes/no)` (or the mismatch question). They skip confirming facts,
      never an outward action.
    - Only an explicit `yes` sends. No answer, `no` or anything else: no send. The prompt is

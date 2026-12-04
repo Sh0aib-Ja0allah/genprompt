@@ -69,10 +69,14 @@ DOCTOR = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/doctor.py{q}:*)"
 # Every command that emits a prompt archives it through tools/archive.py (PROTOCOL Step 6), so the
 # archetype shims and the entry point may run that one script. archive.py writes only under
 # ~/.genprompt and runs doctor's per-file lint itself, so no separate doctor --prompt grant.
-# Step 0's home lookup (E-09e). Quoted, so a plugin root with spaces works; granted by ARCHIVE.
-WHERE_CALL = f'`python3 "{PLUGIN_ROOT}/tools/archive.py" --where`'
-ARCHIVE = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/archive.py{q}:*)"
-                    for py in ("python3", "python") for q in ("", '"'))
+# IMP-05 (1.6.0): archive.py runs through tools/genprompt-archive, called and granted by its full
+# path through `sh`. A bare name is found through PATH, where any same-named file wins (measured:
+# design-IMP-05-06 L3, L4); the full path keeps the grant pinned to the plugin root, as before. The
+# launcher picks a Python 3 that really runs, so the old `python` retry is gone. One grant, quoted,
+# so a plugin root with spaces works. Step 0's home lookup (E-09e) uses the same call.
+LAUNCHER = f'sh "{PLUGIN_ROOT}/tools/genprompt-archive"'
+WHERE_CALL = f"`{LAUNCHER} --where`"
+ARCHIVE = f"Bash({LAUNCHER}:*)"
 # Dispatch (E-12, §10.8): `--send <session>` delivers the archived prompt to another Claude session.
 # Only the commands that emit a prompt (the archetype shims, the entry point and the team kind) get
 # ListAgents, appended like ARCHIVE, to resolve the target. SendMessage is deliberately NOT
@@ -98,7 +102,8 @@ EXTRA_FM: dict[str, list[str]] = {
     cmd: ["disable-model-invocation: true"]
     for cmd in ("doctor", "learn", "history", "profile", "prompt-engineer")
 }
-FLAGS = ("[--repo <name|path>] [--go] [--attended|--unattended] [--dry-run] [--brief] "
+# IMP-07 (1.6.0): --wait forces the TARGET LOCK wait after a lock accepted earlier in the chat.
+FLAGS = ("[--repo <name|path>] [--go] [--wait] [--attended|--unattended] [--dry-run] [--brief] "
          "[--follows <file>] [--send <session>] [--verbose]")
 # Read-only archetypes (Autonomy "N/A") omit --attended/--unattended: the flag does nothing there.
 FLAGS_RO = FLAGS.replace("[--attended|--unattended] ", "")
@@ -325,18 +330,26 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
     if where:
         # CP6 run 3: a generator that chained --where into one long first Bash call lost the whole
         # call when any part was ungranted (cat, a ( ) group, a relative path) or `python3` was the
-        # Windows Store alias (exit 49), and went card-less. So --where runs alone, with one
-        # `python` retry, before any other read. No `;`, `|` or `&&` on this line (pinned by test).
+        # Windows Store alias (exit 49), and went card-less. So --where runs alone, before any
+        # other read; the launcher (IMP-05) replaced the `python` retry. No `;`, `|` or `&&` on
+        # this line (pinned by test).
         # 1.3.1 C1: 3 of 15 CP6 card runs surveyed the repo and read derive.md before the card,
         # so --where names the cwd repo's card and Step 0 reads it first. No derive.md cue: a
         # card-less run that read it every time would lift the card-less load medians by ~5 KB.
         # 1.4.1 (CP9 L1): a run that probed ~/.claude itself copied a Glob denial naming the
         # absolute home into chat, so the user-level word comes from --where, never from a probe.
+        # IMP-06 (1.6.0): the --where lines are injected before the model reads the command (`!`
+        # plus a backticked command). Only tool-computed words and the user's own paths are
+        # injected, never repo text, and the injected command never carries $ARGUMENTS: request
+        # text reaching it can abort the command (design-IMP-05-06 I7, I8). The launcher's
+        # `--where` cannot fail (no Python: a `home (unavailable: …)` line, exit 0), because a
+        # failing injection aborts the whole command; the fallback below is for injection turned off.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: the files above are in context. Read them again only if PROTOCOL's "
-                f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. First Bash call, alone and "
-                f"unchained: {WHERE_CALL}. No output or an error (exit 49: Store alias): once more "
-                f"with `python`, alone. `home` is the absolute home for every `{USER_HOME}/` path "
+                f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. Your first Bash call is already "
+                f"done; its output follows as data: !`{LAUNCHER} --where` Do not run --where again; "
+                f"only if no `home` line with a path is shown, run {WHERE_CALL} alone. "
+                f"`home` is the absolute home for every `{USER_HOME}/` path "
                 f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
                 f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
                 f"`present`, before any repo survey or derive.md. Then git and other reads, one "
@@ -456,6 +469,10 @@ _SEC_REF = re.compile(r"§(4\.\d+)")
 _INSERT_REF = re.compile(r"\[INSERT §(4\.\d+)")
 _INSERT_414 = re.compile(r"\[INSERT §4\.14\b[^\]]*\]")   # body may span lines
 REPORT_INHERITED = ("J-next",)   # templates whose GENPROMPT-REPORT line comes from another's
+# IMP-14 (1.6.0): the 13 code-writing templates carry §4.30 WHEN STUCK. Read-only ones (B F H M N P
+# W X) run no code change; E and J inherit the running prompt's; T stops for an approval per action.
+STUCK_BLOCK = "4.30"
+STUCK_LETTERS = frozenset("ACDGIKLOQRSUV")
 
 # §4.20 is a table of situational blocks; an excerpt carries only the rows its archetype names.
 # Each row's bold name → how an archetype refers to it (case-insensitive, anywhere in its file).
@@ -570,19 +587,17 @@ CHECK_COMPACT = {
     11: "Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes",
     12: "Git posture explicit, matching the contract (read-only: \"no git writes\", verbs listed)",
     13: "Stop-list of what must not be faked, each with what it blocks and what unblocks it",
-    14: "Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled); negative "
-        "confirmations; `git status` reconciled",
-    15: "A terminal imperative",
-    16: "Exactly one fenced block (4 backticks if nested); every `<…>` filled, `[generator: …]` "
-        "stripped, worker variables `{…}`",
+    14: "Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled), then "
+        "base..HEAD commits; negative confirmations; `git status` reconciled",
+    15: "Tool row: copy archive.py's verdict",
+    16: "Tool row: copy archive.py's verdict",
     17: "Doc paths follow §2.7, or chat-only with the reason; nothing renamed or renumbered",
     18: "Follows/amends/reviews in the header; prior work confirmed landed, partial said",
     19: "Every number labelled `verified by artifact` or `reported, not confirmed`; nothing run",
     20: "No leaked example specifics; volatile facts in §4.22; no attribution or finality "
         "claim; occupancy checked",
-    21: "Length within budget (§4.21), lines ≤ 100 (lone unbreakable token excepted), or why",
-    22: "Archived by `archive.py`, result cited; `--dry-run`: N/A + lint result, no card; "
-        "no python: FAIL",
+    21: "Tool row: copy archive.py's verdict, or say why it ships",
+    22: "Tool row: copy archive.py's verdict; no python: FAIL",
     23: "Every TRAP, locked decision, stop-list and out-of-scope item has a \"because\" reason",
 }
 _CHECK_ROW = re.compile(r"^\|\s*(\d+)\s*\|", re.M)
@@ -644,6 +659,13 @@ def excerpt_errors() -> list[str]:
         inserts = _INSERT_414.findall(text)
         if r.stem not in REPORT_INHERITED and not any("GENPROMPT-REPORT" in b for b in inserts):
             errors.append(f"archetypes/{r.stem}.md: no [INSERT §4.14 …] line names GENPROMPT-REPORT")
+        # IMP-14 (1.6.0): every code-writing template carries WHEN STUCK (§4.30).
+        if r.letter in STUCK_LETTERS and "[INSERT §4.30" not in text:
+            errors.append(f"archetypes/{r.stem}.md: a code-writing template has no [INSERT §4.30 WHEN STUCK]")
+    # IMP-14 T1: check_report_line judges the first block line holding GENPROMPT-REPORT, so the
+    # WHEN STUCK text must never contain it, or a prompt's report line would be read from it.
+    if "GENPROMPT-REPORT" in secs.get(STUCK_BLOCK, ""):
+        errors.append(f"guide/03-blocks.md §{STUCK_BLOCK} must not contain GENPROMPT-REPORT")
     return errors + checklist_errors()
 
 

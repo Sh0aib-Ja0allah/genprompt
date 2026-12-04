@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -186,6 +187,33 @@ class SplitFlag(unittest.TestCase):
         meta = {"flags": "--split --go", "via": "argument", "lock": "go"}
         self.assertEqual(doc.vocab_problems(meta), [])
 
+    def test_lock_seen_is_a_known_value_and_wait_a_known_flag(self):
+        # IMP-07 (1.6.0): a lock accepted earlier in the chat archives lock=seen; --wait forces it.
+        doc = load_doctor()
+        self.assertIn("--wait", doc.known_flags())
+        self.assertEqual(doc.vocab_problems({"flags": "--wait", "via": "cwd", "lock": "accepted"}), [])
+        self.assertEqual(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "seen"}), [])
+        self.assertTrue(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "remembered"}))
+
+    def test_landed_is_an_optional_header_key_after_lock(self):
+        # IMP-09 (1.6.0): the lock's landed: word for the followed prompt, in line 1, after lock
+        doc = load_doctor()
+        base = ("<!-- genprompt v3: key=k | repo=r | path=/srv/r | date=2026-12-01 | archetype=L | "
+                "follows=2026-11-30-slice-x.md | flags=- | via=cwd | lock=seen")
+        meta, problems = doc.parse_header(base + " | landed=partial -->")
+        self.assertEqual((meta["landed"], problems), ("partial", []))
+        _meta, problems = doc.parse_header(base + " -->")                    # older files: no key
+        self.assertEqual(problems, [])
+        _meta, problems = doc.parse_header(base.replace(" | lock=seen", " | landed=yes | lock=seen") + " -->")
+        self.assertTrue(problems)                                           # order is fixed
+
+    def test_landed_vocabulary_warns_on_other_values(self):
+        doc = load_doctor()
+        ok = {"flags": "-", "via": "cwd", "lock": "accepted"}
+        for word in ("yes", "partial", "no", "-"):
+            self.assertEqual(doc.vocab_problems(dict(ok, landed=word)), [], word)
+        self.assertEqual(doc.vocab_problems(dict(ok, landed="mostly")), ["landed=mostly is not yes|partial|no|-"])
+
 
 class ReleaseSync(unittest.TestCase):
     """check_release against a temporary copy of the manifests and CHANGELOG."""
@@ -313,6 +341,11 @@ class Budgets(unittest.TestCase):
         tar = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "archive",
                               "--format=tar", ref], capture_output=True, check=False)
         if tar.returncode != 0:
+            # N-2 (1.6.0): CI checks out with fetch-depth: 0, so the tag is there; a miss in CI
+            # is a failure, or the floor guard would never run there. Elsewhere a shallow or
+            # tagless clone may lack it, so the test skips.
+            if os.environ.get("CI") == "true":
+                self.fail(f"{ref} is not in this clone; CI's checkout needs fetch-depth: 0")
             self.skipTest(f"{ref} is not in this clone")
         with tempfile.TemporaryDirectory() as d:
             with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as tf:
@@ -435,6 +468,20 @@ class TeamKind(unittest.TestCase):
         errs = [m for sev, _a, m in self.doc.findings if sev == "ERROR"]
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("hooks/gp_hook.py:1: banned string (a user-specific absolute path", errs[0])
+
+    def test_doctor_scans_the_launcher_for_personal_paths(self):
+        # IMP-05 (1.6.0): tools/genprompt-archive ships code that runtime_md() never reads.
+        root = Path(self._tmp.name) / "plugin"
+        (root / "tools").mkdir(parents=True)
+        made_up = "C:" + "/Users/" + "someone-else/python.exe"
+        (root / "tools" / "genprompt-archive").write_text(f'#!/bin/sh\nexec "{made_up}" "$@"\n',
+                                                          encoding="utf-8")
+        self.doc.HOME = root
+        self.doc.findings.clear()
+        self.doc.check_hooks()
+        errs = [m for sev, _a, m in self.doc.findings if sev == "ERROR"]
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("tools/genprompt-archive:2: banned string (a user-specific absolute path", errs[0])
 
 
 if __name__ == "__main__":

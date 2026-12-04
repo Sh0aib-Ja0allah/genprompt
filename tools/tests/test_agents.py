@@ -151,13 +151,14 @@ class AgentGrants(unittest.TestCase):
         fm = text.split("\n---", 1)[0]
         for word in ("SendMessage", "ListAgents", "Agent,", "Edit"):
             self.assertNotIn(word, fm)
-        self.assertIn("python3 \"${CLAUDE_PLUGIN_ROOT}/tools/archive.py\"", text)
-        self.assertIn("with `python`", text)                     # the retry, stated in full
+        # IMP-05 (BU6-11): the agent archives through the launcher, the commands' one grant
+        self.assertIn("sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive\" <parts file>", text)
+        self.assertNotIn("python3", text)
 
     def test_the_parts_file_goes_under_the_home_archive_py_prints(self):
         # F-BU622-3: with GENPROMPT_HOME set, the home is elsewhere; Step 0's --where names it
         text = AGENT.read_text(encoding="utf-8")
-        self.assertIn("archive.py\" --where", text)
+        self.assertIn("genprompt-archive\" --where", text)
         self.assertNotIn("~/.genprompt/tmp/", text)
 
     def test_the_unenforced_limits_are_stated_in_the_agent_and_security(self):

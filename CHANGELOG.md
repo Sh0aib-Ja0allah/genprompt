@@ -4,6 +4,57 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · tools/doctor.py · four command budgets grow by the smallest 500 B step that fits
+  1.6.0's texts: fix and security 35,500 -> 36,000 B, slice 34,500 -> 35,000 B, next 32,500 ->
+  33,000 B (the lean texts of BU6-13 and BU6-15, the lesson line of BU6-19, the continuation scope
+  of BU6-37). Every other budget, and every floor behind the +5% WARN, is unchanged.
+- 2026-12-04 · archetypes/J-next.md, utilities/prompt-engineer.md · the learning loop: when `:next`
+  reads a report that shows rework (`partial` or `no`, a red gate, or a WHEN STUCK stop), it adds
+  one general, repo-free rule to the archived prompt and prints `Lesson: <rule>. Save it:
+  /genprompt:learn <rule>` after it. Nothing is saved until you type that line and say yes to
+  :learn's diff. In a team, the closeout offers at most one such line for you to type (IMP-10,
+  BU6-19).
+- 2026-12-04 · PROTOCOL.md, tools/doctor.py, utilities/history.md · a prompt's header can carry
+  `landed` after `lock`: yes, partial or no for the prompt it follows, or `-`. doctor WARNs on any
+  other value, and the archive summary and :history show the first-pass rate per archetype, yes /
+  (yes + partial + no) (IMP-09, BU6-18).
+- 2026-12-04 · tools/archive.py, tools/doctor.py, guide/06-library.md · archive.py checks the
+  composed prompt before it writes anything: a FAIL writes nothing, keeps the parts file and exits 4
+  (NOT ARCHIVED; fix the parts file and re-run). Exit 1 now means only a check that needs the
+  written state failed (the shard row, a busy lock). `doctor.py --suggest-fixes --apply` writes the
+  derivable shard fixes after a snapshot of each shard and a typed yes (`--yes` skips the question);
+  it never edits a prompt file (IMP-02, BU6-17).
+- 2026-12-04 · tools/archive.py, guide/04-checklist.md, PROTOCOL.md · archive.py grades self-check
+  rows 15 (terminal imperative), 16 (one fence, no placeholders), 21 (length and line width) and 22
+  (archived) from its own checks and writes them into the stored table, with a NOTE wherever the
+  model's verdict differed; a short table (`--short`) is left alone. The checklist marks those rows
+  as tool rows (IMP-03, BU6-16).
+- 2026-12-04 · PROTOCOL.md, guide/08-grammar.md · a TARGET LOCK for the same repo that you accepted
+  earlier in the chat counts as `--go` (archived as `lock=seen`), unless something is Unknown, Step
+  1 finds a conflict or the Occupancy is new. The new `--wait` flag keeps the wait for "go" (IMP-07,
+  BU6-15).
+- 2026-12-04 · guide/03-blocks.md, archetypes/, guide/04-checklist.md · leaner prompts with a fixed
+  report body: §4.14 asks for the commits since the base, the gate summary lines, what is not done,
+  questions with a recommendation and the next step. A new §4.30 WHEN STUCK, in every code-writing
+  archetype, stops a worker when the first gate run is off the stated baseline or a gate is still
+  red after two different fixes, and never lets it skip a test or touch another session's files.
+  §4.15's red-first proof runs in a throwaway worktree (IMP-13, IMP-14, BU6-13).
+- 2026-12-04 · tools/build_shims.py (commands/) · Step 0 comes preloaded: every command injects the
+  launcher's `--where` output before the model reads it, so a run starts with its home and card
+  lines as data and calls `--where` only if no home line with a path is shown. No injected command
+  carries your arguments (IMP-06, BU6-12).
+- 2026-12-04 · PROTOCOL.md, tools/build_shims.py, agents/prompt-writer.md, SECURITY.md · commands
+  and the prompt-writer agent run archive.py through the launcher by its full path, `sh
+  "<plugin>/tools/genprompt-archive"`, under one grant, so the Windows Store alias no longer costs a
+  failed call; the "retry with python" sentence goes. doctor's code scan reads the launcher, and the
+  skill bundle leaves it out (IMP-05, BU6-11).
+- 2026-12-04 · tools/doctor.py · the command-load floors behind the +5% growth WARN are re-measured
+  at the v1.5.0 tag for all 31 commands, the team command included. Over v1.4.1 every command but
+  doctor grew, by 67 B to 523 B (BU6-10).
+- 2026-12-04 · evals/CP11-plan.md · the 1.6.0 checkpoint's plan, its rules fixed before any result:
+  the load steps and a Step-0 gate, the quality cases, the four IMP-04 cases run once with
+  `--no-auto-explain`, audit as a graded case, the repeat-send scenario, the team rows and the 8.3
+  privacy check, costed inside 1.6.0's cap. Nothing is run by this line (BU6-09).
 - 2026-12-04 · guide/03-blocks.md · §4.22's first line reads "These were true when written
   (<date/time>)", not "when this prompt was written": it was 102 characters as shipped and longer
   once filled, so every verbatim copy broke the 100-character line rule (BU6-39, from BU6-34's
@@ -42,6 +93,43 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   (`privacy_marks`, `shows_private`) and A5's `shows_home` catch output naming `<REALHOME>` as
   `C:\Users\XXXXXX~1`. Before, only the long spelling counted: a privacy false negative. It is a
   no-op elsewhere and when the short form equals the long one.
+- 2026-11-27 · utilities/prompt-engineer.md, guide/06-library.md, tools/team.py · the team spec
+  states BU6-20's parts in their shortest form. The check-in's tick steps move to §10.9 item 8,
+  which no command loads: the check-in job starts at the `go` that confirms the roster, every
+  CronCreate of it (that go, a re-create, `resume`) copies item 8's steps in full into its prompt,
+  and while the team runs it is re-created whenever CronList lacks it. Each tick runs `team.py
+  status --tick` first. The 1.5.0 coherence fixes (BU-52) carry over (BU6-21).
+- 2026-11-27 · tools/team.py · team mode gains drafts (`queue draft`: the next prompt drafted while
+  a unit runs, shown as "draft ready"), dependencies (`queue add --depends`, unknown ids and cycles
+  refused), one `Faster:` line under the status tables, resource locks for a heavy shared gate
+  (`resource add`, `show`, `break`), the model a session states kept apart from the sheet's with an
+  optional hold list, and `closeout`, the team's numbers from its event log, read-only. handover's
+  check-in hint names the steps to copy (BU6-20).
+- 2026-11-27 · tools/team.py · the check-in tick is faster: the event log is read once under the
+  lock, the argument parser is built once and timestamp parses are cached; every lock and check is
+  unchanged and the output is byte-for-byte the same (31.1 ms to 23.9 ms per tick, median of 3 on
+  one Windows PC) (BU6-31).
+- 2026-11-27 · agents/prompt-writer.md, tools/doctor.py, SECURITY.md · a plugin agent that writes
+  one archived prompt in its own context and returns one line, `WROTE <file>` or `FAILED <reason>`;
+  it never sends. Its limits are stated in its text, not enforced: your permission rules and mode
+  decide each call (SECURITY.md says so). doctor ERRORs on an agent with no or an empty `tools:`
+  field, a write grant outside the archive, or SendMessage, ListAgents or Agent in any form. The
+  skill bundle leaves `agents/` out (BU6-22).
+- 2026-11-27 · CONTRIBUTING.md, README.md, guide/00-index.md, .github/pull_request_template.md · the
+  setup lines call `python`, not `python3`, because on Windows `python3` is often only the Microsoft
+  Store alias (BU6-23).
+- 2026-11-27 · evals/lint/structural.py · `stuck-block`, a deterministic grader: a code-writing
+  prompt has a WHEN STUCK paragraph that names two different fixes and never names GENPROMPT-REPORT,
+  and its report body asks for `git log --oneline <base>..HEAD`. Report-only in CP11 (BU6-14).
+- 2026-11-27 · evals/realuse/step0.py · a Step-0 counter for real-use runs: per run, the `--where`
+  calls before the first other tool, the reads of local rules and the card, whether the card came
+  before any repo survey, and whether the run aborted (an aborted run's text is kept for the privacy
+  grep). Eval tooling only (BU6-03).
+- 2026-11-27 · tools/genprompt-archive · a POSIX sh launcher for archive.py, called by its full path
+  with `sh` (no executable bit): it runs the first of python3, python and py that passes a version
+  check, so the Windows Store alias is skipped, and passes every argument through. With no working
+  Python 3, `--where` prints one `home (unavailable: ...)` line and exits 0, so Step 0 never aborts
+  (IMP-05, BU6-02).
 - 2026-12-04 · evals/realuse/run.py (`card_writer`, new `drive_form`) · N-1 on BU6-35: a recorded
   write reaches `os.path.realpath` in its real spelling (slashes and `/c/` turned into the drive
   form, case kept) and is lower-cased only after. Before, `norm_path` lower-cased first, so on a

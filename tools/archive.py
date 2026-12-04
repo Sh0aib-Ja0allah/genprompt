@@ -37,7 +37,10 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
      FAIL (home-path; the header's `path` value, a `Repo:` line and anything at or under the repo
      are exempt; other home paths are fine), and a `user-level:` slot that is not
      present/unreadable/none is a FAIL, not a WARN.
-  FAIL -> "ARCHIVED WITH ERRORS" with every failure, exit 1. WARN only -> exit 0.
+  IMP-02 (1.6.0): these checks run on the composed text BEFORE anything is written; a FAIL ->
+  "NOT ARCHIVED", nothing written, the parts file kept, exit 4. After the write, a FAIL that only
+  the written state can show (the shard row, the lock) -> "ARCHIVED WITH ERRORS", exit 1. WARN only
+  -> exit 0.
   4. after a clean run (exit 0), parts files (*.json) directly in <home>/tmp/ older than 7 days are
      deleted, never this run's own file and never anything outside <home>/tmp/ (R13).
 
@@ -78,7 +81,8 @@ from the parts file's `card` section, in the §2.9 template's layout:
   writes. An existing card is replaced: a card is a cache, not a record.
 
 Exit codes: 0 archived (warnings allowed) · 1 archived with errors (or dry run with errors) ·
-2 bad input, nothing written · 3 refused: the file exists and --replace was not given.
+2 bad input, nothing written · 3 refused: the file exists and --replace was not given ·
+4 refused: a check FAILED on the composed prompt, nothing written (IMP-02).
 Standard library only.
 """
 from __future__ import annotations
@@ -102,7 +106,7 @@ doctor = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(doctor)
 
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-EXIT_OK, EXIT_ERRORS, EXIT_INPUT, EXIT_EXISTS = 0, 1, 2, 3
+EXIT_OK, EXIT_ERRORS, EXIT_INPUT, EXIT_EXISTS, EXIT_REFUSED = 0, 1, 2, 3, 4
 BODY_PARTS = ("header_table", "grounding", "prompt", "self_check", "rule")
 USAGE = ("usage: archive.py [--dry-run | --replace] [<parts.json> | -]  |  "
          "archive.py --card [--dry-run] [<parts.json> | -]  |  archive.py --where")
@@ -202,6 +206,82 @@ def archive_checks(text: str, name: str, p: dict, cmd_by_letter: dict[str, str])
                 f"or a credential folder (use a {{slot}})" if hits else
                 "no temp, ~/.claude or credential path"))
     return res
+
+
+# IMP-03 (1.6.0): four self-check rows are mechanical, so archive.py decides them from its own
+# checks and writes them into the stored table, whatever the model wrote there: 15 (terminal
+# imperative), 16 (one fence, no placeholder), 21 (length, line width) and 22 (archived). The model
+# keeps the other 19 rows. A short ruling's S-table (no rows 15, 16, 21, 22) is left alone.
+TOOL_ROWS = {15: ("terminal-imperative",), 16: ("one-fence", "placeholders"), 21: ("length", "line-width")}
+_TABLE_ROW = re.compile(r"^\|\s*(\d+)\s*\|(.*)\|\s*$")
+
+
+def tool_verdicts(results: list, model: dict[int, tuple[str, str]], dry: bool) -> dict[int, tuple[str, str]]:
+    """{row: (verdict, reason)} for rows 15, 16, 21 and 22 from archive_checks' results. A WARN is a
+    FAIL, except on row 21, where the model's own reason may say why an overrun ships (§4.21)."""
+    by = {c: (s, d) for c, s, d in results}
+    out = {}
+    for row, checks in TOOL_ROWS.items():
+        got = [(c, *by[c]) for c in checks if c in by]
+        bad = [(c, s, d) for c, s, d in got if s != doctor.PASS]
+        if not bad:
+            out[row] = ("PASS", "tool: " + "; ".join(f"{c} PASS" for c, _s, _d in got))
+            continue
+        text = "; ".join(f"{c} {s} ({d})" for c, s, d in bad)
+        why = model.get(row, ("", ""))[1].strip()
+        if row == 21 and all(s == doctor.WARN for _c, s, _d in bad) and why and not why.startswith("tool:"):
+            out[row] = ("PASS", f"tool: {text}; why it ships: {why}")
+        else:
+            out[row] = ("FAIL", f"tool: {text}")
+    fails = sum(1 for _c, s, _d in results if s == doctor.FAIL)
+    out[22] = (("N/A", f"tool: dry run; lint {fails} FAIL") if dry else
+               ("PASS", "tool: archived by archive.py (exit 0 unless a later check fails)") if not fails else
+               ("FAIL", f"tool: {fails} check(s) FAILED"))
+    return out
+
+
+def self_check_rows(text: str) -> tuple[int, dict[int, tuple[int, list[str]]]]:
+    """(line index of the self-check header, {row: (line index, cells)}) for the last table."""
+    lines = text.split("\n")
+    heads = [i for i, ln in enumerate(lines) if doctor.SELF_CHECK_RE.match(ln)]
+    if not heads:
+        return -1, {}
+    rows = {}
+    for i in range(heads[-1] + 2, len(lines)):
+        m = _TABLE_ROW.match(lines[i])
+        if not m:
+            if lines[i].strip():
+                break
+            continue
+        rows[int(m.group(1))] = (i, [c.strip() for c in m.group(2).split("|")])
+    return heads[-1], rows
+
+
+def apply_tool_rows(text: str, results: list, dry: bool) -> tuple[str, dict[int, tuple[str, str]], list[str]]:
+    """The text with rows 15, 16, 21 and 22 rewritten from the checks, the verdicts, and one note per
+    row where the model's verdict differed. Unchanged when the table lacks those rows."""
+    head, rows = self_check_rows(text)
+    if head < 0 or not all(r in rows for r in (15, 16, 21, 22)):
+        return text, {}, []
+    model = {r: (cells[1] if len(cells) > 1 else "", cells[-1] if len(cells) > 2 else "")
+             for r, (_i, cells) in rows.items()}
+    verdicts = tool_verdicts(results, model, dry)
+    lines = text.split("\n")
+    notes = []
+    for r, (verdict, reason) in verdicts.items():
+        i, cells = rows[r]
+        item = cells[0] if cells else f"row {r}"
+        if model[r][0] and model[r][0] != verdict:
+            notes.append(f"row {r}: model {model[r][0]} -> tool {verdict}")
+        lines[i] = f"| {r} | {item} | {verdict} | {reason.replace('|', '/')} |"
+    return "\n".join(lines), verdicts, notes
+
+
+def say_tool_rows(verdicts: dict[int, tuple[str, str]], notes: list[str]) -> None:
+    if verdicts:
+        say("SELF-CHECK  tool rows  " + " · ".join(f"{r} {verdicts[r][0]}" for r in sorted(verdicts)))
+    for n in notes:
+        say(f"NOTE  {n}")
 
 
 def prune_tmp(home: Path, keep: Path | None, now: float | None = None) -> int:
@@ -611,9 +691,14 @@ def main(argv: list[str]) -> int:
         # 1.4.1 (CP9 L4): two no-git runs read "first" as optional and the card as needing git
         say(f"WARN  card     no profile card for {repo_key}: derive it and run archive.py --card "
             f"now; no git is needed (PROTOCOL Step 2)")
+    verdicts, notes = {}, []
+    if target is not None and "--short" not in str(p.get("flags") or "").split():
+        # IMP-03: rows 15, 16, 21 and 22 come from the checks, not from the model
+        text, verdicts, notes = apply_tool_rows(text, archive_checks(text, target.name, p, cmd_by_letter), dry)
 
     if dry:
         say("DRY RUN: nothing written.")
+        say_tool_rows(verdicts, notes)
         fails = 0
         if target is not None:
             exists = " (exists: needs --replace)" if target.exists() else ""
@@ -631,6 +716,17 @@ def main(argv: list[str]) -> int:
         say(f"would update {shard} ({how})")
         say(f"row          {row}")
         return EXIT_ERRORS if fails else EXIT_OK
+
+    # 0. IMP-02 (1.6.0): check the composed text first; a FAIL writes nothing. The parts file stays
+    # in tmp/ (never deleted), so the prompt is never lost: fix it there and re-run.
+    if target is not None:
+        pre = archive_checks(text, target.name, p, cmd_by_letter)
+        if any(s == doctor.FAIL for _c, s, _d in pre):
+            fails, _warns = report_lint(pre)
+            say_tool_rows(verdicts, notes)
+            say(f"NOT ARCHIVED: {fails} check(s) FAILED (listed above); nothing was written. Fix the "
+                f"parts file and re-run.")
+            return EXIT_REFUSED
 
     def write_record() -> None:                    # 1. write the record
         if target is not None:
@@ -680,6 +776,7 @@ def main(argv: list[str]) -> int:
         return EXIT_ERRORS
     say(f"ARCHIVED  {where}" + (f"  ({warns} warning(s))" if warns else ""))
     say(f"ROW       {shard.name} ({how}): {row}")
+    say_tool_rows(verdicts, notes)
     src = Path(rest[0]) if rest and rest[0] != "-" else None
     pruned = prune_tmp(doctor.genprompt_home(), src)
     if pruned:

@@ -17,6 +17,9 @@
   - `Branch` / `HEAD` → what to verify with git below. `Gates` → the numbers to label.
   - `Status`: `done` → the next step; `partial` → say which checkpoints landed and resume the rest;
     `blocked` → rulings on the blocker (`J+E`) or a §4.26 closeout.
+  - Rework (the report shows `partial` or `no`, a red gate, or a WHEN STUCK stop): add one general,
+    repo-free `rule` to the parts, and print `Lesson: <rule>. Save it: /genprompt:learn <rule>`
+    after the prompt.
   - No header (older workers, hand-pasted reports): fall back to the free-form report, and say so in
     the grounding notes.
   - The fields are claims, verified by artifact, never by trust. If `Branch`, `HEAD` or
@@ -41,6 +44,14 @@
   - the changed files, and the test files (count the test functions if the numbers matter)
 
   Label every number `verified by artifact (<what>)` or `reported, not confirmed`.
+- Check the report body item by item, by reading:
+  - commits: `git log --oneline <base>..HEAD` prints the same SHAs, with `<base>` from the prompt;
+  - files: `git diff --stat <base>..HEAD` and `git status --porcelain -uall` match the list;
+  - gates: a test count against `git grep -c` on the test files at HEAD; a summary line is
+    `reported, not confirmed`, because gates run only in the worker;
+  - each DON'T: the diff touches no OUT path and no file the prompt froze;
+  - what was not done, the questions and the suggested next step are claims: carry each question
+    and its recommendation to the user, and derive the next step yourself.
 - Confirm the previous instruction actually landed. Check the branch, not the report. An
   amendment that was never pasted is the most expensive failure on record.
 - If the report shows the previous prompt was wrong, lead with §4.16 corrections.

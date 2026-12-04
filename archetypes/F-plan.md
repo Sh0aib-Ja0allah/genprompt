@@ -55,6 +55,8 @@ Gates for later slices (stated here, not run): <PROFILE.gates>
 Constraints: no code changes, no commits.
 OUT OF SCOPE (do not plan or start): <item/ID/path> because <reason> (<file:line>); one per line.
 [INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+Then: the plan doc's path; its items by id; the [DECIDE] list, each with your recommendation;
+what you could not verify; and `git status` showing only the doc.
 Then present the ordered slice plan in chat, and stop.
 START NOW with Phase 1 only.
 ```
