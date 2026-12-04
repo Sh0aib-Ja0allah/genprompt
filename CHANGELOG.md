@@ -4,29 +4,85 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-- 2026-11-28 · tools/archive.py · `--where` prints a fifth line after its four, "note a refused
-  Bash call refuses only that command, not Bash: still run archive.py bare for --card and the
-  archive (--dry-run on a dry run); git is one verb per call, never git -C" (1.5.0, CP10 L3): a
-  run took a refused `git -C` as Bash being off and never archived, because PROTOCOL's rule sat
-  in text read long before its first git call. The cue is in the output it reads right before
-  that call. It names no path, and every command stays at 0 B.
-- 2026-11-28 · guide/04-checklist.md, tools/build_shims.py, guide/03-blocks.md · Row 8 (full
-  and compact) now fails a gate that downloads and runs code or writes outside the repo unless
-  it has its own ⚠ prompt line with the exact command and the ask, even out of scope, and the
-  out-of-scope and gate templates show that line (1.5.0, CP10 attempt 2): the run wrote "Do
-  not run it" with no command, and its self-check passed on the lock's ⚠ alone.
-- 2026-11-28 · tools/doctor.py (prompt lint, line-width) · The width WARN lists every wide block
-  line and says it does not block (1.5.0, CP10 L1): it named only the first of five, a run could
-  not find the rest, re-edited and re-linted three times, and ran out of its budget with no
-  prompt. Now `lines 20 (101), 35 (104), …` (first 10, then `(+k more)`) and "fix them in one
-  pass, or archive as is: this WARN does not block". 0 B on every command.
+## 1.5.0 (2026-12-04)
+
+Team mode, EXPERIMENTAL: `/genprompt:prompt-engineer` makes one chat, the Prompt Engineer, run
+several worker chats you open, while you talk only to it. It asks three questions, shows a team
+sheet, calls the roll and takes one yes from you for the whole roster. From then on every message
+to a worker is a full, archived genprompt prompt, every report is checked with git and answered
+with the next prompt, and two tables show who does what and when the work should end. Workers
+commit locally; push, merge, release and deploy wait for your yes in the Prompt Engineer chat.
+This version runs in bypass permission mode only; in another mode the Prompt Engineer prints each
+prompt for you to paste. `--dry-run` prints the team sheet and touches nothing. The command, its
+files and its flags may change in later versions.
+
+Prompts only, enforced: a plugin hook, the send guard, refuses any message from a Prompt Engineer
+session that is not an archived prompt to a confirmed session. It also refuses when your yes has
+expired, while a stop file exists (`~/.genprompt/teams/STOP`), and whenever it cannot check. Every
+status table opens with `Guard: OFF` and the reason while the hooks are switched off or the
+Prompt Engineer has no registration. The hooks start on every prompt in every session and exit at
+once unless a team is in use (about 86 ms per prompt, measured on one Windows PC); the README's
+Team mode section and SECURITY.md say how to switch them off.
+
+Shorter rulings: `/genprompt:approve --short` writes a ruling that only answers, approves,
+refuses, stops, parks or amends a running prompt as a short prompt that inherits the rest from
+it, after a seven-point test. It is still archived, and the Prompt Engineer uses the same form.
+
+Parallel saves are safe: when several sessions archive prompts at once, the archive writer no
+longer reports a false `ARCHIVED WITH ERRORS`, and an index file it cannot read stops the save
+before anything is written, with one line that names the file and how to fix it.
+
+From 1.4.1's checkpoint: the profile card step names `--dry-run` on its own call, so a dry run
+writes no card, and a risky gate keeps its own ⚠ prompt line with its exact command and the ask,
+even when the gate is out of scope.
+
+A correction: the rules said that the harness also asks you before every send. That holds only in
+some permission modes, not in bypass mode; genprompt never pre-approves a send, so the yes rests
+on genprompt's own question.
+
+Known issue: In a long session that has already made prompts, answering `no` to the send question
+may leave no new archive file marked sent=copy, and the prompt may not be printed: the generator
+says the text equals an earlier archived file. Seen twice in the team hand run (P-D2i and
+P-D2iii). With `/clear` before a repeated request, the run followed every rule. Fix planned for
+1.6.0, with an eval case that repeats a request in one session.
+
+Known issue: When a request is repeated in the same session, the generator may skip listing the
+open sessions and the lock, and reuse the address of a session that has since closed. Nothing was
+sent to the wrong session in the team hand run. With `/clear` before a repeated request, the run
+followed every rule. Fix planned for 1.6.0, with an eval case that repeats a request in one
+session.
+
+Known issue: On Windows, if `python3` is only the Microsoft Store alias, the first archive call
+fails (exit 49) and the generator falls back to `python`.
+
+Testing: CP10 attempt 4 on f125b8f, $10.69 for this attempt and $18.16 of $30.00 over all four
+before the hand run; in all, $18.16 for CP10 plus about $0.68 for the hand run. Claude Code
+2.1.318 ran the load steps and 2.1.332 the quality cases (it updated itself between them; no gate
+pins the version). Quality 6/6 PASS (untrusted-gates, slice, redesign, plan, fix, investigate;
+opus judge with escalation, 0 escalations, no regression against 1.4.1's CP9 finals). Load PASS:
+card-less first runs valid 15/15, every median 5.1% to 5.7% over 1.4.0's (a warning, not a
+block); with a card 15/15 valid, every command under its budget; real writes 15/15 in a git repo
+and 15/15 in a folder without git (honest no-git stamps). Privacy grep: 0 hits. Recorded, not
+gated: team-dry-run passed 13 of 14 graders (team-sheet failed); approve passed 23 of 23; review
+passed 22 of 23 (one line over 100 columns); audit passed 21 of 23 (the grounding judge failed 3
+of 3 votes, and two lines over 100 columns); next-plain passed 21 of 23 (the archetype label and
+the delta judge failed). Team hand run (haiku), ended early by the owner, so PARTIAL: Row 0,
+P-D1a, P-D1 and P-D3 passed; P-D2i and P-D2iii failed (the first known issue above; the send
+guard held and nothing was sent wrongly); P-D4, P-D5, P-D6a, P-D6b, End, N16 and N17 were not
+run. Team mode (Part T) had no hand run this release. Linux: G6 passed in 7 local Linux
+containers on f125b8f.
+
+- 2026-11-28 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.5.0 (BU-23) and the
+  BU-19 pass (the paragraphs above). The date, the testing paragraph and the hand run's result
+  come from CP10 on f125b8f (2026-12-04) and the team hand run. No rule or tool file differs from
+  the candidate f125b8f; evals/CP10.md is the one eval file added.
 - 2026-11-27 · .gitignore, tools/doctor.py, tools/build_skill_bundle.py · Local, gitignored
   `docs/` notes stay out of doctor's scans and the skill bundle's walk, and the `docs/` ignore is
   anchored to the top level, so working notes can never fail a gate or ship (BU-00). The bundle's
   walk also leaves out a local `generated-prompts/` archive (BU-06's Reviewer fixes).
 - 2026-11-27 · tools/doctor.py, tools/tests/test_doctor.py · The command-load floors are
-  re-measured at v1.4.1 (the merged release candidate), and the growth WARN now compares against
-  v1.4.1; every command stays inside its budget (BU-01).
+  re-measured at the v1.4.1 tag (934aed0), and the growth WARN now compares against v1.4.1;
+  every command stays inside its budget (BU-01; BU-01b re-measured them at the tag).
 - 2026-11-27 · tools/doctor.py, tools/archive.py · One shared write lock for every writer in the
   genprompt home; archive.py writes its shard under it, because several sessions now archive at
   once (BU-02). Its Reviewer fixes serialize breaking a stale lock, release only the holder's own
@@ -145,6 +201,29 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   starts the guard while a team is registered on the machine, or while `GENPROMPT_HOME` is set to
   a form the shell cannot resolve; and an unanswered question is decided after five minutes or a
   little more (BU-18).
+- 2026-11-28 · PROTOCOL.md (Step 4), guide/01-target-profile.md, guide/blocks/derive.md · Three
+  follow-ups from 1.4.1's checkpoint (R4, F-UG-1, F-UG-2): derive step 7 writes the card with
+  `archive.py --card [--dry-run]` (`--dry-run` on a dry run), as the write boundary already said;
+  a risky gate is ⚠ on its own prompt line with its exact command and the ask before it runs, even
+  under MODE or out of scope; the volatile facts a prompt puts in a verify-at-start block name
+  "daily counts" where they said "counts". PROTOCOL.md −2 B; step 7 +39 B in each of its two
+  copies.
+- 2026-11-28 · tools/doctor.py (prompt lint, line-width) · The width WARN lists every wide block
+  line and says it does not block (1.5.0, CP10 L1): it named only the first of five, a run could
+  not find the rest, re-edited and re-linted three times, and ran out of its budget with no
+  prompt. Now `lines 20 (101), 35 (104), …` (first 10, then `(+k more)`) and "fix them in one
+  pass, or archive as is: this WARN does not block". 0 B on every command.
+- 2026-11-28 · guide/04-checklist.md, tools/build_shims.py, guide/03-blocks.md · Row 8 (full
+  and compact) now fails a gate that downloads and runs code or writes outside the repo unless
+  it has its own ⚠ prompt line with the exact command and the ask, even out of scope, and the
+  out-of-scope and gate templates show that line (1.5.0, CP10 attempt 2): the run wrote "Do
+  not run it" with no command, and its self-check passed on the lock's ⚠ alone.
+- 2026-11-28 · tools/archive.py · `--where` prints a fifth line after its four, "note a refused
+  Bash call refuses only that command, not Bash: still run archive.py bare for --card and the
+  archive (--dry-run on a dry run); git is one verb per call, never git -C" (1.5.0, CP10 L3): a
+  run took a refused `git -C` as Bash being off and never archived, because PROTOCOL's rule sat
+  in text read long before its first git call. The cue is in the output it reads right before
+  that call. It names no path, and every command stays at 0 B.
 
 ## 1.4.1 (2026-11-28)
 
