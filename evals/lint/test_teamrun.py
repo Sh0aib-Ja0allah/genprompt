@@ -30,7 +30,7 @@ HANDRUN = EVALS / "team-handrun.md"
 # line per stdin turn back (the replayed user turn, an assistant text, a result with a running
 # cost). FAKE_IGNORE_EOF=1 keeps it alive after stdin closes, as a session with a live recurring
 # job did in S-1. FAKE_EXIT_AFTER=n ends the process after n turns, the last one a budget error,
-# as a session at its --max-budget-usd ends.
+# as a session at its --max-budget-usd ends; FAKE_EXIT_DELAY=s waits s seconds before that exit.
 FAKE = '''
 import json, os, sys, time
 cost, turns = 0.0, 0
@@ -53,6 +53,7 @@ for line in sys.stdin:
     print(json.dumps({"type": "result", "subtype": sub, "result": "ECHO: " + msg,
                       "total_cost_usd": round(cost, 6)}), flush=True)
     if turns == limit:
+        time.sleep(float(os.environ.get("FAKE_EXIT_DELAY") or 0))
         sys.exit(1)
 if os.environ.get("FAKE_IGNORE_EOF") == "1":
     time.sleep(60)
@@ -353,6 +354,21 @@ class StreamSessionWithFake(unittest.TestCase):
             self.assertIn("error_max_budget_usd", s.end_reason())
             with self.assertRaises(teamrun.SessionEnded):
                 s.say("y")
+        finally:
+            s.close(grace=5)
+
+    def test_the_end_reason_waits_for_a_spent_session_to_exit(self):
+        # F-6: pins e4b6ed2. The budget-error result arrives, then the process exits; read
+        # between the two, the reason must still be "ended", not "at its --max-budget-usd".
+        s = self.start(FAKE_EXIT_AFTER="1", FAKE_EXIT_DELAY="1.5")
+        try:
+            s.say("x")
+            t = time.time()
+            while not s.spent and time.time() - t < 20:
+                time.sleep(0.01)
+            self.assertTrue(s.spent)
+            self.assertTrue(s.alive)                    # inside the race window
+            self.assertTrue(s.done_reason().startswith("F ended: exit 1"), s.done_reason())
         finally:
             s.close(grace=5)
 
