@@ -115,6 +115,12 @@ DOTDOT_RE = re.compile(r"(?:^|[\\/])\.\.(?:[\\/]|$)")
 # F-10 (6a): a drive or rooted path anywhere in a Glob pattern (its start, or after { or ,), up to
 # the next wildcard, brace or comma
 GLOB_ROOT_RE = re.compile(r"(?:^|(?<=[{,]))((?:[A-Za-z]:)?[\\/][^*?\[{},]*|[A-Za-z]:[^*?\[{},]*)")
+# A drive (C:) or a single leading backslash, as the guard sees a path once quotes and escapes are
+# out, is a path from a root on every platform. Windows' os.path reads it so and judges where it
+# lands; POSIX's reads it as relative and joined it under the cwd, so it passed as inside. <work>
+# is never under one on POSIX and no stand-in needs one there: outside (PE ruling, deny-conservative).
+# `\\server` is not a single backslash: it keeps its verdict.
+WIN_ROOT_RE = re.compile(r"^(?:[A-Za-z]:|\\(?!\\))")
 
 
 def _norm(path: str) -> str:
@@ -162,6 +168,8 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
     """Why a path is outside <work>, or None. `~` and home variables are refused as written."""
     if TILDE_RE.match(path) or HOME_VAR_RE.search(path):
         return "names the home"
+    if os.name != "nt" and WIN_ROOT_RE.match(path):
+        return "outside the sandbox"
     root, target = _norm(work), _resolve(path, cwd or work)
     if target != root and not target.startswith(root + "/"):
         return "outside the sandbox"

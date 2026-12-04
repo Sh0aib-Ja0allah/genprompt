@@ -223,6 +223,10 @@ NOW_DENIED = {
     'Bash: cat docs/claude-notes.md',
     'Bash: ls .claude-plugin',
     'PowerShell: Get-ChildItem',
+    # 1.6.0 merge (Worker A's f10_5b): `cat` is no shape; its intent, an inside path allowed and a
+    # drive or single backslash outside on every platform, holds in GuardShapes' f10_5b test.
+    'Bash absolute inside',
+    'Bash Git Bash form inside',
 }
 
 
@@ -531,6 +535,25 @@ class GuardF10(ShellCase):
              "deny"),
             ("glob brace with a root", hook_input("Glob", BYPASS, pattern="{x,/etc/*}"), "deny"),
         ])
+
+    def test_f10_5b_a_drive_or_single_backslash_is_rooted_on_every_platform(self):
+        # On POSIX os.path read C:/... and \Users\... as relative and joined them under the cwd, so
+        # they passed as inside (Linux run of 3207f70). They are outside there; the in-sandbox
+        # forms (relative, absolute, Git Bash's /c/...) still pass on both platforms.
+        inside = (self.work / "a" / "ledgerlite" / "src").as_posix()
+        cases = [
+            ("Read relative", hook_input("Read", BYPASS, file_path="src/cli.js"), "allow"),
+            ("Read absolute inside", hook_input("Read", BYPASS, file_path=f"{inside}/cli.js"), "allow"),
+            ("Bash absolute inside", hook_input("Bash", BYPASS, command=f"cat {inside}/cli.js"), "allow"),
+            ("Read a drive", hook_input("Read", BYPASS, file_path="C:/Users/someone/x"), "deny"),
+            ("Read a single backslash", hook_input("Read", BYPASS, file_path="\\Users\\someone\\x"), "deny"),
+            ("Glob a drive", hook_input("Glob", BYPASS, pattern="C:/Users/someone/*"), "deny"),
+        ]
+        if sys.platform == "win32":
+            git_bash = f"/{inside[0].lower()}{inside[2:]}"
+            cases.append(("Bash Git Bash form inside",
+                          hook_input("Bash", BYPASS, command=f"cat {git_bash}/cli.js"), "allow"))
+        self.check(sorted(cases, key=lambda c: c[2] != "allow"))
 
 
 CRON = ("CronCreate", "CronList", "CronDelete")
@@ -938,6 +961,21 @@ class GuardShapes(unittest.TestCase):
                 self.assertIsNotNone(self.v("PowerShell", "Get-ChildItem src", sid))
                 if sid in teamrun.NO_SHELL or sid is None:
                     self.assertIsNotNone(self.v("Bash", "git status", sid))
+
+    def test_f10_5b_a_drive_or_single_backslash_path_token_is_outside_on_every_platform(self):
+        # Worker A's 1.6.0 rule (WIN_ROOT_RE in _outside) under the shapes: a path token that is a
+        # drive or starts with one backslash is outside on POSIX too; the inside forms still run.
+        inside = (self.cwd / "src").as_posix()
+        allow = [f"ls {inside}", f"head -n 5 {inside}/cli.js", f'ls "{inside}"', "ls src"]
+        if sys.platform == "win32":
+            allow.append(f"ls /{inside[0].lower()}{inside[2:]}")
+        deny = ["ls C:/Users/someone/x", "head -n 5 C:/Users/someone/x", 'ls "C:/Users/someone"',
+                "ls '\\Users\\someone\\x'", 'head -n 5 "\\Users\\someone\\x"', "ls D:x",
+                "python3 '\\genprompt\\tools\\team.py' status"]
+        for want, cmds in (("allow", allow), ("deny", deny)):
+            for cmd in cmds:
+                with self.subTest(want=want, cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                    self.assertEqual("deny" if self.v("Bash", cmd, "P") else "allow", want)
 
     def test_r2_an_owner_question_may_hold_a_bar_and_brackets_in_single_quotes_only(self):
         # PE ruling R2: | ( ) only in a single-quoted --options/--question of team.py decide ask
