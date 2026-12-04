@@ -17,6 +17,9 @@
   - `Branch` / `HEAD` → what to verify with git below. `Gates` → the numbers to label.
   - `Status`: `done` → the next step; `partial` → say which checkpoints landed and resume the rest;
     `blocked` → rulings on the blocker (`J+E`) or a §4.26 closeout.
+  - Rework (the report shows `partial` or `no`, a red gate, or a WHEN STUCK stop): add one general,
+    repo-free `rule` to the parts, and print `Lesson: <rule>. Save it: /genprompt:learn <rule>`
+    after the prompt.
   - No header (older workers, hand-pasted reports): fall back to the free-form report, and say so in
     the grounding notes.
   - The fields are claims, verified by artifact, never by trust. If `Branch`, `HEAD` or
