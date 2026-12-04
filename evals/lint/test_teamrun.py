@@ -1471,6 +1471,64 @@ class Plan(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("dry:", out.getvalue())
 
+    def drive(self, *argv: str) -> tuple[list[str], list[tuple]]:
+        """`teamrun.py run ... --yes-spend` on a fake runner: which rows ran, which setup steps
+        started. Nothing is staged for real and no process starts."""
+        ran, steps = [], []
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            stage = (work, {}, {}, "abc1234")
+            with mock.patch.object(run, "team_stage", return_value=stage), \
+                    mock.patch.object(teamrun, "preflight", return_value=(True, "fake")), \
+                    mock.patch.object(teamrun, "claude_bin", return_value=["claude"]), \
+                    mock.patch.object(teamrun, "privacy_check", return_value=0), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(teamrun.Runner, "run_row",
+                                      lambda self, row: (ran.append(row.id), (True, "fake"))[1]), \
+                    mock.patch.object(teamrun.Runner, "do", lambda self, step: steps.append(step)), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                teamrun.main(["run", "--cand", "x", *argv, "--yes-spend"])
+        return ran, steps
+
+    def test_until_drives_the_part_t_flow_up_to_a_row_and_stops(self):
+        # CP11 runs only the four sized T rows; they stand on the setup before them, so they
+        # are reached by driving T_FLOW in order and stopping after the last one.
+        ran, steps = self.drive("--rows", "T", "--until", "N3")
+        self.assertEqual(ran, ["H14", "T-D2", "N6", "N3"])
+        upto = teamrun.T_FLOW.index(("row", "N3"))
+        self.assertEqual(steps, [x for x in teamrun.T_FLOW[:upto] if x[0] != "row"])
+        self.assertNotIn(("say", "P", teamrun.H11_WORDS), steps)   # nothing after N3 starts
+        ran, _steps = self.drive("--rows", "T")                    # without --until: the whole flow
+        self.assertEqual(ran, [x[1] for x in teamrun.T_FLOW if x[0] == "row"])
+
+    def test_until_refuses_what_is_not_a_part_t_flow_row_before_any_spend(self):
+        no = AssertionError("nothing may be staged")
+        for argv in (["--rows", "T", "--until", "P-D1"], ["--rows", "T", "--until", "H2"],
+                     ["--rows", "T", "--until", "XX"], ["--rows", "P", "--until", "N3"],
+                     ["--rows", "P-D1", "--until", "N3"]):
+            with self.subTest(argv=argv), mock.patch.object(run, "team_stage", side_effect=no), \
+                    mock.patch.object(subprocess, "Popen", side_effect=no), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    teamrun.main(["run", "--cand", "x", *argv, "--yes-spend"])
+                self.assertIn("H14, T-D2, N6, N3", str(cm.exception.code))   # names the valid ids
+
+    def test_plan_lists_the_rows_until_drives_and_their_caps(self):
+        out = io.StringIO()
+        with mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                contextlib.redirect_stdout(out):
+            rc = teamrun.main(["plan", "--rows", "T", "--until", "N3", "--cap", "1.70"])
+        self.assertEqual(rc, 0)
+        caps = teamrun.session_caps(1.70, teamrun.flow_sessions(teamrun.flow_of("T", "N3")))
+        self.assertIn("rows H14, T-D2, N6, N3 · --max-budget-usd "
+                      + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()), out.getvalue())
+        self.assertNotIn("N1", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            teamrun.main(["plan", "--rows", "T", "--until", "N3"])
+        caps = teamrun.session_caps(1.00, teamrun.flow_sessions(teamrun.flow_of("T", "N3")))
+        self.assertIn(", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + " · 1 total", out.getvalue())
+
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")

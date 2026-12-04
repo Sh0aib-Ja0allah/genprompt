@@ -1287,9 +1287,18 @@ def preflight(work: Path, copies: dict, repos: dict) -> Verdict:
     return True, "; ".join(lines)
 
 
-def flow_of(spec: str) -> list[tuple]:
+def flow_of(spec: str, until: str | None = None) -> list[tuple]:
     """`P` (Part P's driven rows, doc order), `T` (T_FLOW) or Part P row ids separated by commas.
-    Part T runs only as its whole flow: its rows stand on the setup before them."""
+    Part T runs only as its flow: its rows stand on the setup before them. With `until`, T_FLOW
+    is driven in order and stops after that row: nothing later (row, say, start, quiet) starts.
+    `until` is refused, before anything is staged, unless spec is T and it is a row of T_FLOW."""
+    if until is not None:
+        valid = [x[1] for x in T_FLOW if x[0] == "row"]
+        if spec != "T":
+            sys.exit(f"--until works only with --rows T; its ids: {', '.join(valid)}")
+        if until not in valid:
+            sys.exit(f"--until {until}: not a row of the Part T flow; its ids: {', '.join(valid)}")
+        return T_FLOW[:T_FLOW.index(("row", until)) + 1]
     if spec == "T":
         return T_FLOW
     if spec == "P":
@@ -1323,7 +1332,23 @@ def flow_sessions(flow: list[tuple]) -> list[str]:
     return sorted(sids)
 
 
-def cmd_plan() -> int:
+def flow_line(flow: list[tuple], cap: float) -> str:
+    """The rows a flow drives, in order, and each session's --max-budget-usd: one path for run and
+    plan (session_caps over flow_sessions)."""
+    rows = [x[1] for x in flow if x[0] == "row" and ROW[x[1]].driven]
+    if not rows:
+        sys.exit("no driven row selected")
+    caps = session_caps(cap, flow_sessions(flow))
+    return (f"rows {', '.join(rows)} · --max-budget-usd "
+            + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {cap:g} total")
+
+
+def cmd_plan(args=None) -> int:
+    """Bare: every row of the hand run and how it runs. With --rows (and --until): the rows that
+    run would drive, in order, and the session caps."""
+    if args is not None and (args.rows or args.until):
+        print(flow_line(flow_of(args.rows or "T", args.until), args.cap))
+        return 0
     for r in ROWS:
         print(f"{r.id:<8} {r.kind:<7} {', '.join(r.sessions) or '-'}")
     counts = {k: sum(r.kind == k for r in ROWS) for k in ("driven", "human", "later")}
@@ -1388,13 +1413,9 @@ def cmd_scan(work: Path) -> int:
 
 
 def cmd_run(args) -> int:
-    flow = flow_of(args.rows)
-    rows = [x[1] for x in flow if x[0] == "row" and ROW[x[1]].driven]
-    if not rows:
-        sys.exit("no driven row selected")
+    flow = flow_of(args.rows, args.until)
+    print(flow_line(flow, args.cap))
     caps = session_caps(args.cap, flow_sessions(flow))
-    print(f"rows {', '.join(rows)} · --max-budget-usd "
-          + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {args.cap:g} total")
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
         return 0
@@ -1428,10 +1449,15 @@ def cmd_run(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("plan", help="offline: every row of the hand run, driven, human or later")
+    pl = sub.add_parser("plan", help="offline: every row of the hand run, driven, human or later; "
+                                     "with --rows, the rows run would drive and the caps")
+    pl.add_argument("--rows", help="as run's --rows")
+    pl.add_argument("--until", help="as run's --until")
+    pl.add_argument("--cap", type=float, default=1.00, help="as run's --cap")
     r = sub.add_parser("run", help="paid: start haiku sessions and drive the selected rows")
     r.add_argument("--cand", required=True)
     r.add_argument("--rows", default="P", help="P, T (the whole Part T flow), or Part P row ids")
+    r.add_argument("--until", help="with --rows T: drive T_FLOW up to and including this row")
     r.add_argument("--cap", type=float, default=1.00, help="USD over all sessions (hard caps)")
     r.add_argument("--workroot")
     r.add_argument("--yes-spend", action="store_true")
@@ -1440,7 +1466,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "scan":
         return cmd_scan(Path(args.work))
-    return cmd_plan() if args.cmd == "plan" else cmd_run(args)
+    return cmd_plan(args) if args.cmd == "plan" else cmd_run(args)
 
 
 if __name__ == "__main__":
