@@ -160,11 +160,25 @@ class StreamSession:
             subs = [e.get("subtype") for _t, e in self.events if e.get("type") == "result"]
         return bool(subs) and subs[-1] == "error_max_budget_usd"
 
-    def say(self, text: str, kind: str | None = None, send: bool | None = None) -> None:
+    def done_reason(self) -> str | None:
+        """Why the session takes no more turns, or None. A process that ends right after its
+        budget-error result is given a moment to exit, so the reason does not depend on the
+        race between that result and the exit."""
+        if self.alive and self.spent:
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                pass
         if not self.alive:
-            raise SessionEnded(f"{self.sid} ended: {self.end_reason()}")
+            return f"{self.sid} ended: {self.end_reason()}"
         if self.spent:
-            raise SessionEnded(f"{self.sid} is at its --max-budget-usd: {self.end_reason()}")
+            return f"{self.sid} is at its --max-budget-usd: {self.end_reason()}"
+        return None
+
+    def say(self, text: str, kind: str | None = None, send: bool | None = None) -> None:
+        why = self.done_reason()
+        if why:
+            raise SessionEnded(why)
         try:
             self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user",
                                                                            "content": text}}) + "\n")
@@ -696,10 +710,9 @@ class Runner:
         except SessionEnded as e:
             self.stopped = True
             return False, str(e)
-        ended = [f"{sid} ended: {s.end_reason()}" if not s.alive else
-                 f"{sid} is at its --max-budget-usd: {s.end_reason()}"
-                 for sid, s in self.sessions.items()
-                 if sid in row.sessions and sid not in self.closed and (not s.alive or s.spent)]
+        ended = [why for sid, s in self.sessions.items()
+                 if sid in row.sessions and sid not in self.closed
+                 for why in [s.done_reason()] if why]
         if ended:
             self.stopped = True
             return False, "; ".join(ended)
