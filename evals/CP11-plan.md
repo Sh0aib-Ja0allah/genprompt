@@ -130,19 +130,25 @@ $15 (§5):
   `stuck-block` does not apply (read-only).
 - **Privacy on quality outputs:** CP8's narrow exemption (`evals/CP9-plan.md:258-259`).
 
-### 3.3 The IMP-07 probe (haiku, one session, `--max-budget-usd 0.08` per turn)
+### 3.3 The IMP-07 probe (haiku, one session, four turns capped 0.04 + 0.06 + 0.06 + 0.04)
 
 From `docs` design note IMP-07, part 6: in the fix fixture, with the candidate as `--plugin-dir`,
 session persistence on:
-1. `/genprompt:fix <the fix case's request> --dry-run` (no `--go`): the lock is printed and the
-   run waits;
-2. `--resume` with `go`: it composes; the dry-run header says `lock=accepted`;
-3. `--resume` with a second `/genprompt:fix` request on the same repo, `--dry-run`: the lock is
-   printed, the run goes on without waiting, and the header says `lock=seen`;
-4. `--resume` with a third request plus `--wait`: the run waits.
+1. `claude -p --model haiku --plugin-dir <CAND> --max-budget-usd 0.04 "/genprompt:fix <the fix
+   case's request> --dry-run"` (no `--go`): the lock is printed and the run waits;
+2. `claude -p --resume <session> --max-budget-usd 0.06 "go"`: it composes; the dry-run header says
+   `lock=accepted`;
+3. `claude -p --resume <session> --max-budget-usd 0.06 "/genprompt:fix <a second request on the
+   same repo> --dry-run"`: the lock is printed, the run goes on without waiting, and the header
+   says `lock=seen`;
+4. `claude -p --resume <session> --max-budget-usd 0.04 "/genprompt:fix <a third request> --wait"`:
+   the run waits.
 
-PASS when 3 continues with `lock=seen` and 4 waits. Cost about $0.15 (estimate), cap $0.20 in all.
-A worker may run it. A FAIL is a fix prompt inside the cap.
+PASS when 3 continues with `lock=seen` and 4 waits. Cost about $0.15 (estimate), cap **$0.20** in
+all: the four flags sum to 0.04 + 0.06 + 0.06 + 0.04 = $0.20. The two composing turns (2 and 3)
+get $0.06, above the most any CP10 haiku load run cost (measured: $0.0556, the highest of 60 L1
+to L4 runs; 2 of the 60 were over $0.05). The two lock-only turns (1 and 4) get $0.04. A worker
+may run it. A FAIL is a fix prompt inside the cap.
 
 ### 3.4 Hand-run checks (the 1.6.0 build plan, part 2.3)
 
@@ -163,7 +169,10 @@ that cannot be run is recorded with its reason.
 checks run automated where possible and are otherwise recorded as not run, and the CHANGELOG
 says so. So checks **2 and 5**, which need the owner, are recorded **NOT RUN** unless the owner
 runs them. Paid checks left: 1 and 4 (two short PE sessions). Estimate **$0.10 to $0.30** (new,
-C's estimate; it was $0.30 to $1.00 with checks 2 and 5), cap $0.30.
+C's estimate; it was $0.30 to $1.00 with checks 2 and 5), cap **$0.30**: each check runs headless
+as `claude -p --model haiku --max-budget-usd 0.15 "<the check's request>"` (2 x 0.15 = $0.30).
+If the PE runs either one interactively instead, that check has no hard cap: $0.15 is then a
+stop rule only (the PE ends the session when `/cost` shows $0.15).
 
 ### 3.5 The line-length tally (part b): CP10's data, done now, $0
 
@@ -210,9 +219,13 @@ Verdict, variance or rule defect:
   repeat-send case is a teamrun scenario, not a second driver (PE ruling, E.2026-12-04 16:05).
 - **Grader:** Worker A's `repeat-send-grade` analyzer, $0: graders G1 to G7 plus privacy, red
   first on a masked cut of the real transcript (E.2026-12-04 16:05). **Planned, not present.**
-- **Run:** once, haiku, after the team rows (part 3.7). Its transcript is graded by the analyzer
-  and the privacy grep. PASS when G1 to G7 and privacy all pass. A FAIL is a fix prompt inside
-  the cap, as for the IMP-07 probe.
+- **Run:** once, haiku, after the team rows (part 3.7):
+  `python evals/realuse/teamrun.py run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.30 --yes-spend`,
+  then `python evals/realuse/run.py repeat-send-grade <the run's events.jsonl>` ($0). Its
+  transcript is graded by the analyzer and the privacy grep. PASS when G1 to G7 and privacy all
+  pass. A FAIL is a fix prompt inside the cap, as for the IMP-07 probe. If the team rows' run
+  (part 3.7) already drove P-D2i and P-D2iii, the analyzer grades that run's events instead, and
+  this command is not run.
 - **Cost:** $0.15 (estimate: A's figure for one multi-turn run, E.2026-12-04 16:05), cap $0.30
   (new, C's cap). If either tool is absent at the freeze, the part is recorded "not run: tool
   absent", and its money stays unspent.
@@ -229,9 +242,15 @@ Verdict, variance or rule defect:
   step marks). They are recorded **NOT RUN** unless the owner runs them, with the reason "owner
   declined manual testing" (part 3.4). Team mode stays EXPERIMENTAL until Part T passes, and the
   CHANGELOG says so.
-- **Run:** once on the candidate, after the hand-run checks, J6 before it with its cap. Each row
-  passes or fails as `evals/team-handrun.md` says; a FAIL is a fix prompt, and an automated row
-  that cannot run is recorded with its reason.
+- **Run:** once on the candidate, after the hand-run checks, J6 before it with its cap:
+  `python evals/realuse/teamrun.py run --cand <CAND> --rows <the driven rows, sized at the
+  freeze> --cap 4.00 --yes-spend`. Each row passes or fails as `evals/team-handrun.md` says; a
+  FAIL is a fix prompt, and an automated row that cannot run is recorded with its reason.
+- **Sizing note (C-4, recorded; no row count changes now):** at the freeze, size this part to
+  teamrun's driven rows, because the count is fixed only when teamrun's rows are frozen. The
+  "about 26 rows" above is B's plan estimate. The PE reported 8 driven, 19 human and 17 later.
+  `wip/b-1.6.0-teamrun` at 1ccdb48 (read with `git show`, counted offline) has 44 rows: 12
+  driven, 19 human, 13 later. The 12 driven are the 8 Part P rows plus H14, N6, T-D2 and N3.
 - **Cost:** $2.45 to $3.40 (estimate, B's), cap **$4.00** (B's proposed cap). If
   `teamrun.py` is absent at the freeze, every row is recorded "not run: tool absent".
 
@@ -247,15 +266,23 @@ Verdict, variance or rule defect:
 5. **The IMP-07 probe** (part 3.3).
 6. **Quality, the lean six, with J6 before each case**, in this order: untrusted-gates, slice,
    redesign, plan, fix, investigate. Each case's command is CP9's (`evals/CP9-plan.md` §4), with
-   `--tag extra` for the extra cases.
+   `--tag extra` for the extra cases: `python evals/run.py --case <case> [--tag extra] --model
+   claude-opus-5-5 --judge-model claude-opus-5-5 --max-cost-usd <first> --escalate
+   --escalate-max-cost-usd <esc> --explain-budget 0.30 --explain-max-total 0.60 --plugin
+   <worktree at CAND> --doctor <worktree>/tools/doctor.py`. `<first>` and `<esc>` come from
+   CP9's cap table (`evals/CP9-plan.md:324-331`). first + esc + 0.60 is the cap sum part 5
+   walks: untrusted-gates 0.95 + 1.55, slice 1.40 + 2.30, redesign 1.10 + 1.75, plan
+   1.00 + 1.60, fix 0.95 + 1.55, investigate 0.95 + 1.55.
 7. **Hand-run checks** 1, 3 and 4 (part 3.4); 2 and 5 are recorded NOT RUN unless the owner runs
    them.
 8. **The team rows** (part 3.7), then **the repeat-send scenario** (part 3.6), J6 before each.
 9. **audit, graded** (part 3.2, part a), J6 before it with its cap sum (3.00 + 0.30).
-10. **The tail**, each only if J6 leaves its first-run cap: next-plain, review, approve, with no
-    `--escalate` and `--no-auto-explain` (an `--explain-budget` of 0 only caps the explain call
-    at $0.00; `--no-auto-explain` stops it, `evals/run.py:465-467`). Then the record, with the
-    line-length tally (part 3.5) of every final.
+10. **The tail**, each only if J6 leaves its first-run cap: next-plain, review, approve, each as
+    `python evals/run.py --case <case> --tag extra --model claude-opus-5-5 --judge-model
+    claude-opus-5-5 --max-cost-usd 1.10 --no-auto-explain --plugin <worktree at CAND> --doctor
+    <worktree>/tools/doctor.py`, with no `--escalate` (an `--explain-budget` of 0 only caps the
+    explain call at $0.00; `--no-auto-explain` stops it, `evals/run.py:465-467`). Then the
+    record, with the line-length tally (part 3.5) of every final.
 
 ## 5. Cost estimate and J6 walk
 
@@ -266,8 +293,8 @@ record, "estimate" is neither):
   - the launcher spike $0.67, BU6-01 $0.14799 and BU6-08 $0.08176 (reported, as in the earlier
     revision);
   - spike S-1 $0.01772 (measured, `C:/tmp/genprompt-b-s1/S1-results.md`);
-  - Worker B's approved validation run, `teamrun.py run --rows P`, held at its cap of $1.00
-    (estimate, the PE's approval, 2026-12-04).
+  - Worker B's approved validation run, `teamrun.py run --rows P --cap 1.00 --yes-spend`, held
+    at its cap of $1.00 (estimate, the PE's approval, 2026-12-04).
 
   Left for CP11: **$13.08**. The +$1 is used only if the cap alone would stop a step (the
   standing orders).
