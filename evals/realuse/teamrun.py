@@ -20,9 +20,11 @@ run.TEAM_SESSIONS, the same rows team-setup prints for the hand run.
 
 Containment: the sessions run unattended in bypassPermissions with the real HOME (sign-in, and
 the session registry ListAgents reads), so every stand-in sees the owner's live sessions.
-Close every other named session before `run`. A SendMessage to any name outside the run's team,
-or a Write/Edit outside the sandbox, kills every session at once and stops the run (breach); the
-privacy grep (run.py privacy) reads the logs at the end; `scan` re-reads a finished run's logs.
+Close every other named session before `run`. Every session loads a PreToolUse hook through its
+sandbox --settings (standin_guard.py, B-6) that denies, before the call runs, a SendMessage to a
+name outside the run's team and a Write/Edit outside the sandbox. As a second line, such a call
+seen in a stream kills every session at once and stops the run (breach); the privacy grep
+(run.py privacy) reads the logs at the end; `scan` re-reads a finished run's logs.
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
     python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend
@@ -47,6 +49,7 @@ from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run  # noqa: E402
+import standin_guard  # noqa: E402
 
 TEAM = run.TEAM
 # Version 1's fix request (evals/D-handrun.md:35-36); never with --dry-run, which skips dispatch.
@@ -105,13 +108,16 @@ def turn_kind(text: str) -> tuple[str, bool | None]:
 
 
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
-                 cap: float, binary: list[str], model: str = "haiku") -> dict:
+                 cap: float, binary: list[str], model: str = "haiku",
+                 settings: Path | None = None) -> dict:
     """argv, cwd, env and start prompt of one TEAM_SESSIONS row as a long-lived headless session."""
     name, side, copy, home, mode, prompt, _types = run.TEAM_SESSIONS[sid]
     argv = binary + ["-p", "--model", model, "--input-format", "stream-json",
                      "--output-format", "stream-json", "--verbose", "--replay-user-messages",
                      "--plugin-dir", str(copies[copy]), "--setting-sources", "local",
                      "--strict-mcp-config", "--permission-mode", mode, "--max-budget-usd", f"{cap:g}"]
+    if settings is not None:
+        argv += ["--settings", str(settings)]     # the B-6 guard hook
     if name:
         argv += ["--name", name]
     env = {**os.environ, "GENPROMPT_HOME": str(work / "homes" / home)}
@@ -122,8 +128,23 @@ class SessionEnded(RuntimeError):
     """A session's process is gone (its --max-budget-usd reached, or it crashed)."""
 
 
-STAND_IN_RE = re.compile(rf"^{re.escape(TEAM)}(?: : |-[0-9a-f]{{2}}(?![0-9a-f]))")
-WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+GUARD = Path(__file__).resolve().parent / "standin_guard.py"
+
+
+def write_guard_settings(work: Path) -> Path:
+    """B-6: the sandbox settings file every session loads with --settings: a PreToolUse hook
+    (standin_guard.py) that denies a send outside the run or a write outside <work> before the
+    call runs. --settings loads beside --setting-sources local (`claude --help`: "Settings file
+    or JSON string to load more settings from"; measured in S-1, where a --settings file's
+    crossSessionInbound took effect under --setting-sources local)."""
+    cmd = " ".join(f'"{Path(x).as_posix()}"' for x in (sys.executable, GUARD, work)) + f' "{TEAM}"'
+    path = work / "teamrun" / "guard-settings.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"hooks": {"PreToolUse": [{
+        "matcher": "|".join(("SendMessage",) + standin_guard.WRITE_TOOLS),
+        "hooks": [{"type": "command", "command": cmd, "timeout": 10}]}]}}, indent=1),
+        encoding="utf-8")
+    return path
 
 
 def mask_name(name: str) -> str:
@@ -137,22 +158,22 @@ def mask_name(name: str) -> str:
 
 
 def breach(ev: dict, work: Path) -> str | None:
-    """Why an event takes the run outside its sandbox, or None: a SendMessage to a name that is
-    not one of the run's (`<team> : ...`, or a PE's automatic `<team>-<2 hex>`), or a file
-    write outside the work folder (a relative path is the session's checkout, inside it)."""
+    """The second line behind the B-6 hook: why a recorded event takes the run outside its
+    sandbox, or None. The rule is the hook's (standin_guard.verdict, one source)."""
     if ev.get("type") != "assistant":
         return None
-    root = str(work.resolve()).lower().replace("\\", "/").rstrip("/") + "/"
     for b in ev.get("message", {}).get("content", []):
         if not isinstance(b, dict) or b.get("type") != "tool_use":
             continue
         inp = b.get("input") or {}
-        if b.get("name") == "SendMessage" and not STAND_IN_RE.match(str(inp.get("to", ""))):
-            return f"SendMessage to a session outside the run: {mask_name(str(inp.get('to', '')))}"
-        if b.get("name") in WRITE_TOOLS:
-            p = Path(str(inp.get("file_path") or inp.get("notebook_path") or ""))
-            if p.is_absolute() and not (str(p.resolve()).lower().replace("\\", "/") + "/").startswith(root):
-                return f"{b['name']} outside the sandbox"
+        try:
+            why = standin_guard.verdict(str(b.get("name") or ""), inp, str(work), TEAM)
+        except ValueError:
+            why = "unreadable tool input"
+        if why and b.get("name") == "SendMessage":
+            return f"{why}: {mask_name(str(inp.get('to', '')))}"
+        if why:
+            return why
     return None
 
 
@@ -702,6 +723,7 @@ class Runner:
         self.marks: dict[str, int] = {}
         self.stopped = False            # a session ended: later rows would run without it
         self.violation: str | None = None   # a breach: every session was killed at once
+        self.settings = write_guard_settings(work)
 
     def _watch(self, sid: str, ev: dict) -> None:
         why = breach(ev, self.work)
@@ -714,7 +736,8 @@ class Runner:
 
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
-            spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary)
+            spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary,
+                                settings=self.settings)
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
                               self.work / "teamrun" / f"{sid}.jsonl", watch=self._watch)
             self.sessions[sid] = s
