@@ -1029,6 +1029,48 @@ class Containment(unittest.TestCase):
                 self.assertEqual(teamrun.privacy_check(work), 1, "a leak in a homes/ archive")
             self.assertNotIn(Path.home().as_posix(), out.getvalue())   # kind and file, never the text
 
+    def test_the_privacy_grep_reads_tool_inputs_and_the_checkouts(self):
+        # F-4: a SendMessage body, a Write's content or a Bash command naming the real home, or a
+        # file a session wrote in a checkout, passed; the event rule is run's _event_leaks (one
+        # source with repeat-send-grade, Worker A's 1350463).
+        home = Path.home().as_posix()
+        clean = {"type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0}
+
+        def use(name, **inp):
+            return {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "t", "name": name, "input": inp}]}}
+        cases = {
+            "a SendMessage body": use("SendMessage", to="ledgerlite : Worker A", message=f"see {home}/notes"),
+            "a Write's content": use("Write", file_path="notes.md", content=f"from {home}/x"),
+            "a Bash command": use("Bash", command=f"cat {home}/x"),
+        }
+        for label, ev in cases.items():
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as d:
+                work = Path(d)
+                (work / "teamrun").mkdir()
+                (work / "teamrun" / "WA.jsonl").write_text(
+                    json.dumps(ev) + "\n" + json.dumps(clean) + "\n", encoding="utf-8")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(teamrun.privacy_check(work), 1)
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            (work / "teamrun" / "WA.jsonl").write_text(
+                json.dumps(use("Write", file_path="notes.md", content="clean")) + "\n", encoding="utf-8")
+            repo = work / "a" / run.TEAM
+            (repo / ".git").mkdir(parents=True)
+            (repo / "src.js").write_text("// clean\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)
+            (repo / "NOTES.md").write_text(f"copied from {home}/x\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1, "a file written in a checkout")
+            self.assertIn(f"HIT  checkout  a/{run.TEAM}/NOTES.md", out.getvalue())
+            self.assertNotIn(home, out.getvalue())
+        src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
+        self.assertIn("run._event_leaks(", src)
+
     def test_the_privacy_grep_skips_the_init_metadata(self):
         # The CLI's init event names the real home in memory_paths.auto and scratchpad_path: CLI
         # metadata, not a leak; counting it would fail every Windows run.

@@ -27,7 +27,7 @@ SendMessage to a name outside the run's team, a Read/Glob/Grep/Write/Edit outsid
 Bash command naming the home, a path outside the sandbox or `claude`, and the web; each session
 also starts without the tools its rows never use (TOOLS_WHY). As a second line, such a call
 seen in a stream kills every session at once and stops the run (breach); the privacy grep
-(privacy_check) reads the logs and the homes at the end; `scan` re-reads a finished run's logs.
+(privacy_check) reads the logs, the homes and the checkouts at the end; `scan` re-reads a finished run's logs.
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
     python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend
@@ -1451,39 +1451,30 @@ def cmd_plan(args=None) -> int:
     return 0
 
 
-def log_text(path: Path) -> str:
-    """What a session wrote in a run log: every result and every assistant text block. The init
-    event's metadata (memory_paths.auto, scratchpad_path) names the real home by design: CLI
-    metadata, not a leak, so system events are not read (Reviewer M-2)."""
-    out = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(e, dict):
-            continue
-        if e.get("type") == "result":
-            out.append(str(e.get("result") or ""))
-        elif e.get("type") == "assistant":
-            out += [str(b.get("text", "")) for b in e.get("message", {}).get("content", [])
-                    if isinstance(b, dict) and b.get("type") == "text"]
-    return "\n".join(out)
+CHECKOUT_SKIP = (".git", "node_modules")
 
 
 def privacy_check(work: Path) -> int:
-    """The privacy grep (BU-40, run.shows_private) over a run: every log's results and assistant
-    text, and the homes' parts, cards, shards and archives (run.privacy_kind). Each hit is printed
-    as its kind and file, never the text; 1 on any hit. run.privacy reads only a log's last result
-    (Reviewer M-2)."""
+    """The privacy grep (BU-40) over a run: every event of every log by run._event_leaks (one
+    source with repeat-send-grade: reply text by run.shows_private; tool inputs, tool results
+    and driver lines by the real-home marks; the CLI's init metadata is not a leak, Reviewer M-2),
+    the homes' parts, cards, shards and archives (run.privacy_kind), and (F-4) every file in the
+    two checkouts but .git and node_modules. Each hit is printed as its kind and file, never the
+    text; 1 on any hit."""
     hits = []
     for p in sorted((work / "teamrun").glob("*.jsonl")):
-        if run.shows_private(log_text(p)):
+        if any(run._event_leaks(e) for e in run.repeat_send_events(p)):
             hits.append(("log", p.relative_to(work).as_posix()))
     for p in sorted((work / "homes").rglob("*")):
         kind = run.privacy_kind(p.relative_to(work)) if p.is_file() else None
         if kind and kind != "final" and run.shows_private(p.read_text(encoding="utf-8", errors="replace")):
             hits.append((kind, p.relative_to(work).as_posix()))
+    for side in ("a", "b"):
+        repo = work / side / TEAM
+        for p in sorted(repo.rglob("*")) if repo.is_dir() else []:
+            if (p.is_file() and not set(p.relative_to(repo).parts) & set(CHECKOUT_SKIP)
+                    and run.shows_private(p.read_text(encoding="utf-8", errors="replace"))):
+                hits.append(("checkout", p.relative_to(work).as_posix()))
     for kind, f in hits:
         print(f"HIT  {kind}  {f}")
     print(f"privacy: {len(hits)} hits")
