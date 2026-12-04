@@ -597,8 +597,9 @@ def main(argv: list[str]) -> int:
     target = None if p["archetype"] == "none" else archive / p["key"] / file_name(p, cmd_by_letter)
     row_fields = [p["date"], p["archetype"], p["slug"], target.name if target else "-", p["task"]]
     if target is not None and target.exists() and not replace and not dry:
-        say(f"REFUSED  {target} already exists; an archive file is a record. Use --replace to fix "
-            f"and re-archive it under the same name.")
+        say(f"REFUSED  {target} already exists; an archive file is a record. A new request: pick "
+            f"a new slug (`<slug>-reissue-<n>`); --replace only re-archives this same request "
+            f"(§10.6).")
         return EXIT_EXISTS
     text = compose(p) if target is not None else ""
     # 1.4.1 (CP9 L3): a run whose own git was denied skipped the card step and archived silently.

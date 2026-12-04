@@ -112,6 +112,15 @@ class ArchiveWriter(unittest.TestCase):
         self.assertIn("REFUSED", out)
         self.assertEqual((self.shard.read_text(encoding="utf-8"), self.file.read_text(encoding="utf-8")), before)
 
+    def test_the_refusal_steers_to_a_new_slug_not_to_replace(self):
+        # S-3 (F-HR-1): the lure was "Use --replace to fix"; §10.6: a new request, a new slug.
+        self.assertEqual(self.run_archive(parts())[0], 0)
+        code, out = self.run_archive(parts(task="a second try"))
+        self.assertEqual(code, 3, out)
+        self.assertIn("A new request: pick a new slug (`<slug>-reissue-<n>`); --replace only "
+                      "re-archives this same request (§10.6)", out)
+        self.assertNotIn("Use --replace to fix", out)
+
     def test_dry_run_writes_nothing(self):
         code, out = self.run_archive(parts(), "--dry-run")
         self.assertEqual(code, 0, out)
