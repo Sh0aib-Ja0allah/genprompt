@@ -640,7 +640,16 @@ def main(argv: list[str]) -> int:
         except (OSError, ValueError) as exc:
             say(f"FAIL  input  {exc}")
             return EXIT_INPUT
-        if not dry and "--dry-run" in str(p.get("flags") or "").split():
+        # CP11 attempt 2, L1 (1.6.0): card parts carried no `flags`, so a --card call that left off
+        # --dry-run under a --dry-run request wrote the card. Card parts now carry the request's
+        # flags as prompt parts do, and none at all is bad input: refused before the home is touched.
+        flags = p.get("flags")
+        if not isinstance(flags, str) or not flags.strip():
+            say("FAIL  input  card parts need `flags`: the request's flag names, space-separated "
+                "(`--go --dry-run`), or `-`, as in prompt parts")
+            say("CARD NOT WRITTEN: add the request's flags to the parts file and re-run.")
+            return EXIT_INPUT
+        if not dry and "--dry-run" in flags.split():
             say("dry-run signalled in parts: not written")
             dry = True
         return write_card(p, dry)

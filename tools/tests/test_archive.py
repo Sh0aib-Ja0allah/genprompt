@@ -861,6 +861,10 @@ class CardByTool(unittest.TestCase):
         return c
 
     def run_card(self, card: dict, *flags: str, **top) -> tuple[int, str]:
+        # Card parts carry the request's flags, as prompt parts do (CP11 a2 L1); flags=None sends none.
+        top.setdefault("flags", "--go")
+        if top["flags"] is None:
+            del top["flags"]
         src = Path(self._tmp.name) / "card.json"
         src.write_text(json.dumps({"card": card, **top}), encoding="utf-8")
         return run_tool(ARCHIVE_PY, "--card", *flags, str(src), home=self.home)
@@ -916,7 +920,7 @@ class CardByTool(unittest.TestCase):
     def test_no_git_binary_stamps_are_the_honest_unverified_string(self):
         self.commit_all()
         src = Path(self._tmp.name) / "card.json"
-        src.write_text(json.dumps({"card": self.section()}), encoding="utf-8")
+        src.write_text(json.dumps({"card": self.section(), "flags": "--go"}), encoding="utf-8")
         env = dict(os.environ, PATH="", GENPROMPT_HOME=str(self.home), PYTHONIOENCODING="utf-8")
         proc = subprocess.run([sys.executable, str(ARCHIVE_PY), "--card", str(src)], cwd=str(ROOT),
                               env=env, capture_output=True, encoding="utf-8", check=False)
@@ -931,6 +935,42 @@ class CardByTool(unittest.TestCase):
             self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"])
             self.assertEqual(out.strip().splitlines()[-1], "card not written (--dry-run)")
             self.assertFalse((self.home / "generated-prompts").exists())
+
+    # CP11 attempt 2, L1: real card parts carried no `flags`, so a --card call that left off
+    # --dry-run under a --dry-run request wrote the card. (a)-(c) pin the request's flags rule.
+    def test_a_flags_with_dry_run_and_no_cli_flag_writes_nothing(self):
+        self.commit_all()
+        code, out = self.run_card(self.section(), flags="--go --dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertIn("dry-run signalled in parts: not written", out)
+        self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"])
+        self.assertFalse(self.card.exists())
+        self.assertFalse((self.home / "generated-prompts").exists())
+
+    def test_b_card_parts_with_no_flags_exit_2_and_write_nothing(self):
+        self.commit_all()
+        for cli in ((), ("--dry-run",)):
+            with self.subTest(cli=cli):
+                code, out = self.run_card(self.section(), *cli, flags=None)
+                self.assertEqual(code, 2, out)
+                self.assertIn("`flags`", out)
+                self.assertEqual(self.card_lines(out), [])
+                self.assertFalse(self.card.exists())
+                self.assertFalse((self.home / "generated-prompts").exists())
+                self.assertFalse(self.home.exists(), "nothing under the home, not even the folder")
+
+    def test_c_flags_without_dry_run_writes_the_card(self):
+        self.commit_all()
+        code, out = self.run_card(self.section(), flags="--go")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.card_lines(out), ["card new"])
+        self.assertTrue(self.card.is_file())
+        # the CLI --dry-run still wins over flags that do not name it
+        self.card.unlink()
+        code, out = self.run_card(self.section(), "--dry-run", flags="--go")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"])
+        self.assertFalse(self.card.exists())
 
     def test_missing_field_or_newline_is_refused(self):
         code, out = self.run_card(self.section(stamp_files=[]))
