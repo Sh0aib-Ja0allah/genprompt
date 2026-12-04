@@ -31,7 +31,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    - plugin health: `tools/doctor.py --suite`; any ERROR stops here with the fix, because a damaged
      plugin writes bad prompts for the whole team;
    - the target (PROTOCOL Step 1), and the profile card: reuse a fresh one, else write it with
-     `tools/archive.py --card` (card parts carry the request's `flags`);
+     `tools/archive.py --card` (parts with the run's `flags`);
    - the gates, re-derived from the real scripts and the contract, each labelled, the destructive
      ones marked ⚠;
    - the contract: none or a thin one makes the team's first prompt `:onboard`;
