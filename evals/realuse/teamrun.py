@@ -68,9 +68,24 @@ def claude_bin() -> list[str]:
     return [str(exe)] if found.lower().endswith(".cmd") and exe.is_file() else [found]
 
 
-def split_cap(total: float, n: int) -> float:
-    """Each session's --max-budget-usd, so that n hard caps add up to at most the total."""
-    return int(total / max(n, 1) * 10000) / 10000
+# An owner session runs every generator flow; a stand-in runs a few short turns.
+OWNER_WEIGHT, STAND_IN_WEIGHT = 6, 1
+
+
+def session_caps(total: float, sids: list[str]) -> dict[str, float]:
+    """Each session's --max-budget-usd, weighted to its work, floored so the hard caps add up to
+    at most the total."""
+    weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
+    unit = total / max(sum(weights.values()), 1)
+    return {sid: int(unit * w * 10000) / 10000 for sid, w in weights.items()}
+
+
+def turn_kind(text: str) -> tuple[str, bool | None]:
+    """An owner turn as repeat-send-grade's driver line names it: a slash command is a request;
+    anything else answers the generator, `go`/`yes` sending and `no` declining."""
+    if text.startswith("/"):
+        return "request", None
+    return "answer", {"go": True, "yes": True, "no": False}.get(text.strip().lower())
 
 
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
@@ -80,20 +95,25 @@ def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str,
     argv = binary + ["-p", "--model", model, "--input-format", "stream-json",
                      "--output-format", "stream-json", "--verbose", "--replay-user-messages",
                      "--plugin-dir", str(copies[copy]), "--setting-sources", "local",
-                     "--permission-mode", mode, "--max-budget-usd", f"{cap:g}"]
+                     "--strict-mcp-config", "--permission-mode", mode, "--max-budget-usd", f"{cap:g}"]
     if name:
         argv += ["--name", name]
     env = {**os.environ, "GENPROMPT_HOME": str(work / "homes" / home)}
     return {"argv": argv, "cwd": repos[side], "env": env, "start": prompt}
 
 
+class SessionEnded(RuntimeError):
+    """A session's process is gone (its --max-budget-usd reached, or it crashed)."""
+
+
 class StreamSession:
     """One headless session: user turns go to its stdin as stream-json, every stdout line is kept
-    in `events` (with its time) and in a log file."""
+    in `events` (with its time) and in a log file. Each turn the driver sends is also logged as a
+    `"type": "driver"` line, the events.jsonl shape run.py's repeat-send-grade reads (BU6-32)."""
 
     def __init__(self, sid: str, argv: list[str], cwd: Path, env: dict, log: Path):
         self.sid, self.log, self.events = sid, log, []
-        self.killed, self.returncode = False, None
+        self.killed, self.returncode, self.turns = False, None, 0
         self._lock = threading.Lock()
         log.parent.mkdir(parents=True, exist_ok=True)
         self._out = open(log, "w", encoding="utf-8")
@@ -110,25 +130,57 @@ class StreamSession:
                 ev = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            with self._lock:
-                self.events.append((time.time(), ev))
-                self._out.write(line if line.endswith("\n") else line + "\n")
-                self._out.flush()
+            self._record(ev, line)
 
-    def say(self, text: str) -> None:
-        self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user",
-                                                                       "content": text}}) + "\n")
-        self.proc.stdin.flush()
+    def _record(self, ev: dict, line: str | None = None) -> None:
+        with self._lock:
+            self.events.append((time.time(), ev))
+            line = line if line is not None else json.dumps(ev)
+            self._out.write(line if line.endswith("\n") else line + "\n")
+            self._out.flush()
+
+    @property
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def end_reason(self) -> str:
+        """Why the process ended: its exit code and the last result's subtype."""
+        with self._lock:
+            subs = [e.get("subtype") for _t, e in self.events if e.get("type") == "result"]
+        return f"exit {self.proc.poll()}, last result {subs[-1] if subs else 'none'}"
+
+    def say(self, text: str, kind: str | None = None, send: bool | None = None) -> None:
+        if not self.alive:
+            raise SessionEnded(f"{self.sid} ended: {self.end_reason()}")
+        try:
+            self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user",
+                                                                           "content": text}}) + "\n")
+            self.proc.stdin.flush()
+        except OSError as e:
+            raise SessionEnded(f"{self.sid} ended: {self.end_reason()}") from e
+        self.turns += 1
+        line = {"type": "driver", "event": "turn", "turn": self.turns}
+        if kind:
+            line["kind"] = kind
+        line["text"] = text
+        if send is not None:
+            line["send"] = send
+        self._record(line)
 
     def results(self) -> int:
         with self._lock:
             return sum(1 for _t, e in self.events if e.get("type") == "result")
 
     def wait(self, pred: Callable[[], bool], timeout: float) -> bool:
+        """Poll pred until it holds or the timeout; a process that has ended stops the wait (its
+        last lines are read first)."""
         end = time.time() + timeout
         while time.time() < end:
             if pred():
                 return True
+            if not self.alive:
+                self._reader.join(timeout=5)
+                return pred()
             time.sleep(0.2)
         return pred()
 
@@ -223,8 +275,10 @@ class Ctx:
         root = self.homes.get(sid)
         if root is None:
             return []
+        # by-repo/ holds the shard and the profile card, never a prompt.
         files = sorted((p for p in (root / "generated-prompts").glob("*/*.md")
-                        if p.stat().st_mtime >= self.since), key=lambda p: p.stat().st_mtime)
+                        if p.parent.name != "by-repo" and p.stat().st_mtime >= self.since),
+                       key=lambda p: p.stat().st_mtime)
         parse = _doctor().parse_header
         out = []
         for p in files:
@@ -378,18 +432,20 @@ ROW = {r.id: r for r in ROWS}
 class Runner:
     """Runs driven rows in doc order on one sandbox; sessions live across rows, as in the hand run."""
 
-    def __init__(self, work: Path, copies: dict, repos: dict, cap_each: float, binary: list[str]):
+    def __init__(self, work: Path, copies: dict, repos: dict, caps: dict[str, float],
+                 binary: list[str]):
         self.work, self.copies, self.repos = work, copies, repos
-        self.cap_each, self.binary, self.sessions = cap_each, binary, {}
+        self.caps, self.binary, self.sessions = caps, binary, {}
+        self.stopped = False        # a session ended: later rows would run without it
 
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
-            spec = session_spec(sid, self.work, self.copies, self.repos, self.cap_each, self.binary)
+            spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary)
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
                               self.work / "teamrun" / f"{sid}.jsonl")
             self.sessions[sid] = s
             if spec["start"]:
-                s.say(spec["start"])
+                s.say(spec["start"], kind="start")
         return self.sessions[sid]
 
     def do(self, step: tuple) -> None:
@@ -397,7 +453,8 @@ class Runner:
         s = self.session(sid)
         if verb == "say":
             n = s.results()
-            s.say(step[2])
+            kind, send = turn_kind(step[2])
+            s.say(step[2], kind=kind, send=send)
             s.wait_results(n + 1, 600)
         elif verb == "await":
             n = len(cross_turns(s))
@@ -408,8 +465,17 @@ class Runner:
     def run_row(self, row: Row) -> Verdict:
         since = time.time()
         marks = {sid: len(s.events) for sid, s in self.sessions.items()}
-        for step in row.steps:
-            self.do(step)
+        try:
+            for step in row.steps:
+                self.do(step)
+        except SessionEnded as e:
+            self.stopped = True
+            return False, str(e)
+        ended = [f"{sid} ended: {s.end_reason()}" for sid, s in self.sessions.items()
+                 if sid in row.sessions and not s.alive]
+        if ended:
+            self.stopped = True
+            return False, "; ".join(ended)
         homes = {sid: self.work / "homes" / run.TEAM_SESSIONS[sid][3] for sid in run.TEAM_SESSIONS}
         return row.judge(Ctx(dict(self.sessions), marks, homes, since))
 
@@ -457,9 +523,9 @@ def cmd_run(args) -> int:
     if not rows:
         sys.exit("no driven row selected")
     sids = sorted({sid for r in rows for sid in r.sessions})
-    cap_each = split_cap(args.cap, len(sids))
-    print(f"rows {', '.join(r.id for r in rows)} · sessions {', '.join(sids)} · "
-          f"--max-budget-usd {cap_each} each, {args.cap} total")
+    caps = session_caps(args.cap, sids)
+    print(f"rows {', '.join(r.id for r in rows)} · --max-budget-usd "
+          + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {args.cap:g} total")
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
         return 0
@@ -468,13 +534,16 @@ def cmd_run(args) -> int:
     print(f"work {work.as_posix()} · fixture HEAD {head} · preflight {'PASS' if ok else 'FAIL'}: {line}")
     if not ok:
         return 1
-    runner = Runner(work, copies, repos, cap_each, claude_bin())
+    runner = Runner(work, copies, repos, caps, claude_bin())
     verdicts = {}
     try:
         for r in rows:
             passed, why = runner.run_row(r)
             verdicts[r.id] = {"pass": passed, "why": why}
             print(f"{r.id:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True)
+            if runner.stopped:
+                print("stopped: a session ended (its cap, or a crash); later rows not run")
+                break
     finally:
         costs = runner.close()
     total = round(sum(costs.values()), 5)

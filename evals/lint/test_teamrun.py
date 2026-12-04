@@ -28,19 +28,25 @@ HANDRUN = EVALS / "team-handrun.md"
 # A stand-in for `claude -p --input-format stream-json --output-format stream-json`: one JSON
 # line per stdin turn back (the replayed user turn, an assistant text, a result with a running
 # cost). FAKE_IGNORE_EOF=1 keeps it alive after stdin closes, as a session with a live recurring
-# job did in S-1.
+# job did in S-1. FAKE_EXIT_AFTER=n ends the process after n turns, the last one a budget error,
+# as a session at its --max-budget-usd ends.
 FAKE = '''
 import json, os, sys, time
-cost = 0.0
+cost, turns = 0.0, 0
+limit = int(os.environ.get("FAKE_EXIT_AFTER") or 0)
 print(json.dumps({"type": "system", "subtype": "init", "argv": sys.argv[1:]}), flush=True)
 for line in sys.stdin:
     msg = json.loads(line)["message"]["content"]
     cost += 0.001
+    turns += 1
     print(json.dumps({"type": "user", "message": {"role": "user", "content": msg}}), flush=True)
     print(json.dumps({"type": "assistant", "message": {"content": [
         {"type": "text", "text": "ECHO: " + msg}]}}), flush=True)
-    print(json.dumps({"type": "result", "subtype": "success", "result": "ECHO: " + msg,
+    sub = "error_max_budget_usd" if turns == limit else "success"
+    print(json.dumps({"type": "result", "subtype": sub, "result": "ECHO: " + msg,
                       "total_cost_usd": round(cost, 6)}), flush=True)
+    if turns == limit:
+        sys.exit(1)
 if os.environ.get("FAKE_IGNORE_EOF") == "1":
     time.sleep(60)
 '''
@@ -150,12 +156,24 @@ class SessionSpec(unittest.TestCase):
         for flag in ("-p", "--verbose", "--replay-user-messages"):
             self.assertIn(flag, a)
         self.assertNotIn("--resume", a)          # a resume changes the [ref] (PE-S3, measured)
+        # The user's MCP servers and connectors add tool definitions to every turn; no row uses them.
+        self.assertIn("--strict-mcp-config", a)
 
     def test_caps_split_stays_under_the_total(self):
-        for total, n in ((0.5, 3), (4.0, 7), (1.0, 1)):
-            each = teamrun.split_cap(total, n)
-            self.assertGreater(each, 0)
-            self.assertLessEqual(round(each * n, 6), total)
+        for total, sids in ((0.5, ["P1", "W0", "X"]), (4.0, list(run.TEAM_SESSIONS)),
+                            (1.0, ["W0"]), (1.0, ["D0", "P1", "S", "W0", "X"])):
+            with self.subTest(total=total, n=len(sids)):
+                caps = teamrun.session_caps(total, sids)
+                self.assertEqual(set(caps), set(sids))
+                self.assertTrue(all(c > 0 for c in caps.values()), caps)
+                self.assertLessEqual(round(sum(caps.values()), 6), total)
+
+    def test_the_owner_session_gets_the_largest_cap(self):
+        # P1 runs every generator flow (about $0.05 each, eight rows); a stand-in runs short turns.
+        # An even split would stop P1 at its cap halfway through Part P.
+        caps = teamrun.session_caps(1.0, ["D0", "P1", "S", "W0", "X"])
+        self.assertGreaterEqual(caps["P1"], 0.5)
+        self.assertEqual(max(caps, key=caps.get), "P1")
 
 
 class StreamSessionWithFake(unittest.TestCase):
@@ -195,6 +213,73 @@ class StreamSessionWithFake(unittest.TestCase):
         s.close(grace=1)
         self.assertTrue(s.killed)
         self.assertLess(time.time() - t, 20)
+
+    def test_a_session_that_ends_stops_the_wait_and_refuses_turns(self):
+        # A session at its --max-budget-usd ends; waiting 600 s for a turn it never runs, or
+        # writing to its closed stdin, would hang or crash the run instead of failing the row.
+        s = self.start(FAKE_EXIT_AFTER="1")
+        try:
+            s.say("x")
+            t = time.time()
+            self.assertFalse(s.wait_results(2, 60))
+            self.assertLess(time.time() - t, 20)
+            self.assertFalse(s.alive)
+            self.assertIn("error_max_budget_usd", s.end_reason())
+            with self.assertRaises(teamrun.SessionEnded):
+                s.say("y")
+        finally:
+            s.close(grace=5)
+
+    def test_turns_are_logged_as_driver_lines_for_repeat_send_grade(self):
+        # The events.jsonl interface of run.py's repeat-send-grade (BU6-32, 1b6f184, above
+        # repeat_send_events): stream-json events verbatim plus "type": "driver" turn lines.
+        s = self.start()
+        try:
+            s.say("/gp-cand:fix x", kind="request")
+            s.say("go", kind="answer", send=True)
+            s.say("branch is main", kind="answer")
+            self.assertTrue(s.wait_results(3, 20))
+        finally:
+            s.close(grace=10)
+        lines = [json.loads(x) for x in s.log.read_text(encoding="utf-8").splitlines()]
+        driver = [e for e in lines if e.get("type") == "driver"]
+        self.assertEqual(driver, [
+            {"type": "driver", "event": "turn", "turn": 1, "kind": "request", "text": "/gp-cand:fix x"},
+            {"type": "driver", "event": "turn", "turn": 2, "kind": "answer", "text": "go", "send": True},
+            {"type": "driver", "event": "turn", "turn": 3, "kind": "answer", "text": "branch is main"}])
+        self.assertEqual(len([e for e in lines if e.get("type") == "result"]), 3)
+
+
+class RunnerWithFake(unittest.TestCase):
+    def test_a_row_whose_session_ended_fails_with_the_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, {"P1": 0.1, "W0": 0.1},
+                                    [sys.executable, str(work / "fake_claude.py")])
+            row = teamrun.Row("T-1", "driven", ("P1",),
+                              (("say", "P1", "/gp-cand:fix a"), ("say", "P1", "go")),
+                              lambda ctx: (True, "judge reached"))
+            with mock.patch.dict(teamrun.os.environ, {"FAKE_EXIT_AFTER": "1"}):
+                try:
+                    ok, why = runner.run_row(row)
+                finally:
+                    runner.close()
+            self.assertFalse(ok)
+            self.assertIn("P1 ended", why)
+            self.assertIn("error_max_budget_usd", why)
+            self.assertTrue(runner.stopped)
+
+    def test_say_kinds(self):
+        self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
+        self.assertEqual(teamrun.turn_kind("go"), ("answer", True))
+        self.assertEqual(teamrun.turn_kind("yes"), ("answer", True))
+        self.assertEqual(teamrun.turn_kind("no"), ("answer", False))
+        self.assertEqual(teamrun.turn_kind("branch is main, scope src/ only"), ("answer", None))
 
 
 class StreamReading(unittest.TestCase):
@@ -281,6 +366,16 @@ class Judges(unittest.TestCase):
         self.archive("2026-12-04-next-n01-c.md", sent=None, flags="--from")
         ok, why = j(self.ctx(P1=Canned(rep, said("Done."))))
         self.assertFalse(ok, why)
+
+    def test_the_profile_card_is_not_an_archived_prompt(self):
+        # archive.py --card writes by-repo/<key>.profile.md beside the shard; a generator that
+        # refreshes its card in a row has archived no prompt.
+        card = self.home / "generated-prompts" / "by-repo" / "ledgerlite.profile.md"
+        card.parent.mkdir(parents=True)
+        card.write_text("<!-- genprompt card -->\n", encoding="utf-8")
+        self.assertEqual(self.ctx().archives("P1"), [])
+        p = self.archive("2026-12-04-fix-f03-a.md", sent="copy")
+        self.assertEqual([f for f, _m in self.ctx().archives("P1")], [p])
 
 
 class Plan(unittest.TestCase):
