@@ -231,6 +231,32 @@ class DispatchText(unittest.TestCase):
         lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
         self.assertIn("or a report\narrives as a cross-session message)", lib)   # LOW heading
 
+    # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`
+    # left no new archive file and, once, no printed prompt, because "the text equals an earlier
+    # archived file". Exit 3 now says a new request is a new record, and the `no` path says an
+    # equal text is no exception.
+    def test_a_repeated_request_is_a_new_record_even_with_equal_text(self):
+        lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        exits = " ".join(section(lib, "### 10.6 archive.py exit codes").split())
+        self.assertIn("3: the file already exists. A new request is a new record: pick a new slug "
+                      "(`<slug>-reissue-<n>`) even when the text is the same. `--replace` only "
+                      "re-archives this same request (exit 1, §10.8 item 8).", exits)
+        self.assertNotIn("only if it is the same prompt", exits)
+        send = " ".join(section(lib, "### 10.8 Dispatch").split())
+        self.assertIn("A text equal to an earlier archived one still gets its own new file (5; "
+                      "§10.6 exit 3) and is printed in full.", send)
+
+    # BU6-32 / F-HR-2 (v1.5.0 known issue): a repeated request skipped ListAgents and the lock
+    # and reused the [ref] of a session that had since closed. Item 1 now ports §10.9 item 3's
+    # "never send to its old ref" to every --send request.
+    def test_every_send_request_lists_sessions_again_and_never_reuses_a_ref(self):
+        lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        item1 = " ".join(section(lib, "### 10.8 Dispatch").split("2. **Check the project")[0]
+                         .split())
+        self.assertIn("Every `--send` request calls ListAgents again and shows a new lock, even in "
+                      "the same chat. A `[ref]` recorded earlier (8) is for item 10 only; never "
+                      "send to an old ref.", item1)
+
 
 class DoctorDispatchGuard(unittest.TestCase):
     """doctor --suite fails a utility that gains the dispatch tools, or an emitter that loses them."""
