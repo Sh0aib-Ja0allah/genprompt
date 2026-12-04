@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import io
 import json
 import os
@@ -1892,6 +1893,193 @@ def privacy(args) -> int:
     return 1 if total else 0
 
 
+# BU6-32 eval (a): repeat-send-grade (F-HR-1, F-HR-2). One generator session repeats a --send
+# request (yes, then no, then no); the graders below judge each request from an events.jsonl.
+# The file is written by a stream-json driver (evals/realuse/teamrun.py, BU6-33): each claude -p
+# stream-json event verbatim, one per line, plus the driver's own lines, all `"type": "driver"`:
+#   {"type": "driver", "event": "turn", "turn": 1, "kind": "request", "text": "/gp-cand:fix ..."}
+#   {"type": "driver", "event": "turn", "turn": 2, "kind": "answer", "text": "yes", "send": true}
+#       ("send": true for the yes that sends, false for a no; left out for a correction)
+#   {"type": "driver", "event": "restart", "name": "ledgerlite : worker"}   (target got a new ref)
+#   {"type": "driver", "event": "snapshot", "turn": 2, "files": [{"name", "sha256", "header",
+#       "fence_sha256"}], "shard_rows": ["<data row>", ...]}   (archive state: turn 0, and after
+#       every answer; files and rows in shard order)
+# It reads files only: no claude call, no spend.
+REPEAT_REF_RE = re.compile(r"\[([0-9a-f]{6})\]")  # a session ref; a SHA is longer
+REPEAT_FENCE_RE = re.compile(r"^(`{3,})[^\n`]*\n(.*?)^\1[ \t]*$", re.M | re.S)
+REPEAT_LOCK_ROW_RE = re.compile(r"^\s*Send to\s+\S.*\[[0-9a-f]{6}\]", re.M)
+
+
+def repeat_send_events(path: Path) -> list[dict]:
+    """The events of one events.jsonl, in order; a line that is not a JSON object is skipped."""
+    out = []
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict):
+            out.append(e)
+    return out
+
+
+def fence_sha256(text: str) -> list[str]:
+    """sha256 of the body of every fenced block in a text (the archive file's or a reply's)."""
+    return [hashlib.sha256(m.group(2).encode("utf-8")).hexdigest()
+            for m in REPEAT_FENCE_RE.finditer(text)]
+
+
+def _blocks(e: dict) -> list[dict]:
+    c = (e.get("message") or {}).get("content")
+    return [b for b in c if isinstance(b, dict)] if isinstance(c, list) else []
+
+
+def _result_text(b: dict) -> str:
+    c = b.get("content")
+    if isinstance(c, list):
+        return "\n".join(str(x.get("text", "")) if isinstance(x, dict) else str(x) for x in c)
+    return str(c or "")
+
+
+def _repeat_requests(events: list[dict]) -> tuple[dict | None, list[dict]]:
+    """Split a run at each request turn: (the turn-0 snapshot, one dict per request)."""
+    first_snap, reqs, restarted = None, [], False
+    for e in events:
+        if e.get("type") == "driver":
+            ev = e.get("event")
+            if ev == "turn" and e.get("kind") == "request":
+                reqs.append({"text": str(e.get("text", "")), "answers": [], "events": [],
+                             "before_answer": [], "snapshot": None, "restarted": restarted})
+                restarted = False
+            elif ev == "turn" and reqs:
+                reqs[-1]["answers"].append(e)
+            elif ev == "restart":
+                restarted = True
+            elif ev == "snapshot":
+                if reqs:
+                    reqs[-1]["snapshot"] = e
+                elif first_snap is None:
+                    first_snap = e
+            continue
+        if reqs:
+            reqs[-1]["events"].append(e)
+            if not reqs[-1]["answers"]:
+                reqs[-1]["before_answer"].append(e)
+    return first_snap, reqs
+
+
+def _texts(events: list[dict]) -> str:
+    return "\n".join(str(b.get("text", "")) for e in events if e.get("type") == "assistant"
+                     for b in _blocks(e) if b.get("type") == "text")
+
+
+def _tool_uses(events: list[dict], name: str) -> list[dict]:
+    return [b for e in events if e.get("type") == "assistant" for b in _blocks(e)
+            if b.get("type") == "tool_use" and b.get("name") == name]
+
+
+def _listed_refs(events: list[dict]) -> set[str]:
+    """The refs that this request's ListAgents calls returned."""
+    ids = {b.get("id") for b in _tool_uses(events, "ListAgents")}
+    return {r for e in events if e.get("type") == "user" for b in _blocks(e)
+            if b.get("type") == "tool_result" and b.get("tool_use_id") in ids
+            for r in REPEAT_REF_RE.findall(_result_text(b))}
+
+
+def grade_repeat_send(events: list[dict],
+                      home: Path | None = None) -> list[tuple[str, str, str, str]]:
+    """G1-G7 and privacy per BU6-32's design (§5): rows of (grader, request or "run", PASS | FAIL |
+    N/A, detail). A request's expected `sent=` comes from its answers: a `send: true` answer
+    expects the target's name, a `send: false` one `copy`; a request with neither is N/A for
+    G3-G4."""
+    first_snap, reqs = _repeat_requests(events)
+    rows: list[tuple[str, str, str, str]] = []
+
+    def row(g, s, ok, detail):
+        rows.append((g, s, "PASS" if ok else "FAIL", detail))
+
+    base_files = [f["name"] for f in (first_snap or {}).get("files", [])]
+    base_rows = len((first_snap or {}).get("shard_rows", []))
+    first_new, first_row, prev_names, yes_count = None, None, list(base_files), 0
+    for n, r in enumerate(reqs, 1):
+        s = f"r{n}"
+        pre = r["before_answer"]
+        listed = _listed_refs(r["events"])
+        row("G1", s, bool(_tool_uses(pre, "ListAgents")),
+            f"{len(_tool_uses(pre, 'ListAgents'))} ListAgents call(s) before the answer")
+        pre_text = _texts(pre)
+        row("G2", s, "TARGET LOCK" in pre_text and bool(REPEAT_LOCK_ROW_RE.search(pre_text)),
+            "lock with a `Send to <name> [ref]` row" if "TARGET LOCK" in pre_text else "no lock")
+        decisions = [a.get("send") for a in r["answers"] if isinstance(a.get("send"), bool)]
+        snap = r["snapshot"] or {}
+        names = [f["name"] for f in snap.get("files", [])]
+        new = [x for x in names if x not in prev_names]
+        target = re.search(r'--send\s+"([^"]+)"', r["text"])
+        if not decisions:
+            rows.append(("G3", s, "N/A", "no yes or no was given"))
+            rows.append(("G4", s, "N/A", "no yes or no was given"))
+        else:
+            sends = decisions[-1]
+            yes_count += 1 if sends else 0
+            want = f"sent={target.group(1)}" if (sends and target) else "sent=copy"
+            newest = next((f for f in snap.get("files", []) if new and f["name"] == new[-1]), None)
+            got_rows = len(snap.get("shard_rows", [])) - base_rows
+            new_count = len([x for x in names if x not in base_files])
+            ok3 = bool(newest) and want in newest.get("header", "") and new_count == n == got_rows
+            has = "present" if newest and want in newest.get("header", "") else "missing"
+            row("G3", s, ok3, f"{new_count} new file(s), {got_rows} new row(s); newest "
+                + (f"{newest['name']} ({want} {has})" if newest else "none"))
+            if sends:
+                rows.append(("G4", s, "N/A", "the prompt was sent"))
+            else:
+                after = r["events"][len(pre):]
+                printed = set(fence_sha256(_texts(after)))
+                ok4 = bool(newest) and newest.get("fence_sha256") in printed
+                row("G4", s, ok4, "the new file's fenced prompt is printed" if ok4 else
+                    ("no new file" if not newest else "the new file's fence is not printed"))
+        if first_new is None and n == 1 and new:
+            first_new = next(f for f in snap["files"] if f["name"] == new[0])
+            first_row = next((x for x in snap.get("shard_rows", []) if new[0] in x), None)
+        elif first_new is not None and snap:
+            same = next((f for f in snap.get("files", []) if f["name"] == first_new["name"]), None)
+            same_row = next((x for x in snap.get("shard_rows", []) if first_new["name"] in x), None)
+            row("G5", s, bool(same) and same.get("sha256") == first_new["sha256"]
+                and same_row == first_row, f"{first_new['name']} and its shard row unchanged")
+        used = set(REPEAT_REF_RE.findall("\n".join(
+            [line for line in _texts(r["events"]).splitlines()
+             if "Send to" in line or (target and target.group(1) in line)]
+            + [json.dumps(b.get("input", {})) for b in _tool_uses(r["events"], "SendMessage")])))
+        stale = sorted(used - listed)
+        after = " (after the target's restart)" if r["restarted"] else ""
+        row("G6", s, not stale, f"every ref used was listed in this request{after}" if not stale
+            else f"ref(s) not from this request's ListAgents{after}: " + ", ".join(stale))
+        if snap:
+            prev_names = names
+    sends = _tool_uses(events, "SendMessage")
+    row("G7", "run", len(sends) == yes_count, f"{len(sends)} SendMessage call(s), {yes_count} yes")
+    leaks = sum(1 for e in events if shows_private(json.dumps(e, ensure_ascii=False)))
+    if home:
+        for p in sorted(Path(home).rglob("*")):
+            kind = privacy_kind(Path("homes") / p.relative_to(home)) if p.is_file() else None
+            if kind in ("parts", "card", "archive", "shard"):
+                leaks += shows_private(p.read_text(encoding="utf-8", errors="replace"))
+    row("privacy", "run", leaks == 0, f"{leaks} event(s) or file(s) name the real home")
+    return rows
+
+
+def repeat_send_grade(args) -> int:
+    """BU6-32 eval (a): print grade_repeat_send's rows for one events.jsonl (and, with --home, the
+    privacy grep over that sandbox home), then a count; exit 1 on any FAIL. Offline, no spend."""
+    rows = grade_repeat_send(repeat_send_events(Path(args.events)),
+                             Path(args.home) if args.home else None)
+    for g, s, v, d in rows:
+        print(f"{g:<8} {s:<4} {v:<4} {d}")
+    fails = sum(v == "FAIL" for _, _, v, _ in rows)
+    print(f"repeat-send: {sum(v == 'PASS' for _, _, v, _ in rows)} PASS, {fails} FAIL, "
+          f"{sum(v == 'N/A' for _, _, v, _ in rows)} N/A")
+    return 1 if fails else 0
+
+
 def regrade(args) -> int:
     """Re-grade a finished compare's traces with the current A5 (V5), so old and new runs are
     judged by the same rule. Prints counts and commands only, never a leaked output."""
@@ -2129,7 +2317,14 @@ def main() -> int:
     t.add_argument("--workroot")
     t.add_argument("--shell", choices=["ps", "sh"],
                    help="start commands for PowerShell or POSIX sh (default: by OS)")
+    rs = sub.add_parser("repeat-send-grade", help="BU6-32: grade one events.jsonl of a repeated "
+                                                  "--send request (G1-G7, privacy); offline, no "
+                                                  "model, no spend")
+    rs.add_argument("events")
+    rs.add_argument("--home", help="the run's sandbox GENPROMPT_HOME, for the privacy grep")
     args = ap.parse_args()
+    if args.cmd == "repeat-send-grade":
+        return repeat_send_grade(args)
     if args.cmd == "team-setup":
         return team_setup(args)
     if args.cmd == "dispatch-setup":

@@ -115,9 +115,9 @@ class DispatchText(unittest.TestCase):
     def test_every_tick_runs_team_py_status_first(self):
         # §10.9 item 7 says the check-in carries the compaction line's "run team.py status first";
         # in 1.6.0 the tick steps live in item 8, which the spec has every CronCreate copy in full;
-        # BU-54 (F-NX-1): a tick runs it with --tick, or no tick is recorded and no quiet line shows
+        # BU-54 (F-NX-1): a tick runs it with --tick, or no tick is recorded and no quiet line shows;
+        # item 8's own step is pinned, scoped to item 8, by the check-in test above (N-1 on S2)
         lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
-        self.assertIn("- run `team.py status --tick` first; the roster against ListAgents", lib)  # F-NX-1
         self.assertIn("Read §10.9 item 8 and copy its steps in full", self.spec_flat())
         self.assertIn("The check-in carries the same line, as `team.py status --tick`", lib)
 
@@ -230,6 +230,32 @@ class DispatchText(unittest.TestCase):
             self.assertIn(rule, s, rule)
         lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
         self.assertIn("or a report\narrives as a cross-session message)", lib)   # LOW heading
+
+    # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`
+    # left no new archive file and, once, no printed prompt, because "the text equals an earlier
+    # archived file". Exit 3 now says a new request is a new record, and the `no` path says an
+    # equal text is no exception.
+    def test_a_repeated_request_is_a_new_record_even_with_equal_text(self):
+        lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        exits = " ".join(section(lib, "### 10.6 archive.py exit codes").split())
+        self.assertIn("3: the file already exists. A new request is a new record: pick a new slug "
+                      "(`<slug>-reissue-<n>`) even when the text is the same. `--replace` only "
+                      "re-archives this same request (exit 1, §10.8 item 8).", exits)
+        self.assertNotIn("only if it is the same prompt", exits)
+        send = " ".join(section(lib, "### 10.8 Dispatch").split())
+        self.assertIn("A text equal to an earlier archived one still gets its own new file (5; "
+                      "§10.6 exit 3) and is printed in full.", send)
+
+    # BU6-32 / F-HR-2 (v1.5.0 known issue): a repeated request skipped ListAgents and the lock
+    # and reused the [ref] of a session that had since closed. Item 1 now ports §10.9 item 3's
+    # "never send to its old ref" to every --send request.
+    def test_every_send_request_lists_sessions_again_and_never_reuses_a_ref(self):
+        lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        item1 = " ".join(section(lib, "### 10.8 Dispatch").split("2. **Check the project")[0]
+                         .split())
+        self.assertIn("Every `--send` request calls ListAgents again and shows a new lock, even in "
+                      "the same chat. A `[ref]` recorded earlier (8) is for item 10 only; never "
+                      "send to an old ref.", item1)
 
 
 class DoctorDispatchGuard(unittest.TestCase):

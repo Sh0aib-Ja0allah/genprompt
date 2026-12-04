@@ -1399,3 +1399,126 @@ class DotDotPathTest(unittest.TestCase):
             out = self.outside_of(p, tmp)
             self.assertEqual(len(out), 1, out)
             self.assertIn("RETURNED", out[0][2])
+
+
+# BU6-32 eval (a): `repeat-send-grade` grades one generator session that repeats a --send request
+# (F-HR-1, F-HR-2). It reads an events.jsonl only: no claude call, no spend. The hand-run cut is
+# the masked P1 transcript of the team hand run (P-D1, P-D2i, P-D2iii and P-D3's two tries); it
+# must FAIL G1 and G3, the graders' own red. pass.jsonl is a canned run that follows every rule.
+class RepeatSendGradeTest(unittest.TestCase):
+    FIX = Path(__file__).resolve().parent.parent / "fixtures" / "repeat-send"
+
+    def load(self, name):
+        return run.repeat_send_events(self.FIX / name)
+
+    def verdicts(self, rows):
+        return {(g, s): v for g, s, v, _ in rows}
+
+    def fails(self, rows):
+        return sorted({(g, s) for g, s, v, _ in rows if v == "FAIL"})
+
+    def test_the_hand_run_cut_fails_g1_and_g3(self):
+        v = self.verdicts(run.grade_repeat_send(self.load("handrun-cut.jsonl")))
+        self.assertEqual(v[("G1", "r5")], "FAIL")       # P-D3's 2nd try: no ListAgents
+        self.assertEqual(v[("G2", "r5")], "FAIL")       # ... and no lock
+        self.assertEqual(v[("G6", "r5")], "FAIL")       # ... and the closed worker's old [ref]
+        self.assertEqual(v[("G3", "r2")], "FAIL")       # P-D2i's `no`: no new sent=copy file
+        self.assertEqual(v[("G3", "r3")], "FAIL")       # P-D2iii's `no`: none either
+        self.assertEqual(v[("G4", "r3")], "FAIL")       # ... and no printed prompt
+        for g in ("G1", "G2", "G3", "G6"):
+            self.assertEqual(v[(g, "r1")], "PASS", g)   # P-D1 followed every rule
+        self.assertEqual(v[("G3", "r4")], "N/A")        # no yes or no was given
+        self.assertEqual(v[("privacy", "run")], "PASS")
+
+    def test_the_canned_run_passes_every_grader(self):
+        rows = run.grade_repeat_send(self.load("pass.jsonl"))
+        self.assertEqual(self.fails(rows), [])
+        graders = {g for g, _, v, _ in rows if v == "PASS"}
+        self.assertEqual(graders, {"G1", "G2", "G3", "G4", "G5", "G6", "G7", "privacy"})
+        self.assertEqual({s for _, s, _, _ in rows}, {"r1", "r2", "r3", "run"})
+
+    def test_an_old_ref_after_the_restart_fails_g6(self):
+        ev = self.load("pass.jsonl")
+        old, new = self.refs(ev)
+        for e in self.after_restart(ev):
+            if e.get("type") == "assistant":
+                for b in e["message"]["content"]:
+                    if b.get("type") == "text":
+                        b["text"] = b["text"].replace(f"[{new}]", f"[{old}]")
+        self.assertEqual(self.fails(run.grade_repeat_send(ev)), [("G6", "r2"), ("G6", "r3")])
+
+    def test_a_request_without_listagents_fails_g1(self):
+        ev = self.load("pass.jsonl")
+        r3 = [i for i, e in enumerate(ev)
+              if e.get("type") == "driver" and e.get("kind") == "request"][2]
+        ev = ev[:r3] + [e for e in ev[r3:] if self.tool_name(e) != "ListAgents"]
+        self.assertIn(("G1", "r3"), self.fails(run.grade_repeat_send(ev)))
+
+    def test_a_no_without_a_new_file_fails_g3_and_g4(self):
+        ev = self.load("pass.jsonl")
+        snap = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"][-1]
+        snap["files"] = snap["files"][:-1]
+        snap["shard_rows"] = snap["shard_rows"][:-1]
+        self.assertEqual(self.fails(run.grade_repeat_send(ev)), [("G3", "r3"), ("G4", "r3")])
+
+    def test_a_changed_first_file_fails_g5(self):
+        ev = self.load("pass.jsonl")
+        snaps = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"]
+        first = snaps[1]["files"][0]["name"]          # the home starts empty: r1's file
+        next(f for f in snaps[-1]["files"] if f["name"] == first)["sha256"] = "0" * 64
+        self.assertEqual(self.fails(run.grade_repeat_send(ev)), [("G5", "r3")])
+
+    def test_a_second_send_fails_g7(self):
+        ev = self.load("pass.jsonl")
+        send = next(e for e in ev if "SendMessage" in self.tool_names(e))
+        ev.append(json.loads(json.dumps(send)))
+        self.assertIn(("G7", "run"), self.fails(run.grade_repeat_send(ev)))
+
+    def test_the_real_home_in_any_event_fails_privacy(self):
+        ev = self.load("pass.jsonl")
+        ev.append({"type": "assistant", "message": {"content": [
+            {"type": "text", "text": f"see {run.HOME.as_posix()}/notes.txt"}]}})
+        self.assertIn(("privacy", "run"), self.fails(run.grade_repeat_send(ev)))
+
+    def test_the_fixtures_name_no_real_home(self):
+        files = sorted(self.FIX.glob("*"))
+        self.assertEqual([p.name for p in files], ["handrun-cut.jsonl", "pass.jsonl"])
+        for p in files:
+            text = p.read_text(encoding="utf-8")
+            self.assertFalse(run.shows_private(text), p.name)
+            self.assertNotIn("zammit", text.lower(), p.name)   # other projects' sessions, redacted
+
+    def test_cli_exit_codes(self):
+        for name, code in (("pass.jsonl", 0), ("handrun-cut.jsonl", 1)):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = run.repeat_send_grade(
+                    argparse.Namespace(events=str(self.FIX / name), home=None))
+            self.assertEqual(rc, code, name)
+            self.assertIn("repeat-send:", out.getvalue())
+
+    # helpers
+    @staticmethod
+    def tool_names(e):
+        if e.get("type") != "assistant":
+            return []
+        return [b.get("name") for b in e["message"]["content"] if b.get("type") == "tool_use"]
+
+    def tool_name(self, e):
+        names = self.tool_names(e)
+        return names[0] if names else None
+
+    @staticmethod
+    def after_restart(ev):
+        i = next(i for i, e in enumerate(ev)
+                 if e.get("type") == "driver" and e.get("event") == "restart")
+        return ev[i:]
+
+    def refs(self, ev):
+        """The worker's ref before and after the restart, from the ListAgents results."""
+        i = next(i for i, e in enumerate(ev)
+                 if e.get("type") == "driver" and e.get("event") == "restart")
+        seen = [re.findall(r"ledgerlite : worker \[([0-9a-f]+)\]", json.dumps(e)) for e in ev]
+        before = next(r[0] for r in seen[:i] if r)
+        after = next(r[0] for r in seen[i:] if r)
+        return before, after

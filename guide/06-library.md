@@ -126,8 +126,9 @@ by file mtime, because legacy backfilled rows are not strictly ordered.
 - 0: archived. WARN lines are advisory; mention them.
 - 1: archived with errors. Show its FAIL lines, mark self-check row 22 FAIL, fix the prompt and
   re-run with `--replace` (same file, shard row rewritten in place).
-- 3: the file already exists. Use `--replace` only if it is the same prompt; otherwise pick a
-  new slug.
+- 3: the file already exists. A new request is a new record: pick a new slug
+  (`<slug>-reissue-<n>`) even when the text is the same. `--replace` only re-archives this same
+  request (exit 1, §10.8 item 8).
 - 2: a structural field (key, date, slug, letters, repo, path) is wrong and nothing was
   written. Fix it and re-run.
 
@@ -166,7 +167,9 @@ row reads `Send to     skipped (--dry-run)`.
    which `[ref]`. Never send to a name that is not listed, or to this session (ListAgents' "This
    session is …" line): say so and keep copy/paste. Print only the target's row, never the listing,
    because it shows other projects' sessions. A name with spaces is quoted in the request:
-   `--send "genprompt : Worker B"`.
+   `--send "genprompt : Worker B"`. Every `--send` request calls ListAgents again and shows a
+   new lock, even in the same chat. A `[ref]` recorded earlier (8) is for item 10 only; never
+   send to an old ref.
 2. **Check the project, strictly.** Session names follow `<repo key> : <role>`. The project is the
    whole text before the first ` : `, compared case-sensitively with the lock's repo key (§10.1).
    No fuzzy, substring or prefix match. A name without ` : ` is a mismatch. This compares names,
@@ -186,7 +189,8 @@ row reads `Send to     skipped (--dry-run)`.
      `Send to <name> [ref]? (yes/no)` (or the mismatch question). They skip confirming facts,
      never an outward action.
    - Only an explicit `yes` sends. No answer, `no` or anything else: no send. The prompt is
-     printed for copy/paste as always.
+     printed for copy/paste as always. A text equal to an earlier archived one still gets its
+     own new file (5; §10.6 exit 3) and is printed in full.
 5. **Archive.** `sent` means "handed to SendMessage". The parts file gets `"sent": "<name>"` (the
    bare session name, no `[ref]`) after a yes, or `"sent": "copy"` otherwise; without `--send`, no
    `sent` field. `flags` records `--send` without the name.
