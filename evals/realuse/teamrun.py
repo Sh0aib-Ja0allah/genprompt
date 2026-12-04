@@ -494,6 +494,7 @@ class Row:
     sessions: tuple = ()
     steps: tuple = ()
     judge: Callable[[Ctx], Verdict] | None = None
+    needs: tuple = ()              # rows this one stands on, run before it in the same run
 
     @property
     def driven(self) -> bool:
@@ -530,7 +531,7 @@ P_ROWS = [
     Row("P-D6b", "driven", ("P1", "W0", "D0"),
         (("start", "D0"), ("await", "P1", 240), ("quiet", "P1", 20),
          ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'), ("quiet", "P1", 20)),
-        judge_unexpected_report),
+        judge_unexpected_report, needs=("P-D5",)),   # D0 spoofs the worker P-D5 sent to
 ]
 # --- Part T: team mode. The PE window is P (from H14 step 2 on); the owner types only there. ---
 PE_NAME = f"{TEAM} : Prompt Engineer"
@@ -684,6 +685,12 @@ class Runner:
         marks = dict(self.marks)
         head0 = {side: git_head(path) for side, path in self.repos.items()}
         try:
+            # A session the row needs but no step names only receives in it (W0 in P-D5): it
+            # must be up before the row starts. Named ones start at their step, in order.
+            named = {st[1] for st in row.steps}
+            for sid in row.sessions:
+                if sid not in named:
+                    self.session(sid)
             for step in row.steps:
                 self.do(step)
         except SessionEnded as e:
@@ -765,7 +772,11 @@ def select(spec: str) -> list[Row]:
         sys.exit(f"unknown row(s): {', '.join(unknown)}")
     if any(not x.startswith("P-") for x in ids):
         sys.exit("Part T runs only as its whole flow: --rows T")
-    return [r for r in P_ROWS if r.id in ids and r.driven]
+    rows = [r for r in P_ROWS if r.id in ids and r.driven]
+    missing = [f"{r.id} needs {n}" for r in rows for n in r.needs if n not in ids]
+    if missing:
+        sys.exit(f"{'; '.join(missing)} in the same run (--rows {','.join(ids)},...)")
+    return rows
 
 
 def flow_sessions(flow: list[tuple]) -> list[str]:

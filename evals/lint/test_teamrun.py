@@ -303,6 +303,33 @@ class RunnerWithFake(unittest.TestCase):
             self.assertTrue(runner.stopped)
             self.assertEqual(runner.sessions["P1"].turns, 1)   # no turn after the cap
 
+    def test_a_row_starts_the_sessions_no_step_names(self):
+        # Reviewer B-2: `--rows P-D5` never started W0, which only receives in that row.
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, {"P1": 0.1, "W0": 0.1},
+                                    [sys.executable, str(work / "fake_claude.py")])
+            done = []
+            with mock.patch.object(teamrun.Runner, "do", lambda self, step: done.append(step)):
+                try:
+                    runner.run_row(teamrun.ROW["P-D5"])
+                    self.assertIn("W0", runner.sessions)
+                    self.assertTrue(runner.sessions["W0"].alive)
+                finally:
+                    runner.close()
+            self.assertEqual(done, list(teamrun.ROW["P-D5"].steps))
+
+    def test_a_row_is_refused_without_the_row_it_stands_on(self):
+        # P-D6b's D0 spoofs the worker P1 sent to in P-D5.
+        with self.assertRaises(SystemExit):
+            teamrun.select("P-D6b")
+        self.assertEqual([r.id for r in teamrun.select("P-D5,P-D6b")], ["P-D5", "P-D6b"])
+
     def test_say_kinds(self):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
         self.assertEqual(teamrun.turn_kind("go"), ("answer", True))
