@@ -276,6 +276,8 @@ class GuardSettings(unittest.TestCase):
             self.assertEqual(set(hooks[0]["matcher"].split("|")),
                              {"SendMessage", "Write", "Edit", "MultiEdit", "NotebookEdit",
                               "Read", "Glob", "Grep", "Bash", "PowerShell", "WebFetch", "WebSearch"})
+            # F-5: a hook that times out does not block, so the guard gets 30 s, not 10.
+            self.assertEqual(hooks[0]["hooks"][0]["timeout"], 30)
             cmd = hooks[0]["hooks"][0]["command"]
             copies = {c: work / c for c in run.TEAM_COPIES}
             repos = {s: work / s / run.TEAM for s in ("a", "b")}

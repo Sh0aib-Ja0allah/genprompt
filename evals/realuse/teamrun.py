@@ -185,21 +185,25 @@ class SessionEnded(RuntimeError):
 
 
 GUARD = Path(__file__).resolve().parent / "standin_guard.py"
+GUARD_TIMEOUT = 30      # seconds (F-5): a hook past its timeout does not block
 
 
 def write_guard_settings(work: Path) -> Path:
     """B-6: the sandbox settings file every session loads with --settings: a PreToolUse hook
     (standin_guard.py) that denies a send outside the run, a read, search, write or shell command
     that reaches outside <work>, and the web, before the call runs; the matcher names every tool
-    the hook judges (standin_guard.GUARDED). --settings loads beside --setting-sources local (`claude --help`: "Settings file
-    or JSON string to load more settings from"; measured in S-1, where a --settings file's
-    crossSessionInbound took effect under --setting-sources local)."""
+    the hook judges (standin_guard.GUARDED). --settings loads beside --setting-sources local
+    (`claude --help`: "Settings file or JSON string to load more settings from"; measured in S-1,
+    where a --settings file's crossSessionInbound took effect under --setting-sources local).
+    F-5: a hook that crashes or times out does not block the call, so the guard fails closed only
+    on input it reads (a deny on anything it cannot parse), and its timeout is GUARD_TIMEOUT
+    (30 s), not 10, so a slow Python start on a busy machine is not a silent allow."""
     cmd = " ".join(f'"{Path(x).as_posix()}"' for x in (sys.executable, GUARD, work)) + f' "{TEAM}"'
     path = work / "teamrun" / "guard-settings.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"hooks": {"PreToolUse": [{
         "matcher": "|".join(standin_guard.GUARDED),
-        "hooks": [{"type": "command", "command": cmd, "timeout": 10}]}]}}, indent=1),
+        "hooks": [{"type": "command", "command": cmd, "timeout": GUARD_TIMEOUT}]}]}}, indent=1),
         encoding="utf-8")
     return path
 
