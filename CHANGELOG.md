@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · archetypes/J-next.md · a continuation keeps the running prompt's scope: a defect
+  found outside it, even one the next step depends on, goes in §4.16 corrections or an
+  Interpretations line that asks the user, not into the prompt as new work (BU6-37, from BU6-34's
+  triage). "Prefer the thorough option" now reads "within that scope", so the two never pull apart.
 - 2026-12-04 · guide/03-blocks.md · §4.25's findings-register header fits in 100 characters
   (`| ID | Sev | … | Evidence | … |`, was 143), and the severity scale and "evidence quoted" move
   to its Rules line: a faithful copy always broke §4.21's 100-character wrap and the line-length
