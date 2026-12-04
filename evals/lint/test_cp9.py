@@ -7,11 +7,13 @@ test_jmethod.AutoExplainTest.)
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "realuse"))
 
@@ -279,6 +281,29 @@ class CardProvenanceTest(unittest.TestCase):
             silent = {"archive_calls": [], "wrote_paths": []}
             self.assertEqual(run.card_writer(silent, home, fx, True), "unknown")
             self.assertIsNone(run.card_writer(by_tool, home, fx, False))
+
+    # N-1 (Reviewer, on BU6-35's 4b3f379): a recorded write must reach realpath in its real
+    # spelling. Lower-casing first loses a link under an upper-case component on a case-sensitive
+    # file system, and the model's write to the card was then credited to archive.py.
+    def test_card_writer_resolves_a_write_before_lowering_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home, fx = Path(tmp) / "h", Path(tmp) / "fixture"
+            write_card(home, fx, "x@unverified")
+            link = (Path(tmp) / "Link").as_posix()          # a symlink to <home> on that FS
+            real_realpath = os.path.realpath
+
+            def case_sensitive_realpath(p, *args, **kwargs):
+                s = os.fspath(p).replace("\\", "/")
+                if s == link or s.startswith(link + "/"):
+                    s = home.as_posix() + s[len(link):]
+                return real_realpath(s, *args, **kwargs)
+
+            via_link = link + "/generated-prompts/by-repo/fixture.profile.md"
+            for spelling in (via_link, via_link.replace("/", "\\")):
+                a = {"archive_calls": [{"cmd": f'python3 "{ARCH}" --card p', "out": WRITE_OUT,
+                                        "denied": False}], "wrote_paths": [spelling]}
+                with mock.patch.object(run.os.path, "realpath", case_sensitive_realpath):
+                    self.assertEqual(run.card_writer(a, home, fx, True), "model", spelling)
 
     def test_analyze_records_archive_calls_and_writes(self):
         def ev(*blocks, kind="assistant"):

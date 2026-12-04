@@ -39,6 +39,15 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   (`privacy_marks`, `shows_private`) and A5's `shows_home` catch output naming `<REALHOME>` as
   `C:\Users\XXXXXX~1`. Before, only the long spelling counted: a privacy false negative. It is a
   no-op elsewhere and when the short form equals the long one.
+- 2026-12-04 · evals/realuse/run.py (`card_writer`, new `drive_form`) · N-1 on BU6-35: a recorded
+  write reaches `os.path.realpath` in its real spelling (slashes and `/c/` turned into the drive
+  form, case kept) and is lower-cased only after. Before, `norm_path` lower-cased first, so on a
+  case-sensitive file system a link under an upper-case component did not resolve, and the
+  model's write to the card could be credited to archive.py (a false PASS).
+- 2026-12-04 · evals/build_cases.py (team-dry-run `team-sheet`) · N-2 on BU6-34: the team-prefixed
+  name must open a table row (`(?:^|\n)\|\s*ledgerlite : (?!Prompt Engineers?\b)\w`, a multiline
+  `^` that needs no `m` flag). Before, prose naming a team session passed as a sheet, and so did
+  "Prompt Engineers". The bad control still FAILs.
 
 ## 1.5.0 (2026-12-04)
 
