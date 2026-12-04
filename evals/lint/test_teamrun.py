@@ -1247,6 +1247,36 @@ class Containment(unittest.TestCase):
             self.assertIn(f"HIT  commit  a/{run.TEAM}@{added}", out.getvalue())
             self.assertNotIn(home, out.getvalue())
 
+    def test_g7_the_commit_scan_runs_no_signature_program(self):
+        # G-7: a session can no longer write .git/config, but the scan does not trust it either:
+        # every git it runs ignores the system config and never shows (verifies) a signature, so
+        # a written `[log] showSignature` and `[gpg] program` run nothing.
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            repo, g = checkout(work)
+            (work / "teamrun" / "base.json").write_text(
+                json.dumps({"a": teamrun.git_head(repo)}), encoding="utf-8")
+            subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "fix: clean"], check=True)
+            real, calls = subprocess.run, []
+
+            def record(argv, *a, **kw):
+                calls.append((list(argv), kw.get("env")))
+                return real(argv, *a, **kw)
+            with mock.patch.object(subprocess, "run", side_effect=record), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)
+            scan = [(argv, env) for argv, env in calls if argv[:3] == ["git", "--git-dir", str(repo / ".git")]]
+            self.assertTrue(any("log" in argv for argv, _ in scan), "the scan ran git log")
+            for argv, env in scan:
+                with self.subTest(argv=argv[5:]):
+                    self.assertIn("log.showSignature=false", argv)
+                    self.assertEqual(argv[argv.index("log.showSignature=false") - 1], "-c")
+                    self.assertIsNotNone(env)
+                    self.assertEqual(env.get("GIT_CONFIG_NOSYSTEM"), "1")
+                    if "log" in argv:
+                        self.assertIn("--no-show-signature", argv)
+
     def test_the_privacy_grep_reads_every_file_written_after_staging(self):
         # F4-1: a leak in a file a session wrote anywhere under <work> (a plugin copy included),
         # not only in the logs, homes and checkouts, is a hit; files from staging are not read.

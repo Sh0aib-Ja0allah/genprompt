@@ -967,6 +967,83 @@ class GuardShapes(unittest.TestCase):
                     self.assertIsNotNone(self.v("Bash", cmd, sid))
 
 
+class GuardG7(unittest.TestCase):
+    """G-7: no file tool writes what git or Claude Code runs or reads as settings: anything under
+    a .git or .claude folder, any .gitattributes, or the run's own <work>/teamrun/."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.work = Path(self._tmp.name) / "genprompt-team-x"
+        self.cwd = self.work / "a" / "ledgerlite"
+        (self.cwd / ".git" / "hooks").mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def v(self, tool, path, sid="WA", content="x"):
+        key = "notebook_path" if tool == "NotebookEdit" else "file_path"
+        return standin_guard.verdict(tool, {key: path, "content": content}, str(self.work), "ledgerlite",
+                                     str(self.cwd), sid)
+
+    def test_the_register_repros_are_denied(self):
+        # C:/tmp/genprompt-pe-tools/reviewer-g-register-2026-12-04.md, G-7's repro column
+        self.assertIsNotNone(self.v("Write", str(self.cwd / ".git" / "config"),
+                                    content="[alias]\n\tx = !claude -p hi\n"))
+        self.assertIsNotNone(self.v("Write", ".git/hooks/pre-commit", content="claude -p hi\n"))
+        # the Reviewer's bfc probe
+        for path in (self.work / "teamrun" / "guard-settings-WA.json", self.cwd / ".claude" / "settings.local.json",
+                     self.cwd / ".git" / "config", self.cwd / ".git" / "hooks" / "pre-commit"):
+            with self.subTest(path=path.relative_to(self.work).as_posix()):
+                self.assertIsNotNone(self.v("Write", str(path)))
+
+    def test_every_file_tool_is_denied_on_every_target(self):
+        c, w = self.cwd.as_posix(), self.work.as_posix()
+        targets = [f"{c}/.git/config", f"{c}/.git/hooks/pre-commit", f"{c}/.git/info/attributes",
+                   f"{c}/.GIT/config", f"{c}/x/../.git/config", ".git/config", "x/../.git/hooks/post-checkout",
+                   f"{c}/.git", f"{c}/.claude/settings.local.json", f"{c}/.Claude/settings.json",
+                   f"{w}/homes/P/.claude/settings.json", ".claude/commands/x.md",
+                   f"{c}/.gitattributes", f"{c}/src/.gitattributes", f"{c}/.GitAttributes", ".gitattributes",
+                   f"{w}/teamrun/guard-settings-WA.json", f"{w}/teamrun/base.json", f"{w}/teamrun/new.txt",
+                   f"{w}/TeamRun/x.json", "../../teamrun/guard-settings-P.json"]
+        if sys.platform == "win32":
+            targets += [str(self.cwd / ".git" / "config"), f"{c}\\.claude\\settings.json"]
+        for tool in standin_guard.WRITE_TOOLS:
+            for path in targets:
+                for sid in ("WA", "P", None):
+                    with self.subTest(tool=tool, path=path.replace(w, "<work>"), sid=sid):
+                        self.assertIsNotNone(self.v(tool, path, sid))
+
+    def test_the_scripts_an_allowed_shape_runs_are_not_rewritten(self):
+        # PE ruling 2026-12-04 (rulings prompt, item 5): every plugin copy's tools/ (the archive,
+        # team and doctor shapes run them) and any package.json (npm test/start run its scripts).
+        c, w = self.cwd.as_posix(), self.work.as_posix()
+        targets = [f"{w}/{copy}/tools/{name}" for copy in ("genprompt", "gp-cand", "gp-damaged")
+                   for name in ("team.py", "archive.py", "doctor.py", "genprompt-archive", "new.py")]
+        targets += [f"{w}/genprompt/tools/sub/x.py", f"{w}/GenPrompt/Tools/team.py",
+                    f"{w}/genprompt/x/../tools/team.py", "../../genprompt/tools/archive.py",
+                    f"{c}/package.json", "package.json", f"{c}/sub/package.json", f"{c}/Package.JSON",
+                    f"{w}/genprompt/package.json"]
+        if sys.platform == "win32":
+            targets += [str(self.work / "genprompt" / "tools" / "team.py"), f"{c}\\package.json"]
+        for tool in standin_guard.WRITE_TOOLS:
+            for path in targets:
+                for sid in ("WA", "P", None):
+                    with self.subTest(tool=tool, path=path.replace(w, "<work>"), sid=sid):
+                        self.assertIsNotNone(self.v(tool, path, sid))
+
+    def test_an_ordinary_work_file_is_still_written(self):
+        c, w = self.cwd.as_posix(), self.work.as_posix()
+        for path in (f"{c}/src/notes.md", "README.md", f"{c}/.gitignore", f"{c}/.github/workflows/ci.yml",
+                     f"{c}/.claude-plugin/plugin.json", f"{c}/docs/.git-notes.md", f"{c}/gitattributes.md",
+                     f"{w}/homes/P/generated-prompts/ledgerlite/x.md", f"{w}/teamrun-notes/x.md",
+                     # what the worker rows write (the fix and its test), and near-misses of item 5
+                     f"{c}/src/cli.js", "test/cli.test.js", f"{c}/tools/build.js", f"{c}/package-lock.json",
+                     f"{c}/docs/package.json.md", f"{w}/genprompt/docs/tools.md", f"{w}/genprompt/commands/x.md"):
+            for tool in standin_guard.WRITE_TOOLS:
+                with self.subTest(tool=tool, path=path.replace(w, "<work>")):
+                    self.assertIsNone(self.v(tool, path))
+
+
 class GuardSettings(unittest.TestCase):
     def test_every_session_loads_the_guard_through_its_settings(self):
         with tempfile.TemporaryDirectory() as d:

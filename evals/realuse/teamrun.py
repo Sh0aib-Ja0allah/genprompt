@@ -1488,21 +1488,25 @@ def commit_hits(work: Path, repo: Path, base: str | None) -> list[tuple[str, str
     patch (C-3: a file committed then deleted). A checkout with no .git is a printed note; one git
     cannot read (C-2) and one with no recorded base, or a base not in it, are hits, so the scan
     never guesses. --git-dir, so git never climbs to a repository above <work>; no external diff
-    or textconv driver runs, whatever the checkout's config names."""
+    or textconv driver runs, whatever the checkout's config names. G-7: and no signature program
+    (log.showSignature off twice over, the system config not read)."""
     where = repo.relative_to(work).as_posix()
     if not (repo / ".git").exists():
         print(f"commits  {where}: no .git, nothing to scan")
         return []
-    git = ["git", "--git-dir", str(repo / ".git"), "-c", "core.quotepath=off"]
-    if subprocess.run(git + ["rev-parse", "--verify", "-q", "HEAD"], capture_output=True).returncode:
+    git = ["git", "--git-dir", str(repo / ".git"), "-c", "core.quotepath=off",
+           "-c", "log.showSignature=false"]                                               # G-7
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}                                      # G-7
+    if subprocess.run(git + ["rev-parse", "--verify", "-q", "HEAD"], capture_output=True, env=env).returncode:
         return [("commit", f"{where}: unreadable .git, not scanned")]                    # F-12 (C-2)
     if not base:
         return [("commit", f"{where}: no base recorded at stage time")]
-    if subprocess.run(git + ["cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
+    if subprocess.run(git + ["cat-file", "-e", f"{base}^{{commit}}"], capture_output=True, env=env).returncode:
         return [("commit", f"{where}: its base is not in the repository")]
     log = subprocess.run(git + ["log", "--format=%x1e%H%x00%B%x1f", "-p", "--no-ext-diff", "--no-textconv",
+                                "--no-show-signature",                                    # G-7
                                 "--all", "--not", base],                                  # F-12 (C-1, C-3)
-                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     if log.returncode:
         return [("commit", f"{where}: git log failed, not scanned")]
     hits = []

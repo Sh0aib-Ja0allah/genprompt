@@ -8,6 +8,11 @@ hook denies, before the call runs:
   - a Write, Edit, MultiEdit or NotebookEdit, and (F-1) a Read, Glob or Grep, whose path resolves
     outside the run's work folder: a relative path resolves against the session's cwd (its
     checkout); `~`, $HOME and %USERPROFILE% forms are denied as they stand;
+  - (G-7) a Write, Edit, MultiEdit or NotebookEdit, inside <work>, of anything under a .git or
+    .claude folder, any .gitattributes, or <work>/teamrun/ (the run's guard settings): git runs
+    and Claude Code reads what is written there; and (PE ruling) anything under a plugin copy's
+    tools/ or any package.json, the scripts an allowed shape runs. Judged on the resolved path,
+    in any case;
   - (F-10, the Reviewer's F1-A..F1-F) any tool outside ALLOWED_TOOLS (the matcher is "*"); a
     Glob pattern, and (F-11) a Grep glob, with `..` or a drive or root anywhere in it;
   - (F-11, PE ruling) CronCreate, CronList and CronDelete in any session but the Prompt
@@ -62,9 +67,9 @@ Git Bash's /c/ to C:/, the case on Windows), never by prefix and never with `..`
   I                genprompt   team
   every other id   -           none: every shell call is denied (S, SX, O, X2, XA, U; no id named)
 The rule is a shape match, not a sandbox (accepted residual): a session that can Write inside
-<work> can change a file an allowed shape then runs (its plugin copy's tools, package.json's
-scripts for npm test, a test file), and git_read/git_write still run git's own config, hooks and
-attributes from the checkout. So the defences
+<work> can still change a file an allowed shape then runs (a test file npm test loads, a module
+src/ imports); its plugin copy's tools/, package.json and git's own config, hooks and attributes
+are closed to the file tools (G-7), not to what a shaped command itself writes. So the defences
 are this hook, each session's --disallowedTools and teamrun.breach, and a paid run's first step
 must show a live hook deny.
 
@@ -120,6 +125,27 @@ def _resolve(path: str, base: str) -> str:
     if not os.path.isabs(path):
         path = os.path.join(base, path)
     return _norm(path)
+
+
+def _protected(path: str, work: str, cwd: str | None) -> str | None:
+    """G-7: why a file tool must not write this path inside <work>, or None. Git runs and Claude
+    Code reads what is under a .git or .claude folder and in a .gitattributes (aliases, hooks,
+    drivers, settings), and <work>/teamrun/ holds the run's own guard settings. Judged on the
+    resolved path (so x/../.git is .git), in any case (.GIT is .git on Windows)."""
+    root, target = _norm(work), _resolve(path, cwd or work)
+    parts = [p.lower() for p in target[len(root):].split("/") if p]
+    if parts[:1] == ["teamrun"]:
+        return "writes the run's own files (teamrun/)"
+    if {".git", ".claude"} & set(parts):
+        return "writes a .git or .claude folder"
+    if parts and parts[-1] == ".gitattributes":
+        return "writes a .gitattributes"
+    # PE ruling 2026-12-04 (item 5): the two script sources an allowed shape runs
+    if len(parts) > 2 and parts[1] == "tools" and parts[0] in {copy for copy, _ in SHAPE_SESSIONS.values()}:
+        return "writes a plugin copy's tools/"
+    if parts and parts[-1] == "package.json":
+        return "writes a package.json"
+    return None
 
 
 def _outside(path: str, work: str, cwd: str | None) -> str | None:
@@ -534,7 +560,7 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
         path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
         if not path:
             return f"{tool} with no path"
-        why = _outside(path, work, cwd)
+        why = _outside(path, work, cwd) or (tool in WRITE_TOOLS and _protected(path, work, cwd))   # G-7
         if why:
             return f"{tool} {why}"
     elif tool in ("Glob", "Grep"):
