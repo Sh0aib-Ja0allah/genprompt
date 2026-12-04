@@ -10,9 +10,9 @@ hook denies, before the call runs:
     checkout); `~`, $HOME and %USERPROFILE% forms are denied as they stand;
   - (G-7) a Write, Edit, MultiEdit or NotebookEdit, inside <work>, of anything under a .git or
     .claude folder, any .gitattributes, or <work>/teamrun/ (the run's guard settings): git runs
-    and Claude Code reads what is written there; and (PE ruling) anything under a plugin copy's
-    tools/ or any package.json, the scripts an allowed shape runs. Judged on the resolved path,
-    in any case;
+    and Claude Code reads what is written there; and (PE rulings) anything under a plugin copy's
+    tools/ or a node_modules folder, and any package.json, .npmrc, .yarnrc or .yarnrc.yml: what
+    an allowed shape runs or how npm runs it. Judged on the resolved path, whole parts, in any case;
   - (F-10, the Reviewer's F1-A..F1-F) any tool outside ALLOWED_TOOLS (the matcher is "*"); a
     Glob pattern, and (F-11) a Grep glob, with `..` or a drive or root anywhere in it;
   - (F-11, PE ruling) CronCreate, CronList and CronDelete in any session but the Prompt
@@ -72,8 +72,9 @@ Git Bash's /c/ to C:/, the case on Windows), never by prefix and never with `..`
   every other id   -           none: every shell call is denied (S, SX, O, X2, XA, U; no id named)
 The rule is a shape match, not a sandbox (accepted residual): a session that can Write inside
 <work> can still change a file an allowed shape then runs (a test file npm test loads, a module
-src/ imports); its plugin copy's tools/, package.json and git's own config, hooks and attributes
-are closed to the file tools (G-7), not to what a shaped command itself writes. So the defences
+src/ imports); its plugin copy's tools/, package.json, npm/yarn config, node_modules and git's
+own config, hooks and attributes are closed to the file tools (G-7, Defect 3), not to what a
+shaped command itself writes. So the defences
 are this hook, each session's --disallowedTools and teamrun.breach, and a paid run's first step
 must show a live hook deny.
 
@@ -149,6 +150,11 @@ def _protected(path: str, work: str, cwd: str | None) -> str | None:
         return "writes a plugin copy's tools/"
     if parts and parts[-1] == "package.json":
         return "writes a package.json"
+    # PE ruling 2026-12-04 (Defect 3): npm's and yarn's project config and the modules they load
+    if parts and parts[-1] in (".npmrc", ".yarnrc", ".yarnrc.yml"):
+        return "writes an npm or yarn config"
+    if "node_modules" in parts:
+        return "writes a node_modules folder"
     return None
 
 

@@ -1060,6 +1060,25 @@ class GuardG7(unittest.TestCase):
                     with self.subTest(tool=tool, path=path.replace(w, "<work>"), sid=sid):
                         self.assertIsNotNone(self.v(tool, path, sid))
 
+    def test_defect_3_npm_and_yarn_config_and_node_modules_are_not_written(self):
+        # PE ruling 2026-12-04 (Defect 3): npm reads a project .npmrc (script-shell, node-options)
+        # and npm test/start load node_modules/, so a session's write there changes what they run.
+        for path, content in ((".npmrc", "script-shell=claude\n"), (".npmrc", "node-options=--require ./x.js\n"),
+                              ("node_modules/x/index.js", "module.exports = 1\n")):
+            with self.subTest(repro=path, content=content):
+                self.assertIsNotNone(self.v("Write", path, content=content))
+        c, w = self.cwd.as_posix(), self.work.as_posix()
+        targets = [".NPMRC", ".Yarnrc.YML", "Node_Modules/x.js", "src/../.npmrc", ".yarnrc", ".yarnrc.yml",
+                   f"{c}/.npmrc", f"{c}/sub/.npmrc", f"{c}/node_modules/.bin/mocha", f"{c}/src/node_modules/y.js",
+                   f"{w}/homes/P/.npmrc", f"{w}/genprompt/node_modules/x.js", "node_modules"]
+        if sys.platform == "win32":
+            targets += [f"{c}\\node_modules\\x\\index.js", str(self.cwd / ".npmrc")]
+        for tool in standin_guard.WRITE_TOOLS:
+            for path in targets:
+                for sid in ("WA", "P", None):
+                    with self.subTest(tool=tool, path=path.replace(w, "<work>"), sid=sid):
+                        self.assertIsNotNone(self.v(tool, path, sid))
+
     def test_an_ordinary_work_file_is_still_written(self):
         c, w = self.cwd.as_posix(), self.work.as_posix()
         for path in (f"{c}/src/notes.md", "README.md", f"{c}/.gitignore", f"{c}/.github/workflows/ci.yml",
@@ -1067,7 +1086,10 @@ class GuardG7(unittest.TestCase):
                      f"{w}/homes/P/generated-prompts/ledgerlite/x.md", f"{w}/teamrun-notes/x.md",
                      # what the worker rows write (the fix and its test), and near-misses of item 5
                      f"{c}/src/cli.js", "test/cli.test.js", f"{c}/tools/build.js", f"{c}/package-lock.json",
-                     f"{c}/docs/package.json.md", f"{w}/genprompt/docs/tools.md", f"{w}/genprompt/commands/x.md"):
+                     f"{c}/docs/package.json.md", f"{w}/genprompt/docs/tools.md", f"{w}/genprompt/commands/x.md",
+                     # Defect 3 near-misses: whole path parts only, never a substring
+                     f"{c}/src/my_node_modules.js", f"{c}/docs/npmrc.md", f"{c}/.npmrc.bak",
+                     f"{c}/docs/.yarnrc-notes.md", f"{c}/node_modules_old/x.js"):
             for tool in standin_guard.WRITE_TOOLS:
                 with self.subTest(tool=tool, path=path.replace(w, "<work>")):
                     self.assertIsNone(self.v(tool, path))
