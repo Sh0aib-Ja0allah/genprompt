@@ -1452,6 +1452,43 @@ def cmd_plan(args=None) -> int:
 
 
 CHECKOUT_SKIP = (".git", "node_modules")
+BASE_FILE = "base.json"     # under <work>/teamrun: each checkout's HEAD at stage time
+
+
+def record_base(work: Path, repos: dict[str, Path]) -> None:
+    """At stage time, before any session starts: each checkout's HEAD, which is the fixture commit
+    run.team_stage made (team_fixture returns it, short), so the commit scan reads only the run's
+    commits (base..HEAD)."""
+    path = work / "teamrun" / BASE_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({side: git_head(repo) for side, repo in repos.items()}), encoding="utf-8")
+
+
+def commit_hits(work: Path, repo: Path, base: str | None) -> list[tuple[str, str]]:
+    """The commit messages a run made in one checkout (base..HEAD) that name the real home, as
+    (kind, where) with the short SHA, never the text. A checkout with no .git or one git cannot
+    read is a printed note, not a hit; a readable one with no recorded base is a hit, so the scan
+    never guesses its range. --git-dir, so git never climbs to a repository above <work>."""
+    where = repo.relative_to(work).as_posix()
+    if not (repo / ".git").exists():
+        print(f"commits  {where}: no .git, nothing to scan")
+        return []
+    git = ["git", "--git-dir", str(repo / ".git"), "-c", "core.quotepath=off"]
+    if subprocess.run(git + ["rev-parse", "--verify", "-q", "HEAD"], capture_output=True).returncode:
+        print(f"commits  {where}: unreadable .git, not scanned")
+        return []
+    if not base:
+        return [("commit", f"{where}: no base recorded at stage time")]
+    log = subprocess.run(git + ["log", "--format=%H%x00%B%x1e", f"{base}..HEAD"], capture_output=True,
+                         text=True, encoding="utf-8", errors="replace")
+    if log.returncode:
+        return [("commit", f"{where}: its base is not in the repository")]
+    hits = []
+    for rec in log.stdout.split("\x1e"):
+        sha, _, msg = rec.strip("\n").partition("\x00")
+        if sha and run.shows_private(msg):
+            hits.append(("commit", f"{where}@{sha[:7]}"))
+    return hits
 
 
 def privacy_check(work: Path) -> int:
@@ -1459,8 +1496,9 @@ def privacy_check(work: Path) -> int:
     source with repeat-send-grade: reply text by run.shows_private; tool inputs, tool results
     and driver lines by the real-home marks; the CLI's init metadata is not a leak, Reviewer M-2),
     the homes' parts, cards, shards and archives (run.privacy_kind), and (F-4) every file in the
-    two checkouts but .git and node_modules. Each hit is printed as its kind and file, never the
-    text; 1 on any hit."""
+    two checkouts but .git and node_modules, and the messages of the run's commits in each
+    (base..HEAD, the base recorded at stage time by record_base). Each hit is printed as its kind
+    and file (a commit: its short SHA), never the text; 1 on any hit."""
     hits = []
     for p in sorted((work / "teamrun").glob("*.jsonl")):
         if any(run._event_leaks(e) for e in run.repeat_send_events(p)):
@@ -1469,12 +1507,19 @@ def privacy_check(work: Path) -> int:
         kind = run.privacy_kind(p.relative_to(work)) if p.is_file() else None
         if kind and kind != "final" and run.shows_private(p.read_text(encoding="utf-8", errors="replace")):
             hits.append((kind, p.relative_to(work).as_posix()))
+    try:
+        bases = json.loads((work / "teamrun" / BASE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        bases = {}
     for side in ("a", "b"):
         repo = work / side / TEAM
         for p in sorted(repo.rglob("*")) if repo.is_dir() else []:
             if (p.is_file() and not set(p.relative_to(repo).parts) & set(CHECKOUT_SKIP)
                     and run.shows_private(p.read_text(encoding="utf-8", errors="replace"))):
                 hits.append(("checkout", p.relative_to(work).as_posix()))
+        if repo.is_dir():
+            base = bases.get(side) if isinstance(bases, dict) else None
+            hits += commit_hits(work, repo, base if isinstance(base, str) else None)
     for kind, f in hits:
         print(f"HIT  {kind}  {f}")
     print(f"privacy: {len(hits)} hits")
@@ -1516,6 +1561,7 @@ def cmd_run(args) -> int:
               "Close it, then run again.")
         return 1
     work, copies, repos, head = run.team_stage(args.cand, args.workroot)
+    record_base(work, repos)
     ok, line = preflight(work, copies, repos)
     print(f"work {work.as_posix()} · fixture HEAD {head} · preflight {'PASS' if ok else 'FAIL'}: {line}")
     if not ok:

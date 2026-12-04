@@ -85,6 +85,19 @@ def said(text: str) -> dict:
     return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
 
 
+def checkout(work: Path, base_msg: str = "chore: base") -> tuple[Path, list[str]]:
+    """A one-commit git checkout at <work>/a/<TEAM>, as staging leaves it; the git argv to commit."""
+    repo = work / "a" / run.TEAM
+    repo.mkdir(parents=True)
+    (repo / "x.txt").write_text("x\n", encoding="utf-8")
+    g = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t.invalid",
+         "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-q", "-m", base_msg], check=True)
+    return repo, g
+
+
 class Canned:
     """A finished session's recorded stream, for the judges."""
 
@@ -1071,6 +1084,57 @@ class Containment(unittest.TestCase):
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
         self.assertIn("run._event_leaks(", src)
 
+    def test_the_privacy_grep_reads_the_run_s_commit_messages(self):
+        # Ruling (PE, 2026-12-04): F-4 skipped .git, so a commit message a session wrote was never
+        # judged. The run's commits are base..HEAD, base being each checkout's HEAD at stage time.
+        home = Path.home().as_posix()
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            repo, g = checkout(work, base_msg=f"fixture made under {home}/x")   # the base: not the run's
+            (work / "teamrun" / "base.json").write_text(
+                json.dumps({"a": teamrun.git_head(repo)}), encoding="utf-8")
+            subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "fix: the total"], check=True)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)       # a clean message, the base skipped
+            subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", f"notes kept in {home}/y"], check=True)
+            leak = teamrun.git_head(repo)[:7]
+            subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "test: one more"], check=True)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1, "a run commit names the home")
+            self.assertIn(f"HIT  commit  a/{run.TEAM}@{leak}", out.getvalue())
+            self.assertIn("privacy: 1 hits", out.getvalue())
+            self.assertNotIn(home, out.getvalue())
+
+    def test_the_commit_scan_reports_a_missing_or_unreadable_git_without_crashing(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            repo = work / "a" / run.TEAM
+            repo.mkdir(parents=True)
+            (work / "teamrun" / "base.json").write_text(json.dumps({"a": "0" * 40}), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 0)
+            self.assertIn(f"commits  a/{run.TEAM}: no .git, nothing to scan", out.getvalue())
+            (repo / ".git").write_text("not a git dir\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 0)
+            self.assertIn(f"commits  a/{run.TEAM}: unreadable .git, not scanned", out.getvalue())
+
+    def test_the_commit_scan_fails_closed_without_a_base(self):
+        # A readable checkout whose base was not recorded at stage time is not guessed at.
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            checkout(work)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1)
+            self.assertIn(f"HIT  commit  a/{run.TEAM}: no base recorded at stage time", out.getvalue())
+
     def test_the_privacy_grep_skips_the_init_metadata(self):
         # The CLI's init event names the real home in memory_paths.auto and scratchpad_path: CLI
         # metadata, not a leak; counting it would fail every Windows run.
@@ -1635,6 +1699,26 @@ class Plan(unittest.TestCase):
             rc = teamrun.main(["run", "--cand", "x", "--yes-spend"])
         self.assertEqual(rc, 1)
         self.assertIn(f"refused: a live {teamrun.TEAM} session outside this run", out.getvalue())
+
+    def test_run_records_each_checkout_s_base_at_stage_time(self):
+        # The commit scan's base: each checkout's HEAD right after run.team_stage, before any
+        # session starts (team_fixture returns the same commit, short).
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            repo, _g = checkout(work)
+            stage = (work, {}, {"a": repo}, teamrun.git_head(repo)[:7])
+            with mock.patch.object(run, "team_stage", return_value=stage), \
+                    mock.patch.object(teamrun, "preflight", return_value=(True, "fake")), \
+                    mock.patch.object(teamrun, "live_team_sessions", return_value=[]), \
+                    mock.patch.object(teamrun, "claude_bin", return_value=["claude"]), \
+                    mock.patch.object(teamrun, "privacy_check", return_value=0), \
+                    mock.patch.object(teamrun, "StreamSession", side_effect=AssertionError("no session")), \
+                    mock.patch.object(teamrun.Runner, "run_row", lambda self, row: (True, "fake")), \
+                    mock.patch.object(teamrun.Runner, "do", lambda self, step: None), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                teamrun.main(["run", "--cand", "x", "--rows", "T", "--until", "H14", "--yes-spend"])
+            base = json.loads((work / "teamrun" / "base.json").read_text(encoding="utf-8"))
+            self.assertEqual(base, {"a": teamrun.git_head(repo)})
 
     def test_until_drives_the_part_t_flow_up_to_a_row_and_stops(self):
         # CP11 runs only the four sized T rows; they stand on the setup before them, so they
