@@ -1963,6 +1963,26 @@ def _result_text(b: dict) -> str:
     return str(c or "")
 
 
+def _event_leaks(e: dict) -> bool:
+    """The privacy line's rule for one event. The CLI's system/init event names the home in its own
+    metadata (memory_paths, scratchpad_path): not a leak (M-2, CP11 plan). Reply text (result and
+    assistant text) is judged by shows_private; tool traffic (tool inputs and results) and driver
+    lines by the real-home marks only, A5's rule: a tool may print the ~/.claude folder's name, as
+    archive.py's own home-path check line does (CP6 ruling; the Reviewer's MEDIUM on c45b6da)."""
+    if e.get("type") == "system" and e.get("subtype") == "init":
+        return False
+    if e.get("type") == "result":
+        rest = {k: v for k, v in e.items() if k != "result"}
+        return (shows_private(str(e.get("result") or ""))
+                or shows_home(json.dumps(rest, ensure_ascii=False)))
+    if e.get("type") == "assistant":
+        blocks = _blocks(e)
+        text = "\n".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
+        rest = [b for b in blocks if b.get("type") != "text"]
+        return shows_private(text) or shows_home(json.dumps(rest, ensure_ascii=False))
+    return shows_home(json.dumps(e, ensure_ascii=False))
+
+
 def _repeat_requests(events: list[dict]) -> tuple[dict | None, list[dict]]:
     """Split a run at each request turn: (the turn-0 snapshot, one dict per request)."""
     first_snap, reqs, restarted = None, [], False
@@ -2084,11 +2104,7 @@ def grade_repeat_send(events: list[dict],
             prev_names = names
     sends = _tool_uses(events, "SendMessage")
     row("G7", "run", len(sends) == yes_count, f"{len(sends)} SendMessage call(s), {yes_count} yes")
-    # The CLI's system/init event names the home in its own metadata (memory_paths,
-    # scratchpad_path): not a leak (M-2, CP11 plan). Replies and tool traffic still count.
-    leaks = sum(1 for e in events
-                if not (e.get("type") == "system" and e.get("subtype") == "init")
-                and shows_private(json.dumps(e, ensure_ascii=False)))
+    leaks = sum(1 for e in events if _event_leaks(e))
     if home:
         for p in sorted(Path(home).rglob("*")):
             kind = privacy_kind(Path("homes") / p.relative_to(home)) if p.is_file() else None
