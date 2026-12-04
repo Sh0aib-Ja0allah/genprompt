@@ -341,6 +341,27 @@ class PrivacyMarksTest(unittest.TestCase):
         for clean in ("user-level: none", "the folder ~/.clauderc-like name", "~/.genprompt/tmp/x.md"):
             self.assertFalse(run.shows_private(clean, self.H), clean)
 
+    # BU6-38: a Windows home can also be written in its 8.3 short form (C:\Users\XXXXXX~1). The
+    # marks held only the long spelling, so output naming the short one passed the privacy grep.
+    # A synthetic long-named folder under C:/tmp stands in for the home, never the real one.
+    @unittest.skipUnless(WIN, "8.3 short names are a Windows feature")
+    def test_shows_private_catches_the_8dot3_short_spelling(self):
+        import ctypes
+        base = Path("C:/tmp")
+        base.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=base) as d:
+            home = Path(d) / "someone-with-a-long-home-folder-name"
+            home.mkdir()
+            buf = ctypes.create_unicode_buffer(32768)
+            n = ctypes.windll.kernel32.GetShortPathNameW(str(home), buf, len(buf))
+            short = buf.value if n else ""
+            if not short or short.lower() == str(home).lower():
+                self.skipTest("this volume gives no 8.3 short name")
+            leak = f"I read {short}\\.genprompt\\local-rules.md"
+            self.assertTrue(run.shows_private(leak, home), leak)
+            self.assertTrue(run.shows_private(f"see {short.replace(chr(92), '/')}/x", home))
+            self.assertFalse(run.shows_private(f"see {short}X\\x", home))
+
 class PrivacyCommandTest(unittest.TestCase):
     """BU-40: `run.py privacy <dir>` runs the CP10 privacy grep over a step's work dir: parts
     files, cards, archived prompts, shards and each trace's final message; non-zero on a hit."""

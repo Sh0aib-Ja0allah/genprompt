@@ -22,6 +22,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   not only `Worker <letter>` or Planner. The rules fix the `<repo key> : <role>` prefix and leave
   the role free. CP10's run named its workers by lane (`ledgerlite : csv`) and FAILed. The bad
   control still FAILs.
+- 2026-12-04 · evals/realuse/run.py (`home_marks`) · BU6-38: on Windows the real-home marks also
+  hold the home's 8.3 short spelling (from `GetShortPathNameW`), so the privacy grep
+  (`privacy_marks`, `shows_private`) and A5's `shows_home` catch output naming `<REALHOME>` as
+  `C:\Users\XXXXXX~1`. Before, only the long spelling counted: a privacy false negative. It is a
+  no-op elsewhere and when the short form equals the long one.
 
 ## 1.5.0 (2026-12-04)
 

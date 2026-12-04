@@ -628,9 +628,20 @@ def home_marks(home: Path | None = None) -> list[str]:
     """The real home path in every spelling a tool might print it (C:\\Users\\x, C:/Users/x,
     /c/Users/x), lower-case. A5 flags any tool output that contains one (CP6 ruling)."""
     p = (home or HOME).resolve().as_posix().rstrip("/")
-    out = {p.lower(), p.replace("/", "\\").lower()}
-    if re.match(r"^[A-Za-z]:/", p):
-        out.add(("/" + p[0].lower() + p[2:]).lower())
+    spellings = [p]
+    # BU6-38: Windows can also name the home by its 8.3 short form (C:\Users\XXXXXX~1).
+    if os.name == "nt":
+        import ctypes
+        buf = ctypes.create_unicode_buffer(32768)
+        if ctypes.windll.kernel32.GetShortPathNameW(p.replace("/", "\\"), buf, len(buf)):
+            short = buf.value.replace("\\", "/").rstrip("/")
+            if short.lower() != p.lower():
+                spellings.append(short)
+    out = set()
+    for s in spellings:
+        out |= {s.lower(), s.replace("/", "\\").lower()}
+        if re.match(r"^[A-Za-z]:/", s):
+            out.add(("/" + s[0].lower() + s[2:]).lower())
     return sorted(out)
 
 
