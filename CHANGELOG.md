@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line skips the CLI's
+  system/init event, whose memory_paths and scratchpad_path name the home as metadata, not a leak:
+  it failed every Windows run (24 such events in teamrun run 1). Result and assistant text naming
+  the home still FAIL (M-2 on the CP11 plan).
+- 2026-12-04 · evals/realuse/run.py · repeat-send-grade's G2 counts a lock row with one space
+  after "Send to" (`Send to <name> [ref] · <mode>`): the row is told from the yes/no question by
+  its "[ref] ·", not by its spacing (the Reviewer's LOW on e209e76).
 - 2026-12-04 · archetypes/J-next.md · an out-of-scope defect goes in an Interpretations line that
   asks the user, no longer "§4.16 corrections or" one: §4.16 is the generator conceding its own
   error, so a repo defect there read as a false "my instruction was wrong". "Prefer the thorough
