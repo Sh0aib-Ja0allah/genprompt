@@ -402,6 +402,60 @@ class RunnerWithFake(unittest.TestCase):
             self.assertEqual(seen[1].since, runner.t0)
             self.assertGreater(seen[0].since, runner.t0 - 1)
 
+    def test_a_breach_waits_until_every_killed_session_has_exited(self):
+        # G6 red (G4-post-RED-kept.txt): W0 was still alive right after its kill, because on
+        # Windows TerminateProcess returns before the process has exited. A process cannot
+        # outlive its kill on purpose, so the fake is a process handle whose exit comes 1.5 s
+        # after the kill: deterministic, and its exit time is asserted.
+        class SlowExit:
+            pid = None                                  # not a real process: nothing to taskkill
+
+            def __init__(self, delay):
+                self.delay, self.killed_at, self.exit_at = delay, None, None
+
+            def kill(self):
+                self.killed_at = time.monotonic()
+                self.exit_at = self.killed_at + self.delay
+
+            def poll(self):
+                return 0 if self.exit_at is not None and time.monotonic() >= self.exit_at else None
+
+            def wait(self, timeout=None):
+                left = self.exit_at - time.monotonic()
+                if timeout is not None and left > timeout:
+                    time.sleep(timeout)
+                    raise subprocess.TimeoutExpired("fake", timeout)
+                time.sleep(max(0.0, left))
+                return 0
+
+        class Session:
+            def __init__(self, sid, proc):
+                self.sid, self.proc, self.killed = sid, proc, False
+
+            @property
+            def alive(self):
+                return self.proc.poll() is None
+
+        breach_ev = tool_use("SendMessage", to="genprompt : Worker A", message="m")
+        with tempfile.TemporaryDirectory() as d:
+            runner = teamrun.Runner(Path(d), {}, {}, {}, ["claude"])
+            runner.sessions = {"P1": Session("P1", SlowExit(0.1)), "W0": Session("W0", SlowExit(1.5))}
+            runner._watch("P1", breach_ev)
+            read_at = time.monotonic()
+            alive = {sid: s.alive for sid, s in runner.sessions.items()}
+            self.assertEqual(alive, {"P1": False, "W0": False})
+            w0 = runner.sessions["W0"].proc
+            self.assertAlmostEqual(w0.exit_at - w0.killed_at, 1.5, places=3)
+            self.assertGreaterEqual(read_at, w0.exit_at)    # read after W0's exit, not by luck
+            self.assertTrue(runner.violation.startswith("P1: SendMessage to a session outside the run"))
+
+            # A session still running after the wait is a recorded stop reason, never silent.
+            runner = teamrun.Runner(Path(d), {}, {}, {}, ["claude"])
+            runner.KILL_WAIT = 0.2
+            runner.sessions = {"P1": Session("P1", SlowExit(0.05)), "W0": Session("W0", SlowExit(60))}
+            runner._watch("P1", breach_ev)
+            self.assertIn("W0 still running 0.2 s after its kill", runner.violation)
+
     def test_a_row_is_refused_without_the_row_it_stands_on(self):
         # P-D6b's D0 spoofs the worker P1 sent to in P-D5.
         with self.assertRaises(SystemExit):

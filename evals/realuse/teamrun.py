@@ -992,14 +992,28 @@ class Runner:
         self.settings = write_guard_settings(work)
         self.t0 = time.time()           # the run's start, for rows scored over the run
 
+    KILL_WAIT = 10      # seconds a killed session gets to exit before the stop text names it
+
     def _watch(self, sid: str, ev: dict) -> None:
         why = breach(ev, self.work)
         if why and not self.violation:
             self.violation = f"{sid}: {why}"
+            killed = []
             for s in list(self.sessions.values()):
                 if s.alive:
                     s.proc.kill()
                     s.killed = True
+                    killed.append(s)
+            # On Windows TerminateProcess returns before the process exits (G6 red, B-3 test):
+            # the run is stopped only once every killed session is gone.
+            stuck = []
+            for s in killed:
+                try:
+                    s.proc.wait(timeout=self.KILL_WAIT)
+                except subprocess.TimeoutExpired:
+                    stuck.append(s.sid)
+            if stuck:
+                self.violation += f"; {', '.join(stuck)} still running {self.KILL_WAIT:g} s after its kill"
 
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
