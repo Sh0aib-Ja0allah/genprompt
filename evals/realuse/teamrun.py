@@ -253,10 +253,23 @@ def _pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
     except PermissionError:
-        return True
+        pass                                            # it exists, under another user
     except OSError:
         return False
-    return True
+    return not _is_zombie(pid)
+
+
+def _is_zombie(pid: int) -> bool:
+    """Linux: the process has exited and waits to be reaped (state Z in /proc/<pid>/stat). Signal 0
+    still reaches a zombie, so where PID 1 does not reap (a container started without --init) a
+    killed session's children read as alive. Not Linux, or no /proc entry: False."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return stat.rsplit(")", 1)[-1].split()[:1] == ["Z"]     # after the command name, which may hold ")"
 
 
 def live_team_sessions(sessions: Path | None = None) -> list[str]:

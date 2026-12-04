@@ -283,7 +283,7 @@ def pid_alive(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    return True
+    return not teamrun._is_zombie(pid)                 # a killed child its parent has not reaped
 
 
 def gone_within(pid: int, seconds: float) -> bool:
@@ -362,6 +362,41 @@ class TreeKill(unittest.TestCase):
                 runner.close()
                 for pid in self.strays:
                     end_stray(pid)
+
+
+class PidAliveZombie(unittest.TestCase):
+    """A zombie (state Z) is not alive: signal 0 still reaches it, and in a container whose PID 1
+    does not reap, a killed session's children stayed zombies (Linux run of 3207f70, TreeKill)."""
+
+    def alive(self, stat) -> tuple[bool, bool]:
+        """(_is_zombie, _pid_alive) on Linux with this /proc/<pid>/stat text (or the error reading
+        it raises); os.kill is mocked, since on Windows signal 0 would end the process."""
+        read = {"side_effect": stat} if isinstance(stat, Exception) else {"return_value": stat}
+        with mock.patch.object(teamrun.sys, "platform", "linux"), mock.patch.object(teamrun.os, "kill"), \
+                mock.patch.object(teamrun.Path, "read_text", **read):
+            return teamrun._is_zombie(4242), teamrun._pid_alive(4242)
+
+    def test_a_zombie_is_not_alive(self):
+        self.assertEqual(self.alive("4242 (python) Z 1 4242 4242 0 -1"), (True, False))
+
+    def test_a_running_or_sleeping_process_is_alive(self):
+        for state in ("R", "S", "D"):
+            with self.subTest(state=state):
+                self.assertEqual(self.alive(f"4242 (python) {state} 1 4242"), (False, True))
+
+    def test_the_state_is_read_after_the_last_paren_of_the_name(self):
+        self.assertEqual(self.alive("4242 (a) Z b) S 1 4242"), (False, True))
+
+    def test_no_proc_entry_falls_back_to_signal_0(self):
+        self.assertEqual(self.alive(FileNotFoundError("no /proc")), (False, True))
+
+    def test_off_linux_there_is_no_zombie_check(self):
+        with mock.patch.object(teamrun.sys, "platform", "darwin"):
+            self.assertFalse(teamrun._is_zombie(4242))
+
+    def test_this_process_reads_alive_for_real(self):
+        self.assertTrue(teamrun._pid_alive(os.getpid()))
+        self.assertTrue(pid_alive(os.getpid()))
 
 
 class StreamSessionWithFake(unittest.TestCase):
