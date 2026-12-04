@@ -1547,6 +1547,7 @@ class Plan(unittest.TestCase):
             stage = (work, {}, {}, "abc1234")
             with mock.patch.object(run, "team_stage", return_value=stage), \
                     mock.patch.object(teamrun, "preflight", return_value=(True, "fake")), \
+                    mock.patch.object(teamrun, "live_team_sessions", return_value=[]), \
                     mock.patch.object(teamrun, "claude_bin", return_value=["claude"]), \
                     mock.patch.object(teamrun, "privacy_check", return_value=0), \
                     mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
@@ -1556,6 +1557,42 @@ class Plan(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 teamrun.main(["run", "--cand", "x", *argv, "--yes-spend"])
         return ran, steps
+
+    def test_live_team_sessions_reads_the_registry_and_starts_nothing(self):
+        # F-8: a live session named for the run's team, outside the run, is found from Claude
+        # Code's session registry (<config>/sessions/<pid>.json) and a pid check: no claude run.
+        dead = subprocess.Popen([sys.executable, "-c", "pass"])
+        dead.wait()
+        with tempfile.TemporaryDirectory() as d:
+            reg = Path(d)
+            rows = {"1.json": {"pid": os.getpid(), "name": f"{teamrun.TEAM} : Worker A"},
+                    "2.json": {"pid": dead.pid, "name": f"{teamrun.TEAM} : Worker B"},
+                    "3.json": {"pid": os.getpid(), "name": "genprompt : Worker A"},
+                    "4.json": {"pid": os.getpid(), "name": f"{teamrun.TEAM}-3f"},
+                    "5.json": {"pid": os.getpid()}}
+            for f, row in rows.items():
+                (reg / f).write_text(json.dumps(row), encoding="utf-8")
+            no = AssertionError("no process may start")
+            with mock.patch.object(subprocess, "Popen", side_effect=no), \
+                    mock.patch.object(subprocess, "run", side_effect=no):
+                got = teamrun.live_team_sessions(reg)
+            self.assertEqual(got, [f"{teamrun.TEAM} : Worker X (pid {os.getpid()})",
+                                   f"{teamrun.TEAM}-3f (pid {os.getpid()})"])
+            (reg / "6.json").write_text("{not json", encoding="utf-8")
+            self.assertIn("6.json: unreadable", teamrun.live_team_sessions(reg))   # fails closed
+            self.assertEqual(teamrun.live_team_sessions(reg / "none"), [])
+
+    def test_run_refuses_a_live_team_session_before_anything_is_staged(self):
+        out = io.StringIO()
+        no = AssertionError("nothing may be staged or started")
+        with mock.patch.object(teamrun, "live_team_sessions",
+                               return_value=[f"{teamrun.TEAM} : Worker X (pid 1)"]), \
+                mock.patch.object(run, "team_stage", side_effect=no), \
+                mock.patch.object(subprocess, "Popen", side_effect=no), \
+                contextlib.redirect_stdout(out):
+            rc = teamrun.main(["run", "--cand", "x", "--yes-spend"])
+        self.assertEqual(rc, 1)
+        self.assertIn(f"refused: a live {teamrun.TEAM} session outside this run", out.getvalue())
 
     def test_until_drives_the_part_t_flow_up_to_a_row_and_stops(self):
         # CP11 runs only the four sized T rows; they stand on the setup before them, so they

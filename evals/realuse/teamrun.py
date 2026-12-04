@@ -20,9 +20,12 @@ run.TEAM_SESSIONS, the same rows team-setup prints for the hand run.
 
 Containment: the sessions run unattended in bypassPermissions with the real HOME (sign-in, and
 the session registry ListAgents reads), so every stand-in sees the owner's live sessions.
-Close every other named session before `run`. Every session loads a PreToolUse hook through its
-sandbox --settings (standin_guard.py, B-6) that denies, before the call runs, a SendMessage to a
-name outside the run's team and a Write/Edit outside the sandbox. As a second line, such a call
+Close every other named session before `run`; `run` refuses while a live session named for the
+run's team is registered (F-8, live_team_sessions). Every session loads a PreToolUse hook through
+its sandbox --settings (standin_guard.py, B-6, F-1) that denies, before the call runs, a
+SendMessage to a name outside the run's team, a Read/Glob/Grep/Write/Edit outside the sandbox, a
+Bash command naming the home, a path outside the sandbox or `claude`, and the web; each session
+also starts without the tools its rows never use (TOOLS_WHY). As a second line, such a call
 seen in a stream kills every session at once and stops the run (breach); the privacy grep
 (privacy_check) reads the logs and the homes at the end; `scan` re-reads a finished run's logs.
 
@@ -216,6 +219,50 @@ def mask_name(name: str) -> str:
         return "<a session without a team name>"
     project, role = base.split(" : ", 1)
     return f"{project} : {re.sub(r'(?<= )[A-Z0-9]$', 'X', role)}"
+
+
+def _pid_alive(pid: int) -> bool:
+    """A process with this pid is running (read-only: Windows OpenProcess and its exit code,
+    elsewhere signal 0)."""
+    if sys.platform == "win32":
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)         # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return k32.GetLastError() == 5              # access denied: it exists
+        code = ctypes.c_ulong()
+        try:
+            return bool(k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259
+        finally:
+            k32.CloseHandle(h)                          # 259 above: STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def live_team_sessions(sessions: Path | None = None) -> list[str]:
+    """F-8, $0 and read-only: the live sessions named for the run's team, from Claude Code's
+    session registry (<CLAUDE_CONFIG_DIR or ~/.claude>/sessions/<pid>.json: the list ListAgents
+    shows; each file holds the session's pid and name). A file whose pid is not running is a
+    stale entry and is skipped. A file it cannot read is reported, so the check fails closed.
+    Names are masked; no claude run, no network."""
+    if sessions is None:
+        sessions = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "sessions"
+    found = []
+    for f in sorted(sessions.glob("*.json")) if sessions.is_dir() else []:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            pid, name = int(data["pid"]), str(data.get("name") or "")
+        except (OSError, ValueError, KeyError, TypeError):
+            found.append(f"{f.name}: unreadable")
+            continue
+        if re.match(rf"^{re.escape(TEAM)}(?:$|[\s:\[-])", name) and _pid_alive(pid):
+            found.append(f"{mask_name(name) if ' : ' in name else name.split(' [')[0]} (pid {pid})")
+    return found
 
 
 def breach(ev: dict, work: Path, cwd: Path | None = None) -> str | None:
@@ -1461,12 +1508,19 @@ def cmd_scan(work: Path) -> int:
 
 
 def cmd_run(args) -> int:
+    """Drive the selected rows. Before anything is staged or started, a $0 check (F-8) refuses
+    when a live session named for the run's team is already registered: a stand-in could reach it."""
     flow = flow_of(args.rows, args.until)
     print(flow_line(flow, args.cap))
     caps = session_caps(args.cap, flow_sessions(flow))
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
         return 0
+    live = live_team_sessions()
+    if live:
+        print(f"refused: a live {TEAM} session outside this run is registered: {'; '.join(live)}. "
+              "Close it, then run again.")
+        return 1
     work, copies, repos, head = run.team_stage(args.cand, args.workroot)
     ok, line = preflight(work, copies, repos)
     print(f"work {work.as_posix()} · fixture HEAD {head} · preflight {'PASS' if ok else 'FAIL'}: {line}")
