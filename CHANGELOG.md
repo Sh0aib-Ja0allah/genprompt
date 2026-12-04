@@ -143,6 +143,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   name must open a table row (`(?:^|\n)\|\s*ledgerlite : (?!Prompt Engineers?\b)\w`, a multiline
   `^` that needs no `m` flag). Before, prose naming a team session passed as a sheet, and so did
   "Prompt Engineers". The bad control still FAILs.
+- 2026-12-04 · evals/build_cases.py (team-dry-run `team-sheet`) · L-1 and L-2 on N-2: the row may
+  be indented and the name wrapped in code, bold or underscores
+  (`(?:^|\n)[ \t]*\|\s*[`*_]*ledgerlite : (?!Prompt Engineers?(?:\b|_))\w`). The PE's own name
+  stays out however it is wrapped: `(?:\b|_)`, because `_` is a word character. The comment no
+  longer says only `i` reaches the grader; it takes any of dgimsuvy.
 
 ## 1.5.0 (2026-12-04)
 
