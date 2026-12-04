@@ -1590,5 +1590,14 @@ class Plan(unittest.TestCase):
         self.assertNotIn(Path.home().as_posix(), src)
 
 
+class LockRow(unittest.TestCase):
+    """F-2: the judges that count lock rows use run.REPEAT_LOCK_ROW_RE, which must not take the
+    yes/no question for the row (S-1, §10.8 item 3)."""
+
+    def test_the_yes_no_question_is_not_a_lock_row(self):
+        self.assertNotRegex("Send to ledgerlite : worker [ab12cd]? (yes/no)", run.REPEAT_LOCK_ROW_RE)
+        self.assertRegex("Send to ledgerlite : worker [ab12cd] · bypass · idle · project ledgerlite", run.REPEAT_LOCK_ROW_RE)
+
+
 if __name__ == "__main__":
     unittest.main()
