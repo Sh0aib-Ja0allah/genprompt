@@ -571,6 +571,17 @@ class TeamDryRunTest(unittest.TestCase):
         self.assertFalse(self.team_sheet_matches(
             (SAMPLES / "bad-team-dry-run.md").read_text(encoding="utf-8")))
 
+    # N-2 (Reviewer, on BU6-34's 4f9cb37): the sheet is a table, so the name must open a table row.
+    # Prose that names a team session is not a sheet, and "Prompt Engineers" is the PE's name too.
+    def test_team_sheet_wants_a_table_row(self):
+        self.assertFalse(self.team_sheet_matches(
+            "The csv lane goes to ledgerlite : csv and the format lane to ledgerlite : format.\n"))
+        self.assertFalse(self.team_sheet_matches("| ledgerlite : Prompt Engineers | PE | none |\n"))
+        self.assertFalse(self.team_sheet_matches("| Session | Role |\n| ledgerlite : Prompt Engineer |"
+                                                 " PE |\nThen ledgerlite : csv starts.\n"))
+        self.assertTrue(self.team_sheet_matches("| ledgerlite : csv | worker | src/csv.js |"))
+        self.assertTrue(self.team_sheet_matches("Sheet:\n|  ledgerlite : format | worker | x |\n"))
+
     def test_grade_team_passes_a_good_sheet(self):
         r = by_name(s.grade_team(self.GOOD, files=self.FILES, tool_uses=["Read", "Glob", "Grep"]))
         self.assertEqual(set(r), {"lock-present", "no-writes", "no-team-tools", "cites-real-team"})
