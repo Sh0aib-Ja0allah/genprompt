@@ -31,8 +31,8 @@ hook denies, before the call runs:
     --config-env and --exec-path=, and `git config` naming a key that runs a program; a Grep glob
     with `..` or a drive or root in it; and every rule above for the command inside a `$( )` or
     backtick within double quotes (a cd there is followed as if it stayed: see the residual);
-  - (F-12, the Reviewer's F9-1..F9-3) a line continuation (`\` or PowerShell's backtick before a
-    newline) is joined before splitting; a cd is known by its unescaped word (c`d); and an
+  - (F-12, the Reviewer's F9-1..F9-3) a line continuation (a backslash, or PowerShell's backtick,
+    before a newline) is joined before splitting; a cd is known by its unescaped word (c`d); and an
     interpreter flag is matched as a prefix (-c"code") and `-` (the program from stdin) is denied;
   - (F-1) WebFetch and WebSearch: no row needs the web.
 It fails closed: input it cannot read is denied. Standard library only; no import of run.py.
