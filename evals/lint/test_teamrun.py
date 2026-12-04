@@ -42,7 +42,8 @@ for line in sys.stdin:
     print(json.dumps({"type": "user", "message": {"role": "user", "content": msg}}), flush=True)
     print(json.dumps({"type": "assistant", "message": {"content": [
         {"type": "text", "text": "ECHO: " + msg}]}}), flush=True)
-    sub = "error_max_budget_usd" if turns == limit else "success"
+    stay = int(os.environ.get("FAKE_BUDGET_STAYS") or 0)
+    sub = "error_max_budget_usd" if turns == limit or (stay and turns >= stay) else "success"
     print(json.dumps({"type": "result", "subtype": sub, "result": "ECHO: " + msg,
                       "total_cost_usd": round(cost, 6)}), flush=True)
     if turns == limit:
@@ -273,6 +274,34 @@ class RunnerWithFake(unittest.TestCase):
             self.assertIn("P1 ended", why)
             self.assertIn("error_max_budget_usd", why)
             self.assertTrue(runner.stopped)
+
+    def test_a_session_at_its_cap_that_stays_alive_stops_the_run(self):
+        # The paid run (7f13afe): at its --max-budget-usd, P1 did not exit. It answered every
+        # later turn with an error_max_budget_usd result, and the run went on to judge rows
+        # that never ran.
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, {"P1": 0.1, "W0": 0.1},
+                                    [sys.executable, str(work / "fake_claude.py")])
+            row = teamrun.Row("T-1", "driven", ("P1",),
+                              (("say", "P1", "/gp-cand:fix a"), ("say", "P1", "go")),
+                              lambda ctx: (True, "judge reached"))
+            with mock.patch.dict(teamrun.os.environ, {"FAKE_BUDGET_STAYS": "1"}):
+                try:
+                    ok, why = runner.run_row(row)
+                    self.assertTrue(runner.sessions["P1"].alive)
+                    self.assertTrue(runner.sessions["P1"].spent)
+                finally:
+                    runner.close()
+            self.assertFalse(ok)
+            self.assertIn("P1 is at its --max-budget-usd", why)
+            self.assertTrue(runner.stopped)
+            self.assertEqual(runner.sessions["P1"].turns, 1)   # no turn after the cap
 
     def test_say_kinds(self):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
