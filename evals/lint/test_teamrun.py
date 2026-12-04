@@ -733,6 +733,19 @@ class Plan(unittest.TestCase):
         for r in teamrun.ROWS:
             self.assertRegex(out.getvalue(), rf"(?m)^{re.escape(r.id)}\s+{r.kind}\b")
 
+    def test_run_without_yes_spend_starts_nothing(self):
+        # Reviewer B-5: nothing pinned the --yes-spend guard. Without it, `run` stages nothing,
+        # starts no process and spends nothing.
+        out = io.StringIO()
+        no = AssertionError("must not run without --yes-spend")
+        with mock.patch.object(subprocess, "Popen", side_effect=no), \
+                mock.patch.object(subprocess, "run", side_effect=no), \
+                mock.patch.object(run, "team_stage", side_effect=no), \
+                contextlib.redirect_stdout(out):
+            rc = teamrun.main(["run", "--cand", "x"])
+        self.assertEqual(rc, 0)
+        self.assertIn("dry:", out.getvalue())
+
     def test_one_source_for_the_fixture(self):
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
         for own in ("TEAM_SESSIONS =", "def stage(", "def fixture(", "def team_fixture("):
