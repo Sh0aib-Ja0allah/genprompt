@@ -715,5 +715,34 @@ class TeamKind(unittest.TestCase):
         self.assertIn("--team", load_tool("doctor").known_flags())
 
 
+class RegisterAndContinuation(unittest.TestCase):
+    # BU6-36 (BU6-34 triage): §4.25's register header was 143 characters, so a faithful copy
+    # always broke §4.21's "Wrap every block line at 100 characters" and the line-length grader.
+    # The header fits in 100; the severity scale moved to the Rules line.
+    REGISTER_FILES = ("guide/03-blocks.md", "guide/blocks/P-review.md", "guide/blocks/B-audit.md",
+                      "guide/blocks/Q-security.md", "guide/blocks/X-investigate.md")
+
+    def test_the_register_header_fits_in_100_characters_everywhere(self):
+        for rel in self.REGISTER_FILES:
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            block = text.split("### 4.25 Findings register", 1)[1].split("### 4.26", 1)[0]
+            header = next(l for l in block.splitlines() if l.startswith("| ID |"))
+            self.assertLessEqual(len(header), 100, f"{rel}: {len(header)}")
+            self.assertEqual(header, "| ID | Sev | file:line<@sha> | <Commit> | Evidence | Repro "
+                                     "| Recommendation | FIX-NOW or RECORD |", rel)
+            rules = " ".join(block.split("Rules:", 1)[1].split("```", 1)[0].split())
+            self.assertIn("Sev is critical/high/medium/low/info. Every finding has evidence quoted "
+                          "at file:line.", rules, rel)
+
+    # BU6-37 (BU6-34 triage, next-plain case): a continuation keeps the running prompt's scope.
+    def test_a_continuation_keeps_the_running_prompts_scope(self):
+        flat = " ".join((ROOT / "archetypes" / "J-next.md").read_text(encoding="utf-8").split())
+        self.assertIn("A continuation keeps the running prompt's scope. A defect found outside it, "
+                      "even one the next step depends on, goes in §4.16 corrections or an "
+                      "Interpretations line that asks the user, not into the prompt as new work, "
+                      "unless the user or the running prompt asked for it.", flat)
+        self.assertIn("Prefer the thorough option within that scope", flat)
+
+
 if __name__ == "__main__":
     unittest.main()

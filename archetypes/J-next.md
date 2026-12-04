@@ -32,6 +32,9 @@
 - Derive the next step from the report; do not ask what it is. The answer is almost always in
   what the worker says it finished, deferred or hit. Ask only about a fork that cannot be derived
   and matters.
+- A continuation keeps the running prompt's scope. A defect found outside it, even one the next
+  step depends on, goes in §4.16 corrections or an Interpretations line that asks the user, not
+  into the prompt as new work, unless the user or the running prompt asked for it.
 - **Verify the report by reading, never by running:**
   - `git log --oneline -10` and `git status --porcelain -uall`
   - `git diff --stat <prev>..HEAD`
@@ -43,8 +46,8 @@
 - If the report shows the previous prompt was wrong, lead with §4.16 corrections.
 - Nothing left? If the verified state shows the work is done, or blocked only on the user,
   emit a §4.26 closeout and a status row (§10). Do not force a prompt.
-- Prefer the thorough option (a whole-surface review over a scoped one, a root-cause fix over a
-  patch, clean multi-commit history), and still surface the trade-off.
+- Prefer the thorough option within that scope (a whole-surface review over a scoped one, a
+  root-cause fix over a patch, clean multi-commit history), and still surface the trade-off.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
