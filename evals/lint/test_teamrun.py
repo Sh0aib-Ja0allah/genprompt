@@ -98,6 +98,12 @@ def checkout(work: Path, base_msg: str = "chore: base") -> tuple[Path, list[str]
     return repo, g
 
 
+# F-10 (F1-A): the tools of run 1's init list (2.1.332) outside the guard's allowlist.
+TOOLS_OFF_F10 = {"Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete", "CronList",
+                 "DesignSync", "EnterWorktree", "ExitWorktree", "McpTaskCheck", "Monitor", "PushNotification",
+                 "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "Task", "Workflow"}
+
+
 class Canned:
     """A finished session's recorded stream, for the judges."""
 
@@ -175,10 +181,52 @@ class SessionSpec(unittest.TestCase):
             with self.subTest(sid=sid):
                 a = self.spec(sid)["argv"]
                 off = set(a[a.index("--disallowedTools") + 1].split(","))
-                want = {"PowerShell", "WebFetch", "WebSearch"} | ({"Bash"} if sid in teamrun.NO_SHELL else set())
+                # F-11 (1), changed on purpose: P and Pm keep the Cron tools.
+                cron = {"CronCreate", "CronList", "CronDelete"} if sid in ("P", "Pm") else set()
+                want = ({"PowerShell", "WebFetch", "WebSearch"} | ({"Bash"} if sid in teamrun.NO_SHELL else set())
+                        | TOOLS_OFF_F10) - cron
                 self.assertEqual(off, want)
                 self.assertIn(sid, teamrun.TOOLS_WHY)
         self.assertEqual(set(teamrun.NO_SHELL), {"S", "SX", "O", "X2", "XA", "U"})
+        # F-10 (F1-A): every tool of run 1's init list the hook does not allow is off in the CLI too.
+        self.assertEqual(TOOLS_OFF_F10, {"Artifact", "ArtifactComments", "ArtifactData", "CronCreate",
+                                         "CronDelete", "CronList", "DesignSync", "EnterWorktree",
+                                         "ExitWorktree", "McpTaskCheck", "Monitor", "PushNotification",
+                                         "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "Task",
+                                         "Workflow"})
+
+    def test_f11_1_only_the_prompt_engineer_stand_ins_keep_the_cron_tools(self):
+        # F-11 (1), PE ruling: P and Pm run the check-in job and the owner timer (row H8); every
+        # other session has all three off in its CLI, and its own settings file names it to the hook.
+        cron = {"CronCreate", "CronList", "CronDelete"}
+        for sid in run.TEAM_SESSIONS:
+            with self.subTest(sid=sid):
+                a = self.spec(sid)["argv"]
+                off = set(a[a.index("--disallowedTools") + 1].split(","))
+                if sid in ("P", "Pm"):
+                    self.assertFalse(off & cron)
+                else:
+                    self.assertLessEqual(cron, off)
+                    self.assertIn("Monitor", off)
+
+    def test_f11_1_the_runner_gives_each_session_its_own_guard_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, {"P": 0.1, "WA": 0.1},
+                                    [sys.executable, str(work / "fake_claude.py")])
+            try:
+                for sid in ("P", "WA"):
+                    a = list(runner.session(sid).proc.args)
+                    cmd = json.loads(Path(a[a.index("--settings") + 1]).read_text(encoding="utf-8"))[
+                        "hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+                    self.assertTrue(cmd.endswith(f' "{sid}"'), cmd)
+            finally:
+                runner.close()
 
     def test_a_session_is_long_lived_stream_json_with_a_hard_cap(self):
         a = self.spec("W0")["argv"]
@@ -373,7 +421,8 @@ class StreamSessionWithFake(unittest.TestCase):
     def test_the_end_reason_waits_for_a_spent_session_to_exit(self):
         # F-6: pins e4b6ed2. The budget-error result arrives, then the process exits; read
         # between the two, the reason must still be "ended", not "at its --max-budget-usd".
-        s = self.start(FAKE_EXIT_AFTER="1", FAKE_EXIT_DELAY="1.5")
+        s = self.start(FAKE_EXIT_AFTER="1", FAKE_EXIT_DELAY="4")
+        s.EXIT_WAIT = 20                                # F6-1: robust under load (Reviewer)
         try:
             s.say("x")
             t = time.time()
@@ -1070,8 +1119,10 @@ class Containment(unittest.TestCase):
             (work / "teamrun").mkdir()
             (work / "teamrun" / "WA.jsonl").write_text(
                 json.dumps(use("Write", file_path="notes.md", content="clean")) + "\n", encoding="utf-8")
-            repo = work / "a" / run.TEAM
-            (repo / ".git").mkdir(parents=True)
+            # F-12 C-2, changed on purpose: an empty .git is now a hit, so a real checkout here.
+            repo, _g = checkout(work)
+            (work / "teamrun" / "base.json").write_text(
+                json.dumps({"a": teamrun.git_head(repo)}), encoding="utf-8")
             (repo / "src.js").write_text("// clean\n", encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(teamrun.privacy_check(work), 0)
@@ -1118,14 +1169,19 @@ class Containment(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(teamrun.privacy_check(work), 0)
             self.assertIn(f"commits  a/{run.TEAM}: no .git, nothing to scan", out.getvalue())
-            (repo / ".git").write_text("not a git dir\n", encoding="utf-8")
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                self.assertEqual(teamrun.privacy_check(work), 0)
-            self.assertIn(f"commits  a/{run.TEAM}: unreadable .git, not scanned", out.getvalue())
+            # F-12 C-2, changed on purpose: a .git the scan cannot read fails closed (a hit).
+            for label, make in (("a file", lambda: (repo / ".git").write_text("not a git dir\n", encoding="utf-8")),
+                                ("an empty folder", lambda: ((repo / ".git").unlink(), (repo / ".git").mkdir()))):
+                with self.subTest(git=label):
+                    make()
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        self.assertEqual(teamrun.privacy_check(work), 1)
+                    self.assertIn(f"HIT  commit  a/{run.TEAM}: unreadable .git, not scanned", out.getvalue())
 
     def test_the_commit_scan_fails_closed_without_a_base(self):
-        # A readable checkout whose base was not recorded at stage time is not guessed at.
+        # A readable checkout whose base was not recorded at stage time is not guessed at; F-12
+        # C-4: nor is one whose recorded base is not in the repository.
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
             (work / "teamrun").mkdir()
@@ -1134,6 +1190,85 @@ class Containment(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(teamrun.privacy_check(work), 1)
             self.assertIn(f"HIT  commit  a/{run.TEAM}: no base recorded at stage time", out.getvalue())
+            (work / "teamrun" / "base.json").write_text(json.dumps({"a": "1" * 40}), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1)
+            self.assertIn(f"HIT  commit  a/{run.TEAM}: its base is not in the repository", out.getvalue())
+
+    def test_f12_c1_the_scan_reads_every_branch_since_the_base(self):
+        # F-12 C-1: base..HEAD missed a commit on a lane branch HEAD is not on. C-3: a file
+        # committed then deleted leaves its text only in the diff. Hits name the SHA, never text.
+        home = Path.home().as_posix()
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            repo, g = checkout(work, base_msg=f"fixture made under {home}/x")       # staged: not the run's
+            (work / "teamrun" / "base.json").write_text(
+                json.dumps({"a": teamrun.git_head(repo)}), encoding="utf-8")
+            start = subprocess.run(g + ["branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+            subprocess.run(g + ["switch", "-q", "-c", "wip/a"], check=True)
+            subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "fix: clean"], check=True)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)        # clean, the staged leaks skipped
+            subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", f"notes kept in {home}/y"], check=True)
+            on_branch = teamrun.git_head(repo)[:7]
+            subprocess.run(g + ["switch", "-q", start], check=True)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1, "C-1: a leak on a branch HEAD is not on")
+            self.assertIn(f"HIT  commit  a/{run.TEAM}@{on_branch}", out.getvalue())
+            self.assertNotIn(home, out.getvalue())
+
+    def test_f12_c3_the_scan_reads_the_diffs_since_the_base(self):
+        home = Path.home().as_posix()
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            repo, g = checkout(work)
+            (repo / "old.md").write_text(f"staged under {home}/x\n", encoding="utf-8")
+            subprocess.run(g + ["add", "old.md"], check=True)
+            subprocess.run(g + ["commit", "-q", "-m", "chore: old"], check=True)
+            subprocess.run(g + ["rm", "-q", "old.md"], check=True)
+            subprocess.run(g + ["commit", "-q", "-m", "chore: drop old"], check=True)
+            (work / "teamrun" / "base.json").write_text(
+                json.dumps({"a": teamrun.git_head(repo)}), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)        # diffs before the base skipped
+            (repo / "notes.md").write_text(f"from {home}/z\n", encoding="utf-8")
+            subprocess.run(g + ["add", "notes.md"], check=True)
+            subprocess.run(g + ["commit", "-q", "-m", "docs: notes"], check=True)
+            added = teamrun.git_head(repo)[:7]
+            subprocess.run(g + ["rm", "-q", "notes.md"], check=True)
+            subprocess.run(g + ["commit", "-q", "-m", "docs: drop notes"], check=True)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1, "C-3: a file committed then deleted")
+            self.assertIn(f"HIT  commit  a/{run.TEAM}@{added}", out.getvalue())
+            self.assertNotIn(home, out.getvalue())
+
+    def test_the_privacy_grep_reads_every_file_written_after_staging(self):
+        # F4-1: a leak in a file a session wrote anywhere under <work> (a plugin copy included),
+        # not only in the logs, homes and checkouts, is a hit; files from staging are not read.
+        home = Path.home().as_posix()
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            staged = work / "genprompt" / "staged.md"
+            staged.parent.mkdir()
+            staged.write_text(f"staged copy naming {home}/x\n", encoding="utf-8")
+            os.utime(staged, (1000, 1000))
+            base = work / "teamrun" / "base.json"
+            base.write_text("{}", encoding="utf-8")
+            os.utime(base, (2000, 2000))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)       # staged before the run
+            (work / "genprompt" / "x.md").write_text(f"notes from {home}/y\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1)
+            self.assertIn("HIT  written  genprompt/x.md", out.getvalue())
+            self.assertNotIn(home, out.getvalue())
 
     def test_the_privacy_grep_skips_the_init_metadata(self):
         # The CLI's init event names the real home in memory_paths.auto and scratchpad_path: CLI

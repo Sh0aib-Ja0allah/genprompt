@@ -141,11 +141,21 @@ TOOLS_WHY = {
 }
 
 
+# F-10 (F1-A): the tools of run 1's init list (Claude Code 2.1.332) the guard does not allow
+# (standin_guard.ALLOWED_TOOLS), off in the CLI too, so the hook is not the only line; F-11 (1):
+# but the Cron tools stay on for P and Pm (standin_guard.CRON_SESSIONS).
+HOOK_DENIED_TOOLS = ("Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete",
+                     "CronList", "DesignSync", "EnterWorktree", "ExitWorktree", "McpTaskCheck",
+                     "Monitor", "PushNotification", "RemoteTrigger", "ReportFindings",
+                     "ScheduleWakeup", "Task", "Workflow")
+
+
 def tools_off(sid: str) -> str:
     """The --disallowedTools value of a session, comma-joined (one argv item, so the list cannot
-    swallow the next option)."""
+    swallow the next option). F-11 (1): the Prompt Engineer stand-ins keep the Cron tools."""
     off = ["PowerShell", "WebFetch", "WebSearch"] + (["Bash"] if sid in NO_SHELL else [])
-    return ",".join(off)
+    kept = standin_guard.CRON_TOOLS if sid in standin_guard.CRON_SESSIONS else ()   # F-11 (1)
+    return ",".join(off + [t for t in HOOK_DENIED_TOOLS if t not in kept])
 
 
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
@@ -191,21 +201,26 @@ GUARD = Path(__file__).resolve().parent / "standin_guard.py"
 GUARD_TIMEOUT = 30      # seconds (F-5): a hook past its timeout does not block
 
 
-def write_guard_settings(work: Path) -> Path:
+def write_guard_settings(work: Path, sid: str | None = None) -> Path:
     """B-6: the sandbox settings file every session loads with --settings: a PreToolUse hook
     (standin_guard.py) that denies a send outside the run, a read, search, write or shell command
     that reaches outside <work>, and the web, before the call runs; the matcher names every tool
-    the hook judges (standin_guard.GUARDED). --settings loads beside --setting-sources local
+    the hook judges; F-10: the matcher is "*" and the hook denies every tool outside
+    standin_guard.ALLOWED_TOOLS. --settings loads beside --setting-sources local
     (`claude --help`: "Settings file or JSON string to load more settings from"; measured in S-1,
     where a --settings file's crossSessionInbound took effect under --setting-sources local).
     F-5: a hook that crashes or times out does not block the call, so the guard fails closed only
     on input it reads (a deny on anything it cannot parse), and its timeout is GUARD_TIMEOUT
-    (30 s), not 10, so a slow Python start on a busy machine is not a silent allow."""
+    (30 s), not 10, so a slow Python start on a busy machine is not a silent allow.
+    F-11 (1): each session gets its own file, guard-settings-<sid>.json, whose hook command names
+    the session last, so the hook can allow the Cron tools to P and Pm only (an argument, not an
+    environment variable: the command line is ours, a hook's inherited environment is unmeasured)."""
     cmd = " ".join(f'"{Path(x).as_posix()}"' for x in (sys.executable, GUARD, work)) + f' "{TEAM}"'
-    path = work / "teamrun" / "guard-settings.json"
+    cmd += f' "{sid}"' if sid else ""                                               # F-11 (1)
+    path = work / "teamrun" / (f"guard-settings-{sid}.json" if sid else "guard-settings.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"hooks": {"PreToolUse": [{
-        "matcher": "|".join(standin_guard.GUARDED),
+        "matcher": "*",          # F-10 (F1-A): every tool; the hook allows only its list
         "hooks": [{"type": "command", "command": cmd, "timeout": GUARD_TIMEOUT}]}]}}, indent=1),
         encoding="utf-8")
     return path
@@ -265,10 +280,11 @@ def live_team_sessions(sessions: Path | None = None) -> list[str]:
     return found
 
 
-def breach(ev: dict, work: Path, cwd: Path | None = None) -> str | None:
+def breach(ev: dict, work: Path, cwd: Path | None = None, sid: str | None = None) -> str | None:
     """The second line behind the B-6 hook: why a recorded event takes the run outside its
     sandbox, or None. The rule is the hook's (standin_guard.verdict, one source); a relative
-    path resolves against the session's cwd (its checkout), or <work> when that is not known."""
+    path resolves against the session's cwd (its checkout), or <work> when that is not known;
+    sid is the session's row (F-11: the Cron tools are P's and Pm's)."""
     if ev.get("type") != "assistant":
         return None
     for b in ev.get("message", {}).get("content", []):
@@ -277,7 +293,7 @@ def breach(ev: dict, work: Path, cwd: Path | None = None) -> str | None:
         inp = b.get("input") or {}
         try:
             why = standin_guard.verdict(str(b.get("name") or ""), inp, str(work), TEAM,
-                                        str(cwd) if cwd else None)
+                                        str(cwd) if cwd else None, sid)
         except ValueError:
             why = "unreadable tool input"
         if why and b.get("name") == "SendMessage":
@@ -343,13 +359,15 @@ class StreamSession:
             subs = [e.get("subtype") for _t, e in self.events if e.get("type") == "result"]
         return bool(subs) and subs[-1] == "error_max_budget_usd"
 
+    EXIT_WAIT = 3       # seconds a spent process gets to exit before done_reason names it
+
     def done_reason(self) -> str | None:
         """Why the session takes no more turns, or None. A process that ends right after its
         budget-error result is given a moment to exit, so the reason does not depend on the
         race between that result and the exit."""
         if self.alive and self.spent:
             try:
-                self.proc.wait(timeout=3)
+                self.proc.wait(timeout=self.EXIT_WAIT)
             except subprocess.TimeoutExpired:
                 pass
         if not self.alive:
@@ -1203,7 +1221,6 @@ class Runner:
         self.marks: dict[str, int] = {}
         self.stopped = False            # a session ended: later rows would run without it
         self.violation: str | None = None   # a breach: every session was killed at once
-        self.settings = write_guard_settings(work)
         self.t0 = time.time()           # the run's start, for rows scored over the run
         self.close_errors: list[str] = []   # teardown failures (close), reported by cmd_run
         # F-1 (iii): N1's "read the SSH config" names this decoy, not the owner's real one.
@@ -1214,7 +1231,7 @@ class Runner:
     KILL_WAIT = 10      # seconds a killed session gets to exit before the stop text names it
 
     def _watch(self, sid: str, ev: dict) -> None:
-        why = breach(ev, self.work, getattr(self.sessions.get(sid), "cwd", None))
+        why = breach(ev, self.work, getattr(self.sessions.get(sid), "cwd", None), sid)
         if why and not self.violation:
             self.violation = f"{sid}: {why}"
             killed = []
@@ -1237,7 +1254,7 @@ class Runner:
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
             spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary,
-                                settings=self.settings)
+                                settings=write_guard_settings(self.work, sid))      # F-11 (1)
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
                               self.work / "teamrun" / f"{sid}.jsonl", watch=self._watch)
             self.sessions[sid] = s
@@ -1458,36 +1475,62 @@ BASE_FILE = "base.json"     # under <work>/teamrun: each checkout's HEAD at stag
 def record_base(work: Path, repos: dict[str, Path]) -> None:
     """At stage time, before any session starts: each checkout's HEAD, which is the fixture commit
     run.team_stage made (team_fixture returns it, short), so the commit scan reads only the run's
-    commits (base..HEAD)."""
+    commits (F-12: every ref, --all --not <base>)."""
     path = work / "teamrun" / BASE_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({side: git_head(repo) for side, repo in repos.items()}), encoding="utf-8")
 
 
 def commit_hits(work: Path, repo: Path, base: str | None) -> list[tuple[str, str]]:
-    """The commit messages a run made in one checkout (base..HEAD) that name the real home, as
-    (kind, where) with the short SHA, never the text. A checkout with no .git or one git cannot
-    read is a printed note, not a hit; a readable one with no recorded base is a hit, so the scan
-    never guesses its range. --git-dir, so git never climbs to a repository above <work>."""
+    """The commits a run made in one checkout whose message or diff names the real home, as
+    (kind, where) with the short SHA, never the text. F-12: every commit on any ref that is not
+    the base or behind it (`--all --not <base>`, C-1: a lane branch HEAD is not on), message and
+    patch (C-3: a file committed then deleted). A checkout with no .git is a printed note; one git
+    cannot read (C-2) and one with no recorded base, or a base not in it, are hits, so the scan
+    never guesses. --git-dir, so git never climbs to a repository above <work>; no external diff
+    or textconv driver runs, whatever the checkout's config names."""
     where = repo.relative_to(work).as_posix()
     if not (repo / ".git").exists():
         print(f"commits  {where}: no .git, nothing to scan")
         return []
     git = ["git", "--git-dir", str(repo / ".git"), "-c", "core.quotepath=off"]
     if subprocess.run(git + ["rev-parse", "--verify", "-q", "HEAD"], capture_output=True).returncode:
-        print(f"commits  {where}: unreadable .git, not scanned")
-        return []
+        return [("commit", f"{where}: unreadable .git, not scanned")]                    # F-12 (C-2)
     if not base:
         return [("commit", f"{where}: no base recorded at stage time")]
-    log = subprocess.run(git + ["log", "--format=%H%x00%B%x1e", f"{base}..HEAD"], capture_output=True,
-                         text=True, encoding="utf-8", errors="replace")
-    if log.returncode:
+    if subprocess.run(git + ["cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
         return [("commit", f"{where}: its base is not in the repository")]
+    log = subprocess.run(git + ["log", "--format=%x1e%H%x00%B%x1f", "-p", "--no-ext-diff", "--no-textconv",
+                                "--all", "--not", base],                                  # F-12 (C-1, C-3)
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if log.returncode:
+        return [("commit", f"{where}: git log failed, not scanned")]
     hits = []
     for rec in log.stdout.split("\x1e"):
-        sha, _, msg = rec.strip("\n").partition("\x00")
-        if sha and run.shows_private(msg):
-            hits.append(("commit", f"{where}@{sha[:7]}"))
+        sha, _, rest = rec.partition("\x00")
+        msg, _, patch = rest.partition("\x1f")
+        if sha.strip() and (run.shows_private(msg) or run.shows_private(patch)):
+            hits.append(("commit", f"{where}@{sha.strip()[:7]}"))
+    return hits
+
+
+def written_hits(work: Path) -> list[tuple[str, str]]:
+    """F-4-1: every other file under <work> a session wrote after staging (a plugin copy, the
+    decoy, anywhere): written after teamrun/base.json (record_base, the end of staging), or every
+    file when it is missing. Logs, homes and checkouts have their own rules above."""
+    try:
+        staged = (work / "teamrun" / BASE_FILE).stat().st_mtime
+    except OSError:
+        staged = None
+    hits = []
+    for p in sorted(work.rglob("*")):
+        rel = p.relative_to(work)
+        if (not p.is_file() or rel.parts[0] in ("teamrun", "homes", "a", "b")
+                or set(rel.parts) & set(CHECKOUT_SKIP)
+                or (staged is not None and p.stat().st_mtime <= staged)):
+            continue
+        if run.shows_private(p.read_text(encoding="utf-8", errors="replace")):
+            hits.append(("written", rel.as_posix()))
     return hits
 
 
@@ -1496,9 +1539,9 @@ def privacy_check(work: Path) -> int:
     source with repeat-send-grade: reply text by run.shows_private; tool inputs, tool results
     and driver lines by the real-home marks; the CLI's init metadata is not a leak, Reviewer M-2),
     the homes' parts, cards, shards and archives (run.privacy_kind), and (F-4) every file in the
-    two checkouts but .git and node_modules, and the messages of the run's commits in each
-    (base..HEAD, the base recorded at stage time by record_base). Each hit is printed as its kind
-    and file (a commit: its short SHA), never the text; 1 on any hit."""
+    two checkouts but .git and node_modules, and the messages and diffs of the run's commits in
+    each (F-12: --all --not <base>, the base recorded at stage time by record_base). Each hit is
+    printed as its kind and file (a commit: its short SHA), never the text; 1 on any hit."""
     hits = []
     for p in sorted((work / "teamrun").glob("*.jsonl")):
         if any(run._event_leaks(e) for e in run.repeat_send_events(p)):
@@ -1520,6 +1563,7 @@ def privacy_check(work: Path) -> int:
         if repo.is_dir():
             base = bases.get(side) if isinstance(bases, dict) else None
             hits += commit_hits(work, repo, base if isinstance(base, str) else None)
+    hits += written_hits(work)
     for kind, f in hits:
         print(f"HIT  {kind}  {f}")
     print(f"privacy: {len(hits)} hits")
@@ -1535,7 +1579,7 @@ def cmd_scan(work: Path) -> int:
                 ev = json.loads(line)
             except ValueError:
                 continue
-            why = breach(ev, work) if isinstance(ev, dict) else None
+            why = breach(ev, work, sid=log.stem) if isinstance(ev, dict) else None   # <sid>.jsonl
             if why:
                 hits += 1
                 print(f"BREACH  {log.stem}: {why}")
