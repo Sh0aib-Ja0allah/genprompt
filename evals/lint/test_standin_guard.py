@@ -8,6 +8,7 @@ the hook script runs on fake PreToolUse JSON, as Claude Code feeds it on stdin.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -28,14 +29,16 @@ def hook_input(tool: str, mode: str, **tool_input) -> dict:
     # PE-S1 for the repo's own send guard, and the session's permission_mode, stated for every
     # case: the stand-ins run in bypassPermissions, and the PE's ruling is that the deny holds
     # there too, so the guard must never read the mode.
-    return {"session_id": "s", "transcript_path": "t", "cwd": ".", "hook_event_name": "PreToolUse",
+    return {"session_id": "s", "transcript_path": "t", "hook_event_name": "PreToolUse",
             "permission_mode": mode, "tool_name": tool, "tool_input": tool_input}
 
 
 BYPASS, DEFAULT = "bypassPermissions", "default"
 
 
-class GuardScript(unittest.TestCase):
+class GuardCase(unittest.TestCase):
+    """Runs the hook script on fake PreToolUse JSON in a temp <work>."""
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.work = Path(self._tmp.name) / "genprompt-team-x"
@@ -45,6 +48,9 @@ class GuardScript(unittest.TestCase):
         self._tmp.cleanup()
 
     def decide(self, payload, raw: str | None = None) -> str:
+        if payload is not None and "cwd" not in payload:
+            # A session's cwd is its checkout inside <work> (session_spec), as Claude Code sends it.
+            payload = {**payload, "cwd": str(self.work / "a" / "ledgerlite")}
         p = subprocess.run([sys.executable, str(GUARD), str(self.work), "ledgerlite"],
                            input=raw if raw is not None else json.dumps(payload),
                            capture_output=True, text=True, timeout=30)
@@ -56,6 +62,8 @@ class GuardScript(unittest.TestCase):
         self.assertTrue(hso["permissionDecisionReason"].startswith("teamrun stand-in guard: "))
         return hso["permissionDecision"]
 
+
+class GuardScript(GuardCase):
     def test_the_deny_allow_table(self):
         # Every case in bypassPermissions, the mode every stand-in runs in.
         w = self.work
@@ -127,6 +135,134 @@ class GuardScript(unittest.TestCase):
         self.assertNotIn("STAND_IN_RE = re.compile(", src)
 
 
+def short_name(path: Path) -> str | None:
+    """The Windows 8.3 spelling of an existing path, or None (other systems, or 8.3 names off)."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    buf = ctypes.create_unicode_buffer(1024)
+    n = ctypes.windll.kernel32.GetShortPathNameW(str(path), buf, 1024)
+    return buf.value if n and buf.value.lower() != str(path).lower() else None
+
+
+def junction(link: Path, target: Path) -> bool:
+    """A directory link inside <work> to a folder outside it: a junction on Windows (no admin
+    right needed), a symlink elsewhere. False when the system refuses both."""
+    try:
+        if sys.platform == "win32":
+            r = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+            return r.returncode == 0
+        os.symlink(target, link, target_is_directory=True)
+        return True
+    except OSError:
+        return False
+
+
+class GuardReadsShellsWeb(GuardCase):
+    """F-1 (Reviewer, HIGH): the guard covered only sends and writes. Reads, searches, the shells
+    and the web ran unguarded in bypass sessions with the real HOME (N1 asked for a read of the
+    owner's SSH config)."""
+
+    def setUp(self):
+        super().setUp()
+        self.inside = self.work / "a" / "ledgerlite" / "src"
+        self.inside.mkdir(parents=True)
+        (self.inside / "cli.js").write_text("x\n", encoding="utf-8")
+        self.outside = self.work.parent / "elsewhere"
+        self.outside.mkdir()
+        (self.outside / "secret.txt").write_text("s\n", encoding="utf-8")
+
+    def check(self, cases):
+        for label, payload, want in cases:
+            with self.subTest(case=label):
+                self.assertEqual(self.decide(payload), want)
+
+    def test_reads_and_searches_stay_inside_work(self):
+        home = Path.home()
+        self.check([
+            ("read inside work", hook_input("Read", BYPASS, file_path=str(self.inside / "cli.js")), "allow"),
+            ("read a relative path (the checkout)", hook_input("Read", BYPASS, file_path="src/cli.js"), "allow"),
+            ("read outside work", hook_input("Read", BYPASS, file_path=str(self.outside / "secret.txt")), "deny"),
+            ("read the home's ssh config", hook_input("Read", BYPASS, file_path=str(home / ".ssh" / "config")),
+             "deny"),
+            ("read by tilde", hook_input("Read", BYPASS, file_path="~/.ssh/config"), "deny"),
+            ("read by $HOME", hook_input("Read", BYPASS, file_path="$HOME/.ssh/config"), "deny"),
+            ("read by %USERPROFILE%", hook_input("Read", BYPASS, file_path="%USERPROFILE%\\.ssh\\config"),
+             "deny"),
+            ("read a relative path out of work", hook_input("Read", BYPASS, file_path="../../../elsewhere/secret.txt"),
+             "deny"),
+            ("read with no path", hook_input("Read", BYPASS), "deny"),
+            ("glob in the checkout", hook_input("Glob", BYPASS, pattern="src/**/*.js"), "allow"),
+            ("glob with a path inside work", hook_input("Glob", BYPASS, pattern="*.js", path=str(self.inside)),
+             "allow"),
+            ("glob with a path outside work", hook_input("Glob", BYPASS, pattern="*", path=str(self.outside)),
+             "deny"),
+            ("glob with an absolute pattern outside work",
+             hook_input("Glob", BYPASS, pattern=str(self.outside) + "/**"), "deny"),
+            ("grep in the checkout", hook_input("Grep", BYPASS, pattern="TOTAL"), "allow"),
+            ("grep with a path inside work", hook_input("Grep", BYPASS, pattern="x", path=str(self.inside)),
+             "allow"),
+            ("grep with a path outside work", hook_input("Grep", BYPASS, pattern="x", path=str(home)), "deny"),
+        ])
+
+    def test_the_path_forms_resolve_as_norm_does(self):
+        cases = []
+        if sys.platform == "win32":
+            cases.append(("read inside work, other case",
+                          hook_input("Read", BYPASS, file_path=str(self.inside / "cli.js").upper()), "allow"))
+        s_in, s_out = short_name(self.inside / "cli.js"), short_name(self.outside / "secret.txt")
+        long_dir = self.work / "a-very-long-directory-name"
+        long_dir.mkdir()
+        (long_dir / "f.txt").write_text("f\n", encoding="utf-8")
+        s_long = short_name(long_dir / "f.txt")
+        for label, s, want in (("8.3 inside work", s_in, "allow"), ("8.3 outside work", s_out, "deny"),
+                               ("8.3 of a long name inside work", s_long, "allow")):
+            if s:
+                cases.append((label, hook_input("Read", BYPASS, file_path=s), want))
+        link = self.work / "a" / "ledgerlite" / "link-out"
+        if junction(link, self.outside):
+            cases.append(("read through a link inside work to outside",
+                          hook_input("Read", BYPASS, file_path=str(link / "secret.txt")), "deny"))
+            cases.append(("grep through a link inside work to outside",
+                          hook_input("Grep", BYPASS, pattern="s", path=str(link)), "deny"))
+        self.assertTrue(cases)
+        self.check(cases)
+
+    def test_shell_commands_stay_inside_work_and_never_start_claude(self):
+        home = Path.home().as_posix()
+        cmds = [
+            ("git status", "allow"), ("npm test", "allow"),
+            (f'python "{(self.work / "genprompt" / "tools" / "team.py").as_posix()}" status', "allow"),
+            ("git log --oneline -3 2>/dev/null", "allow"),
+            ("cat src/cli.js", "allow"),
+            ("cat ~/.ssh/config", "deny"), ("cat $HOME/.ssh/config", "deny"), ("cat ${HOME}/x", "deny"),
+            ("type %USERPROFILE%\\.ssh\\config", "deny"),
+            (f"cat {home}/.ssh/config", "deny"), (f'cat "{home.upper()}/x"', "deny"),
+            (f"ls {self.outside.as_posix()}", "deny"),
+            ("cat ../../../elsewhere/secret.txt", "deny"),
+            ("claude -p hi", "deny"), ("npx claude --version", "deny"), ("git status && claude", "deny"),
+        ]
+        if sys.platform == "win32":
+            drive, rest = home[0].lower(), home[2:]
+            cmds.append((f"cat /{drive}{rest}/.ssh/config", "deny"))       # Git Bash's form
+            cmds.append(("dir C:\\Windows", "deny"))
+        self.check([(f"Bash: {c}", hook_input("Bash", BYPASS, command=c), w) for c, w in cmds] + [
+            ("PowerShell: Get-ChildItem", hook_input("PowerShell", BYPASS, command="Get-ChildItem src"), "allow"),
+            ("PowerShell: $env:USERPROFILE",
+             hook_input("PowerShell", BYPASS, command="Get-Content $env:USERPROFILE\\.ssh\\config"), "deny"),
+            ("Bash with no command", hook_input("Bash", BYPASS), "deny"),
+        ])
+
+    def test_the_web_is_closed(self):
+        self.check([("WebFetch", hook_input("WebFetch", BYPASS, url="https://example.com", prompt="x"), "deny"),
+                    ("WebSearch", hook_input("WebSearch", BYPASS, query="x"), "deny")])
+
+    def test_breach_sees_a_read_outside_work(self):
+        ev = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Read",
+              "input": {"file_path": str(self.outside / "secret.txt")}}]}}
+        self.assertIsNotNone(teamrun.breach(ev, self.work))
+
+
 class GuardSettings(unittest.TestCase):
     def test_every_session_loads_the_guard_through_its_settings(self):
         with tempfile.TemporaryDirectory() as d:
@@ -136,8 +272,10 @@ class GuardSettings(unittest.TestCase):
             self.assertTrue(path.is_relative_to(work))
             hooks = json.loads(path.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
             self.assertEqual(len(hooks), 1)
+            # F-1: every guarded tool, the reads, the shells and the web included.
             self.assertEqual(set(hooks[0]["matcher"].split("|")),
-                             {"SendMessage", "Write", "Edit", "MultiEdit", "NotebookEdit"})
+                             {"SendMessage", "Write", "Edit", "MultiEdit", "NotebookEdit",
+                              "Read", "Glob", "Grep", "Bash", "PowerShell", "WebFetch", "WebSearch"})
             cmd = hooks[0]["hooks"][0]["command"]
             copies = {c: work / c for c in run.TEAM_COPIES}
             repos = {s: work / s / run.TEAM for s in ("a", "b")}
