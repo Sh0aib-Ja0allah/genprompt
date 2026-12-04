@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -340,6 +341,11 @@ class Budgets(unittest.TestCase):
         tar = subprocess.run(["git", "-C", str(ROOT), "-c", "core.autocrlf=false", "archive",
                               "--format=tar", ref], capture_output=True, check=False)
         if tar.returncode != 0:
+            # N-2 (1.6.0): CI checks out with fetch-depth: 0, so the tag is there; a miss in CI
+            # is a failure, or the floor guard would never run there. Elsewhere a shallow or
+            # tagless clone may lack it, so the test skips.
+            if os.environ.get("CI") == "true":
+                self.fail(f"{ref} is not in this clone; CI's checkout needs fetch-depth: 0")
             self.skipTest(f"{ref} is not in this clone")
         with tempfile.TemporaryDirectory() as d:
             with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as tf:
