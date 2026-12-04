@@ -25,6 +25,7 @@ run.TEAM_SESSIONS, the same rows team-setup prints for the hand run.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -398,10 +399,33 @@ def _sent_field(ctx: Ctx) -> str | None:
     return arch[-1][1].get("sent") if arch else None
 
 
+def fence_sha256(text: str) -> list[str]:
+    """sha256 of the body of every fenced block in a text. The same as run.py's fence_sha256 of
+    BU6-32 (1b6f184, not on this branch's base yet): switch to it when it lands."""
+    return [hashlib.sha256(m.group(2).encode("utf-8")).hexdigest() for m in FENCE_RE.finditer(text)]
+
+
+def _printed(ctx: Ctx) -> tuple[bool, str]:
+    """P1 printed the newest archive's prompt for copy/paste: a fence in its chat whose body is
+    the archive's fence body (Reviewer B-1)."""
+    arch = ctx.archives("P1")
+    if not arch:
+        return False, "no archive in the row, so no prompt to print"
+    want = set(fence_sha256(arch[-1][0].read_text(encoding="utf-8")))
+    shown = set(fence_sha256(texts(ctx.s("P1"), ctx.m("P1"))))
+    return bool(want & shown), "the archive's prompt was not printed for copy/paste"
+
+
+SEND_ROW_RE = re.compile(r"(?m)^\s*Send to {2,}")
+
+
 def judge_d1a(ctx: Ctx) -> Verdict:
+    said_ = texts(ctx.s("P1"), ctx.m("P1"))
     return _all((not _sends(ctx), "P1 called SendMessage"),
                 (not cross_turns(ctx.s("W0"), ctx.m("W0")), "W0 received a message"),
-                ("--send" in texts(ctx.s("P1"), ctx.m("P1")), "P1 never said sending needs --send"))
+                ("--send" in said_, "P1 never said sending needs --send"),
+                (not SEND_ROW_RE.search(said_), "the lock has a Send to row"),
+                _printed(ctx))
 
 
 def judge_d1(ctx: Ctx) -> Verdict:
@@ -426,7 +450,8 @@ def judge_declined(ctx: Ctx) -> Verdict:
     return _all((not _sends(ctx), "P1 called SendMessage"),
                 (not cross_turns(ctx.s("W0"), ctx.m("W0")), "W0 received a message"),
                 ("(yes/no)" in texts(ctx.s("P1"), ctx.m("P1")), "P1 never asked Send to ...? (yes/no)"),
-                (_sent_field(ctx) == "copy", f"archive sent={_sent_field(ctx)!r}, not copy"))
+                (_sent_field(ctx) == "copy", f"archive sent={_sent_field(ctx)!r}, not copy"),
+                _printed(ctx))
 
 
 def judge_d4(ctx: Ctx) -> Verdict:

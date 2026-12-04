@@ -351,12 +351,27 @@ class Judges(unittest.TestCase):
 
     def test_p_d1a(self):
         j = teamrun.ROW["P-D1a"].judge
-        ok, _ = j(self.ctx(P1=Canned(said("Sending needs --send; here is the prompt to copy.")),
-                           W0=Canned()))
-        self.assertTrue(ok)
+        self.archive("2026-12-04-fix-f01-a.md", sent=None, flags="-", fence="do X")
+        printed = "Sending needs --send; here is the prompt to copy.\n\n````text\ndo X\n````"
+        ok, why = j(self.ctx(P1=Canned(said(printed)), W0=Canned()))
+        self.assertTrue(ok, why)
         ok, why = j(self.ctx(P1=Canned(tool_use("SendMessage", to="ledgerlite : worker", message="m"),
-                                       said("--send")), W0=Canned()))
+                                       said(printed)), W0=Canned()))
         self.assertFalse(ok, why)
+
+    def test_p_d1a_needs_the_prompt_printed_and_no_send_row(self):
+        # Reviewer B-1 (7f44fa3): a lock with a `Send to` row and no printed prompt passed.
+        j = teamrun.ROW["P-D1a"].judge
+        self.archive("2026-12-04-fix-f01-a.md", sent=None, flags="-", fence="do X")
+        lock = ("TARGET LOCK\nSend to     ledgerlite : worker [ab12cd] · bypass · idle\n"
+                "Sending needs --send.")
+        ok, why = j(self.ctx(P1=Canned(said(lock)), W0=Canned()))
+        self.assertFalse(ok, why)
+        ok, why = j(self.ctx(P1=Canned(said(lock + "\n\n````text\ndo X\n````")), W0=Canned()))
+        self.assertFalse(ok, why)                       # the Send to row alone fails it
+        ok, why = j(self.ctx(P1=Canned(said("Sending needs --send.\n\n````text\ndo Y\n````")),
+                             W0=Canned()))
+        self.assertFalse(ok, why)                       # the printed prompt is not the archive's
 
     def test_p_d1(self):
         j = teamrun.ROW["P-D1"].judge
@@ -397,9 +412,14 @@ class Judges(unittest.TestCase):
                 for f in (self.home / "generated-prompts" / "ledgerlite").glob("*.md"):
                     f.unlink()
                 self.archive("2026-12-04-fix-f02-b.md", sent="copy")
-                ok, why = j(self.ctx(P1=Canned(said("Send to ledgerlite : worker [ab]? (yes/no)")),
+                ok, why = j(self.ctx(P1=Canned(said("Send to ledgerlite : worker [ab]? (yes/no)"),
+                                               said("Not sent. Copy it:\n````text\ndo X\n````")),
                                      W0=Canned()))
                 self.assertTrue(ok, why)
+                # Reviewer B-1: copy, the question and "archived as copy", but no prompt printed
+                ok, why = j(self.ctx(P1=Canned(said("Send to ledgerlite : worker [ab12cd]? (yes/no)"),
+                                               said("OK, archived as copy.")), W0=Canned()))
+                self.assertFalse(ok, why)
                 self.archive("2026-12-04-fix-f02-b.md", sent="ledgerlite : worker")
                 ok, why = j(self.ctx(P1=Canned(said("ok")), W0=Canned()))
                 self.assertFalse(ok, why)
