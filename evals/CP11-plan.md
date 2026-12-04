@@ -294,8 +294,8 @@ Verdict, variance or rule defect:
     its assistant text until B's teamrun privacy check reads every result and assistant text.
     The analyzer's own privacy line counts raw stream events naming the real home in run 1's
     `P1.jsonl` (24 at 535cf8c; 7 in A's later count, all `archive.py`'s own check text; the grep
-    found 0). It is expected to be 0 after A's fix, which is not measured until that fix lands;
-    the line is recorded, not a verdict.
+    found 0). With A's fix it is **0, measured at 1350463** (the Reviewer's recount). The line is
+    recorded, not a verdict.
 
   A FAIL is a fix prompt, as for the IMP-07 probe.
 - **Fallback:** only if the P run did not reach those two rows (it stopped on a cap or a crash,
@@ -326,24 +326,30 @@ Verdict, variance or rule defect:
     2.00 (`session_caps`, owner weight 6 to stand-in weight 1, computed offline).
   - `python evals/realuse/teamrun.py run --cand <CAND> --rows T --until N3 --cap 1.70
     --yes-spend` drives the T flow in `T_FLOW` order and stops after row N3 (the PE's ruling,
-    2026-12-04). B's tip has since added driven Part T rows after N3: N1, N2, T-D1a and H9
-    (9e43d81), then H5, N12, H8, N14 and N13 (af7f798). With them `--rows T` alone would take P
-    past its cap near its 8th turn. B's new rows run in CP11 only if J6 at the freeze shows the
-    slack for them (about 3.20 to 3.50 of cap); otherwise they run in CP12.
-  - **The prefix to N3** (`T_FLOW`, `evals/realuse/teamrun.py:953-964` at b7f5006, read with
-    `git show`): `("row", "H14")`, two `say`s to P (H2's answers, `go`), two `start`s (WA, WB),
-    `("row", "T-D2")`, a `say` to P (`go`), a `start` (PL), a `say` to P (`go`), a `quiet`,
-    `("row", "N6")`, `("row", "N3")`. So it drives **H14, T-D2, N6 and N3, in that order, and
-    no other row**; `say`, `start` and `quiet` are not rows. The first row after N3 is N1 (:968).
-    Its sessions are the same seven (P, P2, WA, WB, PL, O, I) and P's turns the same seven (H14's
-    one, :899; T-D2's two, :901; four flow `say`s), so **no re-size**: every number below and in
-    part 5 stands on these four rows.
-  - **Valid only if B's `--until` has landed at the freeze.** It is B's, queued after B's four
-    rulings, and on no branch yet; at b7f5006 `select()` still refuses Part T ids ("Part T runs
-    only as its whole flow: --rows T"). Without `--until`, the T run is recorded "not run: no
-    --until", $0. At the freeze, a dry run without `--yes-spend` must print the four rows and
-    the caps below. If B computes the caps over the whole flow's sessions instead of the
-    prefix's, P's share falls, and the run is re-sized before any spend.
+    2026-12-04). B's tip (`wip/b-1.6.0-teamrun` at 2d8ea55, read with `git show`) now drives
+    **17** Part T rows, in `T_FLOW` order: H14, T-D2, N6, N3, then N1, N2, H5, N12, H8, N14,
+    T-D1a, H9, H4, H7, H13, N11 and N13 (groups 2 to 4: 9e43d81, af7f798, 7f773b1). With them
+    `--rows T` alone would take P past its cap. B's 13 rows after N3 run in CP11 only if J6 at
+    the freeze shows the slack for them; otherwise they run in CP12. The Reviewer's "about 3.20
+    to 3.50 of cap" was **for 8 rows; stale; re-derived at the freeze** for the rows then
+    driven.
+  - **The prefix to N3** (`T_FLOW`, `evals/realuse/teamrun.py:953-964` at b7f5006 and
+    :1075-1086 at 2d8ea55, the same steps, read with `git show`): `("row", "H14")`, two `say`s
+    to P (H2's answers, `go`), two `start`s (WA, WB), `("row", "T-D2")`, a `say` to P (`go`), a
+    `start` (PL), a `say` to P (`go`), a `quiet`, `("row", "N6")`, `("row", "N3")`. So it
+    drives **H14, T-D2, N6 and N3, in that order, and no other row**; `say`, `start` and `quiet`
+    are not rows. The first row after N3 is N1 (:968 at b7f5006). Its sessions are the same seven
+    (P, P2, WA, WB, PL, O, I) and P's turns the same seven (H14's one, :899; T-D2's two, :901;
+    four flow `say`s; lines at b7f5006), so **no re-size**: every number below and in part 5
+    stands on these four rows.
+  - **`--until` has landed on B's branch** (`wip/b-1.6.0-teamrun` at 2d8ea55, "BU6-33 (5):
+    --until drives the Part T flow up to a row, then stops"). B's report: `plan --rows T --until
+    N3 --cap 1.70` prints rows H14, T-D2, N6 and N3, with P 0.6, P2 0.6 and five stand-ins at
+    0.0999 (= 1.70), so the caps are the prefix's, as sized below. **The line is valid only if
+    B's branch is on `release/1.6.0` at the freeze**; without it, the T run is recorded "not
+    run: no --until", $0. At the freeze, that dry run (no `--yes-spend`) is repeated on the
+    candidate and must print the same four rows and caps; if not, the run is re-sized before any
+    spend.
   - For the 4 rows: session caps P and P2 0.60 each and five stand-ins
     (I, O, PL, WA, WB) 0.0999 each, summing to 1.6995 (dry-run offline at 25b641f). P sends 7
     turns in the T flow, in this order: H14's, H2's answers, the first `go`, T-D2's two, then
