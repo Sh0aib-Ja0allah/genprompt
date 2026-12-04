@@ -563,6 +563,67 @@ class RunnerWithFake(unittest.TestCase):
             runner._watch("P1", breach_ev)
             self.assertIn("W0 still running 0.2 s after its kill", runner.violation)
 
+    def test_teardown_closes_every_stdin_first_and_survives_a_failing_session(self):
+        # N-B1 (RULING 4): one session whose teardown raises must not leave the next one
+        # running, and every stdin is closed before any wait, so the sessions exit together.
+        class Broken:
+            sid, proc = "A", None
+
+            def close_stdin(self):
+                raise RuntimeError("stdin close failed")
+
+            def finish(self, grace=30):
+                raise RuntimeError("wait failed")
+
+            def close(self, grace=30):
+                raise RuntimeError("close failed")
+
+            def cost(self):
+                return 0.0
+
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            runner = teamrun.Runner(work, {}, {}, {}, ["claude"])
+            b = teamrun.StreamSession("B", [sys.executable, str(work / "fake_claude.py")], cwd=work,
+                                      env=dict(teamrun.os.environ), log=work / "B.jsonl")
+            runner.sessions = {"A": Broken(), "B": b}
+            try:
+                runner.close()
+            finally:
+                if b.alive:
+                    b.proc.kill()
+                    b.proc.wait(10)
+            self.assertFalse(b.alive)
+            self.assertEqual(b.returncode, 0)           # reaped by its wait, not killed
+            self.assertFalse(b.killed)
+            self.assertTrue(any(e.startswith("A: ") and "failed" in e for e in runner.close_errors),
+                            runner.close_errors)
+
+        calls = []
+
+        class Recording:
+            def __init__(self, sid):
+                self.sid, self.proc = sid, None
+
+            def close_stdin(self):
+                calls.append(("stdin", self.sid))
+
+            def finish(self, grace=30):
+                calls.append(("wait", self.sid))
+
+            def close(self, grace=30):
+                calls.append(("close", self.sid))
+
+            def cost(self):
+                return 0.0
+
+        with tempfile.TemporaryDirectory() as d:
+            runner = teamrun.Runner(Path(d), {}, {}, {}, ["claude"])
+            runner.sessions = {"A": Recording("A"), "B": Recording("B")}
+            runner.close()
+        self.assertEqual(calls, [("stdin", "A"), ("stdin", "B"), ("wait", "A"), ("wait", "B")])
+
     def test_a_row_is_refused_without_the_row_it_stands_on(self):
         # P-D6b's D0 spoofs the worker P1 sent to in P-D5.
         with self.assertRaises(SystemExit):

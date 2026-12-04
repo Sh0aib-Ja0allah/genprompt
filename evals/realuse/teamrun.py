@@ -322,10 +322,18 @@ class StreamSession:
         return texts(self)
 
     def close(self, grace: float = 30) -> None:
+        self.close_stdin()
+        self.finish(grace)
+
+    def close_stdin(self) -> None:
+        """The end of the session's input: an idle session exits on it."""
         try:
             self.proc.stdin.close()
         except OSError:
             pass
+
+    def finish(self, grace: float = 30) -> None:
+        """Wait for the process to exit, killing its tree after the grace; then the logs close."""
         try:
             self.returncode = self.proc.wait(timeout=grace)
         except subprocess.TimeoutExpired:
@@ -1107,6 +1115,7 @@ class Runner:
         self.violation: str | None = None   # a breach: every session was killed at once
         self.settings = write_guard_settings(work)
         self.t0 = time.time()           # the run's start, for rows scored over the run
+        self.close_errors: list[str] = []   # teardown failures (close), reported by cmd_run
 
     KILL_WAIT = 10      # seconds a killed session gets to exit before the stop text names it
 
@@ -1240,12 +1249,26 @@ class Runner:
         return verdicts
 
     def close(self) -> dict[str, float]:
-        costs = {}
-        for sid, s in self.sessions.items():
-            if sid not in self.closed:
-                s.close()
-            costs[sid] = s.cost()
-        return costs
+        """N-B1: every stdin is closed first, so the sessions exit together; then each is waited
+        for (or its tree killed) in its own try, so one that fails does not leave the rest
+        running. Failures are kept in close_errors, never raised past the teardown."""
+        live = [(sid, s) for sid, s in self.sessions.items() if sid not in self.closed]
+        self.close_errors = []
+        for sid, s in live:
+            try:
+                s.close_stdin()
+            except Exception as e:  # noqa: BLE001 - recorded; the other sessions still close
+                self.close_errors.append(f"{sid}: closing stdin: {type(e).__name__}: {e}")
+        for sid, s in live:
+            try:
+                s.finish()
+            except Exception as e:  # noqa: BLE001 - recorded, then its tree is killed
+                self.close_errors.append(f"{sid}: waiting: {type(e).__name__}: {e}")
+                try:
+                    kill_tree(s.proc)
+                except Exception as e2:  # noqa: BLE001 - recorded
+                    self.close_errors.append(f"{sid}: killing: {type(e2).__name__}: {e2}")
+        return {sid: s.cost() for sid, s in self.sessions.items()}
 
 
 def preflight(work: Path, copies: dict, repos: dict) -> Verdict:
@@ -1395,6 +1418,8 @@ def cmd_run(args) -> int:
     (work / "teamrun" / "results.json").write_text(json.dumps(
         {"rows": verdicts, "costs": costs, "total_usd": total}, indent=1), encoding="utf-8")
     print(f"cost per session: {costs} · total {total} USD of {args.cap}")
+    for err in runner.close_errors:
+        print(f"teardown: {err}")
     private = privacy_check(work)
     passed = all(v["pass"] for v in verdicts.values())
     return 0 if passed and not private and not runner.violation else 1
