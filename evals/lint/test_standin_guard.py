@@ -948,6 +948,9 @@ class GuardShapes(unittest.TestCase):
                     "git add 'src/cli.js'", "npm test -- --grep x", "npm run anything", "npm start -- ../../x",
                     "git log --output=x", "git diff --no-index a b", "git diff --ext-diff", "git -c a=b status",
                     "git --no-pager log", "git log --format='%h;%s'", "git grep -O less x",
+                    # the admitted-set comparison: the old rule refused a %NAME% variable; so does this
+                    "ls %APPDATA%/x", "head -n 5 %USERPROFILE%/x", 'ls "%LOCALAPPDATA%"',
+                    "git log --format=%PATH%",
                     f'python "{(self.work / "genprompt-evil" / "tools").as_posix()}/team.py" status',
                     f'python "{(self.work / "genprompt" / "tools").as_posix()}/../tools/team.py" status',
                     f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py" exec --team x --repo y',

@@ -26,7 +26,8 @@ backslash, a newline, a tab, a glob, a redirection or a second command never par
 holds none of those characters either, but in the one commit message (single quotes: anything but
 a newline; double quotes: no $ ` or backslash) and in a quoted token a shape judges as a path,
 where a Windows backslash may stand. No token but a git range (abc..HEAD, no slash) holds `..`;
-none holds `://` or `user@host:`; `~` and home variables are refused anywhere. Every path a shape
+none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
+anywhere. Every path a shape
 takes must resolve inside <work> from the session's cwd. There is no cd, -C, --git-dir,
 --work-tree, -c, alias or wrapper in any shape, and an option a shape does not list is denied.
   git_ident   git rev-parse [--show-toplevel|--short|--abbrev-ref|--verify|-q|--is-inside-work-tree|REV]...;
@@ -150,6 +151,9 @@ UNQUOTED_RE = re.compile(r"[A-Za-z0-9_%+,./:=^~-]*")
 TEXT_BAD = set("(){}<>;&|$`\\\r\n")          # never in a quoted part (but the commit message)
 PATH_BAD = TEXT_BAD - {"\\"}                  # a quoted path keeps a Windows backslash
 URL_RE = re.compile(r"://|@[^ ]*:")
+# A %NAME% variable (not git's %x00 escapes), refused as the old rule did: Git Bash leaves it as
+# text, but no shape needs one and a tool a shape runs could expand it.
+PCT_VAR_RE = re.compile(r"%(?!x[0-9a-f]{2}%)[A-Za-z_][A-Za-z0-9_]+%")
 REL_PATH_RE = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]*")
 REV_RE = re.compile(r"(?:HEAD|[A-Za-z0-9_][A-Za-z0-9_./-]*)(?:[~^][0-9]{0,3})*")
 RANGE_RE = re.compile(r"[A-Za-z0-9_~^-]+\.\.\.?[A-Za-z0-9_~^-]+")     # no slash: never a path
@@ -503,6 +507,8 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
             return "Bash: `..` outside a git range"
         if URL_RE.search(t.text):
             return "Bash names a URL or a remote"
+        if PCT_VAR_RE.search(t.text):
+            return "Bash names a %NAME% variable"
         if t.quote and set(t.inner) & (PATH_BAD if id(t) in path_ids else TEXT_BAD):
             return "Bash: a quoted argument holds a shell character"
     for t in paths:
