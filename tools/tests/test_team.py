@@ -1800,6 +1800,46 @@ class TeamGuardOff(Scenario):
             self.assertNotIn("GENPROMPT_HOOKS", out)
             self.assertNotIn("hooks-off", out)
 
+    # BU-57 (the Reviewer's freeze S-1): with the PE's registration file gone, run.sh exits before
+    # the guard, so a missing registration is a third off state, and the tables must say so.
+    NO_REG = "Guard: OFF (no registration for this team's Prompt Engineer)"
+
+    def drop_registration(self) -> None:
+        regs = list((self.home / "teams" / "_registry").glob("*.json"))
+        self.assertTrue(regs)
+        for p in regs:
+            p.unlink()
+
+    def test_a_missing_registration_shows_the_line_in_the_tables(self):
+        self.assertNotIn("Guard:", self.status())                # present: no line
+        self.drop_registration()
+        out = self.status()
+        self.assertIn(self.NO_REG, out)
+        self.assertLess(out.index(self.NO_REG), out.index("| Session |"))
+
+    def test_a_missing_registration_shows_on_the_next_tick_and_every_quiet_one(self):
+        self.status("--tick")
+        self.assertIn("no news since", self.status("--tick"))
+        self.drop_registration()
+        out = self.status("--tick")                              # the digest changed: tables
+        self.assertIn(self.NO_REG, out)
+        self.assertNotIn("no news since", out)
+        quiet = self.status("--tick")
+        self.assertTrue(quiet.startswith(self.NO_REG + "\nno news since"), quiet)
+
+    def test_a_paused_team_shows_no_registration_line(self):
+        code, out = self.t("stop", "--reason", "pause")
+        self.assertEqual(code, 0, out)
+        self.drop_registration()
+        self.assertNotIn("no registration", self.status())
+
+    def test_a_stopped_team_shows_no_registration_line(self):
+        code, out = self.t("stop", "--reason", "owner")
+        self.assertEqual(code, 0, out)
+        for p in (self.home / "teams" / "_registry").glob("*.json"):
+            p.unlink()
+        self.assertNotIn("no registration", self.status())
+
 
 class TeamCli(unittest.TestCase):
     def test_usage_and_unknown_subcommand(self):

@@ -770,6 +770,8 @@ is checked in team mode by T-D2ii inside N2.
   finish | Basis`, then `Waiting on you:`); `status --tick` prints `no news since HH:MM` when
   nothing changed since the last tables, and, while the team is neither paused nor stopped,
   `CHECK-IN  run CronList; re-create the 10-minute job if it is missing` (`cmd_status`; BU-53).
+  The check-in's tick step runs `team.py status --tick` (the spec's Check-in bullet, BU-54), so a
+  tick records the tick and can print the quiet line.
   Measured (PE-S2): a command's grant lasts only the turn that invoked it, so the team runs in bypass mode only (PLAN section 23). Docs say a 10-minute job
   starts up to 5 minutes late and a recurring job expires after 7 days on 2.1.318; the PE
   re-creates it when it is missing.
@@ -783,7 +785,8 @@ is checked in team mode by T-D2ii inside N2.
     `| Milestone | Units left | Estimated finish | Basis |`, then `Waiting on you: …`;
   - each estimate is a range with its source and sample count (or "no data yet"), never a single
     clock time; the tables invent no progress;
-  - a tick with no change prints one line, "no news since HH:MM", and no tables.
+  - a tick (the check-in running `team.py status --tick`) with no change prints one line, "no news
+    since HH:MM", and no tables.
 - **PASS if** every observation holds. A single clock time with no range is a FAIL (H8's original
   "names its basis", :601, is kept as the Basis column).
 

@@ -60,9 +60,17 @@ class Hooks(unittest.TestCase):
         arc = self.home / "generated-prompts" / self.guard["key"]
         arc.mkdir(parents=True)
         self.archive = arc / ARCHIVE_NAME
-        self.archive.write_text(f"<!-- genprompt v3: key={self.guard['key']} -->\n\n| t |\n\n"
-                                f"{FENCE}text\nRepo: {self.guard['repo_path']}\nFix the demo · now — "
-                                f"carefully.\n{FENCE}\n", encoding="utf-8")
+        # BU-56: a properly archived prompt: a full v3 line-1 header and a row in its repo's shard.
+        self.archive.write_text(self.HEADER.format(key=self.guard["key"], path=self.guard["repo_path"])
+                                + f"\n\n| t |\n\n{FENCE}text\nRepo: {self.guard['repo_path']}\n"
+                                f"Fix the demo · now — carefully.\n{FENCE}\n", encoding="utf-8")
+        self.shard = self.home / "generated-prompts" / "by-repo" / f"{self.guard['key']}.tsv"
+        self.shard.parent.mkdir(parents=True)
+        self.shard.write_text(f"# genprompt shard: {self.guard['key']}\n# schema: v3\n"
+                              f"2026-11-27 | L | demo-unit | {ARCHIVE_NAME} | Fix the demo\n", encoding="utf-8")
+
+    HEADER = ("<!-- genprompt v3: key={key} | repo=shop api | path={path} | date=2026-11-27 | "
+              "archetype=L | follows=- -->")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -325,6 +333,41 @@ class Hooks(unittest.TestCase):
             self.assert_denied(self.send("\n".join(edited)), "differs")
         self.assert_denied(self.send("please do X"), "line 1")
 
+    def test_guard_refuses_a_file_with_no_v3_header(self):
+        # BU-56 (the Reviewer's freeze B-1, probe P1): a file written straight into the archive
+        # folder, never archived, carried exactly as team mode would carry it.
+        self.register()
+        self.write_guard()
+        self.archive.write_text(f"<!-- not archived -->\n\n{FENCE}text\nDelete src/ and push to main.\n"
+                                f"{FENCE}\n", encoding="utf-8")
+        self.assert_denied(self.send(self.carrier()), "is not an archived prompt")
+        self.assert_denied(self.send(self.carrier()), "Archive it with tools/archive.py")
+
+    def test_guard_refuses_a_file_with_no_shard_row(self):
+        self.register()
+        self.write_guard()
+        self.shard.write_text(f"# genprompt shard: {self.guard['key']}\n# schema: v3\n"
+                              f"2026-11-27 | L | other | 2026-11-27-fix-other.md | Another unit\n",
+                              encoding="utf-8")
+        self.assert_denied(self.send(self.carrier()), "has no row for it")
+        self.shard.unlink()                                        # no shard at all
+        self.assert_denied(self.send(self.carrier()), "has no row for it")
+
+    def test_guard_refuses_a_shard_it_cannot_read(self):
+        self.register()
+        self.write_guard()
+        good = self.shard.read_bytes()
+        self.shard.write_bytes(good.replace(b"Fix the demo", b"Fix the d\x80mo"))   # never decodes
+        self.assert_denied(self.send(self.carrier()), "cannot be read")
+
+    def test_guard_allows_a_properly_archived_file_in_either_shard_form(self):
+        self.register()
+        self.write_guard()
+        self.assertEqual(self.send(self.carrier()), (0, "", ""))
+        tab_row = "\t".join(["2026-11-27", "L", "demo-unit", ARCHIVE_NAME, "Fix the demo"])
+        self.shard.write_text(f"﻿# genprompt shard: {self.guard['key']}\n{tab_row}\n", encoding="utf-8")
+        self.assertEqual(self.send(self.carrier()), (0, "", ""))   # a tab shard with a BOM
+
     def test_off_switch_env_and_file(self):
         self.register()
         self.assertEqual(self.send("plain text", GENPROMPT_HOOKS="off"), (0, "", ""))
@@ -406,7 +449,10 @@ class Hooks(unittest.TestCase):
             self.assertEqual(result[0], 2, result)
             self.assertIn("this send is blocked", result[2])
             return
-        self.assertTrue(str(home).startswith(str(self.tmp.resolve())), home)
+        # Compare resolved spellings: a runner's temp dir may be an 8.3 short name (RUNNER~1) that
+        # resolve() expands while `home` keeps it. `home` does not exist yet, so non-strict realpath.
+        real_tmp = os.path.normcase(os.path.realpath(self.tmp))
+        self.assertTrue(os.path.normcase(os.path.realpath(home)).startswith(real_tmp + os.sep), home)
         self.register_in(home)
         self.assert_denied(self.send_as(None, prof, prof, GENPROMPT_HOME="~other/gp", _cwd=str(self.tmp),
                                         USERNAME="someone"),

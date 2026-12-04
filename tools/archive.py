@@ -48,9 +48,13 @@ A parts file whose `flags` records --dry-run is always a dry run: without the CL
 prints "dry-run signalled in parts: not written", then the dry-run output, and exits as one.
 GENPROMPT_HOME overrides the genprompt home (default ~/.genprompt), through doctor.genprompt_home().
 --where prints `home <absolute path>`, `local-rules <path> (present|absent)`, `user-level
-<present|unreadable|none>` and `card <path> (present|absent)` for the cwd's git work tree (`card
-none` outside one, or inside the genprompt root or home) and writes nothing, so the generator
+<present|unreadable|none>` and `card <path> (present|absent)` for the cwd's git work tree, or
+for a cwd with no git that holds a manifest (`card none` elsewhere, in the user's home or its
+~/.claude, or inside the genprompt root or home) and writes nothing, so the generator
 learns the home and reads a cached card before surveying the repo (E-21; 1.3.1 C1, card-first).
+A fifth line, `note a refused Bash call refuses only that command, ...` (WHERE_NOTE), repeats
+PROTOCOL's refused-call and git rules in the output read right before the first git call
+(1.5.0, CP10 L3).
 The user-level word comes from one stat of the user's own ~/.claude/CLAUDE.md, which is never
 opened, read or listed, and its path is never printed, so the generator never probes it (1.4.1:
 a probe's denial named the absolute home and a run copied it into chat).
@@ -108,6 +112,11 @@ CARD_BODY = ("branch", "default_branch", "scope", "stack", "role", "contract", "
              "docnaming", "code_roots", "forbidden", "blockers")
 STAMP_NO_GIT = "unverified (git unavailable)"
 CARD_NEW, CARD_DRY = "card new", "card not written (--dry-run)"
+# CP10 L3 (1.5.0): --where's last line, read right before the run's first git call. It names no
+# path and no off switch.
+WHERE_NOTE = ("note a refused Bash call refuses only that command, not Bash: still run archive.py "
+              "bare for --card and the archive (--dry-run on a dry run); git is one verb per call, "
+              "never git -C")
 TMP_KEEP_DAYS = 7
 REPO_ANCHOR_RE = re.compile(r"^\W*Repo:")          # the prompt's `Repo:` anchor line (§4.14)
 PATH_CHAR = re.compile(r"[\w.-]")
@@ -223,15 +232,53 @@ def say(msg: str = "") -> None:
     sys.stdout.write(f"{msg}\n")
 
 
+# A folder with no git still names its card when it holds a manifest (PROTOCOL Step 1 rule 3):
+# the stack matrix's detection files (stacks/stack-matrix.md). An agent contract alone does not.
+PROJECT_FILES = ("package.json", "deno.json", "deno.jsonc",
+                 "composer.json", "pubspec.yaml", "go.mod", "pyproject.toml", "requirements.txt",
+                 "Pipfile", "Gemfile", "mix.exs", "pom.xml", "build.gradle", "build.gradle.kts",
+                 "Cargo.toml", "CMakeLists.txt", "Package.swift", "Pulumi.yaml")
+PROJECT_GLOBS = ("*.csproj", "*.sln", "*.tf")
+
+
+def project_folder(d: Path) -> bool:
+    """A folder with a manifest of its own (not its parents')."""
+    return any((d / f).is_file() for f in PROJECT_FILES) or \
+        any(next(d.glob(g), None) is not None for g in PROJECT_GLOBS)
+
+
 def cwd_card(home: Path, cwd: Path | None = None) -> str:
     """The `card` line of --where: the profile card for the git work tree holding the cwd, with
     the key PROTOCOL Step 2 / derive.md step 7 uses (the top-level folder's name, lowercased, `_`
     and spaces turned into `-`). Found by walking up to a `.git` entry, so no git call is needed.
-    A cwd inside the genprompt root or home never counts (PROTOCOL Step 1 rule 3)."""
+    With no git, a cwd that is a project folder (a manifest in it) names its own card the same
+    way, because --card writes no-git cards too (1.4.1, CP9 L4: `card none` there sent runs past
+    derive.md and the card). A cwd inside the genprompt root or home, the user's own home, the
+    user's ~/.claude or anything in it, or a no-git folder with no manifest prints `card none`
+    (PROTOCOL Step 1 rule 3). Two path-only tests guard the user's own folders, with or without
+    git (1.4.1, review S-3): the cwd is tested first, before any `.git` is looked for, so the
+    walk-up never stats ~/.claude/.git and the user-level folder is never probed; and a repo the
+    walk-up finds at the home itself (a home-wide repo) or at ~/.claude is never a project, so
+    no card is keyed by the user name or `.claude`. A repo of its own below the home still is."""
     here = (cwd or Path.cwd()).resolve()
+    user = doctor.user_home()
+    user = user.resolve() if user is not None else None
+
+    def users_own(p: Path) -> bool:
+        if user is None:
+            return False
+        user_claude = user / ".claude"
+        return p == user or p == user_claude or user_claude in p.parents
+
+    if users_own(here):
+        return "card none"
     top = next((d for d in (here, *here.parents) if (d / ".git").exists()), None)
     root = Path(__file__).resolve().parents[1]
-    if top is None or any(top == x or x in top.parents for x in (root, home.resolve())):
+    if top is None:
+        if not project_folder(here):
+            return "card none"
+        top = here
+    if users_own(top) or any(top == x or x in top.parents for x in (root, home.resolve())):
         return "card none"
     key = re.sub(r"[_ ]", "-", top.name.lower())
     card = home / "generated-prompts" / "by-repo" / f"{key}.profile.md"
@@ -349,6 +396,19 @@ def new_shard_text(shard: Path, p: dict, row_fields: list[str], replace_file: st
                 del lines[i]
             return "\n".join(lines) + "\n", row, "replaced"
     return (old if old.endswith("\n") or not old else old + "\n") + row + "\n", row, "appended"
+
+
+SHARD_READ_ERRORS = (OSError, UnicodeDecodeError)     # new_shard_text's read and decode
+
+
+def unreadable_shard(shard: Path, exc: Exception) -> str:
+    """BU-50c: the one line for a shard that cannot be read or decoded; nothing is archived.
+    BU-50d: a PermissionError is another program holding the shard open (Windows), so busy."""
+    if isinstance(exc, PermissionError):
+        return (f"NOT ARCHIVED: the shard {shard} is in use by another program (PermissionError), "
+                f"so nothing was written. Close what holds it, then re-run.")
+    return (f"NOT ARCHIVED: the shard {shard} is not valid UTF-8 or cannot be read "
+            f"({type(exc).__name__}), so nothing was written. Fix or move that file, then re-run.")
 
 
 def report_lint(results) -> tuple[int, int]:
@@ -487,6 +547,7 @@ def main(argv: list[str]) -> int:
         say(f"local-rules {rules.as_posix()} ({'present' if rules.is_file() else 'absent'})")
         say(f"user-level {user_level()}")
         say(cwd_card(home))
+        say(WHERE_NOTE)
         return EXIT_OK
     dry, replace, card = "--dry-run" in argv, "--replace" in argv, "--card" in argv
     rest = [a for a in argv if a not in ("--dry-run", "--replace", "--card")]
@@ -539,8 +600,6 @@ def main(argv: list[str]) -> int:
         say(f"REFUSED  {target} already exists; an archive file is a record. Use --replace to fix "
             f"and re-archive it under the same name.")
         return EXIT_EXISTS
-    shard_new, row, how = new_shard_text(shard, p, row_fields,
-                                         target.name if (replace and target is not None) else None)
     text = compose(p) if target is not None else ""
     # 1.4.1 (CP9 L3): a run whose own git was denied skipped the card step and archived silently.
     # A prompt (not a status row) of a non-dry-run request with no card for its repo says so,
@@ -548,8 +607,9 @@ def main(argv: list[str]) -> int:
     repo_key = card_key(str(p.get("path") or ""))
     if target is not None and repo_key and "--dry-run" not in str(p.get("flags") or "").split() \
             and not (archive / "by-repo" / f"{repo_key}.profile.md").is_file():
+        # 1.4.1 (CP9 L4): two no-git runs read "first" as optional and the card as needing git
         say(f"WARN  card     no profile card for {repo_key}: derive it and run archive.py --card "
-            f"first (PROTOCOL Step 2)")
+            f"now; no git is needed (PROTOCOL Step 2)")
 
     if dry:
         say("DRY RUN: nothing written.")
@@ -559,24 +619,39 @@ def main(argv: list[str]) -> int:
             say(f"would write  {target}  ({len(text.splitlines())} lines){exists}")
             say(f"line 1       {text.splitlines()[0]}")
             fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter))
+        # Only the dry run reads the shard outside the hold, for its preview; a real run reads it
+        # in the hold below, so a parallel writer's half-done write is never read (BU-50b).
+        try:
+            _shard_new, row, how = new_shard_text(shard, p, row_fields,
+                                                  target.name if (replace and target is not None) else None)
+        except SHARD_READ_ERRORS as exc:
+            say(unreadable_shard(shard, exc))
+            return EXIT_INPUT
         say(f"would update {shard} ({how})")
         say(f"row          {row}")
         return EXIT_ERRORS if fails else EXIT_OK
 
-    # 1. write the record
-    if target is not None:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8", newline="\n")
+    def write_record() -> None:                    # 1. write the record
+        if target is not None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8", newline="\n")
+
     shard.parent.mkdir(parents=True, exist_ok=True)
     try:  # BU-02: re-read and rewrite the shard in one hold, so a parallel writer's row is kept
         with doctor.file_lock(shard.with_name(shard.name + ".lock")):
-            shard_new, row, how = new_shard_text(shard, p, row_fields,
-                                                 target.name if (replace and target is not None) else None)
+            try:  # BU-50c: read the shard before the record, so an unreadable one writes nothing
+                shard_new, row, how = new_shard_text(shard, p, row_fields,
+                                                     target.name if (replace and target is not None) else None)
+            except SHARD_READ_ERRORS as exc:
+                say(unreadable_shard(shard, exc))
+                return EXIT_INPUT
+            write_record()
             shard.write_text(shard_new, encoding="utf-8", newline="\n")
             # Read back for the row check while still holding the lock: after it, a parallel
-            # writer's write_text (truncate, then write) can be caught half done (BU-49).
+            # writer's write_text (truncate, then write) can be caught half done (BU-50).
             shard_lines = shard.read_text(encoding="utf-8").splitlines()
     except doctor.LockTimeout as exc:
+        write_record()                             # a busy lock still leaves the record to fix
         say(f"FAIL  shard-lock           {exc}")
         say(f"ARCHIVED WITH ERRORS: {target} was written, but the shard row was not written (the lock "
             f"stayed busy). Re-run with --replace." if target is not None else

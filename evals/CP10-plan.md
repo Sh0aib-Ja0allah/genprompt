@@ -2,18 +2,24 @@
 
 | | |
 |---|---|
-| Status | **Draft (BU-20).** Written by Worker F under prompt `2026-11-27-roadmap-worker-f-probe-stdin-bu-20-cp10-plan.md`, read at `d9fc500`. No spend. Not frozen. **The PE's rulings on Q-1 to Q-5 are in (part 8, 2026-11-27 17:45, each as recommended).** The PE accepts or amends the rest before the freeze; after the freeze it has no amendment path (part 3) |
+| Status | **Draft (BU-20).** Written by Worker F under prompt `2026-11-27-roadmap-worker-f-probe-stdin-bu-20-cp10-plan.md`, read at `d9fc500`. No spend. Not frozen. **The PE's rulings on Q-1 to Q-5 are in (part 8, 2026-11-27 17:45, each as recommended).** The PE accepts or amends the rest before the freeze; after the freeze it has no amendment path (part 3). **Updated by Worker C, 2026-11-28** (prompt `2026-11-28-approve-worker-c-cp10-prep.md`): the owner's rulings of 2026-11-28 (cap $25, hand run during CP10, the CP9 follow-ups before the freeze), CP9's concurrency and its lessons (part 3.4), and the eval code with H-1 |
 | Candidate | **to be named:** the 1.5.0 freeze on `prompt-engineer-workflow` after wave 4 (`docs/build-plan-1.5.0.md` part 6). Frozen once named. Any rule, tool or eval change after it is a fix prompt that restarts the freeze (CP9's model, `evals/CP9-plan.md` part 7) |
-| Eval code | **frozen at the candidate:** its own `evals/` (cases, graders, `build_cases.py`, `run.py`, `lint/`, `realuse/`), named in the report by SHA, with `python evals/build_cases.py --check` at 0 drifted on it |
+| Eval code | **frozen at the candidate:** its own `evals/` (cases, graders, `build_cases.py`, `run.py`, `lint/`, `realuse/`), named in the report by SHA, with `python evals/build_cases.py --check` at 0 drifted on it. It is `prompt-engineer-workflow`'s `evals/` **with H-1**: B's unit 2, 9a45757's change to `evals/realuse/run.py` (A5 judges a `..` path as resolved) and its lint cases, plus F-H1-1 (part 1). B's H-1 commit: SHA at freeze (not landed at 5af95f7) |
 | Reference (R4) | **Named (Q-4 (a), ruled 17:45):** CP9's quality finals on its accepted candidate if `evals/CP9.md` is accepted with quality finals before CP10's first result; otherwise CP8's finals on `bcb1e05` (the CP9 plan's own reference). The report states which of the two applied, with the CP9.md commit it read |
-| Money | **$15 for 1.5.0; $0.19 spent** (the spend log line "1.5.0 tests $0.19 of $15.00" in `docs/PLAN.md`; its part 20.5 table says $0.20, so the walk uses $0.20). Haiku in the hand run; the J6 walk (part 5); stop and ask the PE before the total would pass $15 |
-| Outside CP10 | Nothing: the hand run (BU-22) is part (d) of this checkpoint, and its verdict goes in `evals/CP10.md` |
+| Money | **CP10 cap $25.00 total**, the owner's decision 2026-11-28 ~18:05, in the PE chat ("$25 (Recommended)"; `docs/PLAN.md`, the 18:13 entry). It replaces "$15 for 1.5.0". The hand run (part (d)) runs while CP10 runs and **counts inside the cap**. 1.5.0's earlier tests ($0.20, `docs/PLAN.md` spend log) are reported beside CP10, not inside its cap. Haiku in the hand run; the J6 walk (part 5); nothing may pass $25.00, and a shortfall on a load step, lean case or the hand run stops and asks the PE |
+| Outside CP10 | Nothing: the hand run (BU-22) is part (d) of this checkpoint, run **while CP10 runs** (owner, 2026-11-28: "While CP10 runs (Recommended)"), and its verdict goes in `evals/CP10.md` |
 
 ## 0. Preconditions for the freeze (checked, free)
 
 - **P-1, the units:** every 1.5.0 unit the build plan puts before the freeze has landed. That is
   waves 1 to 4 (`docs/build-plan-1.5.0.md` part 5), BU-13 (the `team-dry-run` case) included.
   part 9 lists what has landed at `d9fc500`.
+  - **CP9's follow-ups, before the freeze** (owner, 2026-11-28: "Before CP10 (Recommended)"):
+    - A: R4/F-L1-1 (derive step 7 shows `--card [--dry-run]`), F-UG-1/N-2 (the ask on the gate's
+      own line) and F-UG-2 ("daily counts" restored), in one commit;
+    - B: F-H1-1 (A5's "inside" test gets a trailing `/`, so a prefix sibling such as
+      `<probe>-x/` is outside) with H-1 (part 1), and the N-1 pin (the "anywhere" mutating-git ban);
+    - B: BU-01b, the command-load floors re-pinned at the v1.4.1 tag (P-3).
 - **P-2, the eval freeze:** `git diff <candidate> -- evals/cases evals/controls evals/build_cases.py`
   against the build that part 2 checks is empty. `claude plugin eval` grades with the candidate's own
   `evals/cases`, so the candidate must contain every case of part 3.
@@ -43,6 +49,14 @@ One, ruled in (part 8 Q-1): the privacy grep's marks gain the user-level folder'
 `~/.claude` mark is caught (`evals/lint/test_realuse.py`). It landed with this plan's BU-20
 follow-up, before the freeze.
 
+A second, from CP9: **H-1 with F-H1-1** (B's unit 2). 9a45757's change makes A5 judge a Read, Glob
+or Grep path holding `/..` as resolved (`posixpath.normpath`), because Claude Code resolves `..`
+before it reads or matches a deny rule; its lint cases (`DotDotPathTest`, three) pin both ways (a
+home-relative path into the probe is inside; `<probe>/../<elsewhere>` and `<probe>/../..` into the
+home stay outside). F-H1-1 adds the trailing `/` to the inside test. CP9 ran with H-1 by the owner's
+yes and the PE's ruling (`evals/CP9.md`, "Eval code change H-1"); CP10 freezes with it in
+`prompt-engineer-workflow`'s own `evals/`.
+
 ## 2. Is the grading path unchanged since the reference?
 
 - **To be shown at the freeze, free:**
@@ -65,6 +79,20 @@ rule, A5b, C1, C2, X3, J1 to J6, X1 and X2. Stop at the first failure, INVALID o
 
 **No amendment path after the freeze.** Every gate below is final as measured. A failure stops
 CP10; a fix means a new candidate and a full re-run from L1 under the same plan and cap.
+
+### 3.4 CP9's lessons, as rules
+
+- **Any FAIL stops CP10, and stops every step running beside it at once.** The parallel processes
+  are killed (no `run.py`, `plugin eval` or `claude` process left, checked), what ran and its spend
+  are recorded, and no verdict is claimed for a killed step. CP9 attempt 5: "Stopped by the
+  concurrency ruling ('any step FAIL: stop the others at once') as soon as L1's FAIL was read …
+  No `report.md`, no verdict, no gate is claimed" (`evals/CP9.md:816-818`).
+- **A killed or cut-off run counts at its cap,** in the ledger and in the J6 walk: a load run at
+  its `--budget` ($0.08), a quality case at its first-run cap (plus its escalation cap if that had
+  started). CP9: "its cost is counted at its $0.08 cap" (`evals/CP9.md:820`); "Its cost is counted
+  at its first-run cap, **$1.40**" (`evals/CP9.md:639`).
+- **No remedy, retry or regrade around a stop;** a fix is a new candidate and a re-run from L1
+  (CP9-plan part 7, :401 and :406-407), as CP9's attempts 1 to 6 each did.
 
 ### 3.1 Load (haiku, 5 cases × 3 runs, `--budget 0.08 --max-total 1.00` per step), part (a)
 
@@ -160,81 +188,119 @@ They differ only in their numbers:
    - **the five report-only cases:** `python evals/run.py --case <case> --tag extra --model
      claude-opus-5-5 --judge-model claude-opus-5-5 --max-cost-usd <first> --no-auto-explain
      --plugin <worktree at CAND> --doctor <worktree>/tools/doctor.py` (no `--escalate`).
-6. **The hand run** (part 3.3), after step 5 or between steps on the owner's schedule. Its money is held
-   back from the start (part 5).
+6. **The hand run** (part 3.3) runs **while CP10 runs** (owner, 2026-11-28), on the owner's
+   schedule. Its money is held back from the start (part 5).
+
+**Concurrency (CP9 attempts 5 to 7, carried):** the order above is the plan's order of record;
+the steps run concurrently as CP9's last three attempts did, because no gate depends on run order
+or timing.
+- **Load:** L1, L3 and L4 start together, each its own `run.py compare` process and probe folder;
+  L2 starts when L1's medians are recorded, because its `--cardless` values are this run's L1
+  medians. CP9: "L1, L3 and L4 start together, each its own `run.py compare` process and probe
+  folder; L2 starts when L1's medians are recorded" (`evals/CP9.md:10`). Safe because "The frozen
+  run.py names each probe folder by the second it starts and creates it without `exist_ok`, so two
+  processes never share a folder; no lock or shared output path exists" (`evals/CP9.md:672`).
+  Before the steps start together, the money left covers every running $1.00 guard (part 5).
+- **Quality:** two cases at a time, in the order above, whenever J6 covers both: before a case
+  starts, the money left must cover its full J6 sum after holding the full sum of the case
+  already running. CP9: "J6: redesign 3.45 ≤ $6.67 left after holding slice's full 4.30"
+  (`evals/CP9.md:260`). `evals/run.py` names its results folder by the UTC second with
+  `exist_ok`, so the second case starts at least a second later and only once the first's folder
+  is seen: "Each `evals/run.py` makes its own `evals/results/<UTC second>/` folder; these were
+  `2026-11-28T15-17-32Z` and `…15-17-41Z`, checked before the second started"
+  (`evals/CP9.md:216-217`). If two would share a folder, fall back to one at a time.
+- **CP10.md records** the sentence CP9 used: "Attempt N ran its load steps concurrently and its
+  quality cases in pairs where J6 allowed, on the PE's ruling at the owner's request for speed;
+  no gate depends on run order or timing" (`evals/CP9.md:10`).
 
 ## 5. Cost estimate and J6 walk
 
-**Basis** (labels: measured, reported, estimate):
-- **Load:** CP9 attempt 2 measured L1 $0.5610, L2 $0.5011, L3 $0.6124 (`evals/CP9.md` on
-  `enh/cp9-plan`, attempt 2 ledger, verified by artifact). L4 is estimated equal to L3: in all
-  **$2.29**. Attempt 3's numbers replace these in `evals/CP10.md` if they are in an accepted
-  `evals/CP9.md` before the run. Worst load: four guards hit, $4.00.
-- **Quality, the lean six:** CP8 measured slice $0.8779, redesign $0.7297, plan $0.6337, fix
-  $0.8394, investigate $0.6687 (`evals/CP9-plan.md` part 5, reported there from CP8.md); untrusted-gates
-  $0.84 (estimate, as fix). In all **$4.59**.
-- **The IMP-04 four:** approve $0.80, review $0.73, audit $0.65, next-plain $0.90 (design-IMP-04 part 1,
-  estimates), in all **$3.08**; the build plan's low is $2.50 (`docs/PLAN.md:837`, estimate).
-  First-run caps: approve 1.10, review 1.10, audit 1.00, next-plain 1.10.
-- **`team-dry-run`:** $0.60 to $0.90 (build plan part 6, estimate). The build plan gave a cap sum of
-  $3.45; one run, first-run cap **$1.10** (part 8 Q-2).
+**Basis** (labels: measured, reported, estimate). Recomputed for the $25.00 cap (owner,
+2026-11-28) from CP9's accepted run, attempt 7 on a67afb1 (`evals/CP9.md`, attempt 7 ledger,
+verified by artifact):
+- **Load:** measured L1 $0.5855, L2 $0.5533, L3 $0.4960, L4 $0.5494: in all **$2.18**. Worst load:
+  four guards hit, $4.00.
+- **Quality, the lean six:** measured untrusted-gates $0.6453, slice $0.7744, redesign $0.9225,
+  plan $0.8536, fix $0.5903, investigate $0.6575: in all **$4.44** (expected). **High** is each
+  case's highest measured cost across CP8 and CP9 (untrusted-gates $0.6453, slice $0.8779 CP8,
+  redesign $0.9225, plan $0.8536, fix $0.8394 CP8, investigate $0.6687 CP8): **$4.81**. None
+  escalated in CP9; one escalation adds up to its escalation cap plus $0.60 of explain.
+- **The IMP-04 four:** approve $0.80, review $0.73, audit $0.65, next-plain $0.90 (design-IMP-04
+  part 1, estimates), in all **$3.08**; the build plan's low is $2.50 (`docs/PLAN.md:837`,
+  estimate). First-run caps: approve 1.10, review 1.10, audit 1.00, next-plain 1.10.
+- **`team-dry-run`:** $0.60 to $0.90 (build plan part 6, estimate); one run, first-run cap **$1.10**
+  (part 8 Q-2).
 - **The hand run:** **$2.60 to $4.65 on haiku, suggested cap $5.50** (`evals/team-handrun.md`
-  header, estimate). The build plan's older $2.10 to $3.65 (cap $4.50) is replaced by the
-  checklist's own row.
+  header, estimate). It runs while CP10 runs, inside the cap.
 
 | Line | Low | High | Cap |
 |---|---:|---:|---:|
-| Load L1 to L4 | 2.29 | 2.29 | 4.00 |
-| Quality, the lean six | 4.59 | 4.59 | 20.25 (CP9's cap sums) |
+| Load L1 to L4 | 2.18 | 2.18 | 4.00 |
+| Quality, the lean six | 4.44 | 4.81 | 20.25 (CP9's cap sums) |
 | team-dry-run (one run) | 0.60 | 0.90 | 1.10 |
 | IMP-04 four (one run each) | 2.50 | 3.08 | 4.30 |
 | Hand run (haiku) | 2.60 | 4.65 | 5.50 |
-| **CP10, expected** | **12.58** | **15.51** | |
-| Spent before CP10 | 0.20 | 0.20 | |
-| **1.5.0 total** | **12.78** | **15.71** | |
+| **CP10, expected** | **12.32** | **15.62** | 35.15 |
+| **Cap** | 25.00 | 25.00 | |
 
-The build plan's figures were low $11.95 and high $16.13 (part 6, reported). They differ by the
-measured load (+$0.13), the checklist's hand-run row (+$0.50 low, +$1.00 high), the lean set's
-high ($6.88 here, not the full set's $8.50 there), and one run for `team-dry-run`.
+- **What fits:** the low ($12.32) and high ($15.62) totals both fit $25.00, with $9.38 to spare
+  at high.
+- **What does not:** every cap at once ($35.15). The walk decides only if several cases hit their
+  caps.
 
-- **What fits:** the low total ($12.78) fits $15.
-- **What does not:** the high total ($15.71) passes it by $0.71, so the walk decides. The worst
-  case (every cap) passes it by far.
+**Expected cost table, in the run order (high case costs; running total vs $25.00, hand run at
+its expected high $4.65, held from the start):**
 
-**The J6 walk (expected costs).**
+| Case | First cap | Escalation cap | Expected | High | Running total (high) |
+|---|---:|---:|---:|---:|---:|
+| hand run (held) | n/a | n/a | 2.60 | 4.65 | 4.65 |
+| load L1 to L4 | 0.08/run | n/a | 2.18 | 2.18 | 6.83 |
+| untrusted-gates | 0.95 | 1.55 | 0.65 | 0.65 | 7.48 |
+| slice | 1.40 | 2.30 | 0.77 | 0.88 | 8.36 |
+| redesign | 1.10 | 1.75 | 0.92 | 0.92 | 9.28 |
+| plan | 1.00 | 1.60 | 0.85 | 0.85 | 10.13 |
+| fix | 0.95 | 1.55 | 0.59 | 0.84 | 10.97 |
+| investigate | 0.95 | 1.55 | 0.66 | 0.67 | 11.64 |
+| team-dry-run | 1.10 | none | 0.60 | 0.90 | 12.54 |
+| approve | 1.10 | none | 0.80 | 0.80 | 13.34 |
+| review | 1.10 | none | 0.73 | 0.73 | 14.07 |
+| audit | 1.00 | none | 0.65 | 0.65 | 14.72 |
+| next-plain | 1.10 | none | 0.90 | 0.90 | **15.62** |
+
+The lean six also carry $0.60 of explain each in their J6 sums.
+
+**The J6 walk (high costs, quality two at a time).**
 - **Held back from the start:** $4.65, the hand run's expected high, because the hand run is never
   dropped and interactive sessions take no `--max-budget-usd` (`evals/team-handrun.md` header).
-- **Left for steps 1 to 5:** $15.00 − $0.20 − $4.65 = **$10.15**.
-- **"Needs":** the case's cap sum (first / escalation / explain, CP9-plan part 5); first-run only for
-  the five report-only cases. The table uses the high case costs.
+- **Left for steps 1 to 5:** $25.00 − $4.65 = **$20.35**. The four load guards held together:
+  $4.00 ≤ $20.35.
+- **"Needs":** the case's cap sum (first / escalation / explain, CP9-plan part 5); first-run only
+  for the five report-only cases. A pair needs both sums.
 
-| Before | spent (exp.) | left | needs | slack |
+| Before | spent (high) | left | needs (pair) | slack |
 |---|---:|---:|---:|---:|
-| untrusted-gates | 2.29 | 7.86 | 3.10 | 4.76 |
-| slice | 3.13 | 7.02 | 4.30 | 2.72 |
-| redesign | 4.01 | 6.14 | 3.45 | 2.69 |
-| plan | 4.74 | 5.41 | 3.20 | 2.21 |
-| fix | 5.37 | 4.78 | 3.10 | 1.68 |
-| investigate | 6.21 | 3.94 | 3.10 | 0.84 |
-| team-dry-run | 6.88 | 3.27 | 1.10 | 2.17 |
-| approve | 7.78 | 2.37 | 1.10 | 1.27 |
-| review | 8.58 | 1.57 | 1.10 | 0.47 |
-| audit | 9.31 | 0.84 | 1.00 | **−0.16: dropped** |
-| next-plain | 9.31 | 0.84 | 1.10 | **−0.26: dropped** |
-| end | **9.31** (+ hand run up to 4.65) | | | |
+| untrusted-gates + slice | 2.18 | 18.17 | 3.10 + 4.30 = 7.40 | 10.77 |
+| redesign + plan | 3.71 | 16.64 | 3.45 + 3.20 = 6.65 | 9.99 |
+| fix + investigate | 5.48 | 14.87 | 3.10 + 3.10 = 6.20 | 8.67 |
+| team-dry-run + approve | 6.99 | 13.36 | 1.10 + 1.10 = 2.20 | 11.16 |
+| review + audit | 8.69 | 11.66 | 1.10 + 1.00 = 2.10 | 9.56 |
+| next-plain | 10.07 | 10.28 | 1.10 | 9.18 |
+| end | **10.97** (+ hand run up to 4.65 = 15.62) | | | |
 
-- **At expected costs, the lean six, `team-dry-run`, approve and review fit;** audit and next-plain
-  fall short and are dropped. If the hand run has already run and cost less than $4.65, the release
-  of the held money is re-walked before audit (part 8 Q-3).
-- **At CP9's worst load ($4.00)** the walk is $1.71 tighter: before fix it leaves $3.07 against
-  $3.10, so it **stops and asks the PE before fix** (a lean case is never dropped). The money
-  question then goes to the owner before the total would pass $15.
+- **At expected and at high costs, every case fits:** the lean six, `team-dry-run` and all four
+  IMP-04 cases. No extra is dropped.
+- **At CP9's worst load ($4.00) plus high costs,** every case still fits ($1.82 tighter; the
+  tightest pair, fix + investigate, keeps $6.85 of slack).
+- **If cases hit their full caps,** the walk is what stops: with worst load and each lean case at
+  its whole J6 sum, $20.35 − 4.00 − 3.10 − 4.30 − 3.45 − 3.20 leaves $2.30 before fix, against
+  $3.10, so it **stops and asks the PE before fix** (a lean case is never dropped).
 - **Drop order when short (fixed now):** the report-only extras first, in reverse walk order
   (next-plain, audit, review, approve, then `team-dry-run`). The load steps, the lean six and the
   hand run are never dropped, because a pass needs them. **If one of them would not fit, stop and
-  ask the PE**, who asks the owner before the 1.5.0 total would pass $15.
+  ask the PE**, who asks the owner before the total would pass $25.00.
 - **A dropped extra** is recorded as "dropped: money" with the slack that dropped it; it does not
   fail CP10 (part 6), and its first graded run moves to CP11.
+- **A killed or cut-off run** counts at its cap in the walk (part 3.4).
 
 ## 6. What the report gives, and what a pass means
 
@@ -269,6 +335,8 @@ high ($6.88 here, not the full set's $8.50 there), and one run for `team-dry-run
 - **WARNs** (L1's and R5's +5%, format misses) are reported, do not stop, and go in the verdict.
 - **After a stop:** a fix is a new candidate. CP10 re-runs from L1 under the same plan and cap, and
   the spend carries over.
+- **Steps running beside a FAIL** are killed at once, recorded with what ran, and counted at their
+  caps (part 3.4).
 
 ## 8. Items for the PE: all five ruled (2026-11-27 17:45, as recommended)
 
@@ -302,9 +370,10 @@ high ($6.88 here, not the full set's $8.50 there), and one run for `team-dry-run
 | Unit | State | Commit |
 |---|---|---|
 | BU-11 (IMP-04 cases and controls) | landed | c662288 |
-| BU-13 (`team-dry-run`) | **not landed** (Worker D, after step R) | none: part (c) is input missing |
+| BU-13 (`team-dry-run`) | landed (seen in `git log` at 5af95f7) | ee2a7da |
 | BU-14 (the team hand-run setup, BU-22's setup) | landed | d2e6c2e |
 | BU-15 (the hand-run checklist) | landed | 5716279, d342f1d |
 | BU-22 (the hand run) | not started (after the freeze) | none |
 | BU-32 (`claude -p` prompts on stdin) | landed | d9fc500 |
-| Step R (v1.4.1 into this branch) | not done | waits for CP9 attempt 3 (`docs/PLAN.md` 17:24 entry) |
+| Step R (v1.4.1 into this branch) | done, after CP9 passed on a67afb1 | 5af95f7 |
+| CP9's follow-ups (P-1) and H-1 + F-H1-1 (part 1) | in progress (A and B, 2026-11-28) | SHAs at freeze |

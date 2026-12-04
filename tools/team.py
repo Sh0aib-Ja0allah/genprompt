@@ -1387,7 +1387,7 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
     waiting = waiting_lines(c, t_now, tz)
     today = today_of(t_now, tz)
     lines = []
-    guard = guard_off(c.home)
+    guard = team_guard_off(c)
     if guard:                                            # BU-42: the owner must see an off guard
         lines += [f"Guard: OFF ({guard})", ""]
     stops = stop_files(c.home, c.folder)
@@ -1439,6 +1439,19 @@ def guard_off(home: Path) -> str | None:
     return None
 
 
+def team_guard_off(c: "Ctx") -> str | None:
+    """guard_off, plus a third off state (BU-57): a running team (neither stopped nor paused) whose
+    Prompt Engineer's registration file is gone. run.sh then finds no registry and exits before the
+    guard, so a plain send passes. The reason says what is missing, never how to switch anything."""
+    why = guard_off(c.home)
+    st = c.st
+    nonce = (st.get("init") or {}).get("pe_nonce")
+    if why is None and nonce and not st["stopped"] and not st["paused"] \
+            and find_registration(c.home, nonce)[0] is None:
+        why = "no registration for this team's Prompt Engineer"
+    return why
+
+
 # --- status, queue, message, sent, report, verify, decide, handover, stop, sweep ----------------
 
 def expire_if_idle(c: "Ctx", t_now: float) -> list[tuple[str, str, dict]]:
@@ -1467,7 +1480,7 @@ def cmd_status(c: Ctx) -> int:
         quiet = last is not None and last.get("digest") == digest and c.st["last_tables"] is not None
         if quiet:
             lt = c.st["last_tables"]
-            guard = guard_off(c.home)
+            guard = team_guard_off(c)
             if guard:                                    # an off guard stays visible (BU-42, N-1)
                 say(f"Guard: OFF ({guard})")
             stops = stop_files(c.home, c.folder)

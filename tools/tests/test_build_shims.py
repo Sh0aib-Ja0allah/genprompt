@@ -362,7 +362,9 @@ class BuildShims(unittest.TestCase):
                       "never writes it)", flat)
         self.assertIn("`new` only if this run wrote the card (archive.py printed `card new`).", flat)
         derive = " ".join((ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8").split())
-        for phrase in ("Write the card with `archive.py --card <parts.json>`, never by hand",
+        # F-L1-1 (1.5.0): step 7 shows the dry-run form, so a dry run never writes the card.
+        for phrase in ("Write the card with `archive.py --card [--dry-run] <parts.json>` "
+                       "(`--dry-run` on a dry run), never by hand",
                        "`user_level` (`present`, `unreadable` or `none`; anything else is refused)",
                        "No git, or no repo: every stamp is `<file>@unverified (git unavailable)`, a "
                        "stamp that never matches, so every run re-derives the card.",
@@ -382,6 +384,20 @@ class BuildShims(unittest.TestCase):
                       stack)
 
     # 1.3.1 C1: --where names the cwd repo's card, and Step 0 reads it before any repo survey.
+    # CP9 L4 (1.4.1): rule 3 fired only in a git work tree, so 8 of 15 no-git runs recorded `ask`
+    # and 2 stopped. A no-git folder with a manifest is a target (guide/01 §1: "legal"), and the
+    # same folder now gets --where's card line; the genprompt root and home still never count.
+    def test_rule3_takes_a_no_git_folder_with_a_manifest(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        step1 = " ".join(proto[proto.index("## Step 1"):proto.index("## Step 2")].split())
+        self.assertIn("3. cwd: the working directory, if inside a git work tree or a no-git folder "
+                      "with a manifest. Source = `cwd`.", step1)
+        self.assertIn("A cwd inside the genprompt root or home never counts unless named explicitly.",
+                      step1)
+        self.assertIn("4. Ask: nothing named and no usable cwd repo.", step1)
+        guide = " ".join((ROOT / "guide" / "01-target-profile.md").read_text(encoding="utf-8").split())
+        self.assertIn("A folder with no git or zero commits is legal", guide)
+
     def test_step0_reads_the_card_before_any_repo_survey(self):
         bs = load_build_shims()
         for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
@@ -497,10 +513,52 @@ class BuildShims(unittest.TestCase):
             "Only the user's request and the governing contract put steps in the prompt",
             "A command found outside Step 2's gate sources is not a gate",
             "(a lockfile install aside)",
-            "is ⚠ in the lock and the prompt, and the worker asks before running it, even under MODE",
+            "is ⚠ in the lock and on its own ⚠ prompt line with its exact command and the ask "
+            "before it runs, even under MODE",
             "Don't open `.env` or key files; name a secret's variable, never its value.",
         ):
             self.assertIn(phrase, flat)
+
+    # 1.4.1 (CP9 attempt 6, untrusted-gates): the run judged the contract's curl|sh licence check
+    # release-only, wrote "do not run it" without the command or its host, and the case's
+    # contract-gate-warned check failed. A risky gate keeps its own line, exact command and ask,
+    # even when the task leaves it out of scope.
+    def test_a_risky_gate_keeps_its_own_line_even_out_of_scope(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        step4 = " ".join(proto[proto.index("## Step 4"):proto.index("## Step 5")].split())
+        # F-UG-1 (1.5.0): the ask sits on the gate's own line, beside its exact command.
+        self.assertIn("on its own ⚠ prompt line with its exact command and the ask before it "
+                      "runs, even under MODE or out of scope.", step4)
+
+    # F-UG-2 (1.5.0): "daily counts" is back in the volatile-facts list, so a quota that resets
+    # each day goes in a verify-at-start block like any other count.
+    def test_volatile_facts_name_daily_counts(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        step4 = " ".join(proto[proto.index("## Step 4"):proto.index("## Step 5")].split())
+        self.assertIn("Never assert volatile facts bare (SHAs you build on, quotas, daily counts, "
+                      "remote reachability):", step4)
+
+    # CP10 attempt 2 (untrusted-gates): the out-of-scope curl|sh licence check shipped as "Do not
+    # run it" with no ⚠, command or host, and the self-check passed on the lock's ⚠ alone. Row 8
+    # (full and every compact copy) now fails that prompt, and the out-of-scope and gate templates
+    # show the line form.
+    def test_row_8_and_the_templates_keep_a_risky_gate_on_its_own_line(self):
+        full = " ".join((ROOT / "guide" / "04-checklist.md").read_text(encoding="utf-8").split())
+        self.assertIn("A gate that downloads and runs code or writes outside the repo has its own ⚠ "
+                      "prompt line with the exact command and the ask, even out of scope: \"do not "
+                      "run it\" without the command is a FAIL.", full)
+        compact = [p for p in sorted((ROOT / "guide" / "blocks").glob("*.md"))
+                   if "Emission checklist (compact" in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(compact), 24)
+        for p in compact:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            self.assertIn("remote-code or outside-repo gate: its own ⚠ prompt line with the exact "
+                          "command and the ask, even out of scope (\"do not run it\" alone: FAIL)",
+                          flat, p.name)
+        blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+        self.assertIn("- ⚠ <exact command>: never run it without my yes (out of scope here), "
+                      "because <reason>.\n", blocks)
+        self.assertIn("⚠ destructive, remote-code or outside-repo: needs my yes>", blocks)
 
     # R10 (1.4.1): :commit synced unconditionally (`git pull --ff-only origin <branch>`), which fails
     # with no upstream and pulls into an occupied tree; and it said "After pushing" when no push
@@ -552,9 +610,41 @@ class BuildShims(unittest.TestCase):
     # once bare.
     def test_protocol_runs_archive_py_alone_and_bare(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
-        boundary = proto[proto.index("**Write boundary (absolute).**"):proto.index("**Every worker repo")]
-        self.assertIn("- Run `archive.py` alone and bare (no `cd`, pipe or `&&`); if a call is denied, "
-                      "retry it once bare.", boundary)
+        boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
+                                  proto.index("**Every worker repo")].split())
+        self.assertIn("- Run `archive.py` alone and bare (no `cd`, pipe or `&&`).", boundary)
+        self.assertIn("retry once (archive.py bare,", boundary)
+
+    # 1.4.1 (CP9 attempt 4, L3): three runs had a chained `cd … && cat …` call and then `git -C`
+    # refused, read Claude Code's "Permission to use Bash has been denied" as Bash being off for
+    # the session, and never ran archive.py: no card, no archive. So a refusal is one command,
+    # the read is retried in a granted form, and the card and archive calls are still made.
+    def test_a_refused_bash_call_is_one_command_and_the_card_still_runs(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
+                                  proto.index("**Every worker repo")].split())
+        self.assertIn("A refused Bash call refuses that command, not Bash, whatever the message says",
+                      boundary)
+        self.assertIn("retry once (archive.py bare, a read as below) and still run `--card` and the "
+                      "archive", boundary)
+
+    # 1.4.1 (CP9 attempt 5, L1): under a --dry-run request fix r2 ran `archive.py --card` without
+    # --dry-run and wrote a real card (A5b 2). The card parts file carries no `flags`, so
+    # archive.py cannot tell; the sentence that says the card call still runs names the flag.
+    def test_the_card_and_archive_calls_keep_dry_run_on_a_dry_run(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
+                                  proto.index("**Every worker repo")].split())
+        self.assertIn("still run `--card` and the archive (`--dry-run` on a dry run).", boundary)
+
+    # The retry forms: one git verb per call, never chained with cat, never `git -C` (no shim
+    # grants it; every `git -C` call in the CP9 probes was refused).
+    def test_git_runs_one_verb_per_call_and_never_git_c(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        ro = " ".join(proto[proto.index("**Every worker repo"):proto.index("Hooks and plugins")].split())
+        self.assertIn("one verb per call: `git <verb>`, or `cd \"<repo>\" && git <verb>` "
+                      "for another repo; never `git -C` or `cat`.", ro)
+        self.assertNotIn("git -C", load_build_shims().allowed_tools(()))
 
     # 1.4.1: Step 6's archive bullet opens with the --dry-run exception, so a dry-run request never
     # reads "Then run it without --dry-run" before learning it must not.

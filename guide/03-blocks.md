@@ -168,11 +168,13 @@ These need something only I can supply. Build to the boundary, label it, and lis
 Keep this list current, and do not let it silently shrink.
 ```
 
-Out-of-scope lines take the same reason clause, wherever a template writes them:
+Out-of-scope lines take the same reason clause, wherever a template writes them. An
+out-of-scope gate that downloads and runs code or writes outside the repo keeps its ⚠ line:
 
 ```text
 OUT OF SCOPE: do not start these, do not drift into them:
 - <item, by path>, because <reason: a later slice / another owner / a live session / the contract>.
+- ⚠ <exact command>: never run it without my yes (out of scope here), because <reason>.
 ```
 
 ### 4.14 Verification, DO/DON'T, DEFINITION OF DONE, REPORT
@@ -180,7 +182,7 @@ OUT OF SCOPE: do not start these, do not drift into them:
 ```text
 VERIFICATION: run before every commit. Never commit red.
     <literal gate 1>
-    <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, needs my yes>
+    <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, remote-code or outside-repo: needs my yes>
 Report the actual numbers, never just "passes". Baseline: <numbers>. Expected delta: <up | unchanged | down because …>.
 <environment facts the worker will hit: tools not on PATH, memory flags> (§11)
 

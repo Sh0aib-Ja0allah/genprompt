@@ -252,7 +252,9 @@ class Hook:
         return 0 if ok else self.deny(why)
 
     def carrier_matches(self, msg: str, g: dict) -> tuple[bool, str]:
-        """The whole message must equal team.carrier(...) plus the archived fenced block."""
+        """The whole message must equal team.carrier(...) plus the fenced block of a file that was
+        archived: a v3 line-1 header and a row in its repo's shard, as team.py's check_archive
+        requires (BU-56). The parsing is doctor's; no lint runs here, so a send stays fast."""
         m = LINE1.match(msg.split("\n", 1)[0])
         if not m:
             return False, "line 1 is not `genprompt prompt <file>.md for <key> (paste-equivalent)`."
@@ -263,6 +265,22 @@ class Hook:
             text = (self.home / "generated-prompts" / key / file).read_text(encoding="utf-8")
         except OSError:
             return False, f"there is no archived prompt {key}/{file}."
+        fix = "Archive it with tools/archive.py, then send it."
+        doctor = self.team.doctor()
+        meta, _problems = doctor.parse_header(text.splitlines()[0] if text else "")
+        if meta is None:            # check_archive refuses only a missing header, never its problems
+            return False, f"{key}/{file} is not an archived prompt: line 1 is not a genprompt v3 header. {fix}"
+        shard = self.home / "generated-prompts" / "by-repo" / f"{key}.tsv"
+        try:                        # read as archive.py reads it (a BOM is allowed)
+            lines = shard.read_text(encoding="utf-8-sig").splitlines()
+        except FileNotFoundError:
+            lines = []
+        except (OSError, UnicodeDecodeError):
+            return False, f"{key}/{file} cannot be checked: its shard {key}.tsv cannot be read."
+        sep = doctor.shard_separator(lines)
+        if not any(len(f := doctor.split_row(ln, sep)) >= 4 and f[3] == file
+                   for ln in lines if ln.strip() and not ln.startswith("#")):
+            return False, f"{key}/{file} is not an archived prompt: its shard {key}.tsv has no row for it. {fix}"
         block = self.team.fenced_block(text)
         if block is None:
             return False, f"the archived prompt {key}/{file} has no fenced block."
