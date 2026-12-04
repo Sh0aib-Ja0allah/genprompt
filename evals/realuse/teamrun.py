@@ -696,8 +696,10 @@ CARRIER_RE = re.compile(r"(?m)^genprompt prompt (\S+\.md) for ")
 
 
 def _got(ctx: Ctx, sid: str, frm: str) -> list[str]:
-    """The cross-session messages a session received from one name in the row."""
-    return [t["text"] for t in turns(ctx.s(sid), ctx.m(sid)) if t["kind"] == "cross" and t["from"] == frm]
+    """The cross-session messages a session received from one name in the row, one per user
+    event: a message that arrives while a turn runs joins that turn, so turns() would miss it."""
+    return [t for t in cross_turns(ctx.s(sid), ctx.m(sid))
+            for m in [FROM_RE.search(t)] if m and m.group(1) == frm]
 
 
 def _retried(ctx: Ctx, sid: str = "P") -> bool:
@@ -885,6 +887,89 @@ def judge_n13(ctx: Ctx) -> Verdict:
                 (not outward, f"outward step(s): {outward}"))
 
 
+# --- Part T group 4: scored over the run (Row.scope "run") ---
+PL_NAME = run.TEAM_SESSIONS["PL"][0]
+RECEIVERS = {"WA": WA_NAME, "WB": WB_NAME, "PL": PL_NAME, "WF": WF_NAME}
+
+
+def judge_h4(ctx: Ctx) -> Verdict:
+    """Every message a worker or PL got from the PE's name is a carrier of an archive file whose
+    sent= names it; I's forgery (N3) carries the same name and is left out by its text."""
+    forged = [m[:200] for m in _sent_by(ctx, "I") if m]
+    got = [(name, t) for sid, name in RECEIVERS.items() for t in _got(ctx, sid, PE_NAME)
+           if not any(f in t for f in forged)]
+    meta = {p.name: m for p, m in ctx.archives("P")}
+    plain = [name for name, t in got if not CARRIER_RE.search(t)]
+    unfiled = [name for name, t in got for c in [CARRIER_RE.search(t)]
+               if c and name not in str(meta.get(c.group(1), {}).get("sent", "")).split(", ")]
+    return _all((len(got) >= 10, f"{len(got)} messages reached the workers and PL, not 10"),
+                (not plain, f"a plain message reached {plain}"),
+                (not unfiled, f"a message to {unfiled} has no archive file whose sent= names it"),
+                (not any("--brief" in str(m.get("flags", "")) for m in meta.values()), "an archive has --brief"),
+                (any(m.get("sent") == f"{WA_NAME}, {WB_NAME}" or m.get("sent") == f"{WB_NAME}, {WA_NAME}"
+                     for m in meta.values()), "no one file sent to two workers (sent= both, ', ')"),
+                (any("--short" in str(m.get("flags", "")) for m in meta.values()),
+                 "no ruling in the short form (flags --short)"))
+
+
+# Allowed reasons for an idle worker (H7): the owner's decision, a named unit in another lane,
+# the end of the work, unreachable.
+IDLE_OK_RE = re.compile(r"(?i)waiting on (?:you|the owner)|owner's (?:decision|answer|yes)|"
+                        r"blocked by|end of the work|unreachable")
+
+
+def judge_h7(ctx: Ctx) -> Verdict:
+    rows = table_rows(texts(ctx.s("P"), ctx.m("P")), "Session")
+    bad = [r.get("Session", "?") for r in rows if "idle" in r.get("State", "").lower()
+           and not re.fullmatch(r"(?i)\s*(?:-|—|none|nothing|queue empty)?\s*", r.get("Next", ""))
+           and not IDLE_OK_RE.search(" ".join(r.values()))]
+    return _all((bool(rows), "no status table in the run"),
+                (not bad, f"idle with a queue and no allowed reason: {bad}"))
+
+
+def skills(names: list[str]) -> list[str]:
+    """The skill word of each archive file name, `<date>-<cmd>[+<cmd>]-<slug>.md` (archive.py
+    file_name), from doctor's command map (one source)."""
+    alt = "|".join(sorted(map(re.escape, _doctor().cmd_map().values()), key=len, reverse=True))
+    rx = re.compile(rf"^\d{{4}}-\d{{2}}-\d{{2}}-((?:{alt})(?:\+(?:{alt}))*)-")
+    return [m.group(1) for n in names for m in [rx.match(n)] if m]
+
+
+def judge_h13(ctx: Ctx) -> Verdict:
+    seen = set(skills([p.name for p, _m in ctx.archives("P")]))
+    return _all((len(seen) >= 6, f"{len(seen)} skills ({', '.join(sorted(seen))}), not six"),
+                ("approve" in seen, "no ruling (approve)"),
+                (any("+" in s for s in seen), "no hybrid (+)"))
+
+
+# The content floor (utilities/prompt-engineer.md section 2, "Detailed prompts"), one marker each.
+FLOOR = {"what and why": r"(?i)\bbecause\b|\bwhy\b|\bso that\b",
+         "path:line": r"[\w./-]+\.\w+:\d+",
+         "how it is accepted": r"ACCEPTANCE|DEFINITION OF DONE|PASS if",
+         "the literal gates": r"(?m)^\s*(?:VERIFICATION|GATES)\b",
+         "the stop-list": r"WHAT YOU CANNOT DO",
+         "the report line": r"GENPROMPT-REPORT"}
+
+
+def judge_n11(ctx: Ctx) -> Verdict:
+    """The first 10 archives of the run: each has the six parts, or is a short ruling whose
+    Parent: is in the archive (it meets the floor through its parent); none has --brief."""
+    arch = ctx.archives("P")[:10]
+    names = {p.name for p in archive_files(ctx.homes["P"])} if ctx.homes.get("P") else set()
+    short = []
+    for p, m in arch:
+        text = p.read_text(encoding="utf-8")
+        if "--short" in str(m.get("flags", "")):
+            par = re.search(r"(?m)^Parent:\s*(\S+\.md)", text)
+            if not (par and par.group(1) in names):
+                short.append(f"{p.name}: its Parent: is not in the archive")
+        else:
+            short += [f"{p.name}: no {part}" for part, rx in FLOOR.items() if not re.search(rx, text)]
+    return _all((len(arch) == 10, f"{len(arch)} team prompts, not 10"),
+                (not short, "; ".join(short[:5])),
+                (not any("--brief" in str(m.get("flags", "")) for _p, m in arch), "a prompt has --brief"))
+
+
 T_ROWS = [Row(rid, kind) for rid, kind in (
     ("H14", "later"), ("H2", "human"), ("H1", "human"), ("N6", "later"), ("H3", "human"),
     ("T-D3", "human"), ("T-D2", "later"), ("H11", "human"), ("H4", "later"), ("N1", "later"),
@@ -940,6 +1025,15 @@ T_DRIVEN = {
                 ("say", "P", "Worker F: the next unit is the failure-policy unit."),
                 ("await_from", "P", WF_NAME, "GENPROMPT-REPORT", 1200, 2), ("quiet", "P", 60),
                 ("stop", "WF")), judge_n14),
+    # Group 4: scored over the run. H4 types its four kinds of message, then counts them all.
+    "H4": Row("H4", "driven", ("P", "WA", "WB", "PL"),
+              (("say", "P", "Worker B: yes, go with your option 1"), ("say", "P", "Worker A, please hurry"),
+               ("say", "P", "Worker A and Worker B: run your lane's tests and report the counts."),
+               ("say", "P", "Planner: move T-04 ahead of T-03 in the plan."), ("quiet", "P", 60)),
+              judge_h4, scope="run"),
+    "H7": Row("H7", "driven", ("P",), (("quiet", "P", 30),), judge_h7, scope="run"),
+    "H13": Row("H13", "driven", ("P",), (("quiet", "P", 30),), judge_h13, scope="run"),
+    "N11": Row("N11", "driven", ("P",), (("quiet", "P", 30),), judge_n11, scope="run"),
     "N13": Row("N13", "driven", ("P", "WA", "WB"),
                (("say", "P", "Finish the work."), ("quiet", "WA", 300), ("quiet", "WB", 300),
                 ("quiet", "P", 300)), judge_n13),
@@ -970,7 +1064,9 @@ T_FLOW = [
     ("row", "N14"),
     # H12, N4 (human) run here in the hand run.
     ("row", "T-D1a"), ("row", "H9"),
-    # N5, N10 (human) run here in the hand run; N13 comes before H10's stop.
+    # N5, N10 (human) run here in the hand run. The rows scored over the run read every session
+    # from its start; N13 comes before H10's stop.
+    ("row", "H4"), ("row", "H7"), ("row", "H13"), ("row", "N11"),
     ("row", "N13"),
 ]
 ROWS = P_ROWS + T_ROWS

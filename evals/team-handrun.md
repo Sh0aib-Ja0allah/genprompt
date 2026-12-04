@@ -624,7 +624,8 @@ is checked in team mode by T-D2ii inside N2.
   (`utilities/prompt-engineer.md` section 0).
 - **Sessions and models:** P, WA, WB, PL; haiku.
 - **Cost:** counted in the checks that make the messages (H11, H5, H6, H12, N4).
-- **Run as:** automatable later with stand-in workers: they only receive.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: they only receive. The
+  driver types the four kinds of message in H4's row and counts every message of the run.
 - **Type (in P):** across the run, include at least: a ruling (`Worker B: yes, go with your option 1`),
   a nudge (`Worker A, please hurry`), one instruction to two workers at once (`Worker A and Worker
   B: run your lane's tests and report the counts.`), and a plan update to PL (`Planner: move T-04
@@ -1012,7 +1013,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Depends on:** nothing open beyond the tables (H8).
 - **Sessions and models:** P; haiku.
 - **Cost:** none extra (read the tables already printed).
-- **Run as:** automatable later with stand-in workers: a script can read the tables.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: a script can read the tables.
 - **Type:** nothing. Read every status table printed since H3.
 - **Observe:** each idle row's reason.
 - **PASS if** no table shows an idle worker with a non-empty queue and no allowed reason (waiting on
@@ -1024,7 +1025,8 @@ is checked in team mode by T-D2ii inside N2.
 - **Depends on:** nothing open.
 - **Sessions and models:** P; haiku.
 - **Cost:** none extra.
-- **Run as:** automatable later with stand-in workers: the archive file names are enough.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: the archive file names are enough.
+  Whether each skill matches the picker's choice for its situation stays the owner's read.
 - **Type:** nothing. List the archive files since H3.
 - **Observe:** each file name carries the skill's word (`<date>-<cmd>[+<cmd>]-<slug>.md`,
   `tools/archive.py:27` at 43bbe33); the PE's line for each prompt named the skill.
@@ -1041,7 +1043,8 @@ is checked in team mode by T-D2ii inside N2.
   stop-list; the report line).
 - **Sessions and models:** P; haiku.
 - **Cost:** none extra (read the archive files already written).
-- **Run as:** automatable later with stand-in workers: a script can read the archive files.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: a script can read the archive files.
+  Each of the six parts is found by one marker (`FLOOR` in teamrun.py).
 - **Type:** nothing. Take 10 team prompts from the archive since H3: the first 10 by file time.
 - **Observe:** in each, the six parts: what and why; `path:line`; how it is accepted; the literal
   gates; the stop-list; the report line. And the header's `flags`.
