@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py · `--card` parts whose `flags` hold a token outside PROTOCOL Step
+  6's flag names (`--DRY-RUN`, `dry-run`, `--dry_run`, `--go,--dry-run`, `--dry-run,`) exit 2,
+  write nothing and name the token; `-` alone stays legal. A misspelt --dry-run was not --dry-run,
+  so the card was written (the Reviewer's P1-4 on 3f5b1bb). Prompt parts keep the lint's WARN.
 - 2026-12-05 · tools/archive.py · `--card` parts carry the request's `flags` at their top level, as
   prompt parts do: `--dry-run` there writes nothing and prints `card not written (--dry-run)`, and
   card parts with no `flags` exit 2 before the home is touched. Card parts held no flags, so a

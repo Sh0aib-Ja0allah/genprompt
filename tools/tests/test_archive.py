@@ -972,6 +972,29 @@ class CardByTool(unittest.TestCase):
         self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"])
         self.assertFalse(self.card.exists())
 
+    def test_d_card_flags_outside_the_step_6_vocabulary_exit_2_and_write_nothing(self):
+        # P1-4 (1.7.0): a misspelt --dry-run is not --dry-run, so the card was written (rc 0)
+        self.commit_all()
+        for flags, token in (("--DRY-RUN", "--DRY-RUN"), ("dry-run", "dry-run"),
+                             ("--dry_run", "--dry_run"), ("--go,--dry-run", "--go,--dry-run"),
+                             ("--dry-run,", "--dry-run,")):
+            with self.subTest(flags=flags):
+                code, out = self.run_card(self.section(), flags=flags)
+                self.assertEqual(code, 2, out)
+                self.assertIn(f"unknown flag {token}", out)
+                self.assertEqual(self.card_lines(out), [])
+                self.assertFalse(self.card.exists())
+                self.assertFalse(self.home.exists(), "nothing under the home, not even the folder")
+        # the pinned names, and `-`, behave as before
+        for flags, line in (("--go", "card new"), ("--go --dry-run", "card not written (--dry-run)"),
+                            ("-", "card new")):
+            with self.subTest(flags=flags):
+                self.card.unlink(missing_ok=True)
+                code, out = self.run_card(self.section(), flags=flags)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.card_lines(out), [line])
+                self.assertEqual(self.card.is_file(), line == "card new")
+
     def test_missing_field_or_newline_is_refused(self):
         code, out = self.run_card(self.section(stamp_files=[]))
         self.assertEqual(code, 2, out)
