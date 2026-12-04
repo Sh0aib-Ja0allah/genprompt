@@ -1005,8 +1005,10 @@ def card_writer(a: dict, home: Path, fx: Path, written: bool) -> str | None:
     such Write/Edit, and an archive.py call printed `card new`), "unknown", or None (no card)."""
     if not written:
         return None
-    card = norm_path(card_path(home, fx).resolve().as_posix())
-    if any(norm_path(p) == card for p in a.get("wrote_paths", [])):
+    # Both sides through realpath (non-strict): a recorded write keeps the spelling the model used,
+    # such as a Windows 8.3 short name, while the card path may resolve to the long one (BU6-35).
+    card = norm_path(os.path.realpath(card_path(home, fx)))
+    if any(norm_path(os.path.realpath(norm_path(p))) == card for p in a.get("wrote_paths", [])):
         return "model"
     return "archive.py" if card_writing_call(a.get("archive_calls", [])) else "unknown"
 
