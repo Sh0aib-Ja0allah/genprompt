@@ -13,6 +13,10 @@ hook denies, before the call runs:
     starts `claude`;
   - (F-1) WebFetch and WebSearch: no row needs the web.
 It fails closed: input it cannot read is denied. Standard library only; no import of run.py.
+The shell rule is a pattern filter, not a sandbox (accepted residual, PE ruling 2026-12-04): a
+command that builds a path or a program name at runtime can pass it, so the defences are this
+hook, each session's --disallowedTools and teamrun.breach, and a paid run's first step must show
+a live hook deny.
 
     <python> standin_guard.py <work> <team>     reads one PreToolUse event (JSON) on stdin
 
