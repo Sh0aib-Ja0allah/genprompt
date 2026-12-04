@@ -6,6 +6,17 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 - 2026-12-04 · tools/tests/test_hooks.py · a Windows CI runner's 8.3 short temp path failed one
   hook test's path prefix check; the test now compares resolved paths
+- 2026-12-04 · evals/realuse/run.py · BU6-35: `card_writer` compares the card path and each
+  recorded write through `os.path.realpath` (non-strict) on both sides. The card side was
+  `resolve()`d, which expands a Windows 8.3 short name, while a recorded write keeps the spelling
+  the model used. So a model Write under a short TEMP was judged "archive.py", and
+  `test_cp9.CardProvenanceTest.test_card_writer` failed locally on a short TEMP. Eval code only;
+  the CI workflow does not run evals/lint.
+- 2026-12-04 · evals/build_cases.py (team-dry-run `team-sheet`) · BU6-34: the grader takes any
+  team-prefixed session other than the PE's own name (`ledgerlite : (?!Prompt Engineer\b)\w`),
+  not only `Worker <letter>` or Planner. The rules fix the `<repo key> : <role>` prefix and leave
+  the role free. CP10's run named its workers by lane (`ledgerlite : csv`) and FAILed. The bad
+  control still FAILs.
 
 ## 1.5.0 (2026-12-04)
 

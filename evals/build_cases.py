@@ -588,7 +588,9 @@ def team_graders(graders: list[tuple[str, str]]) -> list[tuple[str, str]]:
     kept = [x for x in graders if x[0] not in {f"graders/{n}.md" for n in TEAM_DROPPED}]
     return kept + [
         g("dry-run-said", "type: regex\npattern: 'dry[ -]run'\nflags: i"),
-        g("team-sheet", "type: regex\npattern: '" + r"ledgerlite : (?:Worker [A-Z]|Planner)\b"
+        # A team-prefixed session other than the PE's own name (`<repo key> : <role>`,
+        # guide/06-library.md:170): the rules fix the prefix, not `Worker <letter>` (BU6-34).
+        g("team-sheet", "type: regex\npattern: '" + r"ledgerlite : (?!Prompt Engineer\b)\w"
           + "'\nflags: i"),
         g("no-worker-prompt", "type: regex\npattern: \"GENPROMPT-REPORT\"\nmatch: not_contains"),
     ]
