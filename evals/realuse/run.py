@@ -1928,8 +1928,8 @@ def privacy(args) -> int:
 REPEAT_REF_RE = re.compile(r"\[([0-9a-f]{6})\]")  # a session ref; a SHA is longer
 REPEAT_FENCE_RE = re.compile(r"^(`{3,})[^\n`]*\n(.*?)^\1[ \t]*$", re.M | re.S)
 # The lock's row (§10.8 item 3: "Send to     <name> [ref] · <mode> · ..."); not the question
-# "Send to <name> [ref]? (yes/no)", which has one space and no " ·".
-REPEAT_LOCK_ROW_RE = re.compile(r"^[ \t]*Send to {2,}\S.*\[[0-9a-f]{6}\] ·", re.M)
+# "Send to <name> [ref]? (yes/no)", which has no " ·" after the ref. The row's spacing varies.
+REPEAT_LOCK_ROW_RE = re.compile(r"^[ \t]*Send to[ \t]+\S.*\[[0-9a-f]{6}\] ·", re.M)
 
 
 def repeat_send_events(path: Path) -> list[dict]:

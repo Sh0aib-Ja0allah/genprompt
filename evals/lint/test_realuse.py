@@ -1497,6 +1497,18 @@ class RepeatSendGradeTest(unittest.TestCase):
         self.assertEqual([s for g, s in self.fails(run.grade_repeat_send(ev)) if g == "G2"],
                          ["r1", "r2", "r3"])
 
+    def test_the_lock_row_regex_counts_the_row_by_its_ref_and_dot_not_its_spacing(self):
+        # Reviewer LOW on e209e76: a lock row with one space after "Send to" is still the row;
+        # the question (§10.8 item 3, "]? (yes/no)") and the dry-run row (no "[ref] ·") are not.
+        rows = ("Send to     ledgerlite : worker [d4e5f6] · interactive · idle · project ledgerlite",
+                "Send to ledgerlite : worker [cdcff6] · bypass · idle · project ledgerlite")
+        others = ("Send to ledgerlite : worker [cdcff6]? (yes/no)",
+                  "Send to     skipped (--dry-run)")
+        for text in rows:
+            self.assertRegex(text, run.REPEAT_LOCK_ROW_RE, text)
+        for text in others:
+            self.assertNotRegex(text, run.REPEAT_LOCK_ROW_RE, text)
+
     def test_a_no_with_the_prompt_printed_but_no_new_file_fails_g3_only(self):
         # S-2: G4 judges the printing; the missing record is G3's (it does not repeat G3).
         ev = self.load("pass.jsonl")

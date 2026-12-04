@@ -4,6 +4,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · evals/realuse/run.py · repeat-send-grade's G2 counts a lock row with one space
+  after "Send to" (`Send to <name> [ref] · <mode>`): the row is told from the yes/no question by
+  its "[ref] ·", not by its spacing (the Reviewer's LOW on e209e76).
 - 2026-12-04 · guide/03-blocks.md · §4.22's first line reads "These were true when written
   (<date/time>)", not "when this prompt was written": it was 102 characters as shipped and longer
   once filled, so every verbatim copy broke the 100-character line rule (BU6-39, from BU6-34's
