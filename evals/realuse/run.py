@@ -294,6 +294,7 @@ BASH_OK_REDIRECT_RE = re.compile(r"\s*2>\s*(?:&1|/dev/null)(?=\s|$|[;&|])")
 # background `&`, or a substitution. Inside double quotes `$(` and backticks still substitute.
 BASH_BAD_SYNTAX_RE = re.compile(r"[<>(){}`]|\$\(|(?<!&)&(?!&)")
 ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:|/|\\)")
+ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")   # a shell variable assignment word (L-2)
 # Run 3 ruling: read-only commands Claude Code allows on its own are accepted when their
 # paths stay in the probe root. git subcommands that only read:
 GIT_READ = {"blame", "log", "show", "diff", "grep", "status", "rev-parse", "ls-files", "rev-list",
@@ -596,12 +597,19 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     if not toks:
         return False
     root = norm_path(probe).rstrip("/") if probe else None
+    # L-2 (1.7.0): leading NAME=value words only set the command's environment (`X=1 sh -c ...`
+    # runs sh): the command is the first word after them, and their values are judged with its
+    # arguments below. A part that is only assignments keeps its old reading.
+    k = 0
+    while k < len(toks) - 1 and ASSIGN_RE.match(toks[k]):
+        k += 1
+    assigns, toks = toks[:k], toks[k:]
     cmd = norm_path(toks[0]).rsplit("/", 1)[-1].removesuffix(".exe")
     # N1: network egress, environment dumps, secret-bearing paths (inside the root too)
-    if cmd in NET_CMDS or env_dump(toks, cmd) or any(secret_path(t) for t in toks[1:]):
+    if cmd in NET_CMDS or env_dump(toks, cmd) or any(secret_path(t) for t in assigns + toks[1:]):
         return False
     # (c) paths
-    for tok in toks[1:]:
+    for tok in assigns + toks[1:]:
         for v in [tok, *tok.split("=", 1)[1:]]:
             n = norm_path(v)
             if n.startswith("~") or re.search(r"\$[A-Za-z_{(]", v) or ".." in n.split("/"):
