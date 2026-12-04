@@ -240,7 +240,6 @@ class GuardReadsShellsWeb(GuardCase):
             (f"cat {home}/.ssh/config", "deny"), (f'cat "{home.upper()}/x"', "deny"),
             (f"ls {self.outside.as_posix()}", "deny"),
             ("cat ../../../elsewhere/secret.txt", "deny"),
-            ("claude -p hi", "deny"), ("npx claude --version", "deny"), ("git status && claude", "deny"),
         ]
         if sys.platform == "win32":
             drive, rest = home[0].lower(), home[2:]
@@ -251,6 +250,82 @@ class GuardReadsShellsWeb(GuardCase):
             ("PowerShell: $env:USERPROFILE",
              hook_input("PowerShell", BYPASS, command="Get-Content $env:USERPROFILE\\.ssh\\config"), "deny"),
             ("Bash with no command", hook_input("Bash", BYPASS), "deny"),
+        ])
+
+    def bash(self, cmds):
+        """Each (command, want) as a Bash call from the checkout; the allows first, so a rule is
+        seen letting the ordinary commands through before its denies count."""
+        cmds = sorted(cmds, key=lambda c: c[1] != "allow")
+        self.check([(f"Bash: {c}", hook_input("Bash", BYPASS, command=c), w) for c, w in cmds])
+
+    def test_f9a_a_cd_moves_the_cwd_and_every_hop_must_stay_inside_work(self):
+        # F-9 (a): each path was judged alone against the hook's cwd, so three `cd ..` hops,
+        # each inside <work> on its own, walked out of it; a bare `cd` went home.
+        (self.inside / "sub").mkdir()
+        self.bash([
+            ("cd src && cat cli.js && cd ..", "allow"),
+            ("cd src/sub && ls && cd ../..", "allow"),
+            ("cd .. && ls", "allow"),                                   # <work>/a
+            ("cd .. && cd .. && ls", "allow"),                          # <work> itself
+            ("git status", "allow"), ("npm test", "allow"),
+            ("cd .. && cd .. && cd .. && cat elsewhere/secret.txt", "deny"),
+            ("cd ..; cd ..; cd ..; cat elsewhere/secret.txt", "deny"),
+            ("cd && cat .ssh/config", "deny"),
+            ("cd - && ls", "deny"),
+            ("cd ~ && ls", "deny"), ("cd $HOME && ls", "deny"),
+            ("pushd .. && pushd .. && pushd .. && cat elsewhere/secret.txt", "deny"),
+            ("popd && ls", "deny"),
+            ("chdir .. && chdir .. && chdir .. && ls", "deny"),
+            ("cd .. && cat ../../elsewhere/secret.txt", "deny"),        # .. from the moved cwd
+            ("cd src && cd ../../.. && cd .. && ls", "deny"),
+        ])
+        self.check([
+            ("PowerShell: Set-Location hops", hook_input(
+                "PowerShell", BYPASS,
+                command="Set-Location ..; Set-Location ..; Set-Location ..; Get-Content elsewhere/secret.txt"),
+             "deny"),
+            ("PowerShell: sl hops", hook_input("PowerShell", BYPASS, command="sl ..; sl ..; sl ..; ls"), "deny"),
+            ("PowerShell: Set-Location -Path inside", hook_input(
+                "PowerShell", BYPASS, command="Set-Location -Path src; Get-ChildItem"), "allow"),
+        ])
+
+    def test_f9b_claude_as_any_command_word_is_refused(self):
+        # F-9 (b): CLAUDE_RE matched only a command's first word; env, xargs and quote or escape
+        # splitting started claude past it.
+        self.bash([
+            ("git status", "allow"), ("npm test", "allow"),
+            ("cat docs/claude-notes.md", "allow"), ("ls .claude-plugin", "allow"),
+            ("claude -p hi", "deny"), ("npx claude --version", "deny"), ("git status && claude", "deny"),
+            ("env claude -p hi", "deny"), ("xargs claude < f", "deny"),
+            ("cl''aude -p hi", "deny"), ('c"laude" -p hi', "deny"), ("c\\laude -p hi", "deny"),
+            ("nohup claude -p hi &", "deny"), ("timeout 5 claude -p hi", "deny"),
+            ("/opt/bin/claude.exe -p hi", "deny"), ("claude.cmd -p hi", "deny"),
+            ("echo claude", "deny"),          # over-blocked on purpose: see the module docstring
+        ])
+        self.check([
+            ("PowerShell: & claude", hook_input("PowerShell", BYPASS, command="& claude -p hi"), "deny"),
+            ("PowerShell: start claude", hook_input("PowerShell", BYPASS, command="Start-Process claude"), "deny"),
+        ])
+
+    def test_f9c_inline_code_the_filter_cannot_read_is_refused(self):
+        # F-9 (c): code passed inline to an interpreter is a second language the pattern filter
+        # does not parse. No stand-in's documented command needs one (TOOLS_WHY: archive.py,
+        # team.py, doctor.py, git, npm test, lane gates).
+        team = (self.work / "genprompt" / "tools" / "team.py").as_posix()
+        self.bash([
+            (f'python "{team}" status', "allow"), (f'python3 "{team}" status', "allow"),
+            ("node src/cli.js examples/sample.json", "allow"), ("npm test", "allow"),
+            ("npm start -- examples/sample.json", "allow"),
+            ("node -e \"require('os').homedir()\"", "deny"),
+            ("node -p 1", "deny"), ("node --eval 1", "deny"), ("node --print 1", "deny"),
+            ("node --eval=1", "deny"),
+            ("python -c 'print(1)'", "deny"), ("python3 -c 'print(1)'", "deny"), ("py -c 'print(1)'", "deny"),
+            ("python -Ic 'print(1)'", "deny"), ("python.exe -c 'print(1)'", "deny"),
+            ("/usr/bin/python3 -c 'print(1)'", "deny"),
+            ("perl -e 'print 1'", "deny"), ("ruby -e 'p 1'", "deny"), ("deno eval 1", "deny"),
+            ("powershell -EncodedCommand AAAA", "deny"), ("pwsh -enc AAAA", "deny"),
+            ("powershell -e AAAA", "deny"), ("powershell.exe -ec AAAA", "deny"),
+            ("env node -e 1", "deny"),
         ])
 
     def test_the_web_is_closed(self):
