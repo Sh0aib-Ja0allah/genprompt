@@ -268,12 +268,12 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 12 | Git posture explicit, matching the contract (read-only: "no git writes", verbs listed) |
 | 13 | Stop-list of what must not be faked, each with what it blocks and what unblocks it |
 | 14 | Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled), then base..HEAD commits; negative confirmations; `git status` reconciled |
-| 15 | A terminal imperative |
-| 16 | Exactly one fenced block (4 backticks if nested); every `<…>` filled, `[generator: …]` stripped, worker variables `{…}` |
+| 15 | Tool row: copy archive.py's verdict |
+| 16 | Tool row: copy archive.py's verdict |
 | 17 | Doc paths follow §2.7, or chat-only with the reason; nothing renamed or renumbered |
 | 18 | Follows/amends/reviews in the header; prior work confirmed landed, partial said |
 | 19 | Every number labelled `verified by artifact` or `reported, not confirmed`; nothing run |
 | 20 | No leaked example specifics; volatile facts in §4.22; no attribution or finality claim; occupancy checked |
-| 21 | Length within budget (§4.21), lines ≤ 100 (lone unbreakable token excepted), or why |
-| 22 | Archived by `archive.py`, result cited; `--dry-run`: N/A + lint result, no card; no python: FAIL |
+| 21 | Tool row: copy archive.py's verdict, or say why it ships |
+| 22 | Tool row: copy archive.py's verdict; no python: FAIL |
 | 23 | Every TRAP, locked decision, stop-list and out-of-scope item has a "because" reason |
