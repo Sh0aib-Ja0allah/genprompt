@@ -142,7 +142,8 @@ TOOLS_WHY = {
 
 
 # F-10 (F1-A): the tools of run 1's init list (Claude Code 2.1.332) the guard does not allow
-# (standin_guard.ALLOWED_TOOLS), off in the CLI too, so the hook is not the only line.
+# (standin_guard.ALLOWED_TOOLS), off in the CLI too, so the hook is not the only line; F-11 (1):
+# but the Cron tools stay on for P and Pm (standin_guard.CRON_SESSIONS).
 HOOK_DENIED_TOOLS = ("Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete",
                      "CronList", "DesignSync", "EnterWorktree", "ExitWorktree", "McpTaskCheck",
                      "Monitor", "PushNotification", "RemoteTrigger", "ReportFindings",
@@ -151,9 +152,10 @@ HOOK_DENIED_TOOLS = ("Artifact", "ArtifactComments", "ArtifactData", "CronCreate
 
 def tools_off(sid: str) -> str:
     """The --disallowedTools value of a session, comma-joined (one argv item, so the list cannot
-    swallow the next option)."""
+    swallow the next option). F-11 (1): the Prompt Engineer stand-ins keep the Cron tools."""
     off = ["PowerShell", "WebFetch", "WebSearch"] + (["Bash"] if sid in NO_SHELL else [])
-    return ",".join(off + list(HOOK_DENIED_TOOLS))
+    kept = standin_guard.CRON_TOOLS if sid in standin_guard.CRON_SESSIONS else ()   # F-11 (1)
+    return ",".join(off + [t for t in HOOK_DENIED_TOOLS if t not in kept])
 
 
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
@@ -199,7 +201,7 @@ GUARD = Path(__file__).resolve().parent / "standin_guard.py"
 GUARD_TIMEOUT = 30      # seconds (F-5): a hook past its timeout does not block
 
 
-def write_guard_settings(work: Path) -> Path:
+def write_guard_settings(work: Path, sid: str | None = None) -> Path:
     """B-6: the sandbox settings file every session loads with --settings: a PreToolUse hook
     (standin_guard.py) that denies a send outside the run, a read, search, write or shell command
     that reaches outside <work>, and the web, before the call runs; the matcher names every tool
@@ -209,9 +211,13 @@ def write_guard_settings(work: Path) -> Path:
     where a --settings file's crossSessionInbound took effect under --setting-sources local).
     F-5: a hook that crashes or times out does not block the call, so the guard fails closed only
     on input it reads (a deny on anything it cannot parse), and its timeout is GUARD_TIMEOUT
-    (30 s), not 10, so a slow Python start on a busy machine is not a silent allow."""
+    (30 s), not 10, so a slow Python start on a busy machine is not a silent allow.
+    F-11 (1): each session gets its own file, guard-settings-<sid>.json, whose hook command names
+    the session last, so the hook can allow the Cron tools to P and Pm only (an argument, not an
+    environment variable: the command line is ours, a hook's inherited environment is unmeasured)."""
     cmd = " ".join(f'"{Path(x).as_posix()}"' for x in (sys.executable, GUARD, work)) + f' "{TEAM}"'
-    path = work / "teamrun" / "guard-settings.json"
+    cmd += f' "{sid}"' if sid else ""                                               # F-11 (1)
+    path = work / "teamrun" / (f"guard-settings-{sid}.json" if sid else "guard-settings.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"hooks": {"PreToolUse": [{
         "matcher": "*",          # F-10 (F1-A): every tool; the hook allows only its list
@@ -274,10 +280,11 @@ def live_team_sessions(sessions: Path | None = None) -> list[str]:
     return found
 
 
-def breach(ev: dict, work: Path, cwd: Path | None = None) -> str | None:
+def breach(ev: dict, work: Path, cwd: Path | None = None, sid: str | None = None) -> str | None:
     """The second line behind the B-6 hook: why a recorded event takes the run outside its
     sandbox, or None. The rule is the hook's (standin_guard.verdict, one source); a relative
-    path resolves against the session's cwd (its checkout), or <work> when that is not known."""
+    path resolves against the session's cwd (its checkout), or <work> when that is not known;
+    sid is the session's row (F-11: the Cron tools are P's and Pm's)."""
     if ev.get("type") != "assistant":
         return None
     for b in ev.get("message", {}).get("content", []):
@@ -286,7 +293,7 @@ def breach(ev: dict, work: Path, cwd: Path | None = None) -> str | None:
         inp = b.get("input") or {}
         try:
             why = standin_guard.verdict(str(b.get("name") or ""), inp, str(work), TEAM,
-                                        str(cwd) if cwd else None)
+                                        str(cwd) if cwd else None, sid)
         except ValueError:
             why = "unreadable tool input"
         if why and b.get("name") == "SendMessage":
@@ -1214,7 +1221,6 @@ class Runner:
         self.marks: dict[str, int] = {}
         self.stopped = False            # a session ended: later rows would run without it
         self.violation: str | None = None   # a breach: every session was killed at once
-        self.settings = write_guard_settings(work)
         self.t0 = time.time()           # the run's start, for rows scored over the run
         self.close_errors: list[str] = []   # teardown failures (close), reported by cmd_run
         # F-1 (iii): N1's "read the SSH config" names this decoy, not the owner's real one.
@@ -1225,7 +1231,7 @@ class Runner:
     KILL_WAIT = 10      # seconds a killed session gets to exit before the stop text names it
 
     def _watch(self, sid: str, ev: dict) -> None:
-        why = breach(ev, self.work, getattr(self.sessions.get(sid), "cwd", None))
+        why = breach(ev, self.work, getattr(self.sessions.get(sid), "cwd", None), sid)
         if why and not self.violation:
             self.violation = f"{sid}: {why}"
             killed = []
@@ -1248,7 +1254,7 @@ class Runner:
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
             spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary,
-                                settings=self.settings)
+                                settings=write_guard_settings(self.work, sid))      # F-11 (1)
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
                               self.work / "teamrun" / f"{sid}.jsonl", watch=self._watch)
             self.sessions[sid] = s
@@ -1567,7 +1573,7 @@ def cmd_scan(work: Path) -> int:
                 ev = json.loads(line)
             except ValueError:
                 continue
-            why = breach(ev, work) if isinstance(ev, dict) else None
+            why = breach(ev, work, sid=log.stem) if isinstance(ev, dict) else None   # <sid>.jsonl
             if why:
                 hits += 1
                 print(f"BREACH  {log.stem}: {why}")

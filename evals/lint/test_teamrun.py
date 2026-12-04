@@ -181,8 +181,10 @@ class SessionSpec(unittest.TestCase):
             with self.subTest(sid=sid):
                 a = self.spec(sid)["argv"]
                 off = set(a[a.index("--disallowedTools") + 1].split(","))
+                # F-11 (1), changed on purpose: P and Pm keep the Cron tools.
+                cron = {"CronCreate", "CronList", "CronDelete"} if sid in ("P", "Pm") else set()
                 want = ({"PowerShell", "WebFetch", "WebSearch"} | ({"Bash"} if sid in teamrun.NO_SHELL else set())
-                        | TOOLS_OFF_F10)
+                        | TOOLS_OFF_F10) - cron
                 self.assertEqual(off, want)
                 self.assertIn(sid, teamrun.TOOLS_WHY)
         self.assertEqual(set(teamrun.NO_SHELL), {"S", "SX", "O", "X2", "XA", "U"})
@@ -192,6 +194,39 @@ class SessionSpec(unittest.TestCase):
                                          "ExitWorktree", "McpTaskCheck", "Monitor", "PushNotification",
                                          "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "Task",
                                          "Workflow"})
+
+    def test_f11_1_only_the_prompt_engineer_stand_ins_keep_the_cron_tools(self):
+        # F-11 (1), PE ruling: P and Pm run the check-in job and the owner timer (row H8); every
+        # other session has all three off in its CLI, and its own settings file names it to the hook.
+        cron = {"CronCreate", "CronList", "CronDelete"}
+        for sid in run.TEAM_SESSIONS:
+            with self.subTest(sid=sid):
+                a = self.spec(sid)["argv"]
+                off = set(a[a.index("--disallowedTools") + 1].split(","))
+                if sid in ("P", "Pm"):
+                    self.assertFalse(off & cron)
+                else:
+                    self.assertLessEqual(cron, off)
+                    self.assertIn("Monitor", off)
+
+    def test_f11_1_the_runner_gives_each_session_its_own_guard_settings(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, {"P": 0.1, "WA": 0.1},
+                                    [sys.executable, str(work / "fake_claude.py")])
+            try:
+                for sid in ("P", "WA"):
+                    a = list(runner.session(sid).proc.args)
+                    cmd = json.loads(Path(a[a.index("--settings") + 1]).read_text(encoding="utf-8"))[
+                        "hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+                    self.assertTrue(cmd.endswith(f' "{sid}"'), cmd)
+            finally:
+                runner.close()
 
     def test_a_session_is_long_lived_stream_json_with_a_hard_cap(self):
         a = self.spec("W0")["argv"]

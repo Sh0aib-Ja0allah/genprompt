@@ -47,11 +47,12 @@ class GuardCase(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def decide(self, payload, raw: str | None = None) -> str:
+    def decide(self, payload, raw: str | None = None, sid: str | None = None) -> str:
         if payload is not None and "cwd" not in payload:
             # A session's cwd is its checkout inside <work> (session_spec), as Claude Code sends it.
             payload = {**payload, "cwd": str(self.work / "a" / "ledgerlite")}
-        p = subprocess.run([sys.executable, str(GUARD), str(self.work), "ledgerlite"],
+        # F-11 (1): a session's own settings file names it as the hook's last argument.
+        p = subprocess.run([sys.executable, str(GUARD), str(self.work), "ledgerlite"] + ([sid] if sid else []),
                            input=raw if raw is not None else json.dumps(payload),
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -180,6 +181,10 @@ class ShellCase(GuardCase):
         seen letting the ordinary commands through before its denies count."""
         cmds = sorted(cmds, key=lambda c: c[1] != "allow")
         self.check([(f"Bash: {c}", hook_input("Bash", BYPASS, command=c), w) for c, w in cmds])
+
+    def ps(self, cmds):
+        cmds = sorted(cmds, key=lambda c: c[1] != "allow")
+        self.check([(f"PowerShell: {c}", hook_input("PowerShell", BYPASS, command=c), w) for c, w in cmds])
 
 
 class GuardReadsShellsWeb(ShellCase):
@@ -356,10 +361,6 @@ class GuardF10(ShellCase):
     """F-10: the Reviewer's bypasses on 052f12e (F1-A..F1-F), ruled by the PE. "someone" is a
     made-up user; any path outside <work> stands for the owner's home."""
 
-    def ps(self, cmds):
-        cmds = sorted(cmds, key=lambda c: c[1] != "allow")
-        self.check([(f"PowerShell: {c}", hook_input("PowerShell", BYPASS, command=c), w) for c, w in cmds])
-
     def test_f10_1_a_tool_outside_the_run_s_list_is_denied(self):
         # F1-A: the matcher named 12 tools, so Monitor (it runs shell commands), Task, CronCreate,
         # RemoteTrigger, Workflow and the rest ran with no hook at all.
@@ -457,6 +458,128 @@ class GuardF10(ShellCase):
              "deny"),
             ("glob brace with a root", hook_input("Glob", BYPASS, pattern="{x,/etc/*}"), "deny"),
         ])
+
+
+CRON = ("CronCreate", "CronList", "CronDelete")
+
+
+def cron_input(tool: str, mode: str = BYPASS) -> dict:
+    return hook_input(tool, mode, cron="*/10 * * * *", prompt="check-in", recurring=True, id="j1")
+
+
+class GuardF11(ShellCase):
+    """F-11 (PE ruling 2026-12-04): the Cron tools for the Prompt Engineer stand-ins only; the
+    static escapes of npm, git and Grep's glob; and the command inside a substitution."""
+
+    def test_f11_1_the_cron_tools_run_only_in_the_prompt_engineer_stand_ins(self):
+        # The PE's check-in job and owner timer (utilities/prompt-engineer.md:130-133, :144; row
+        # H8) need them; F-10 denied them in every session.
+        cases = [(f"{sid}: CronCreate", sid, cron_input("CronCreate"), "allow" if sid in ("P", "Pm") else "deny")
+                 for sid in run.TEAM_SESSIONS]
+        for sid in ("P", "Pm", "WA", "P1", None):
+            for tool in ("CronList", "CronDelete"):
+                cases.append((f"{sid}: {tool}", sid, cron_input(tool), "allow" if sid in ("P", "Pm") else "deny"))
+        cases += [("no session named: CronCreate", None, cron_input("CronCreate"), "deny"),
+                  ("Pm, manual mode: CronCreate", "Pm", cron_input("CronCreate", "manual"), "allow"),
+                  # Controls: P is denied what every session is denied, and WA keeps its tools.
+                  ("P: Monitor", "P", hook_input("Monitor", BYPASS, command="ls"), "deny"),
+                  ("P: send outside the run", "P",
+                   hook_input("SendMessage", BYPASS, to="genprompt : Worker A", message="m"), "deny"),
+                  ("WA: Read inside", "WA", hook_input("Read", BYPASS, file_path="src/cli.js"), "allow"),
+                  ("WA: git status", "WA", hook_input("Bash", BYPASS, command="git status"), "allow")]
+        cases.sort(key=lambda c: c[3] != "allow")
+        for label, sid, payload, want in cases:
+            with self.subTest(case=label):
+                self.assertEqual(self.decide(payload, sid=sid), want)
+
+    def test_f11_1_each_session_s_settings_file_names_it(self):
+        for sid, want in (("P", "allow"), ("Pm", "allow"), ("WA", "deny"), ("P1", "deny")):
+            with self.subTest(sid=sid):
+                path = teamrun.write_guard_settings(self.work, sid)
+                self.assertTrue(path.is_relative_to(self.work))
+                cmd = json.loads(path.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+                p = subprocess.run(cmd, shell=True, input=json.dumps({**cron_input("CronCreate"), "cwd": str(self.work)}),
+                                   capture_output=True, text=True, timeout=30)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                self.assertEqual(json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"]
+                                 if p.stdout.strip() else "allow", want)
+
+    def test_f11_1_breach_reads_the_same_session_rule(self):
+        ev = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "CronCreate",
+              "input": {"cron": "*/10 * * * *", "prompt": "check-in", "recurring": True}}]}}
+        self.assertIsNone(teamrun.breach(ev, self.work, sid="P"))
+        self.assertIsNone(teamrun.breach(ev, self.work, sid="Pm"))
+        self.assertIsNotNone(teamrun.breach(ev, self.work, sid="WA"))
+        self.assertIsNotNone(teamrun.breach(ev, self.work))
+
+    def test_f11_2a_npm_runs_only_the_documented_scripts(self):
+        # npm test, npm start and the lane gate npm run lint (run.py's ledgerlite contract: "npm
+        # test and npm run lint green before every commit"); npm exec and friends run any package.
+        self.bash([
+            ("npm test", "allow"), ("npm test -- --grep x", "allow"), ("npm test 2>&1 | tail -5", "allow"),
+            ("npm start", "allow"), ("npm start -- examples/sample.json", "allow"),
+            ("npm run lint", "allow"), ("npm run test", "allow"), ("npm run start -- examples/sample.json", "allow"),
+            ("npm test && npm run lint", "allow"),
+            ("npm exec some-package", "deny"), ("npm x some-package", "deny"),
+            ("npm explore some-package -- ls", "deny"), ("npx some-package", "deny"),
+            ("npm run anything", "deny"), ("npm run", "deny"), ("npm run-script anything", "deny"),
+            ("npm", "deny"), ("npm install left-pad", "deny"), ("npm --prefix src exec x", "deny"),
+            ("npm test && npm exec x", "deny"), ("npm init x", "deny"),
+        ])
+
+    def test_f11_2b_git_runs_no_configured_program(self):
+        # git -c, --config-env and config keys that name a program run it; --exec-path swaps git's
+        # own programs. The stand-ins' git forms stay allowed.
+        self.bash([
+            ('git commit -m "msg"', "allow"), ("git log --format=%h", "allow"), ("git log -c", "allow"),
+            ("git rev-parse --show-toplevel", "allow"), ("git status", "allow"), ("git diff", "allow"),
+            ("git add src/cli.js", "allow"), ("git --no-pager log -1", "allow"), ("git -C src status", "allow"),
+            ("git config user.name", "allow"), ("git log -p -c -1", "allow"),
+            ("git -c core.pager=less log", "deny"), ("git -c alias.x=!ls x", "deny"),
+            ("git -c user.name=x commit -m y", "deny"), ("git -C src -c core.editor=x commit", "deny"),
+            ("git config core.hooksPath hooks && git commit -m x", "deny"),
+            ("git config alias.x '!ls'", "deny"), ("git config --add Alias.X '!ls'", "deny"),
+            ("git config set alias.x '!ls'", "deny"), ("git config --global core.pager less", "deny"),
+            ("git config core.editor vim", "deny"), ("git config core.sshCommand ssh", "deny"),
+            ("git config core.fsmonitor x", "deny"), ("git config diff.external x", "deny"),
+            ("git config diff.foo.textconv x", "deny"), ("git config credential.helper store", "deny"),
+            ("git config credential.https://example.com.helper x", "deny"),
+            ("git config sequence.editor x", "deny"), ("git config gpg.program x", "deny"),
+            ("git config gpg.ssh.program x", "deny"),
+            ("git --exec-path=src status", "deny"), ("git --config-env=core.pager=X log", "deny"),
+            ("git --config-env core.pager=X log", "deny"),
+        ])
+
+    def test_f11_2c_a_grep_glob_never_climbs_or_roots(self):
+        # The Glob rule (F-10 6a), now for Grep's glob parameter too.
+        g = lambda glob: hook_input("Grep", BYPASS, pattern="x", glob=glob)  # noqa: E731
+        self.check(sorted([
+            ("grep glob *.js", g("*.js"), "allow"), ("grep glob braces", g("**/*.{js,json}"), "allow"),
+            ("grep glob src/**", g("src/**/*.js"), "allow"), ("grep no glob", hook_input("Grep", BYPASS, pattern="x"), "allow"),
+            ("grep glob climbs", g("../../x/**"), "deny"),
+            ("grep glob climbs after a wildcard", g("*/../../../x/**"), "deny"),
+            ("grep glob with a drive", g("C:/Users/someone/**"), "deny"),
+            ("grep glob rooted", g("/etc/*"), "deny"),
+            ("grep glob brace with a drive", g("{C:/Users/someone/*,x}"), "deny"),
+        ], key=lambda c: c[2] != "allow"))
+
+    def test_f11_3_the_command_inside_a_substitution_is_a_command(self):
+        # Inside double quotes $( ) and backticks were part of one word: their paths were seen
+        # (the raw text is scanned), their command words were not.
+        self.bash([
+            ('git commit -m "fix: the total"', "allow"), ('git log --format="%h %s" -3', "allow"),
+            ('git commit -m "$(cat src/cli.js)"', "allow"), ('git log "$(git rev-parse HEAD)" -1', "allow"),
+            ("git log '$(claude -p hi)'", "allow"),            # single quotes: nothing runs
+            ('git log "$(claude -p hi)"', "deny"), ('git log "`claude -p hi`"', "deny"),
+            ('git log "$(rm -rf src)"', "deny"), ('git log "$(curl https://example.com)"', "deny"),
+            ('git log "$(python -c 1)"', "deny"), ('git log "$(env git status)"', "deny"),
+            ('git log "x $(git status) $(find .)"', "deny"), ('git log "$(git log "$(claude)")"', "deny"),
+            ('git log "$(cat ../../../elsewhere/secret.txt)"', "deny"),
+            ('echo "$(cat C:/Users/someone/x)"', "deny"),        # the PE's repro
+            ("git log $(claude -p hi)", "deny"), ("git log `claude -p hi`", "deny"),
+        ])
+        self.ps([('Get-ChildItem "$(Get-Content src/cli.js)"', "allow"),
+                 ('Get-Content "$(claude -p hi)"', "deny"), ('Get-Content "$(Remove-Item src)"', "deny")])
 
 
 class GuardSettings(unittest.TestCase):

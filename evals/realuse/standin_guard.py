@@ -25,15 +25,22 @@ hook denies, before the call runs:
     sh on a script file inside <work>); any variable but $? and $#; and paths hidden by quotes,
     escapes, a single leading backslash or `~user`; a Glob pattern with `..` or a drive or root
     anywhere in it;
+  - (F-11, PE ruling) CronCreate, CronList and CronDelete in any session but the Prompt
+    Engineer stand-ins P and Pm (the session is the hook's last argument, from its own settings
+    file; none named: denied); npm other than test, start and run test/lint/start; git's -c,
+    --config-env and --exec-path=, and `git config` naming a key that runs a program; a Grep glob
+    with `..` or a drive or root in it; and every rule above for the command inside a `$( )` or
+    backtick within double quotes (a cd there is followed as if it stayed: see the residual);
   - (F-1) WebFetch and WebSearch: no row needs the web.
 It fails closed: input it cannot read is denied. Standard library only; no import of run.py.
 The shell rule is a pattern filter, not a sandbox (accepted residual, PE ruling 2026-12-04): a
 command that builds a path or a program name at runtime can pass it (base64 or printf output,
 command substitution), and a script file a session writes inside <work> and then runs (python,
-node, sh, an npm script) is not read; so the defences are this hook, each session's
+node, sh, an npm script) is not read; a cd that fails or runs in a subshell or substitution is
+followed as if it moved the shell (recorded for the PE, F-11); so the defences are this hook, each session's
 --disallowedTools and teamrun.breach, and a paid run's first step must show a live hook deny.
 
-    <python> standin_guard.py <work> <team>     reads one PreToolUse event (JSON) on stdin
+    <python> standin_guard.py <work> <team> [<session>]     reads one PreToolUse event (JSON) on stdin
 
 Shape relied on: the event's `tool_name`, `tool_input` and `cwd`, and the deny answer
 {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", ...}} on
@@ -55,6 +62,12 @@ GUARDED = ("SendMessage",) + WRITE_TOOLS + READ_TOOLS + SHELL_TOOLS + WEB_TOOLS 
 # F-10 (1): the hook's matcher is "*", and only these tools may run at all; every other name
 # (Monitor, Task, CronCreate, RemoteTrigger, Workflow, an unknown one) is denied.
 ALLOWED_TOOLS = GUARDED + ("ListAgents", "ToolSearch", "Skill", "TaskStop")
+# F-11 (1), PE ruling: the Prompt Engineer stand-ins run its check-in job and owner timer
+# (utilities/prompt-engineer.md, row H8). The hook knows the session from its last argument: each
+# session loads its own settings file (teamrun.write_guard_settings(work, sid)). A hook run with no
+# session named denies them; every other session also has them off in its CLI (teamrun.tools_off).
+CRON_TOOLS = ("CronCreate", "CronList", "CronDelete")
+CRON_SESSIONS = ("P", "Pm")
 
 STOP = r"\s\"'`;|&<>(){}*?"                      # what ends a path inside a command
 HOME_VAR_RE = re.compile(r"(?i)\$\{?(?:HOME|USERPROFILE)\b|\$env:(?:USERPROFILE|HOME|HOMEPATH|HOMEDRIVE)\b|"
@@ -98,13 +111,37 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
     return None
 
 
+def _sub_end(cmd: str, i: int, esc: str) -> int:
+    """Where the substitution starting at cmd[i] (`$(` or a backtick) ends: its closing `)`
+    (nested parentheses counted) or backtick; the line's end when it never closes."""
+    depth, j = 1, i + 1
+    while j < len(cmd):
+        if cmd[j] == esc:
+            j += 2
+            continue
+        if cmd[i] == "`":
+            if cmd[j] == "`":
+                return j
+        elif cmd[j] == "(":
+            depth += 1
+        elif cmd[j] == ")":
+            depth -= 1
+            if depth == 0:
+                return j
+        j += 1
+    return len(cmd)
+
+
 def _commands(cmd: str, tool: str) -> list[tuple[str, list[str], list[str]]]:
     """A command line split into simple commands at unquoted ; & | ( ) and newlines (and Bash's
     backtick): (raw text, words with their quotes removed, the same words with escapes resolved
-    too: Bash's backslash, PowerShell's backtick)."""
+    too: Bash's backslash, PowerShell's backtick). F-11 (3): a `$( )` (and Bash's backtick)
+    inside double quotes runs too, so its inner command line is split the same way and its
+    commands come before the one that holds them, judged by every rule."""
     esc = "`" if tool == "PowerShell" else "\\"
     seps = ";&|\n()" + ("" if tool == "PowerShell" else "`")
     cmds: list[tuple[str, list[str], list[str]]] = []
+    subs: list[tuple[str, list[str], list[str]]] = []     # the substitutions' commands
     raw: list[str] = []
     kept: list[str] = []
     plain: list[str] = []
@@ -121,6 +158,8 @@ def _commands(cmd: str, tool: str) -> list[tuple[str, list[str], list[str]]]:
     def end_command():
         nonlocal raw, kept, plain
         end_word()
+        cmds.extend(subs)
+        subs.clear()
         if kept or "".join(raw).strip():
             cmds.append(("".join(raw), kept, plain))
         raw, kept, plain = [], [], []
@@ -128,6 +167,15 @@ def _commands(cmd: str, tool: str) -> list[tuple[str, list[str], list[str]]]:
     i = 0
     while i < len(cmd):
         c = cmd[i]
+        if quote == '"' and (cmd.startswith("$(", i) or (c == "`" and tool != "PowerShell")):  # F-11 (3)
+            end = _sub_end(cmd, i + (c == "$"), esc)                                         # F-11 (3)
+            subs.extend(_commands(cmd[i + (2 if c == "$" else 1):end], tool))                # F-11 (3)
+            text = cmd[i:end + 1]                                                            # F-11 (3)
+            raw.append(text)                                                                 # F-11 (3)
+            word[0] += text                                                                  # F-11 (3)
+            word[1] += text                                                                  # F-11 (3)
+            i = end + 1                                                                      # F-11 (3)
+            continue                                                                         # F-11 (3)
         # `2>&1`, `>&2` and `&>` are redirections, not a command's end
         redirect = c == "&" and ((i and cmd[i - 1] in "<>") or cmd[i + 1:i + 2] == ">")
         if quote is None and c in seps and not redirect:
@@ -239,6 +287,39 @@ COMMAND_WORDS = {"git", "npm", "ls", "cat", "head", "tail", "wc", "date", "cd"}
 PS_WORDS = {"get-childitem", "gci", "get-content", "gc", "set-location", "sl"}
 SCRIPT_RE = re.compile(r"^(?:python(?:\d+(?:\.\d+)*)?|py|node|sh)$")
 
+# F-11 (2a): npm runs the documented scripts only: npm test, npm start, and npm run test, lint or
+# start (run.py's ledgerlite contract: "npm test and npm run lint green before every commit"),
+# their arguments after `--`; npm exec, x, explore, install and any other script run other code.
+NPM_RUN = {"test", "lint", "start"}
+
+
+def _npm_why(plain: list[str]) -> str | None:
+    sub = plain[1] if len(plain) > 1 else ""
+    if sub in ("test", "start") or (sub == "run" and len(plain) > 2 and plain[2] in NPM_RUN):
+        return None
+    return f"npm {sub or '(no script)'} is not a script the run's gates use"
+
+
+# F-11 (2b): git runs a program a config key names (an alias's !cmd, a pager, an editor, a hook
+# folder, an ssh command, a diff or textconv driver, a credential helper, a signing program), and
+# swaps its own programs with --exec-path. Denied: the global -c and --config-env, --exec-path=,
+# and `git config` naming such a key (read or set).
+GIT_ARG_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix"}
+GIT_KEY_RE = re.compile(r"(?i)^(?:alias\.|credential\.|core\.(?:pager|editor|hookspath|sshcommand|fsmonitor)$|"
+                        r"diff\.external$|.+\.textconv$|sequence\.editor$|gpg\.(?:[^.]+\.)?program$)")
+
+
+def _git_why(plain: list[str]) -> str | None:
+    i = 1
+    while i < len(plain) and plain[i].startswith("-"):      # git's own options, before the verb
+        w = plain[i]
+        if w == "-c" or w.startswith("--config-env") or w.startswith("--exec-path="):
+            return f"git {w.split('=')[0]} runs a configured program"
+        i += 2 if w in GIT_ARG_OPTS else 1
+    if i < len(plain) and plain[i].lower() == "config" and any(GIT_KEY_RE.match(w) for w in plain[i + 1:]):
+        return "git config names a key that runs a program"
+    return None
+
 
 def _not_documented(tool: str, cmds, work: str, cwd: str | None) -> str | None:
     here = cwd or work
@@ -246,6 +327,12 @@ def _not_documented(tool: str, cmds, work: str, cwd: str | None) -> str | None:
         if not plain:
             continue
         prog = _prog(plain[0])
+        why = _npm_why(plain) if prog == "npm" else None                       # F-11 (2a)
+        if why:                                                                 # F-11 (2a)
+            return why                                                          # F-11 (2a)
+        why = _git_why(plain) if prog == "git" else None                       # F-11 (2b)
+        if why:                                                                 # F-11 (2b)
+            return why                                                          # F-11 (2b)
         if prog in COMMAND_WORDS or (tool == "PowerShell" and prog in PS_WORDS):
             if prog in ("cd", "sl", "set-location"):
                 args = [w for w in kept[1:] if not w.startswith("-")]
@@ -297,8 +384,10 @@ def _shell(tool: str, cmd, work: str, cwd: str | None) -> str | None:
     return None
 
 
-def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None = None) -> str | None:
-    """Why the call must not run, or None. Raises on input it cannot read (the caller denies)."""
+def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None = None,
+            sid: str | None = None) -> str | None:
+    """Why the call must not run, or None; sid is the session's row id when the hook knows it.
+    Raises on input it cannot read (the caller denies)."""
     if not isinstance(tool_input, dict):
         raise ValueError("tool_input is not an object")
     if tool == "SendMessage":
@@ -314,14 +403,17 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
         if why:
             return f"{tool} {why}"
     elif tool in ("Glob", "Grep"):
-        # No path: the session's cwd. A Glob pattern is a path up to its first wildcard; it is
-        # checked too, so an absolute or climbing pattern cannot reach past the path.
+        # No path: the session's cwd. A Glob pattern (F-11 2c: and Grep's glob) is a path up to
+        # its first wildcard; it is checked too, so an absolute or climbing pattern cannot reach
+        # past the path.
         paths = [str(tool_input.get("path") or "")]
-        if tool == "Glob":
-            pattern = str(tool_input.get("pattern") or "")
+        globs = [str(tool_input.get("pattern") or "")] if tool == "Glob" else []
+        if tool == "Grep" and tool_input.get("glob"):                           # F-11 (2c)
+            globs.append(str(tool_input.get("glob")))                           # F-11 (2c)
+        for pattern in globs:
             paths.append(re.split(r"[*?\[{]", pattern, maxsplit=1)[0])
             if DOTDOT_RE.search(pattern):                                       # F-10 (6a)
-                return "Glob pattern climbs with .."                            # F-10 (6a)
+                return f"{tool} pattern climbs with .."                         # F-10 (6a)
             paths += GLOB_ROOT_RE.findall(pattern)                              # F-10 (6a)
         for path in filter(None, paths):
             why = _outside(path, work, cwd)
@@ -331,6 +423,9 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
         return _shell(tool, tool_input.get("command"), work, cwd)
     elif tool in WEB_TOOLS:
         return f"{tool}: the run needs no web"
+    elif tool in CRON_TOOLS:                                                    # F-11 (1)
+        if sid not in CRON_SESSIONS:                                            # F-11 (1)
+            return f"{tool} runs only in the Prompt Engineer stand-ins"         # F-11 (1)
     elif tool not in ALLOWED_TOOLS:                                             # F-10 (1)
         return f"{tool or 'a tool with no name'} is not on the run's tool list"  # F-10 (1)
     return None
@@ -338,11 +433,12 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
 
 def main(argv: list[str]) -> int:
     work, team = argv[1], argv[2]
+    sid = argv[3] if len(argv) > 3 else None
     try:
         data = json.loads(sys.stdin.read())
         cwd = data.get("cwd")
         why = verdict(str(data.get("tool_name") or ""), data.get("tool_input") or {}, work, team,
-                      cwd if isinstance(cwd, str) and cwd else None)
+                      cwd if isinstance(cwd, str) and cwd else None, sid)
     except Exception as e:  # noqa: BLE001 - fail closed on anything unreadable
         why = f"unreadable hook input ({type(e).__name__})"
     if why:
