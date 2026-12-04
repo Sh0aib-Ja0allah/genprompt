@@ -260,16 +260,18 @@ def _pid_alive(pid: int) -> bool:
 
 
 def _is_zombie(pid: int) -> bool:
-    """Linux: the process has exited and waits to be reaped (state Z in /proc/<pid>/stat). Signal 0
-    still reaches a zombie, so where PID 1 does not reap (a container started without --init) a
-    killed session's children read as alive. Not Linux, or no /proc entry: False."""
+    """Linux: the process has exited, waiting to be reaped (state Z in /proc/<pid>/stat) or dead
+    (X; x on Linux 2.6.33 to 3.13, proc_pid_stat(5)). Signal 0 still reaches a zombie, so where
+    PID 1 does not reap (a container started without --init) a killed session's children read
+    as alive. Not Linux, or no /proc entry: False."""
     if not sys.platform.startswith("linux"):
         return False
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
-    return stat.rsplit(")", 1)[-1].split()[:1] == ["Z"]     # after the command name, which may hold ")"
+    state = stat.rsplit(")", 1)[-1].split()[:1]           # after the command name, which may hold ")"
+    return state in (["Z"], ["X"], ["x"])
 
 
 def live_team_sessions(sessions: Path | None = None) -> list[str]:
