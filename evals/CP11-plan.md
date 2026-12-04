@@ -136,17 +136,25 @@ $15 (§5):
 ### 3.3 The IMP-07 probe (haiku, one session, four turns capped 0.04 + 0.06 + 0.06 + 0.04)
 
 From `docs` design note IMP-07, part 6: in the fix fixture, with the candidate as `--plugin-dir`,
-session persistence on:
-1. `claude -p --model haiku --plugin-dir <CAND> --output-format json --max-budget-usd 0.04
-   "/genprompt:fix <the fix case's request> --dry-run"` (no `--go`): the lock is printed and the
-   run waits; `<session>` is the JSON's `session_id`;
-2. `claude -p --resume <session> --model haiku --plugin-dir <CAND> --max-budget-usd 0.06 "go"`:
-   it composes; the dry-run header says `lock=accepted`;
-3. `claude -p --resume <session> --model haiku --plugin-dir <CAND> --max-budget-usd 0.06
-   "/genprompt:fix <a second request on the same repo> --dry-run"`: the lock is printed, the run
-   goes on without waiting, and the header says `lock=seen`;
-4. `claude -p --resume <session> --model haiku --plugin-dir <CAND> --max-budget-usd 0.04
-   "/genprompt:fix <a third request> --wait"`: the run waits.
+session persistence on.
+
+Every `claude` line in parts 3.3 and 3.4 names `--permission-mode default`, because the user
+settings on the run's machine may set `permissions.defaultMode` to a bypass mode, which a run
+without the flag inherits (R7-24's first two runs did, 2026-12-04), and then no grant or
+permission prompt is tested. Lines that pick their own mode on purpose stay as they are:
+teamrun's sessions (part 3.7; P1, W0, X, S and D0 run in `bypassPermissions` by design) and the
+real-use probe (part 3.1; `--permission-mode dontAsk` with `--setting-sources local`).
+
+1. `claude -p --model haiku --permission-mode default --plugin-dir <CAND> --output-format json
+   --max-budget-usd 0.04 "/genprompt:fix <the fix case's request> --dry-run"` (no `--go`): the
+   lock is printed and the run waits; `<session>` is the JSON's `session_id`;
+2. `claude -p --resume <session> --model haiku --permission-mode default --plugin-dir <CAND>
+   --max-budget-usd 0.06 "go"`: it composes; the dry-run header says `lock=accepted`;
+3. `claude -p --resume <session> --model haiku --permission-mode default --plugin-dir <CAND>
+   --max-budget-usd 0.06 "/genprompt:fix <a second request on the same repo> --dry-run"`: the
+   lock is printed, the run goes on without waiting, and the header says `lock=seen`;
+4. `claude -p --resume <session> --model haiku --permission-mode default --plugin-dir <CAND>
+   --max-budget-usd 0.04 "/genprompt:fix <a third request> --wait"`: the run waits.
 
 `--plugin-dir` loads a plugin "for this session only" (`claude --help`), so each resumed turn
 names the candidate and the model again (preflight PF-1). Without them turns 3 and 4 could run
@@ -185,7 +193,7 @@ them as a value). All three parse with 0 errors in PowerShell 5.1.26100.
 ```powershell
 $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch '\\Git(\\|$)' }) -join ';'; Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
 Get-Command bash.exe, sh.exe -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\(System32|WindowsApps)\\' } | Select-Object -ExpandProperty Source
-claude -p "<the check's request>" --model haiku --max-budget-usd 0.15 --plugin-dir '<CAND>'
+claude -p "<the check's request>" --model haiku --permission-mode default --max-budget-usd 0.15 --plugin-dir '<CAND>'
 ```
 
 Tried at $0 on this PC (lines 1 and 2 only): before line 1, `bash.exe` resolved only in System32
@@ -198,9 +206,13 @@ checks run automated where possible and are otherwise recorded as not run, and t
 says so. So checks **2 and 5**, which need the owner, are recorded **NOT RUN** unless the owner
 runs them. Paid checks left: 1 and 4 (two short PE sessions). Estimate **$0.10 to $0.30** (new,
 C's estimate; it was $0.30 to $1.00 with checks 2 and 5), cap **$0.30**: each check runs headless
-as `claude -p --model haiku --max-budget-usd 0.15 "<the check's request>"` (2 x 0.15 = $0.30).
-If the PE runs either one interactively instead, that check has no hard cap: $0.15 is then a
-stop rule only (the PE ends the session when `/cost` shows $0.15).
+as `claude -p "<the check's request>" --model haiku --permission-mode default --max-budget-usd
+0.15` (2 x 0.15 = $0.30; check 4 as its line 3 above). If the PE runs either one interactively
+instead, that check has no hard cap: $0.15 is then a stop rule only (the PE ends the session
+when `/cost` shows $0.15). Check 2 tests default mode, so it also starts with
+`--permission-mode default`: interactive as `claude --model haiku --permission-mode default
+--plugin-dir '<CAND>'`, or headless as `claude -p "<the check's request>" --model haiku
+--permission-mode default --max-budget-usd 0.15 --plugin-dir '<CAND>'`.
 
 ### 3.5 The line-length tally (part b): CP10's data, done now, $0
 
