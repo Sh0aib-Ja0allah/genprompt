@@ -1500,7 +1500,10 @@ def cmd_scan(work: Path) -> int:
 
 def cmd_run(args) -> int:
     """Drive the selected rows. Before anything is staged or started, a $0 check (F-8) refuses
-    when a live session named for the run's team is already registered: a stand-in could reach it."""
+    when a live session named for the run's team is already registered: a stand-in could reach it.
+
+    F-7 (ruled by the Prompt Engineer, recorded here only): any future paid run must show a hook
+    deny in its log first, the guard seen denying in that run, before its rows count."""
     flow = flow_of(args.rows, args.until)
     print(flow_line(flow, args.cap))
     caps = session_caps(args.cap, flow_sessions(flow))
