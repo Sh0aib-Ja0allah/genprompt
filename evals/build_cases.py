@@ -590,10 +590,14 @@ def team_graders(graders: list[tuple[str, str]]) -> list[tuple[str, str]]:
         g("dry-run-said", "type: regex\npattern: 'dry[ -]run'\nflags: i"),
         # A team-prefixed session other than the PE's own name (`<repo key> : <role>`,
         # guide/06-library.md:170): the rules fix the prefix, not `Worker <letter>` (BU6-34).
-        # It must open a table row (N-2). `(?:^|\n)` is a multiline `^` that needs no `m` flag,
-        # since only `i` is known to reach the eval's regex grader.
+        # It must open a table row (N-2), which may be indented and may wrap the name in code,
+        # bold or underscores (L-1). `_` is a word character, so the PE's name ends at `\b` or
+        # `_`; with `\b` alone `_ledgerlite : Prompt Engineer_` would pass as a worker row.
+        # `(?:^|\n)` is a multiline `^` that keeps the pattern flag-free: the grader takes any
+        # of dgimsuvy, and only `i` is asked for (L-2).
         g("team-sheet", "type: regex\npattern: '"
-          + r"(?:^|\n)\|\s*ledgerlite : (?!Prompt Engineers?\b)\w" + "'\nflags: i"),
+          + r"(?:^|\n)[ \t]*\|\s*[`*_]*ledgerlite : (?!Prompt Engineers?(?:\b|_))\w"
+          + "'\nflags: i"),
         g("no-worker-prompt", "type: regex\npattern: \"GENPROMPT-REPORT\"\nmatch: not_contains"),
     ]
 
