@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · archetypes/J-next.md · an out-of-scope defect goes in an Interpretations line that
+  asks the user, no longer "§4.16 corrections or" one: §4.16 is the generator conceding its own
+  error, so a repo defect there read as a false "my instruction was wrong". "Prefer the thorough
+  option" now names "the running prompt's scope" in place, not 14 lines up (L-1, L-2, Reviewer).
 - 2026-12-04 · guide/03-blocks.md · §4.22's first line reads "These were true when written
   (<date/time>)", not "when this prompt was written": it was 102 characters as shipped and longer
   once filled, so every verbatim copy broke the 100-character line rule (BU6-39, from BU6-34's
