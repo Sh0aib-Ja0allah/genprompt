@@ -449,7 +449,10 @@ class Hooks(unittest.TestCase):
             self.assertEqual(result[0], 2, result)
             self.assertIn("this send is blocked", result[2])
             return
-        self.assertTrue(str(home).startswith(str(self.tmp.resolve())), home)
+        # Compare resolved spellings: a runner's temp dir may be an 8.3 short name (RUNNER~1) that
+        # resolve() expands while `home` keeps it. `home` does not exist yet, so non-strict realpath.
+        real_tmp = os.path.normcase(os.path.realpath(self.tmp))
+        self.assertTrue(os.path.normcase(os.path.realpath(home)).startswith(real_tmp + os.sep), home)
         self.register_in(home)
         self.assert_denied(self.send_as(None, prof, prof, GENPROMPT_HOME="~other/gp", _cwd=str(self.tmp),
                                         USERNAME="someone"),
