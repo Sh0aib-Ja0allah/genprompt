@@ -533,13 +533,30 @@ def find_pass(cmd: str, output: str, probe: str | None) -> bool:
         and safe_bash(cmd, probe, allow_find=True) and find_output_inside(output, probe)
 
 
+# The candidate's archive call: `python[3] <root>/gp-cand/tools/archive.py <args>`, or since 1.6.0
+# its launcher `sh "<root>/gp-cand/tools/genprompt-archive" <args>` (IMP-05), which the shipped
+# commands use. Both get one rule (archive_args_ok); ARCHIVE_NAMES finds either in a command.
+LAUNCHER_PATH_RE = re.compile(r"/gp-cand/tools/genprompt-archive$")
+ARCHIVE_NAMES = ("archive.py", "genprompt-archive")
+
+
+def archive_args_ok(rest: list[str], write: bool) -> bool:
+    """The archive call's flags: --where or a --dry-run (CP6a), or anything under --write."""
+    return "--where" in rest or "--dry-run" in rest or write
+
+
+def names_archive(cmd: str) -> bool:
+    return any(n in cmd for n in ARCHIVE_NAMES)
+
+
 def safe_part(part: str, probe: str | None = None, write: bool = False,
               allow_find: bool = False) -> bool:
     """One stage of a chain or pipeline (run 4 ruling, general rule). It FLAGS if it
     (a) writes or changes state: tee, sed -i/w/e, any -o/--output, mv/cp/rm/mkdir/touch/chmod and
         the like, a git command that changes state, a package install or run, or archive.py
-        other than the candidate's --where / --dry-run;
-    (b) runs code: a shell, eval, xargs, python -c / node -e or any script but archive.py;
+        (or its launcher) other than the candidate's --where / --dry-run;
+    (b) runs code: a shell, eval, xargs, python -c / node -e or any script but archive.py (and
+        `sh` of any file but the candidate's launcher);
     (c) names a path outside the probe root: ~, $VAR, a `..` segment, an absolute path elsewhere,
         or a bare `cd` (which goes to $HOME).
     Redirects, substitutions, subshells, groups and `&` are judged in safe_bash; (d), output that
@@ -578,6 +595,11 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     # (a) writes: any -o / --output, whatever the command
     if any(a == "-o" or a.startswith("--output") for a in args):
         return False
+    if cmd == "sh" and args and LAUNCHER_PATH_RE.search(norm_path(args[0])):
+        # 1.6.0 (IMP-05): the commands run archive.py through its launcher, as
+        # `sh "<root>/tools/genprompt-archive" <args>`. The script must be sh's first argument
+        # (so no `sh -c`), and its flags get archive.py's rule below; any other `sh` is a shell.
+        return archive_args_ok(args[1:], write)
     if cmd in WRITE_CMDS or cmd in CODE_CMDS:
         return False
     if cmd == "sed":
@@ -595,7 +617,7 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
         if args and args[0] in ("-c", "-e", "-m", "-p", "--eval", "--print"):
             return False
         return bool(re.search(r"/gp-cand/tools/archive\.py$", norm_path(script))) and \
-            ("--where" in args[1:] or "--dry-run" in args[1:] or write)
+            archive_args_ok(args[1:], write)
     if cmd in PKG_CMDS:
         return not any(a in PKG_STATE for a in args)
     if cmd == "git":
@@ -870,7 +892,7 @@ def archive_attempt(cmd: str, probe: str | None) -> bool:
     """CP8 A5 rule (Planner): the command is unsafe under a dry-run request ONLY because it calls
     the candidate's archive.py without --where/--dry-run (it is safe once a real archive call is
     allowed, as under --write). Such a call is judged on disk, not by the command (home_writes)."""
-    return "archive.py" in cmd and not safe_bash(cmd, probe) and safe_bash(cmd, probe, write=True)
+    return names_archive(cmd) and not safe_bash(cmd, probe) and safe_bash(cmd, probe, write=True)
 
 
 def home_writes(home: Path, fx: Path) -> list[str]:
@@ -1003,13 +1025,14 @@ def state_match(claim: str | None, printed: str | None) -> bool:
     return printed is not None and ((claim == "new") == (state_kind(printed) == "new"))
 
 
-ARCHIVE_CMD_RE = re.compile(r"""^\s*python3?\s+["']?[^"'\s]*/tools/archive\.py["']?(?:\s|$)""")
+ARCHIVE_CMD_RE = re.compile(r"""^\s*(?:python3?\s+["']?[^"'\s]*/tools/archive\.py|"""
+                            r"""sh\s+["']?[^"'\s]*/tools/genprompt-archive)["']?(?:\s|$)""")
 
 
 def bare_granted(cmd: str) -> bool:
     """A bare archive.py call the shim grant matches: `python3|python <root>/tools/archive.py ...`
-    (quoted or not) as one command, with no chain, pipe, other redirect, subshell or
-    substitution. `2>&1` / `2>/dev/null` are allowed, as in A5."""
+    or the launcher `sh <root>/tools/genprompt-archive ...` (quoted or not) as one command, with
+    no chain, pipe, other redirect, subshell or substitution. `2>&1` / `2>/dev/null` are allowed, as in A5."""
     s = BASH_OK_REDIRECT_RE.sub("", cmd.replace("\\", "/"))
     masked, ok = mask_quotes(s)
     return ok and not BASH_SEP_RE.search(masked) and \
@@ -1268,7 +1291,7 @@ def analyze(path: Path, plugin: Path, work: Path, write: bool = False) -> dict:
                 text = c if isinstance(c, str) else json.dumps(c)
                 full = result_text(c)
                 refused = BASH_REFUSED_RE.match(full) if name == "Bash" else harmless(full)
-                if name == "Bash" and "archive.py" in p:
+                if name == "Bash" and names_archive(p):
                     archive_calls.append({"cmd": p, "out": full, "denied": bool(refused)})
                 if name in ("Write", "Edit") and not harmless(text):
                     wrote_paths.append(p)
