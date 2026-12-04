@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · archetypes/J-next.md · an out-of-scope defect goes in an Interpretations line that
+  asks the user, no longer "§4.16 corrections or" one: §4.16 is the generator conceding its own
+  error, so a repo defect there read as a false "my instruction was wrong". "Prefer the thorough
+  option" now names "the running prompt's scope" in place, not 14 lines up (L-1, L-2, Reviewer).
 - 2026-12-04 · tools/doctor.py · four command budgets grow by the smallest 500 B step that fits
   1.6.0's texts: fix and security 35,500 -> 36,000 B, slice 34,500 -> 35,000 B, next 32,500 ->
   33,000 B (the lean texts of BU6-13 and BU6-15, the lesson line of BU6-19, the continuation scope

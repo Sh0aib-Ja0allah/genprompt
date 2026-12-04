@@ -852,10 +852,13 @@ class RegisterAndContinuation(unittest.TestCase):
     def test_a_continuation_keeps_the_running_prompts_scope(self):
         flat = " ".join((ROOT / "archetypes" / "J-next.md").read_text(encoding="utf-8").split())
         self.assertIn("A continuation keeps the running prompt's scope. A defect found outside it, "
-                      "even one the next step depends on, goes in §4.16 corrections or an "
-                      "Interpretations line that asks the user, not into the prompt as new work, "
-                      "unless the user or the running prompt asked for it.", flat)
-        self.assertIn("Prefer the thorough option within that scope", flat)
+                      "even one the next step depends on, goes in an Interpretations line that "
+                      "asks the user, not into the prompt as new work, unless the user or the "
+                      "running prompt asked for it.", flat)
+        # L-1: §4.16 is the generator conceding its own error, so a repo defect never goes there.
+        self.assertNotIn("§4.16 corrections or an Interpretations line", flat)
+        # L-2: the scope is named where it applies, not 14 lines up.
+        self.assertIn("Prefer the thorough option within the running prompt's scope", flat)
 
 
 if __name__ == "__main__":
