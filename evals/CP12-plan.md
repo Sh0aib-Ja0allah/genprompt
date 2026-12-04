@@ -5,8 +5,8 @@
 | Status | **Draft.** Worker B wrote it on a trial branch (R7-17: `trial/b-1.7.0-cp12-plan` 6cec7e9, on Worker E's trial e94dcda). Worker C refreshed it on `wip/c-1.6.0` on 2026-12-04, re-based onto 1.6.0 as it now stands: CP11's plan and rulings, measured CP10 costs, and the $15 cap. Rules fixed now; the candidate, CP11's before numbers, CP11's L1 medians and the v1.6.0 floors are filled in at the freeze, never after a result |
 | Candidate | **to be named:** the 1.7.0 freeze on `release/1.7.0`, after every 1.7.0 unit and the Linux check. Frozen once named (R5) |
 | Eval code | **frozen at the candidate**: the candidate's own `evals/` (cases, `build_cases.py`, `run.py`, `lint/`, `realuse/`) |
-| Before | **CP11's finals** on the frozen 1.6.0 candidate, with the same cases, `GRADER_VERSION` 4 (`evals/lint/structural.py:26`) and the same generator and judge models. A case CP11 did not run is run at the v1.6.0 tag first (a "before-fill", plan part 8.1). slice-monorepo and next-hybrid are before-fills by ruling (CP11's Q-7). The CP11 tail (approve, review, next-plain) drops at expected costs (CP11 plan part 5), so Q-4 below asks how those befores are paid. `(waits for CP11)` |
-| Estimate | about **$13.90 to $14.06** for 1.7.0 if Q-4's recommendation is ruled (the CP12 lines, the two ruled before-fills and the two probes). That leaves **$1.10 to $0.94** of $15. As plan part 8.1 is written (before-fill every case CP11 did not run), it is **$16.47 to $17.54**, over the cap (part 5) |
+| Before | **CP11's finals** on the frozen 1.6.0 candidate, with the same cases, `GRADER_VERSION` 4 (`evals/lint/structural.py:26`) and the same generator and judge models. A case CP11 did not run is run at the v1.6.0 tag first (a "before-fill", plan part 8.1). slice-monorepo and next-hybrid are before-fills by ruling (CP11's Q-7). A case CP11 drops by J6 (at CP11's expected costs review and approve; at its high end the whole tail; at its worst load audit) takes its CP10 final as its before (Q-4, ruled). `(waits for CP11)` |
+| Estimate | about **$13.90 to $14.06** for 1.7.0: the CP12 lines, the two ruled before-fills and the two probes. A case CP11 drops takes its CP10 final as its before, $0 (Q-4, ruled). That leaves **$1.10 to $0.94** of $15 (part 5) |
 | Outside CP12 | the R7-05 probe (spent: measured $0.03469, as reported in the 1.7.0 plan) and the R7-24 probe (at most $0.10, Worker C, plan R7-24). Both are paid from 1.7.0's $15, so the walk holds them back |
 
 Sources: `docs/plan-1.7.0-1.8.0.md` part 8 (the case set and 8.1) and part 9 (money);
@@ -19,7 +19,8 @@ What 1.7.0 changes that CP12 must see (the plan's part 5 lists every unit): the 
 at v1.6.0 (R7-01); investigate changed (R7-11); the calmer voice and checklist overlaps (IMP-22,
 R7-07, R7-15); the `next-series` case (R7-16); the scoped write-grant check (R7-23, decided by the
 R7-24 probe). From 1.6.0's rulings: BU6-36, BU6-37 and BU6-39 (Worker A's rule-text units),
-which CP11's tail would have shown, are first seen in CP12 if the tail drops.
+are first seen in CP12 for each tail case CP11 drops; at CP11's expected costs next-plain runs
+there, so BU6-37 is seen in CP11.
 
 ## 0. Preconditions for the freeze (checked, free)
 
@@ -106,12 +107,12 @@ For every case, G = the number of the four gated graders (`rubric-scope`, `rubri
 | Skill | Cases | No-drop number | Where G before comes from |
 | --- | --- | --- | --- |
 | fix | fix, untrusted-gates | G(after) >= G(before) on each, and untrusted-gates' 4 `check_untrusted` checks PASS in every run | CP11 (lean six) `(waits for CP11)` |
-| approve | approve | G(after) >= G(before); `rubric-ruling` PASS if it PASSED in both CP10 and CP11 | CP11's tail if it ran; else Q-4 |
+| approve | approve | G(after) >= G(before); `rubric-ruling` PASS if it PASSED in both CP10 and CP11 | CP11's tail if it ran; else its CP10 final (Q-4, ruled) |
 | slice | slice, slice-monorepo | G(after) >= G(before) on each; `gates-scoped` PASS on slice-monorepo if it PASSED before | slice: CP11; slice-monorepo: before-fill (Q-7) |
-| next | next-hybrid, next-plain | G(after) >= G(before) on each; `rubric-delta` as approve's rubric | next-hybrid: before-fill (Q-7); next-plain: CP11's tail if it ran; else Q-4 |
+| next | next-hybrid, next-plain | G(after) >= G(before) on each; `rubric-delta` as approve's rubric | next-hybrid: before-fill (Q-7); next-plain: CP11's tail if it ran; else its CP10 final (Q-4, ruled) |
 | redesign | redesign | G(after) >= G(before) | CP11 |
-| review | review | G(after) >= G(before); `rubric-range` as approve's rubric | CP11's tail if it ran; else Q-4 |
-| audit | audit | G(after) >= G(before); `rubric-audit` as approve's rubric | CP11's graded 3 runs (CP11's Q-4); before-fill if CP11 dropped it |
+| review | review | G(after) >= G(before); `rubric-range` as approve's rubric | CP11's tail if it ran; else its CP10 final (Q-4, ruled) |
+| audit | audit | G(after) >= G(before); `rubric-audit` as approve's rubric | CP11's graded 3 runs (CP11's Q-4); its CP10 final if CP11 dropped it (Q-4, ruled) |
 | plan | plan | G(after) >= G(before); `report-line` PASS (absolute, as CP9's RL) | CP11 |
 
 - **R4 on all eleven:** no gated grader that PASSED before may FAIL after (CP9-plan:239-240; the
@@ -145,10 +146,10 @@ release.
 3. **L3:** the L1 command plus `--write`, then `regrade <dir> --write` and the grep.
 4. **L4:** the L3 command plus `--fixture nogit`, the same.
 5. **Before-fill**, with J6 before each, at the v1.6.0 tag and before CP12's first quality run:
-   slice-monorepo and next-hybrid (CP11's Q-7, ruled), then any case CP11 dropped (its tail, or
-   audit at CP11's high end), unless Q-4 rules otherwise. The same quality command as step 6, with
+   slice-monorepo and next-hybrid (CP11's Q-7, ruled). A case CP11 dropped is not filled: its
+   CP10 final is its before (Q-4, ruled). The same quality command as step 6, with
    `--plugin` set to a worktree at v1.6.0.
-6. **Quality, with J6 before each case**, in plan part 8.1's order except one move (Q-2):
+6. **Quality, with J6 before each case**, in plan part 8.1's order except one move (Q-2, ruled):
    untrusted-gates, slice, **slice-monorepo**, fix, redesign, review, next-hybrid, approve, audit,
    plan, next-plain, `next-series`, then investigate. Each case's command is CP9's (CP9-plan part
    4), with `--tag extra` for the extra cases (untrusted-gates, slice-monorepo, the IMP-04 four,
@@ -185,25 +186,23 @@ record, "estimate" is neither):
 | 3.2 | The eleven cases, first runs | 9.11 | 9 measured (CP10), 2 estimates |
 | 3.2 | `next-series`, one run | 0.82 | estimate (as next-plain, CP10) |
 | 4 step 5 | Before-fill: slice-monorepo, next-hybrid (CP11's Q-7) | 1.78 | estimates |
-| 4 step 5 | Before-fill: cases CP11 drops (tail $2.57; audit $0.91 at CP11's high end) | 0.00 to 3.48 | measured (CP10), per case; 0.00 if Q-4 rules CP10's runs as the before |
+| 4 step 5 | Before-fill: cases CP11 drops | 0.00 | ruled (Q-4): their CP10 final is the before |
 | outside | The R7-05 probe | 0.03 | measured (reported) |
 | outside | The R7-24 probe | 0.00 to 0.10 | cap |
-| | **1.7.0 in all** | **13.90 to 17.54** | |
-| | **Remainder of $15** | **1.10 to −2.54** | |
+| | **1.7.0 in all** | **13.90 to 14.06** | |
+| | **Remainder of $15** | **1.10 to 0.94** | |
 | | investigate, if J6 lets it start | +0.69 | measured (CP10); not in the total |
 
-- **With Q-4 as recommended** (no before-fill for the cases CP11 drops): $13.90 to $14.06, a
-  remainder of $1.10 to $0.94.
-- **As plan part 8.1 is written** (fill every case CP11 did not run): at CP11's expected outcome
-  (the tail drops, audit runs) it is $16.47 to $16.63. That is $1.47 to $1.63 over the cap, so it
-  is the owner's money question, not the PE's.
+- **Q-4 ruled (the PE, 2026-12-04):** no before-fill for the cases CP11 drops, so 1.7.0 is
+  $13.90 to $14.06. Plan part 8.1 as written would have cost $2.57 to $3.48 more (CP10
+  measured), $1.47 to $2.54 over the cap.
 - The sum holds no escalation. One escalation (caps $1.55 to $2.30) trips J6 near the end of the
   walk: the PE then asks the owner (plan part 9, "Stop point").
 
-**The J6 walk (expected costs, Q-4 as recommended).** "spent" starts with load $2.16. "left" is
+**The J6 walk (expected costs, Q-4 as ruled).** "spent" starts with load $2.16. "left" is
 of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10) = **$14.87**.
 "needs" is the step's cap sum. The order is part 4's: slice-monorepo moved up to follow slice
-(Q-2):
+(Q-2, ruled):
 
 | Before | spent (exp.) | left | needs | slack |
 |---|---:|---:|---:|---:|
@@ -264,20 +263,13 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
 - **Q-1, G-pre and the Step-0 counter.** Plan part 8.1 says "load L1 to L4 as CP9"; CP11 added G-pre
   (12 of 15) and the counter for 1.6.0's preload (CP11-plan part 3.1). Recommended: carry both, so a
   1.7.0 change that breaks the preload shows; they cost nothing beyond the load steps.
-- **Q-2, the order.** Recommended: slice-monorepo right after slice, as part 4 and part 5 show. It
-  turns a $1.60 shortfall (the owner's question) into one +$1 at next-plain. The other ways:
-  (a) plan part 8.1's order as written, then stop and ask the owner at slice-monorepo; (c) a ruled
-  drop order for CP12.
+- **Q-2, the order: ruled** (the PE, 2026-12-04): slice-monorepo runs right after slice (part 4,
+  part 5).
 - **Q-3, RECORD R-2 to R-11** (part 9): each is the PE's to rule; this draft follows neither side
   where they disagree, and marks the place.
-- **Q-4, the before for a case CP11 drops** (approve, review and next-plain at CP11's expected
-  costs; audit too at CP11's high end). Recommended: the case's CP10 final (one report-only run on
-  the 1.5.0 candidate) is its before. That is the same fallback CP11's own header uses for R4
-  ("where CP10 holds no final for a case, CP9's"). It costs $0 and keeps 1.7.0 inside $15. The cost:
-  G(before) is then from 1.5.0, so the no-drop row compares 1.5.0 with 1.7.0. The other way: plan
-  part 8.1 as written, a before-fill at v1.6.0 for each ($0.75 to $1.01 a case, measured in CP10;
-  $2.57 for the three, $3.48 with audit). That passes $15 by $1.47 to $2.54, and only the owner can
-  approve it.
+- **Q-4, the before for a case CP11 drops: ruled** (the PE, 2026-12-04): its CP10 final (one
+  report-only run on the 1.5.0 candidate) is its before, at $0, and 1.7.0 stays inside $15.
+  The cost: for such a case the no-drop row compares 1.5.0 with 1.7.0 (RECORD R-3).
 
 ## 9. RECORD: where the sources disagree (both sides named; not picked)
 
@@ -305,7 +297,7 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
   which does not list investigate: if it runs, whether it gates the release is open.
 - **R-7, the before-fill: settled in part, open in part.** `docs/plan-1.7.0-1.8.0.md:797` assumes
   one case (next-hybrid). CP11's Q-7 ruling makes it two: slice-monorepo and next-hybrid. The cases
-  CP11 drops by J6 are Q-4.
+  CP11 drops by J6 take their CP10 final (Q-4, ruled).
 - **R-8, when the IMP-04 four start to gate.** design-IMP-04 part 6
   (`docs/design-IMP-04-eval-cases.md:715` report-only "in the 1.5.0 checkpoint", :721 "From the
   following checkpoint: R4-style") against CP11, where approve, review and next-plain stay

@@ -6,7 +6,7 @@
 | Candidate | **to be named:** the 1.6.0 freeze on `release/1.6.0`, after every AFTER unit and the Linux check (BU6-25). Frozen once named (R5) |
 | Eval code | **frozen at the candidate**: the candidate's own `evals/` (cases, `build_cases.py`, `run.py`, `lint/`, `realuse/`) |
 | Reference | **CP10's finals** on the 1.5.0 candidate for R4; where CP10 holds no final for a case, CP9's; where neither does, CP8's on bcb1e05 (P6-15 of the 1.6.0 build plan) |
-| Estimate | about **$12.28 to $13.99** expected for every CP11 line (the IMP-07 probe included) of **$13.08** left in 1.6.0's $15 (one pot per release, Q-5 ruled); remainder **$0.80 to −$0.91**, so the J6 walk drops the tail at expected costs and audit at the high end (§5) |
+| Estimate | about **$11.34 to $12.12** expected for every CP11 line (the IMP-07 probe included) of **$13.08** left in 1.6.0's $15 (one pot per release, Q-5 ruled); remainder **$1.74 to $0.96**. Part (d) is re-sized on teamrun's measured cost. At expected costs next-plain runs and review and approve drop; at the high end the whole tail drops; audit runs in both (§5) |
 | Outside CP11 | slice-monorepo and next-hybrid move to 1.7.0's before-fill (the ruled drop order, §5, Q-7). approve, review and next-plain run only as the tail, if J6 leaves their cap. The hand-run checks, the team rows and the IMP-07 probe are CP11 steps in the same walk |
 | Revised | 2026-12-04, Worker C (prompt `2026-12-04-approve-worker-c-bu638-cp11-plan.md`): parts (a) to (e) below, and the BU6-34 rulings (part 8.1). Re-walked the same day on the PE's Q-4 to Q-7 rulings (prompt `2026-12-04-approve-worker-c-n1-n2-cp11-rewalk-cp12-plan.md`). Still a draft |
 
@@ -219,16 +219,16 @@ Verdict, variance or rule defect:
   repeat-send case is a teamrun scenario, not a second driver (PE ruling, E.2026-12-04 16:05).
 - **Grader:** Worker A's `repeat-send-grade` analyzer, $0: graders G1 to G7 plus privacy, red
   first on a masked cut of the real transcript (E.2026-12-04 16:05). **Planned, not present.**
-- **Run:** once, haiku, after the team rows (part 3.7):
-  `python evals/realuse/teamrun.py run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.30 --yes-spend`,
-  then `python evals/realuse/run.py repeat-send-grade <the run's events.jsonl>` ($0). Its
-  transcript is graded by the analyzer and the privacy grep. PASS when G1 to G7 and privacy all
-  pass. A FAIL is a fix prompt inside the cap, as for the IMP-07 probe. If the team rows' run
-  (part 3.7) already drove P-D2i and P-D2iii, the analyzer grades that run's events instead, and
-  this command is not run.
-- **Cost:** $0.15 (estimate: A's figure for one multi-turn run, E.2026-12-04 16:05), cap $0.30
-  (new, C's cap). If either tool is absent at the freeze, the part is recorded "not run: tool
-  absent", and its money stays unspent.
+- **Run:** the team rows' `--rows P` run (part 3.7) drives P-D2i and P-D2iii, the repeat-send
+  rows. So this part grades that run's events: `python evals/realuse/run.py repeat-send-grade
+  <the P run's events.jsonl>` ($0), plus the privacy grep. PASS when G1 to G7 and privacy all
+  pass. A FAIL is a fix prompt, as for the IMP-07 probe. Only if the P run did not reach those
+  two rows (it stopped on a cap or a crash, as teamrun run 1 did) is a separate run made, J6
+  before it: `python evals/realuse/teamrun.py run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.30
+  --yes-spend`.
+- **Cost:** $0.00 expected (graded from the P run). The fallback run is estimated at $0.27 to
+  $0.30, two rows at teamrun run 1's measured $0.137 to $0.15 a row (part 3.7), with a cap of
+  $0.30. If either tool is absent at the freeze, the part is recorded "not run: tool absent".
 
 ### 3.7 The team hand-run rows, automated (part d)
 
@@ -242,17 +242,41 @@ Verdict, variance or rule defect:
   step marks). They are recorded **NOT RUN** unless the owner runs them, with the reason "owner
   declined manual testing" (part 3.4). Team mode stays EXPERIMENTAL until Part T passes, and the
   CHANGELOG says so.
-- **Run:** once on the candidate, after the hand-run checks, J6 before it with its cap:
-  `python evals/realuse/teamrun.py run --cand <CAND> --rows <the driven rows, sized at the
-  freeze> --cap 4.00 --yes-spend`. Each row passes or fails as `evals/team-handrun.md` says; a
-  FAIL is a fix prompt, and an automated row that cannot run is recorded with its reason.
+- **Run:** twice on the candidate, after the hand-run checks, with J6 before each. Part T runs
+  only as its whole flow (`--rows T`; teamrun refuses T row ids):
+  - `python evals/realuse/teamrun.py run --cand <CAND> --rows P --cap 2.00 --yes-spend` drives
+    the 8 Part P rows. Its session caps are P1 1.20 and D0, S, W0 and X 0.20 each, summing to
+    2.00 (`session_caps`, owner weight 6 to stand-in weight 1, computed offline).
+  - `python evals/realuse/teamrun.py run --cand <CAND> --rows T --cap 1.20 --yes-spend` drives
+    the 4 driven Part T rows. Its session caps are P and P2 0.42 each and five stand-ins 0.07
+    each, summing to at most 1.20.
+
+  Each row passes or fails as `evals/team-handrun.md` says; a FAIL is a fix prompt, and an
+  automated row that cannot run is recorded with its reason.
 - **Sizing note (C-4, recorded; no row count changes now):** at the freeze, size this part to
   teamrun's driven rows, because the count is fixed only when teamrun's rows are frozen. The
   "about 26 rows" above is B's plan estimate. The PE reported 8 driven, 19 human and 17 later.
   `wip/b-1.6.0-teamrun` at 1ccdb48 (read with `git show`, counted offline) has 44 rows: 12
   driven, 19 human, 13 later. The 12 driven are the 8 Part P rows plus H14, N6, T-D2 and N3.
-- **Cost:** $2.45 to $3.40 (estimate, B's), cap **$4.00** (B's proposed cap). If
-  `teamrun.py` is absent at the freeze, every row is recorded "not run: tool absent".
+- **Re-sized cost (PE ruling, 2026-12-04, on Worker B's measured run).** teamrun run 1 (on
+  7f44fa3, `--rows P --cap 0.99`, output `C:/tmp/genprompt-spike-b/build/teamrun-paid-1.txt`,
+  session logs in its work folder) cost **$0.6084** (measured):
+  - the haiku owner session P1 cost $0.59435. It hit its own cap of $0.594 at turn 10, after
+    four Part P rows (P-D1a, P-D1, P-D2i and P-D2iii, turns 1 to 9, $0.5483);
+  - the stand-ins cost D0 $0.00372, S $0.00395 and W0 $0.00643; X's cost was not recorded.
+
+  So a row costs **$0.137** (measured: $0.5483 / 4), and about $0.15 with margin (estimate).
+  For teamrun's 12 driven rows (8 Part P, 4 Part T: H14, N6, T-D2, N3; counted offline at
+  e4b6ed2) the estimate is:
+  - P run: 8 x 0.137 to 0.15 plus stand-ins $0.014 to $0.03, so **$1.11 to $1.23**;
+  - T run: 4 x 0.137 to 0.15, so **$0.55 to $0.60**. Part T's rows are unmeasured; the rate
+    is Part P's;
+  - in all **$1.66 to $1.83** (estimate from a measured rate), caps **$2.00 + $1.20 = $3.20**.
+    That replaces B's plan estimate of $2.45 to $3.40, cap $4.00.
+
+  P1's cap now covers its rows: $1.20 for 8 rows at most $0.15 each. In run 1 the cap was what
+  stopped the session. If `teamrun.py` is absent at the freeze, every row is recorded "not run:
+  tool absent".
 
 ## 4. Order
 
@@ -305,8 +329,12 @@ record, "estimate" is neither):
   (`evals/CP10.md:31-35`). The earlier revision's basis, CP8 measured, gave $4.59.
 - **The IMP-07 probe:** $0.15 (estimate), cap $0.20 (unchanged).
 - **Hand-run checks 1 and 4:** $0.10 to $0.30 (estimate, C's), cap $0.30 (part 3.4).
-- **The team rows (d):** $2.45 to $3.40 (estimate, B's), cap $4.00 (B's) (part 3.7).
-- **The repeat-send scenario (c):** $0.15 (estimate, A's), cap $0.30 (C's) (part 3.6).
+- **The team rows (d), re-sized:** $1.66 to $1.83 (estimate from teamrun run 1's measured
+  $0.137 a row), caps $2.00 (P) + $1.20 (T) (part 3.7).
+- **The repeat-send scenario (c):** $0.00, graded from the P run; the fallback run is $0.27 to
+  $0.30, cap $0.30, only if the P run stops before its rows (part 3.6).
+- **B's validation run so far:** run 1 cost $0.6084 (measured) of the $1.00 held in the pot;
+  the pot keeps the $1.00 held as ruled.
 - **audit, graded (a):** CP10 measured one run at $0.9108 (`evals/CP10.md:39`), so 3 runs are
   $2.73 (estimate from that measured run), cap $3.00. Explain: $0.00 to $0.30 (estimate: no
   explain call has been measured; every CP9 and CP10 auto-explain step was $0), cap $0.30.
@@ -323,24 +351,24 @@ record, "estimate" is neither):
 | 3.2 | The lean six | 4.54 | measured (CP10) |
 | 3.3 | The IMP-07 probe | 0.15 to 0.20 | estimate, to the cap |
 | 3.4 | Hand-run checks 1 and 4 | 0.10 to 0.30 | estimate (C), to the cap |
-| (d) 3.7 | The team rows, automated | 2.45 to 3.40 | estimate (B) |
-| (c) 3.6 | The repeat-send scenario | 0.15 to 0.30 | estimate (A), to the cap (C) |
+| (d) 3.7 | The team rows, automated: P run + T run | 1.66 to 1.83 | estimate from a measured rate (teamrun run 1) |
+| (c) 3.6 | The repeat-send scenario, graded from the P run | 0.00 | $0 analyzer (fallback run 0.27 to 0.30, not in the total) |
 | (a) 3.2 | audit, graded: 3 runs | 2.73 | estimate from one measured run (CP10) |
 | (a) 3.2 | audit's explain | 0.00 to 0.30 | estimate (C), to the cap |
 | (b) 3.5 | The line-length tally | 0.00 | done, local |
 | (e) P-6 | BU6-38's check | 0.00 | free |
-| | **CP11 in all** | **12.28 to 13.99** | |
-| | **Remainder of $13.08** | **0.80 to −0.91** | |
+| | **CP11 in all** | **11.34 to 12.12** | |
+| | **Remainder of $13.08** | **1.74 to 0.96** | |
 | | The tail, only if J6 allows (next-plain, review, approve) | up to 2.57 | measured (CP10); not in the total |
 
-At the high end the sum passes the pot, so the J6 walk decides what drops (below). The sum holds
-no escalation. One escalation (caps $1.55 to $2.30) uses the remainder: the tail goes first, then
-audit, and the +$1 applies only where the cap alone would stop a step.
+The sum holds no escalation. One escalation (caps $1.55 to $2.30) uses the remainder: the tail
+goes first, then audit, and the +$1 applies only where the cap alone would stop a step.
 
-**The J6 walk (expected costs, the low end), re-walked on $13.08.** "spent" starts with load $2.16
-and the probe $0.15. "left" is of $13.08. "needs" is the step's cap: a case's cap sum (first /
-escalation / explain, CP9's caps), audit's 3.00 + 0.30, the tail's first-run caps, and the other
-steps' caps:
+**The J6 walk (expected costs, the low end), re-walked on $13.08 with (d) re-sized.** "spent"
+starts with load $2.16 and the probe $0.15. "left" is of $13.08. "needs" is the step's cap: a
+case's cap sum (first / escalation / explain, CP9's caps), audit's 3.00 + 0.30, the tail's
+first-run caps, and the other steps' caps. The +$1 is never used for the tail (the tail drops
+first). Script and all three walks: `C:/tmp/genprompt-c-bu635/triage/cp11walk.py`, `cp11walk.txt`.
 
 | Before | spent (exp.) | left | needs | slack |
 |---|---:|---:|---:|---:|
@@ -351,31 +379,27 @@ steps' caps:
 | fix | 5.56 | 7.52 | 3.10 | 4.42 |
 | investigate | 6.16 | 6.92 | 3.10 | 3.82 |
 | hand-run checks | 6.85 | 6.23 | 0.30 | 5.93 |
-| the team rows (d) | 6.95 | 6.13 | 4.00 | 2.13 |
-| repeat-send (c) | 9.40 | 3.68 | 0.30 | 3.38 |
-| audit (a) | 9.55 | 3.53 | 3.30 | 0.23 |
-| next-plain (tail) | 12.28 | 0.80 | 1.10 | −0.30: not run (nor review, approve) |
-| end | **12.28** | | | |
+| the team rows (d), P run | 6.95 | 6.13 | 2.00 | 4.13 |
+| the team rows (d), T run | 8.06 | 5.02 | 1.20 | 3.82 |
+| repeat-send (c), graded from the P run | 8.61 | 4.47 | 0.00 | 4.47 |
+| audit (a) | 8.61 | 4.47 | 3.30 | 1.17 |
+| next-plain (tail) | 11.34 | 1.74 | 1.10 | 0.64 |
+| review (tail) | 12.16 | 0.92 | 1.10 | −0.18: not run (nor approve) |
+| end | **12.16** | | | |
 
-**What drops:**
-- **At expected costs, the whole tail drops.** next-plain, review and approve do not run: $0.80
-  is left, and next-plain needs $1.10. Every planned part (a) to (e) runs, and audit fits with
-  $0.23 slack, without the +$1. CP11 ends near $12.28 + $1.92 = **$14.20 of $15**.
-  - So CP11 does not show BU6-36 or BU6-37. BU6-36 needs a free template-width check (Q-6's
-    suggestion, not ruled); BU6-37 waits for CP12.
-  - These three cases have no CP11 final, so 1.7.0 needs a before for them (`evals/CP12-plan.md`
-    part 5).
-- **At the high end of every line** (load 2.22, probe 0.20, checks 0.30, team rows 3.40,
-  repeat-send 0.30), **audit drops**: $10.96 spent, $2.12 left, 3.30 needed. Even with the +$1
-  ($3.12 left) it is still $0.18 short. The walk goes on to the tail:
-  - next-plain runs ($2.12 left, 1.10 needed);
-  - review runs ($1.30 left);
-  - approve does not run ($0.30 left).
-
-  CP11 ends near $12.78 + $1.92 = $14.70 of $15.
-- **At CP9's worst load** ($4.00, every guard hit) the lean six still fit ($5.08 left before
-  investigate), and so do the team rows ($4.09 left). audit and the tail then drop. The owner is
-  not asked: the load plus the lean six is $8.54.
+**What moves and what drops** (against the walk on B's plan estimate):
+- **At expected costs:** every planned part (a) to (e) runs, and so does **next-plain** (moved
+  in: it dropped before). So CP11 now shows BU6-37. review and approve still drop: $0.92 is left
+  and each needs $1.10. CP11 ends near $12.16 + $1.92 = **$14.08 of $15**.
+  - BU6-36 (review) still needs a free template-width check (Q-6's suggestion, not ruled).
+  - review and approve take their CP10 final as CP12's before (CP12 Q-4, ruled).
+- **At the high end of every line** (load 2.22, probe 0.20, checks 0.30, team rows 1.83, audit's
+  explain 0.30), **audit now runs** ($3.99 left, 3.30 needed; it dropped before). The whole
+  tail drops ($0.96 left). CP11 ends near $12.12 + $1.92 = $14.04 of $15.
+- **At CP9's worst load** ($4.00, every guard hit) the lean six and both team runs fit. audit
+  drops: $2.63 is left, below even its expected $2.73, so the +$1 does not apply. Then
+  next-plain and review run and approve drops. The owner is not asked: the load plus the lean
+  six is $8.54.
 - **The drop order (Q-7, ruled):** the tail first, then audit. slice-monorepo and next-hybrid are
   already in 1.7.0's before-fill. A J6 shortfall at the team rows or the repeat-send scenario
   moves them to 1.7.0, recorded "not run: J6". **The owner is asked only if the load steps plus
