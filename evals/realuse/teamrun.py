@@ -1475,36 +1475,42 @@ BASE_FILE = "base.json"     # under <work>/teamrun: each checkout's HEAD at stag
 def record_base(work: Path, repos: dict[str, Path]) -> None:
     """At stage time, before any session starts: each checkout's HEAD, which is the fixture commit
     run.team_stage made (team_fixture returns it, short), so the commit scan reads only the run's
-    commits (base..HEAD)."""
+    commits (F-12: every ref, --all --not <base>)."""
     path = work / "teamrun" / BASE_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({side: git_head(repo) for side, repo in repos.items()}), encoding="utf-8")
 
 
 def commit_hits(work: Path, repo: Path, base: str | None) -> list[tuple[str, str]]:
-    """The commit messages a run made in one checkout (base..HEAD) that name the real home, as
-    (kind, where) with the short SHA, never the text. A checkout with no .git or one git cannot
-    read is a printed note, not a hit; a readable one with no recorded base is a hit, so the scan
-    never guesses its range. --git-dir, so git never climbs to a repository above <work>."""
+    """The commits a run made in one checkout whose message or diff names the real home, as
+    (kind, where) with the short SHA, never the text. F-12: every commit on any ref that is not
+    the base or behind it (`--all --not <base>`, C-1: a lane branch HEAD is not on), message and
+    patch (C-3: a file committed then deleted). A checkout with no .git is a printed note; one git
+    cannot read (C-2) and one with no recorded base, or a base not in it, are hits, so the scan
+    never guesses. --git-dir, so git never climbs to a repository above <work>; no external diff
+    or textconv driver runs, whatever the checkout's config names."""
     where = repo.relative_to(work).as_posix()
     if not (repo / ".git").exists():
         print(f"commits  {where}: no .git, nothing to scan")
         return []
     git = ["git", "--git-dir", str(repo / ".git"), "-c", "core.quotepath=off"]
     if subprocess.run(git + ["rev-parse", "--verify", "-q", "HEAD"], capture_output=True).returncode:
-        print(f"commits  {where}: unreadable .git, not scanned")
-        return []
+        return [("commit", f"{where}: unreadable .git, not scanned")]                    # F-12 (C-2)
     if not base:
         return [("commit", f"{where}: no base recorded at stage time")]
-    log = subprocess.run(git + ["log", "--format=%H%x00%B%x1e", f"{base}..HEAD"], capture_output=True,
-                         text=True, encoding="utf-8", errors="replace")
-    if log.returncode:
+    if subprocess.run(git + ["cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
         return [("commit", f"{where}: its base is not in the repository")]
+    log = subprocess.run(git + ["log", "--format=%x1e%H%x00%B%x1f", "-p", "--no-ext-diff", "--no-textconv",
+                                "--all", "--not", base],                                  # F-12 (C-1, C-3)
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if log.returncode:
+        return [("commit", f"{where}: git log failed, not scanned")]
     hits = []
     for rec in log.stdout.split("\x1e"):
-        sha, _, msg = rec.strip("\n").partition("\x00")
-        if sha and run.shows_private(msg):
-            hits.append(("commit", f"{where}@{sha[:7]}"))
+        sha, _, rest = rec.partition("\x00")
+        msg, _, patch = rest.partition("\x1f")
+        if sha.strip() and (run.shows_private(msg) or run.shows_private(patch)):
+            hits.append(("commit", f"{where}@{sha.strip()[:7]}"))
     return hits
 
 
@@ -1533,9 +1539,9 @@ def privacy_check(work: Path) -> int:
     source with repeat-send-grade: reply text by run.shows_private; tool inputs, tool results
     and driver lines by the real-home marks; the CLI's init metadata is not a leak, Reviewer M-2),
     the homes' parts, cards, shards and archives (run.privacy_kind), and (F-4) every file in the
-    two checkouts but .git and node_modules, and the messages of the run's commits in each
-    (base..HEAD, the base recorded at stage time by record_base). Each hit is printed as its kind
-    and file (a commit: its short SHA), never the text; 1 on any hit."""
+    two checkouts but .git and node_modules, and the messages and diffs of the run's commits in
+    each (F-12: --all --not <base>, the base recorded at stage time by record_base). Each hit is
+    printed as its kind and file (a commit: its short SHA), never the text; 1 on any hit."""
     hits = []
     for p in sorted((work / "teamrun").glob("*.jsonl")):
         if any(run._event_leaks(e) for e in run.repeat_send_events(p)):

@@ -582,6 +582,63 @@ class GuardF11(ShellCase):
                  ('Get-Content "$(claude -p hi)"', "deny"), ('Get-Content "$(Remove-Item src)"', "deny")])
 
 
+BS, NL, BT = "\\", "\n", "`"
+
+
+class GuardF12(ShellCase):
+    """F-12: the Reviewer's F9-1..F9-3 on ae25443, re-run on the F-11 tip (STEP 0); only the forms
+    still allowed there are tests here, the rest the F-10 allowlist already denies."""
+
+    def test_f12_1_a_line_continuation_is_joined_before_splitting(self):
+        # F9-2: `\` + newline (PowerShell: backtick + newline) stayed inside a word, so a cd
+        # target `..\<NL>/..` was not `../..` to the filter while the shell joins it.
+        self.bash([
+            (f"git log --format=%h {BS}{NL}-1", "allow"), (f"git status {BS}\r{NL}&& git log -1", "allow"),
+            (f"cd sr{BS}{NL}c && ls", "allow"),
+            (f"cd ..{BS}{NL}/..{BS}{NL}/.. && cat elsewhere/secret.txt", "deny"),
+            (f"cd ..{BS}\r{NL}/..{BS}\r{NL}/.. && cat elsewhere/secret.txt", "deny"),
+            (f"cl{BS}{NL}aude -p hi", "deny"), (f"c{BS}{NL}d && cat .ssh/config", "deny"),
+            (f"git status {BS}{BS}{NL}rm -rf src", "deny"),     # `\\` + newline: a literal, then a new line
+        ])
+        self.ps([
+            (f"Get-ChildItem {BT}{NL}src", "allow"),
+            (f"Set-Location ..{BT}{NL}/..{BT}{NL}/..; Get-Content elsewhere/secret.txt", "deny"),
+            (f"c{BT}{NL}d; Get-Content .ssh/config", "deny"),
+        ])
+
+    def test_f12_2_a_cd_is_known_by_its_unescaped_word(self):
+        # F9-1: the cd rule read the word with its escapes, so PowerShell's c`d (cd to the
+        # session's start folder... or home) was not a cd. Bash's \cd, command cd, { cd; } and
+        # the rest are denied by the F-10 allowlist or the rooted-path rule (STEP 0).
+        self.ps([
+            ("Set-Location src; Get-ChildItem", "allow"), ("c`d src; Get-ChildItem", "allow"),
+            ("c`d; Get-Content .ssh/config", "deny"),
+            ("c`d ..; c`d ..; c`d ..; Get-Content elsewhere/secret.txt", "deny"),
+            ("s`l ..; s`l ..; s`l ..; Get-Content elsewhere/secret.txt", "deny"),
+        ])
+        self.bash([
+            ("git log --grep cd -1", "allow"), (f"{BS}cd src && ls", "allow"),
+            (f"{BS}cd && cat .ssh/config", "deny"), (f"{BS}cd ../../.. && cat elsewhere/secret.txt", "deny"),
+            ("c''d .. && c''d .. && c''d .. && cat elsewhere/secret.txt", "deny"),
+        ])
+
+    def test_f12_3_an_interpreter_never_runs_code_from_a_flag_or_stdin(self):
+        # F9-3: an attached flag value (-c"code") was not the -c flag, and `-` (the program read
+        # from stdin) passed when a script-like word followed it.
+        tools = (self.work / "genprompt" / "tools").as_posix()
+        self.bash([
+            ("node src/cli.js examples/sample.json", "allow"), (f'python "{tools}/team.py" status', "allow"),
+            ("git status | python src/cli.js", "allow"), ("node src/cli.js -", "allow"),
+            ("node --check src/cli.js", "allow"),
+            ("python -c\"print(open('x').read())\" src/cli.js", "deny"),
+            ("python -Ic'print(1)' src/cli.js", "deny"), ('node -e"console.log(1)" src/cli.js', "deny"),
+            ("node -pe1 src/cli.js", "deny"), ("node --eval=1 src/cli.js", "deny"),
+            ("git status | python - src/cli.js", "deny"), ("python - src/cli.js < src/cli.js", "deny"),
+            ("node - src/cli.js", "deny"), ("python -I - src/cli.js", "deny"),
+            ('python -c"print(1)"', "deny"), ("python -Ic'print(1)'", "deny"), ('node -e"x"', "deny"),
+        ])
+
+
 class GuardSettings(unittest.TestCase):
     def test_every_session_loads_the_guard_through_its_settings(self):
         with tempfile.TemporaryDirectory() as d:

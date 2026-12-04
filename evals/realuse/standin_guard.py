@@ -31,6 +31,9 @@ hook denies, before the call runs:
     --config-env and --exec-path=, and `git config` naming a key that runs a program; a Grep glob
     with `..` or a drive or root in it; and every rule above for the command inside a `$( )` or
     backtick within double quotes (a cd there is followed as if it stayed: see the residual);
+  - (F-12, the Reviewer's F9-1..F9-3) a line continuation (`\` or PowerShell's backtick before a
+    newline) is joined before splitting; a cd is known by its unescaped word (c`d); and an
+    interpreter flag is matched as a prefix (-c"code") and `-` (the program from stdin) is denied;
   - (F-1) WebFetch and WebSearch: no row needs the web.
 It fails closed: input it cannot read is denied. Standard library only; no import of run.py.
 The shell rule is a pattern filter, not a sandbox (accepted residual, PE ruling 2026-12-04): a
@@ -222,11 +225,13 @@ def _starts_claude(cmds) -> bool:
 # F-9 (c): an interpreter given code inline, a language the pattern filter does not read. No
 # stand-in's documented command needs one (teamrun.TOOLS_WHY: archive.py, team.py, doctor.py,
 # git, npm test, the lane gates run scripts from files).
+# F-12 (3): a flag is matched as a prefix, so its value attached (-c"code", -Ic'code', -e"code")
+# is the same flag; a flag that only starts with these letters is over-blocked (python -Xtracemalloc).
 INLINE = (
-    (re.compile(r"^(?:python(?:\d+(?:\.\d+)*)?|py)$"), re.compile(r"^-[A-Za-z]*c$")),
-    (re.compile(r"^node$"), re.compile(r"^(?:-[A-Za-z]*[ep]|--eval|--print)(?:=.*)?$")),
-    (re.compile(r"^perl$"), re.compile(r"^-[A-Za-z]*[eE]$")),
-    (re.compile(r"^ruby$"), re.compile(r"^-[A-Za-z]*e$")),
+    (re.compile(r"^(?:python(?:\d+(?:\.\d+)*)?|py)$"), re.compile(r"^-[A-Za-z]*c")),
+    (re.compile(r"^node$"), re.compile(r"^(?:-[A-Za-z]*[ep]|--eval|--print)")),
+    (re.compile(r"^perl$"), re.compile(r"^-[A-Za-z]*[eE]")),
+    (re.compile(r"^ruby$"), re.compile(r"^-[A-Za-z]*e")),
     (re.compile(r"^deno$"), re.compile(r"^eval$")),
     (re.compile(r"^(?:powershell|pwsh)$"), re.compile(r"(?i)^-(?:ec|e|en|enc\w*)$")),
 )
@@ -335,12 +340,18 @@ def _not_documented(tool: str, cmds, work: str, cwd: str | None) -> str | None:
             return why                                                          # F-11 (2b)
         if prog in COMMAND_WORDS or (tool == "PowerShell" and prog in PS_WORDS):
             if prog in ("cd", "sl", "set-location"):
-                args = [w for w in kept[1:] if not w.startswith("-")]
+                args = [w for w in plain[1:] if not w.startswith("-")]          # F-12 (2)
                 if args and not _outside(args[0], work, here):
                     here = _resolve(args[0], here)
             continue
         if SCRIPT_RE.match(prog):
-            script = next((w for w in kept[1:] if not re.match(r"^(?:-|[0-9]*[<>])", w)), "")
+            script = ""
+            for w in kept[1:]:
+                if w == "-":                                                    # F-12 (3)
+                    return f"{prog} reads its program from stdin"               # F-12 (3)
+                if not re.match(r"^(?:-|[0-9]*[<>])", w):
+                    script = w
+                    break
             if script and not _outside(script, work, here):
                 continue
             return f"{prog} runs no script file inside the sandbox"
@@ -348,9 +359,17 @@ def _not_documented(tool: str, cmds, work: str, cwd: str | None) -> str | None:
     return None
 
 
+# F-12 (1): a line continuation, the escape character (an odd count of it) before a newline, is
+# taken out before splitting, as the shell joins the lines; an escaped escape before a newline
+# (`\\` + newline) is a literal and a command's end, so it stays.
+BASH_CONT_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\\r?\n")
+PS_CONT_RE = re.compile(r"(?<!`)((?:``)*)`\r?\n")
+
+
 def _shell(tool: str, cmd, work: str, cwd: str | None) -> str | None:
     if not isinstance(cmd, str) or not cmd.strip():
         return f"{tool} with no command"
+    cmd = (PS_CONT_RE if tool == "PowerShell" else BASH_CONT_RE).sub(r"\1", cmd)   # F-12 (1)
     if TILDE_RE.search(cmd) or HOME_VAR_RE.search(cmd):
         return f"{tool} names the home"
     if VAR_RE.search(cmd):                                      # F-10 (4)
@@ -368,8 +387,9 @@ def _shell(tool: str, cmd, work: str, cwd: str | None) -> str | None:
         return f"{tool}: {why}"                                 # F-10 (3)
     here = cwd or work
     for raw, kept, plain in cmds:
-        if kept and kept[0].lower() in CD_WORDS:                # F-9 (a)
-            why, here = _cd(kept, here, work)                   # F-9 (a)
+        words = plain                                           # F-12 (2): the unescaped words
+        if words and words[0].lower() in CD_WORDS:              # F-9 (a)
+            why, here = _cd(words, here, work)                  # F-9 (a)
             if why:                                             # F-9 (a)
                 return f"{tool}: {why}"                         # F-9 (a)
             continue                                            # F-9 (a)
