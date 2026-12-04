@@ -324,18 +324,27 @@ Verdict, variance or rule defect:
   - `python evals/realuse/teamrun.py run --cand <CAND> --rows P --cap 2.00 --yes-spend` drives
     the 8 Part P rows. Its session caps are P1 1.20 and D0, S, W0 and X 0.20 each, summing to
     2.00 (`session_caps`, owner weight 6 to stand-in weight 1, computed offline).
-  - `python evals/realuse/teamrun.py run --cand <CAND> --rows H14,N6,T-D2,N3 --cap 1.70
-    --yes-spend` drives only the 4 sized Part T rows (the PE's ruling, 2026-12-04). B's tip has
-    since added driven Part T rows: N1, N2, T-D1a and H9 (9e43d81), then H5, N12, H8, N14 and N13
-    (af7f798). With them `--rows T` would take P past its cap near its 8th turn. B's new rows
-    run in CP11 only if J6 at the freeze shows the slack for them (about 3.20 to 3.50 of cap);
-    otherwise they run in CP12. All 8 ids (the 4 sized, and N1, N2, T-D1a, H9) exist at 9e43d81,
-    e482a6a and af7f798 (`git show`, read-only). **Open at the freeze:** at all three tips
-    `select()` still refuses Part T ids ("Part T runs only as its whole flow: --rows T",
-    `evals/realuse/teamrun.py:1153-1154` at af7f798) and picks rows from `P_ROWS` only, so this
-    command exits before any spend until teamrun accepts Part T ids. If it does not, the T run
-    is recorded "not run: Part T ids refused", $0. For the 4 sized rows: session caps P and
-    P2 0.60 each and five stand-ins
+  - `python evals/realuse/teamrun.py run --cand <CAND> --rows T --until N3 --cap 1.70
+    --yes-spend` drives the T flow in `T_FLOW` order and stops after row N3 (the PE's ruling,
+    2026-12-04). B's tip has since added driven Part T rows after N3: N1, N2, T-D1a and H9
+    (9e43d81), then H5, N12, H8, N14 and N13 (af7f798). With them `--rows T` alone would take P
+    past its cap near its 8th turn. B's new rows run in CP11 only if J6 at the freeze shows the
+    slack for them (about 3.20 to 3.50 of cap); otherwise they run in CP12.
+  - **The prefix to N3** (`T_FLOW`, `evals/realuse/teamrun.py:953-964` at b7f5006, read with
+    `git show`): `("row", "H14")`, two `say`s to P (H2's answers, `go`), two `start`s (WA, WB),
+    `("row", "T-D2")`, a `say` to P (`go`), a `start` (PL), a `say` to P (`go`), a `quiet`,
+    `("row", "N6")`, `("row", "N3")`. So it drives **H14, T-D2, N6 and N3, in that order, and
+    no other row**; `say`, `start` and `quiet` are not rows. The first row after N3 is N1 (:968).
+    Its sessions are the same seven (P, P2, WA, WB, PL, O, I) and P's turns the same seven (H14's
+    one, :899; T-D2's two, :901; four flow `say`s), so **no re-size**: every number below and in
+    part 5 stands on these four rows.
+  - **Valid only if B's `--until` has landed at the freeze.** It is B's, queued after B's four
+    rulings, and on no branch yet; at b7f5006 `select()` still refuses Part T ids ("Part T runs
+    only as its whole flow: --rows T"). Without `--until`, the T run is recorded "not run: no
+    --until", $0. At the freeze, a dry run without `--yes-spend` must print the four rows and
+    the caps below. If B computes the caps over the whole flow's sessions instead of the
+    prefix's, P's share falls, and the run is re-sized before any spend.
+  - For the 4 rows: session caps P and P2 0.60 each and five stand-ins
     (I, O, PL, WA, WB) 0.0999 each, summing to 1.6995 (dry-run offline at 25b641f). P sends 7
     turns in the T flow, in this order: H14's, H2's answers, the first `go`, T-D2's two, then
     the second and third `go`s (H3 steps 2 and 3); N6 and N3 send P nothing. That is $0.43 at
