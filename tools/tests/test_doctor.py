@@ -436,6 +436,20 @@ class TeamKind(unittest.TestCase):
         self.assertEqual(len(errs), 1, errs)
         self.assertIn("hooks/gp_hook.py:1: banned string (a user-specific absolute path", errs[0])
 
+    def test_doctor_scans_the_launcher_for_personal_paths(self):
+        # IMP-05 (1.6.0): tools/genprompt-archive ships code that runtime_md() never reads.
+        root = Path(self._tmp.name) / "plugin"
+        (root / "tools").mkdir(parents=True)
+        made_up = "C:" + "/Users/" + "someone-else/python.exe"
+        (root / "tools" / "genprompt-archive").write_text(f'#!/bin/sh\nexec "{made_up}" "$@"\n',
+                                                          encoding="utf-8")
+        self.doc.HOME = root
+        self.doc.findings.clear()
+        self.doc.check_hooks()
+        errs = [m for sev, _a, m in self.doc.findings if sev == "ERROR"]
+        self.assertEqual(len(errs), 1, errs)
+        self.assertIn("tools/genprompt-archive:2: banned string (a user-specific absolute path", errs[0])
+
 
 if __name__ == "__main__":
     unittest.main()
