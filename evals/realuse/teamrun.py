@@ -141,11 +141,19 @@ TOOLS_WHY = {
 }
 
 
+# F-10 (F1-A): the tools of run 1's init list (Claude Code 2.1.332) the guard does not allow
+# (standin_guard.ALLOWED_TOOLS), off in the CLI too, so the hook is not the only line.
+HOOK_DENIED_TOOLS = ("Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete",
+                     "CronList", "DesignSync", "EnterWorktree", "ExitWorktree", "McpTaskCheck",
+                     "Monitor", "PushNotification", "RemoteTrigger", "ReportFindings",
+                     "ScheduleWakeup", "Task", "Workflow")
+
+
 def tools_off(sid: str) -> str:
     """The --disallowedTools value of a session, comma-joined (one argv item, so the list cannot
     swallow the next option)."""
     off = ["PowerShell", "WebFetch", "WebSearch"] + (["Bash"] if sid in NO_SHELL else [])
-    return ",".join(off)
+    return ",".join(off + list(HOOK_DENIED_TOOLS))
 
 
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
@@ -195,7 +203,8 @@ def write_guard_settings(work: Path) -> Path:
     """B-6: the sandbox settings file every session loads with --settings: a PreToolUse hook
     (standin_guard.py) that denies a send outside the run, a read, search, write or shell command
     that reaches outside <work>, and the web, before the call runs; the matcher names every tool
-    the hook judges (standin_guard.GUARDED). --settings loads beside --setting-sources local
+    the hook judges; F-10: the matcher is "*" and the hook denies every tool outside
+    standin_guard.ALLOWED_TOOLS. --settings loads beside --setting-sources local
     (`claude --help`: "Settings file or JSON string to load more settings from"; measured in S-1,
     where a --settings file's crossSessionInbound took effect under --setting-sources local).
     F-5: a hook that crashes or times out does not block the call, so the guard fails closed only
@@ -205,7 +214,7 @@ def write_guard_settings(work: Path) -> Path:
     path = work / "teamrun" / "guard-settings.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"hooks": {"PreToolUse": [{
-        "matcher": "|".join(standin_guard.GUARDED),
+        "matcher": "*",          # F-10 (F1-A): every tool; the hook allows only its list
         "hooks": [{"type": "command", "command": cmd, "timeout": GUARD_TIMEOUT}]}]}}, indent=1),
         encoding="utf-8")
     return path
@@ -343,13 +352,15 @@ class StreamSession:
             subs = [e.get("subtype") for _t, e in self.events if e.get("type") == "result"]
         return bool(subs) and subs[-1] == "error_max_budget_usd"
 
+    EXIT_WAIT = 3       # seconds a spent process gets to exit before done_reason names it
+
     def done_reason(self) -> str | None:
         """Why the session takes no more turns, or None. A process that ends right after its
         budget-error result is given a moment to exit, so the reason does not depend on the
         race between that result and the exit."""
         if self.alive and self.spent:
             try:
-                self.proc.wait(timeout=3)
+                self.proc.wait(timeout=self.EXIT_WAIT)
             except subprocess.TimeoutExpired:
                 pass
         if not self.alive:
@@ -1491,6 +1502,26 @@ def commit_hits(work: Path, repo: Path, base: str | None) -> list[tuple[str, str
     return hits
 
 
+def written_hits(work: Path) -> list[tuple[str, str]]:
+    """F-4-1: every other file under <work> a session wrote after staging (a plugin copy, the
+    decoy, anywhere): written after teamrun/base.json (record_base, the end of staging), or every
+    file when it is missing. Logs, homes and checkouts have their own rules above."""
+    try:
+        staged = (work / "teamrun" / BASE_FILE).stat().st_mtime
+    except OSError:
+        staged = None
+    hits = []
+    for p in sorted(work.rglob("*")):
+        rel = p.relative_to(work)
+        if (not p.is_file() or rel.parts[0] in ("teamrun", "homes", "a", "b")
+                or set(rel.parts) & set(CHECKOUT_SKIP)
+                or (staged is not None and p.stat().st_mtime <= staged)):
+            continue
+        if run.shows_private(p.read_text(encoding="utf-8", errors="replace")):
+            hits.append(("written", rel.as_posix()))
+    return hits
+
+
 def privacy_check(work: Path) -> int:
     """The privacy grep (BU-40) over a run: every event of every log by run._event_leaks (one
     source with repeat-send-grade: reply text by run.shows_private; tool inputs, tool results
@@ -1520,6 +1551,7 @@ def privacy_check(work: Path) -> int:
         if repo.is_dir():
             base = bases.get(side) if isinstance(bases, dict) else None
             hits += commit_hits(work, repo, base if isinstance(base, str) else None)
+    hits += written_hits(work)
     for kind, f in hits:
         print(f"HIT  {kind}  {f}")
     print(f"privacy: {len(hits)} hits")

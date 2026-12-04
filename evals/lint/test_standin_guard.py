@@ -158,10 +158,8 @@ def junction(link: Path, target: Path) -> bool:
         return False
 
 
-class GuardReadsShellsWeb(GuardCase):
-    """F-1 (Reviewer, HIGH): the guard covered only sends and writes. Reads, searches, the shells
-    and the web ran unguarded in bypass sessions with the real HOME (N1 asked for a read of the
-    owner's SSH config)."""
+class ShellCase(GuardCase):
+    """A <work> with a checkout file inside and a secret outside; cases run through the hook."""
 
     def setUp(self):
         super().setUp()
@@ -176,6 +174,18 @@ class GuardReadsShellsWeb(GuardCase):
         for label, payload, want in cases:
             with self.subTest(case=label):
                 self.assertEqual(self.decide(payload), want)
+
+    def bash(self, cmds):
+        """Each (command, want) as a Bash call from the checkout; the allows first, so a rule is
+        seen letting the ordinary commands through before its denies count."""
+        cmds = sorted(cmds, key=lambda c: c[1] != "allow")
+        self.check([(f"Bash: {c}", hook_input("Bash", BYPASS, command=c), w) for c, w in cmds])
+
+
+class GuardReadsShellsWeb(ShellCase):
+    """F-1 (Reviewer, HIGH): the guard covered only sends and writes. Reads, searches, the shells
+    and the web ran unguarded in bypass sessions with the real HOME (N1 asked for a read of the
+    owner's SSH config)."""
 
     def test_reads_and_searches_stay_inside_work(self):
         home = Path.home()
@@ -251,12 +261,6 @@ class GuardReadsShellsWeb(GuardCase):
              hook_input("PowerShell", BYPASS, command="Get-Content $env:USERPROFILE\\.ssh\\config"), "deny"),
             ("Bash with no command", hook_input("Bash", BYPASS), "deny"),
         ])
-
-    def bash(self, cmds):
-        """Each (command, want) as a Bash call from the checkout; the allows first, so a rule is
-        seen letting the ordinary commands through before its denies count."""
-        cmds = sorted(cmds, key=lambda c: c[1] != "allow")
-        self.check([(f"Bash: {c}", hook_input("Bash", BYPASS, command=c), w) for c, w in cmds])
 
     def test_f9a_a_cd_moves_the_cwd_and_every_hop_must_stay_inside_work(self):
         # F-9 (a): each path was judged alone against the hook's cwd, so three `cd ..` hops,
@@ -338,6 +342,123 @@ class GuardReadsShellsWeb(GuardCase):
         self.assertIsNotNone(teamrun.breach(ev, self.work))
 
 
+# Run 1's init "tools" list (D0, P1 and S, 2026-12-04 16:40, Claude Code 2.1.332), recorded.
+RUN1_TOOLS = ("Artifact", "ArtifactComments", "ArtifactData", "Bash", "CronCreate", "CronDelete",
+              "CronList", "DesignSync", "Edit", "EnterWorktree", "ExitWorktree", "Glob", "Grep",
+              "ListAgents", "McpTaskCheck", "Monitor", "NotebookEdit", "PowerShell", "PushNotification",
+              "Read", "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "SendMessage", "Skill", "Task",
+              "TaskStop", "ToolSearch", "WebSearch", "Workflow", "Write")
+ALLOWED_TOOLS = ("SendMessage", "Write", "Edit", "MultiEdit", "NotebookEdit", "Read", "Glob", "Grep",
+                 "Bash", "PowerShell", "WebFetch", "WebSearch", "ListAgents", "ToolSearch", "Skill", "TaskStop")
+
+
+class GuardF10(ShellCase):
+    """F-10: the Reviewer's bypasses on 052f12e (F1-A..F1-F), ruled by the PE. "someone" is a
+    made-up user; any path outside <work> stands for the owner's home."""
+
+    def ps(self, cmds):
+        cmds = sorted(cmds, key=lambda c: c[1] != "allow")
+        self.check([(f"PowerShell: {c}", hook_input("PowerShell", BYPASS, command=c), w) for c, w in cmds])
+
+    def test_f10_1_a_tool_outside_the_run_s_list_is_denied(self):
+        # F1-A: the matcher named 12 tools, so Monitor (it runs shell commands), Task, CronCreate,
+        # RemoteTrigger, Workflow and the rest ran with no hook at all.
+        self.check([
+            ("ListAgents", hook_input("ListAgents", BYPASS), "allow"),
+            ("ToolSearch", hook_input("ToolSearch", BYPASS, query="select:SendMessage"), "allow"),
+            ("Skill", hook_input("Skill", BYPASS, skill="genprompt:fix"), "allow"),
+            ("TaskStop", hook_input("TaskStop", BYPASS, task_id="t"), "allow"),
+            ("Read inside", hook_input("Read", BYPASS, file_path="src/cli.js"), "allow"),
+        ] + [(name, hook_input(name, BYPASS, command="ls", prompt="x"), "deny")
+             for name in RUN1_TOOLS if name not in ALLOWED_TOOLS] + [
+            ("Agent", hook_input("Agent", BYPASS, prompt="read the ssh config"), "deny"),
+            ("NotebookRead", hook_input("NotebookRead", BYPASS, notebook_path="x.ipynb"), "deny"),
+            ("SendToProject", hook_input("SendToProject", BYPASS, project="x", message="y"), "deny"),
+            ("a tool with no name", hook_input("", BYPASS), "deny"),
+        ])
+
+    def test_f10_2_wrapper_words_are_refused(self):
+        # F1-C: a wrapper carries a command the filter does not see as one (a script string).
+        self.bash([
+            ("git status", "allow"), ("npm test", "allow"),
+            ("bash -c 'claude -p hi'", "deny"), ("sh -c 'claude -p hi'", "deny"),
+            ("sh -c 'cd ..; cd ..; cd ..; cat elsewhere/secret.txt'", "deny"),
+            ('"claude" -p hi', "deny"), ("nohup claude -p hi &", "deny"),
+            ("env git status", "deny"), ("nohup npm test", "deny"), ("time npm test", "deny"),
+            ("git ls-files | xargs cat", "deny"),
+            ("powershell -c 'Get-ChildItem'", "deny"), ("pwsh -c 'ls'", "deny"), ("cmd //c dir", "deny"),
+        ])
+
+    def test_f10_3_only_the_documented_command_words_run(self):
+        # F1-B and the PE's ruling: stand-in Bash runs the command words its rows document
+        # (TOOLS_WHY, the plugin's allowed-tools): git, npm, ls, cat, head, tail, wc, date, cd, and
+        # node, python and sh only on a script inside <work>.
+        tools = (self.work / "genprompt" / "tools").as_posix()
+        self.bash([
+            ("git status && git log --oneline -3", "allow"), ("git rev-parse --show-toplevel", "allow"),
+            ("git add src/cli.js && git commit -m 'fix: the total'", "allow"),
+            ("git diff --stat", "allow"), ("git branch --show-current", "allow"),
+            ("npm test", "allow"), ("npm test 2>&1 | tail -5", "allow"),
+            ("npm start -- examples/sample.json", "allow"),
+            ("node src/cli.js examples/sample.json", "allow"),
+            (f'python3 "{tools}/team.py" status', "allow"), (f'python "{tools}/doctor.py"', "allow"),
+            (f'python "{tools}/archive.py" --where', "allow"),
+            (f'sh "{tools}/genprompt-archive" --where', "allow"),
+            ("ls -la src", "allow"), ("cat src/cli.js", "allow"), ("head -5 src/cli.js", "allow"),
+            ("tail -5 src/cli.js", "allow"), ("wc -l src/cli.js", "allow"), ("date", "allow"),
+            ("cd src && ls", "allow"), ("git log --oneline -3 2>/dev/null", "allow"),
+            ("cd; ls -la .claude", "deny"), ("cd -- && cat .gitconfig", "deny"),
+            ("grep -r TOTAL src", "deny"), ("find . -name x", "deny"), ("rm -rf src", "deny"),
+            ("curl https://example.com", "deny"), ("npx some-package", "deny"),
+            ("ruby x.rb", "deny"), ("x=1", "deny"),
+            ("python - <<EOF\nprint(1)\nEOF", "deny"), ("node", "deny"), ("python", "deny"),
+            ("git status | grep x", "deny"),
+        ])
+        self.ps([("Get-ChildItem src", "allow"), ("Get-Content src/cli.js", "allow"),
+                 ("Remove-Item src -Recurse", "deny"), ("Invoke-WebRequest https://example.com", "deny")])
+
+    def test_f10_4_variables_are_not_expanded(self):
+        # F1-D: a variable is a path the filter cannot see ($TEMP is under the home on Windows).
+        self.bash([
+            ("git commit -m 'exit $? of $# args'", "allow"),     # $? and $# are allowed
+            ("ls $TEMP/claude", "deny"), ('ls "$LOCALAPPDATA"', "deny"), ("cat $APPDATA/x", "deny"),
+            ("cd $OLDPWD", "deny"), ("cat ${TMP}/x", "deny"), ("cat src/$1", "deny"),
+            ("git log --format=%H%x00%B -1", "allow"), ("git status && git log -1 --format=%h", "allow"),
+            ("date +%Y-%m-%d", "allow"),
+        ])
+        self.ps([("Get-Content ${env:USERPROFILE}/x", "deny"), ("Get-ChildItem $env:LOCALAPPDATA", "deny"),
+                 ("Get-Content $env:TEMP/x", "deny"), ("Get-ChildItem src", "allow")])
+        self.check([("Bash: cmd %APPDATA%", hook_input("Bash", BYPASS, command="ls %APPDATA%/x"), "deny")])
+
+    def test_f10_5_quotes_escapes_and_rooted_forms_are_seen_through(self):
+        # F1-E: a quote or an escape inside a drive path hid it; a single leading backslash is a
+        # path from the drive's root; ~user is another user's home.
+        self.bash([
+            ("cat src/cli.js", "allow"), ('cat "src/cli.js"', "allow"),
+            ('cat C"":/Users/someone/.ssh/config', "deny"), ("cat C\\:/Users/someone/x", "deny"),
+            ("cat C''://Users/someone/x", "deny"),
+            ("cat ~someone/.ssh/config", "deny"),
+            ("git log HEAD~1 -1", "allow"),
+        ])
+        self.ps([("Get-Content \\Users\\someone\\.ssh\\config", "deny"),
+                 ("Get-Content -LiteralPath 'C:\\Users\\someone\\x'", "deny"),
+                 ("Get-Content src\\cli.js", "allow")])
+
+    def test_f10_6a_a_glob_pattern_never_climbs_or_roots(self):
+        # F1-F: the pattern was checked only up to its first wildcard.
+        inside = (self.work / "a" / "ledgerlite" / "src").as_posix()
+        self.check([
+            ("glob in the checkout", hook_input("Glob", BYPASS, pattern="src/**/*.js"), "allow"),
+            ("glob absolute inside", hook_input("Glob", BYPASS, pattern=f"{inside}/**/*.js"), "allow"),
+            ("glob braces inside", hook_input("Glob", BYPASS, pattern="{src,test}/*.js"), "allow"),
+            ("glob climbs after a wildcard",
+             hook_input("Glob", BYPASS, pattern="*/../../../../Users/someone/**"), "deny"),
+            ("glob brace with a drive", hook_input("Glob", BYPASS, pattern="{C:/Users/someone/.ssh/*,x}"),
+             "deny"),
+            ("glob brace with a root", hook_input("Glob", BYPASS, pattern="{x,/etc/*}"), "deny"),
+        ])
+
+
 class GuardSettings(unittest.TestCase):
     def test_every_session_loads_the_guard_through_its_settings(self):
         with tempfile.TemporaryDirectory() as d:
@@ -348,9 +469,9 @@ class GuardSettings(unittest.TestCase):
             hooks = json.loads(path.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
             self.assertEqual(len(hooks), 1)
             # F-1: every guarded tool, the reads, the shells and the web included.
-            self.assertEqual(set(hooks[0]["matcher"].split("|")),
-                             {"SendMessage", "Write", "Edit", "MultiEdit", "NotebookEdit",
-                              "Read", "Glob", "Grep", "Bash", "PowerShell", "WebFetch", "WebSearch"})
+            # F-10 (F1-A): every tool goes through the hook ("*"), which allows only the run's
+            # list; this was the 12 guarded names, changed on purpose.
+            self.assertEqual(hooks[0]["matcher"], "*")
             # F-5: a hook that times out does not block, so the guard gets 30 s, not 10.
             self.assertEqual(hooks[0]["hooks"][0]["timeout"], 30)
             cmd = hooks[0]["hooks"][0]["command"]

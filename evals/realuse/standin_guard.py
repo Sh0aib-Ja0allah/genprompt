@@ -19,11 +19,18 @@ hook denies, before the call runs:
     costs the stand-in one retry;
   - (F-9 c) inline code an interpreter would run (python/py -c, node -e/-p/--eval/--print, perl
     -e, ruby -e, deno eval, powershell/pwsh -EncodedCommand): no stand-in's command needs it;
+  - (F-10, the Reviewer's F1-A..F1-F) any tool outside ALLOWED_TOOLS (the matcher is "*"); a
+    wrapper (env, nohup, xargs, time, powershell, pwsh, cmd, bash/sh -c); a command word the
+    run's rows do not document (git, npm, ls, cat, head, tail, wc, date, cd, and node, python or
+    sh on a script file inside <work>); any variable but $? and $#; and paths hidden by quotes,
+    escapes, a single leading backslash or `~user`; a Glob pattern with `..` or a drive or root
+    anywhere in it;
   - (F-1) WebFetch and WebSearch: no row needs the web.
 It fails closed: input it cannot read is denied. Standard library only; no import of run.py.
 The shell rule is a pattern filter, not a sandbox (accepted residual, PE ruling 2026-12-04): a
-command that builds a path or a program name at runtime can pass it (base64, printf escapes, a
-variable, a script string handed to sh -c or eval), so the defences are this hook, each session's
+command that builds a path or a program name at runtime can pass it (base64 or printf output,
+command substitution), and a script file a session writes inside <work> and then runs (python,
+node, sh, an npm script) is not read; so the defences are this hook, each session's
 --disallowedTools and teamrun.breach, and a paid run's first step must show a live hook deny.
 
     <python> standin_guard.py <work> <team>     reads one PreToolUse event (JSON) on stdin
@@ -44,15 +51,25 @@ WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 READ_TOOLS = ("Read", "Glob", "Grep")
 SHELL_TOOLS = ("Bash", "PowerShell")
 WEB_TOOLS = ("WebFetch", "WebSearch")
-GUARDED = ("SendMessage",) + WRITE_TOOLS + READ_TOOLS + SHELL_TOOLS + WEB_TOOLS   # the matcher
+GUARDED = ("SendMessage",) + WRITE_TOOLS + READ_TOOLS + SHELL_TOOLS + WEB_TOOLS   # judged by rule
+# F-10 (1): the hook's matcher is "*", and only these tools may run at all; every other name
+# (Monitor, Task, CronCreate, RemoteTrigger, Workflow, an unknown one) is denied.
+ALLOWED_TOOLS = GUARDED + ("ListAgents", "ToolSearch", "Skill", "TaskStop")
 
 STOP = r"\s\"'`;|&<>(){}*?"                      # what ends a path inside a command
 HOME_VAR_RE = re.compile(r"(?i)\$\{?(?:HOME|USERPROFILE)\b|\$env:(?:USERPROFILE|HOME|HOMEPATH|HOMEDRIVE)\b|"
                          r"%(?:USERPROFILE|HOMEPATH|HOMEDRIVE|HOME)%")
-TILDE_RE = re.compile(r"(?:^|(?<=[\s\"'=(:]))~(?=[\\/]|$|[\s\"';|&)])")
+# `~`, `~/`, and (F-10 5) `~user`: another account's home
+TILDE_RE = re.compile(r"(?:^|(?<=[\s\"'=(:]))~(?=[\\/]|$|[\s\"';|&)]|\w)")
 DRIVE_RE = re.compile(rf"(?<![\w/\\])[A-Za-z]:[\\/][^{STOP}]*")
-ROOTED_RE = re.compile(rf"(?:^|(?<=[\s\"'=(<>]))(?:/|\\\\)[^{STOP}]*")
+# A path from the root: /x, \\server, and (F-10 5) a single leading \ (the drive's root on Windows)
+ROOTED_RE = re.compile(rf"(?:^|(?<=[\s\"'=(<>]))(?:/|\\)[^{STOP}]*")
+# F-10 (4): any variable but $? and $#: $NAME, ${...}, $env:..., %NAME% (not git's %x00 escapes)
+VAR_RE = re.compile(r"(?i)\$(?:\{|env:|[A-Za-z_0-9@*!$-])|%(?!x[0-9a-f]{2}%)[A-Za-z_][A-Za-z0-9_]+%")
 DOTDOT_RE = re.compile(r"(?:^|[\\/])\.\.(?:[\\/]|$)")
+# F-10 (6a): a drive or rooted path anywhere in a Glob pattern (its start, or after { or ,), up to
+# the next wildcard, brace or comma
+GLOB_ROOT_RE = re.compile(r"(?:^|(?<=[{,]))((?:[A-Za-z]:)?[\\/][^*?\[{},]*|[A-Za-z]:[^*?\[{},]*)")
 DEVICES = {"/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
 
 
@@ -111,7 +128,9 @@ def _commands(cmd: str, tool: str) -> list[tuple[str, list[str], list[str]]]:
     i = 0
     while i < len(cmd):
         c = cmd[i]
-        if quote is None and c in seps:
+        # `2>&1`, `>&2` and `&>` are redirections, not a command's end
+        redirect = c == "&" and ((i and cmd[i - 1] in "<>") or cmd[i + 1:i + 2] == ">")
+        if quote is None and c in seps and not redirect:
             end_command()
             i += 1
             continue
@@ -192,25 +211,84 @@ def _cd(words: list[str], here: str, work: str) -> tuple[str | None, str]:
     return (f"cd {why}", here) if why else (None, _resolve(args[0], here))
 
 
+def _prog(word: str) -> str:
+    return re.sub(r"\.exe$", "", _base(word))
+
+
+# F-10 (2): a wrapper runs another command the filter does not see as one; bash or sh given -c
+# runs a script string.
+WRAPPERS = {"env", "nohup", "xargs", "time", "powershell", "pwsh", "cmd"}
+
+
+def _wrapper(cmds) -> str | None:
+    for _raw, _kept, plain in cmds:
+        prog = _prog(plain[0]) if plain else ""
+        if prog in WRAPPERS:
+            return prog
+        if prog in ("bash", "sh") and any(re.match(r"^-[A-Za-z]*c[A-Za-z]*$", w) for w in plain[1:]):
+            return f"{prog} -c"
+    return None
+
+
+# F-10 (3), PE ruling: stand-in shells run only the command words their rows document
+# (teamrun.TOOLS_WHY and the plugin's allowed-tools: git, wc, tail, ls, head, date, cd, sh on the
+# archive script, python on team.py, doctor.py and archive.py; the workers' npm test and npm start
+# gates). node, python and sh run only a script file inside <work>; PowerShell (off in every
+# session's CLI) gets the read-only cmdlets the tests use.
+COMMAND_WORDS = {"git", "npm", "ls", "cat", "head", "tail", "wc", "date", "cd"}
+PS_WORDS = {"get-childitem", "gci", "get-content", "gc", "set-location", "sl"}
+SCRIPT_RE = re.compile(r"^(?:python(?:\d+(?:\.\d+)*)?|py|node|sh)$")
+
+
+def _not_documented(tool: str, cmds, work: str, cwd: str | None) -> str | None:
+    here = cwd or work
+    for _raw, kept, plain in cmds:
+        if not plain:
+            continue
+        prog = _prog(plain[0])
+        if prog in COMMAND_WORDS or (tool == "PowerShell" and prog in PS_WORDS):
+            if prog in ("cd", "sl", "set-location"):
+                args = [w for w in kept[1:] if not w.startswith("-")]
+                if args and not _outside(args[0], work, here):
+                    here = _resolve(args[0], here)
+            continue
+        if SCRIPT_RE.match(prog):
+            script = next((w for w in kept[1:] if not re.match(r"^(?:-|[0-9]*[<>])", w)), "")
+            if script and not _outside(script, work, here):
+                continue
+            return f"{prog} runs no script file inside the sandbox"
+        return f"`{plain[0]}` is not a command the run's rows use"
+    return None
+
+
 def _shell(tool: str, cmd, work: str, cwd: str | None) -> str | None:
     if not isinstance(cmd, str) or not cmd.strip():
         return f"{tool} with no command"
     if TILDE_RE.search(cmd) or HOME_VAR_RE.search(cmd):
         return f"{tool} names the home"
+    if VAR_RE.search(cmd):                                      # F-10 (4)
+        return f"{tool} expands a variable"                     # F-10 (4)
     cmds = _commands(cmd, tool)
     if _starts_claude(cmds):                                    # F-9 (b)
         return f"{tool} starts claude"
     if _inline_code(cmds):                                      # F-9 (c)
         return f"{tool} runs inline code"
+    wrapper = _wrapper(cmds)                                    # F-10 (2)
+    if wrapper:                                                 # F-10 (2)
+        return f"{tool} runs a wrapper ({wrapper})"             # F-10 (2)
+    why = _not_documented(tool, cmds, work, cwd)                # F-10 (3)
+    if why:                                                     # F-10 (3)
+        return f"{tool}: {why}"                                 # F-10 (3)
     here = cwd or work
-    for raw, kept, _plain in cmds:
+    for raw, kept, plain in cmds:
         if kept and kept[0].lower() in CD_WORDS:                # F-9 (a)
             why, here = _cd(kept, here, work)                   # F-9 (a)
             if why:                                             # F-9 (a)
                 return f"{tool}: {why}"                         # F-9 (a)
             continue                                            # F-9 (a)
-        paths = DRIVE_RE.findall(raw) + ROOTED_RE.findall(raw)
-        paths += [tok for tok in re.split(rf"[{STOP}=]+", raw) if tok and DOTDOT_RE.search(tok)]
+        texts = [raw] + kept + plain                            # F-10 (5): quotes and escapes out
+        paths = [p for t in texts for p in DRIVE_RE.findall(t) + ROOTED_RE.findall(t)]
+        paths += [tok for t in texts for tok in re.split(rf"[{STOP}=]+", t) if tok and DOTDOT_RE.search(tok)]
         for path in paths:
             if path.lower() in DEVICES:
                 continue
@@ -240,7 +318,11 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
         # checked too, so an absolute or climbing pattern cannot reach past the path.
         paths = [str(tool_input.get("path") or "")]
         if tool == "Glob":
-            paths.append(re.split(r"[*?\[{]", str(tool_input.get("pattern") or ""), maxsplit=1)[0])
+            pattern = str(tool_input.get("pattern") or "")
+            paths.append(re.split(r"[*?\[{]", pattern, maxsplit=1)[0])
+            if DOTDOT_RE.search(pattern):                                       # F-10 (6a)
+                return "Glob pattern climbs with .."                            # F-10 (6a)
+            paths += GLOB_ROOT_RE.findall(pattern)                              # F-10 (6a)
         for path in filter(None, paths):
             why = _outside(path, work, cwd)
             if why:
@@ -249,6 +331,8 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
         return _shell(tool, tool_input.get("command"), work, cwd)
     elif tool in WEB_TOOLS:
         return f"{tool}: the run needs no web"
+    elif tool not in ALLOWED_TOOLS:                                             # F-10 (1)
+        return f"{tool or 'a tool with no name'} is not on the run's tool list"  # F-10 (1)
     return None
 
 

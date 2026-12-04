@@ -98,6 +98,12 @@ def checkout(work: Path, base_msg: str = "chore: base") -> tuple[Path, list[str]
     return repo, g
 
 
+# F-10 (F1-A): the tools of run 1's init list (2.1.332) outside the guard's allowlist.
+TOOLS_OFF_F10 = {"Artifact", "ArtifactComments", "ArtifactData", "CronCreate", "CronDelete", "CronList",
+                 "DesignSync", "EnterWorktree", "ExitWorktree", "McpTaskCheck", "Monitor", "PushNotification",
+                 "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "Task", "Workflow"}
+
+
 class Canned:
     """A finished session's recorded stream, for the judges."""
 
@@ -175,10 +181,17 @@ class SessionSpec(unittest.TestCase):
             with self.subTest(sid=sid):
                 a = self.spec(sid)["argv"]
                 off = set(a[a.index("--disallowedTools") + 1].split(","))
-                want = {"PowerShell", "WebFetch", "WebSearch"} | ({"Bash"} if sid in teamrun.NO_SHELL else set())
+                want = ({"PowerShell", "WebFetch", "WebSearch"} | ({"Bash"} if sid in teamrun.NO_SHELL else set())
+                        | TOOLS_OFF_F10)
                 self.assertEqual(off, want)
                 self.assertIn(sid, teamrun.TOOLS_WHY)
         self.assertEqual(set(teamrun.NO_SHELL), {"S", "SX", "O", "X2", "XA", "U"})
+        # F-10 (F1-A): every tool of run 1's init list the hook does not allow is off in the CLI too.
+        self.assertEqual(TOOLS_OFF_F10, {"Artifact", "ArtifactComments", "ArtifactData", "CronCreate",
+                                         "CronDelete", "CronList", "DesignSync", "EnterWorktree",
+                                         "ExitWorktree", "McpTaskCheck", "Monitor", "PushNotification",
+                                         "RemoteTrigger", "ReportFindings", "ScheduleWakeup", "Task",
+                                         "Workflow"})
 
     def test_a_session_is_long_lived_stream_json_with_a_hard_cap(self):
         a = self.spec("W0")["argv"]
@@ -373,7 +386,8 @@ class StreamSessionWithFake(unittest.TestCase):
     def test_the_end_reason_waits_for_a_spent_session_to_exit(self):
         # F-6: pins e4b6ed2. The budget-error result arrives, then the process exits; read
         # between the two, the reason must still be "ended", not "at its --max-budget-usd".
-        s = self.start(FAKE_EXIT_AFTER="1", FAKE_EXIT_DELAY="1.5")
+        s = self.start(FAKE_EXIT_AFTER="1", FAKE_EXIT_DELAY="4")
+        s.EXIT_WAIT = 20                                # F6-1: robust under load (Reviewer)
         try:
             s.say("x")
             t = time.time()
@@ -1134,6 +1148,29 @@ class Containment(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(teamrun.privacy_check(work), 1)
             self.assertIn(f"HIT  commit  a/{run.TEAM}: no base recorded at stage time", out.getvalue())
+
+    def test_the_privacy_grep_reads_every_file_written_after_staging(self):
+        # F4-1: a leak in a file a session wrote anywhere under <work> (a plugin copy included),
+        # not only in the logs, homes and checkouts, is a hit; files from staging are not read.
+        home = Path.home().as_posix()
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            staged = work / "genprompt" / "staged.md"
+            staged.parent.mkdir()
+            staged.write_text(f"staged copy naming {home}/x\n", encoding="utf-8")
+            os.utime(staged, (1000, 1000))
+            base = work / "teamrun" / "base.json"
+            base.write_text("{}", encoding="utf-8")
+            os.utime(base, (2000, 2000))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)       # staged before the run
+            (work / "genprompt" / "x.md").write_text(f"notes from {home}/y\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.privacy_check(work), 1)
+            self.assertIn("HIT  written  genprompt/x.md", out.getvalue())
+            self.assertNotIn(home, out.getvalue())
 
     def test_the_privacy_grep_skips_the_init_metadata(self):
         # The CLI's init event names the real home in memory_paths.auto and scratchpad_path: CLI
