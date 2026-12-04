@@ -733,6 +733,22 @@ class Plan(unittest.TestCase):
         for r in teamrun.ROWS:
             self.assertRegex(out.getvalue(), rf"(?m)^{re.escape(r.id)}\s+{r.kind}\b")
 
+    def test_claude_bin_refuses_the_cmd_shim_alone(self):
+        # Reviewer B-4: through claude.cmd, a kill reaches cmd.exe only and claude.exe lives on.
+        with tempfile.TemporaryDirectory() as d:
+            shim = Path(d) / "claude.cmd"
+            shim.write_text("@echo off\n", encoding="utf-8")
+            with mock.patch.object(teamrun.shutil, "which", return_value=str(shim)):
+                with self.assertRaises(SystemExit):
+                    teamrun.claude_bin()
+                exe = Path(d) / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+                exe.parent.mkdir(parents=True)
+                exe.write_bytes(b"")
+                self.assertEqual(teamrun.claude_bin(), [str(exe)])
+            plain = str(Path(d) / "claude")
+            with mock.patch.object(teamrun.shutil, "which", return_value=plain):
+                self.assertEqual(teamrun.claude_bin(), [plain])
+
     def test_run_without_yes_spend_starts_nothing(self):
         # Reviewer B-5: nothing pinned the --yes-spend guard. Without it, `run` stages nothing,
         # starts no process and spends nothing.

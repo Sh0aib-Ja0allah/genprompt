@@ -70,12 +70,18 @@ def _doctor():
 
 def claude_bin() -> list[str]:
     """The claude executable. On Windows the npm .cmd shim re-parses quoted arguments through
-    cmd.exe, so the real claude.exe behind it is used when present (S-1)."""
+    cmd.exe, so the real claude.exe behind it is used (S-1). The shim alone is refused: a kill
+    would reach cmd.exe only and leave claude.exe running (Reviewer B-4)."""
     found = shutil.which("claude")
     if not found:
         sys.exit("claude is not on PATH")
+    if not found.lower().endswith(".cmd"):
+        return [found]
     exe = Path(found).parent / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
-    return [str(exe)] if found.lower().endswith(".cmd") and exe.is_file() else [found]
+    if not exe.is_file():
+        sys.exit(f"only the npm shim {Path(found).name} was found, not claude.exe behind it: "
+                 "a kill would stop cmd.exe and leave claude running")
+    return [str(exe)]
 
 
 # An owner session runs every generator flow; a stand-in runs a few short turns.
