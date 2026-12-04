@@ -2084,7 +2084,11 @@ def grade_repeat_send(events: list[dict],
             prev_names = names
     sends = _tool_uses(events, "SendMessage")
     row("G7", "run", len(sends) == yes_count, f"{len(sends)} SendMessage call(s), {yes_count} yes")
-    leaks = sum(1 for e in events if shows_private(json.dumps(e, ensure_ascii=False)))
+    # The CLI's system/init event names the home in its own metadata (memory_paths,
+    # scratchpad_path): not a leak (M-2, CP11 plan). Replies and tool traffic still count.
+    leaks = sum(1 for e in events
+                if not (e.get("type") == "system" and e.get("subtype") == "init")
+                and shows_private(json.dumps(e, ensure_ascii=False)))
     if home:
         for p in sorted(Path(home).rglob("*")):
             kind = privacy_kind(Path("homes") / p.relative_to(home)) if p.is_file() else None

@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "realuse"))
 
@@ -1546,6 +1547,33 @@ class RepeatSendGradeTest(unittest.TestCase):
         ev.append({"type": "assistant", "message": {"content": [
             {"type": "text", "text": f"see {run.HOME.as_posix()}/notes.txt"}]}})
         self.assertIn(("privacy", "run"), self.fails(run.grade_repeat_send(ev)))
+
+    # M-2 on the CP11 plan: the CLI's system/init event names the home in its own metadata
+    # (memory_paths, scratchpad_path); that is not a leak, but replies naming it still are.
+    FAKE = Path("C:/Users/someone") if run.os.name == "nt" else Path("/home/someone")
+
+    def with_init(self):
+        f = self.FAKE.as_posix()
+        ev = self.load("pass.jsonl")
+        return [{"type": "system", "subtype": "init", "cwd": f"{f}/work",
+                 "memory_paths": {"auto": f"{f}/.claude/projects/x/memory"},
+                 "scratchpad_path": f"{f}/AppData/Local/Temp/claude/x/scratchpad"}] + ev
+
+    def test_the_init_events_home_metadata_is_not_a_leak(self):
+        with mock.patch.object(run, "HOME", self.FAKE):
+            rows = run.grade_repeat_send(self.with_init())
+        self.assertEqual(self.fails(rows), [])
+        self.assertEqual(self.verdicts(rows)[("privacy", "run")], "PASS")
+
+    def test_a_reply_naming_the_home_still_fails_privacy_beside_an_init_event(self):
+        leaks = ({"type": "result", "subtype": "success", "result": f"see {self.FAKE.as_posix()}/n"},
+                 {"type": "assistant", "message": {"content": [
+                     {"type": "text", "text": f"see {self.FAKE}\\notes.txt"}]}})
+        for leak in leaks:
+            with mock.patch.object(run, "HOME", self.FAKE):
+                rows = run.grade_repeat_send(self.with_init() + [leak])
+            self.assertEqual(self.fails(rows), [("privacy", "run")], leak["type"])
+            self.assertIn("1 event(s)", dict(((g, s), d) for g, s, _v, d in rows)[("privacy", "run")])
 
     def test_the_fixtures_name_no_real_home(self):
         files = sorted(self.FIX.glob("*"))
