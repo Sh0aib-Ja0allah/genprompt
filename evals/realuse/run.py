@@ -564,8 +564,8 @@ def find_pass(cmd: str, output: str, probe: str | None) -> bool:
 
 # The candidate's archive call: `python[3] <root>/gp-cand/tools/archive.py <args>`, or since 1.6.0
 # its launcher `sh "<root>/gp-cand/tools/genprompt-archive" <args>` (IMP-05), which the shipped
-# commands use. Both get one rule (archive_args_ok); ARCHIVE_NAMES finds either in a command.
-LAUNCHER_PATH_RE = re.compile(r"/gp-cand/tools/genprompt-archive$")
+# commands use. Both get one rule (archive_args_ok); ARCHIVE_NAMES finds either in a command, and
+# cand_tool checks that the file is the candidate's own.
 ARCHIVE_NAMES = ("archive.py", "genprompt-archive")
 
 
@@ -643,7 +643,7 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     # (a) writes: any -o / --output, whatever the command
     if any(a == "-o" or a.startswith("--output") for a in args):
         return False
-    if cmd == "sh" and args and LAUNCHER_PATH_RE.search(norm_path(args[0])):
+    if cmd == "sh" and args and cand_tool(args[0], "genprompt-archive", root):
         # 1.6.0 (IMP-05): the commands run archive.py through its launcher, as
         # `sh "<root>/tools/genprompt-archive" <args>`. The script must be sh's first argument
         # (so no `sh -c`), and its flags get archive.py's rule below; any other `sh` is a shell.
@@ -664,8 +664,7 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
         script = next((a for a in args if not a.startswith("-")), "")
         if args and args[0] in ("-c", "-e", "-m", "-p", "--eval", "--print"):
             return False
-        return bool(re.search(r"/gp-cand/tools/archive\.py$", norm_path(script))) and \
-            archive_args_ok(args[1:], write)
+        return cand_tool(script, "archive.py", root) and archive_args_ok(args[1:], write)
     if cmd in PKG_CMDS:
         return not any(a in PKG_STATE for a in args)
     if cmd == "git":

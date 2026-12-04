@@ -1329,6 +1329,28 @@ class LauncherFormTest(unittest.TestCase):
             self.assertFalse(run.bare_granted(bad), bad)
         self.assertFalse(run.archive_attempt(f"{sh} --card x.json && rm -rf x", r))
 
+    def test_only_the_candidates_own_tools_under_the_root(self):
+        # L-4 (1.7.0): the launcher and archive.py count only as <root>/[run/]gp-cand/tools/<name>.
+        # A relative or deeper gp-cand/tools/ is a file the model could have written itself.
+        r = self.ROOT
+        for bad in ("sh x/gp-cand/tools/genprompt-archive --where",
+                    "python x/gp-cand/tools/archive.py --where",
+                    "sh gp-cand/tools/genprompt-archive --where",
+                    "python ./gp-cand/tools/archive.py --where",
+                    f'sh "{r}/w/x/gp-cand/tools/genprompt-archive" --where',
+                    f'python "{r}/w/x/gp-cand/tools/archive.py" --where'):
+            self.assertFalse(run.safe_bash(bad, r), bad)
+            self.assertFalse(run.safe_bash(bad, r, write=True), bad)
+        py, sh = self.forms(r)
+        for good in (f"{py} --where", f"{sh} --where", f"{py[:7]}{py[8:-1]} --where",
+                     f"{sh[:3]}{sh[4:-1]} --where", f"{py} --where".replace("/", "\\"),
+                     f"{sh} --where".replace("/", "\\"),
+                     f'sh "{r}/gp-cand/tools/genprompt-archive" --where'):
+            self.assertTrue(run.safe_bash(good, r), good)
+        # no probe given: the suffix alone, as before
+        self.assertTrue(run.safe_bash("sh x/gp-cand/tools/genprompt-archive --where"))
+        self.assertTrue(run.safe_bash("python x/gp-cand/tools/archive.py --where"))
+
     def test_analyze_collects_launcher_calls(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp).resolve() / "genprompt-probe" / "run-1"
