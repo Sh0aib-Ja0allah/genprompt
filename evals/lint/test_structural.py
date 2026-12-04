@@ -649,3 +649,20 @@ class StuckBlockTest(unittest.TestCase):
         r = s.check_stuck_block(named, "D")
         self.assertEqual(r[0].status, s.FAIL)
         self.assertIn("GENPROMPT-REPORT", r[0].detail)
+
+
+class VerifyAtStartLine(unittest.TestCase):
+    """§4.22's first line is copied verbatim into prompts, so it must fit once its slot is filled."""
+
+    def test_the_filled_verify_line_fits_the_line_grader(self):
+        root = HERE.parent.parent
+        files = [root / "guide" / "03-blocks.md", *sorted((root / "guide" / "blocks").glob("*.md"))]
+        seen = 0
+        for path in files:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.startswith("VERIFY BEFORE STARTING."):
+                    seen += 1
+                    self.assertIn("(<date/time>)", line, path.name)
+                    filled = line.replace("<date/time>", "2026-12-04 16:26 UTC")
+                    self.assertLessEqual(len(filled), s.LINE_MAX, f"{path.name}: {filled}")
+        self.assertGreater(seen, 1)

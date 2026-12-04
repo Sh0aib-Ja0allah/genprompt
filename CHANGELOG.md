@@ -4,6 +4,18 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · guide/03-blocks.md · §4.22's first line reads "These were true when written
+  (<date/time>)", not "when this prompt was written": it was 102 characters as shipped and longer
+  once filled, so every verbatim copy broke the 100-character line rule (BU6-39, from BU6-34's
+  triage). It now fits with a date, time and zone filled in.
+- 2026-12-04 · archetypes/J-next.md · a continuation keeps the running prompt's scope: a defect
+  found outside it, even one the next step depends on, goes in §4.16 corrections or an
+  Interpretations line that asks the user, not into the prompt as new work (BU6-37, from BU6-34's
+  triage). "Prefer the thorough option" now reads "within that scope", so the two never pull apart.
+- 2026-12-04 · guide/03-blocks.md · §4.25's findings-register header fits in 100 characters
+  (`| ID | Sev | … | Evidence | … |`, was 143), and the severity scale and "evidence quoted" move
+  to its Rules line: a faithful copy always broke §4.21's 100-character wrap and the line-length
+  grader (BU6-36, from BU6-34's triage). Every column keeps its meaning.
 - 2026-12-04 · guide/06-library.md · A repeated `--send` request is a new record: §10.6 exit 3
   picks a new slug (`<slug>-reissue-<n>`) even when the text is the same, a `no` still gets its
   own `sent=copy` file and the printed prompt, and every `--send` request calls ListAgents again
@@ -22,6 +34,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   not only `Worker <letter>` or Planner. The rules fix the `<repo key> : <role>` prefix and leave
   the role free. CP10's run named its workers by lane (`ledgerlite : csv`) and FAILed. The bad
   control still FAILs.
+- 2026-12-04 · evals/realuse/run.py (`home_marks`) · BU6-38: on Windows the real-home marks also
+  hold the home's 8.3 short spelling (from `GetShortPathNameW`), so the privacy grep
+  (`privacy_marks`, `shows_private`) and A5's `shows_home` catch output naming `<REALHOME>` as
+  `C:\Users\XXXXXX~1`. Before, only the long spelling counted: a privacy false negative. It is a
+  no-op elsewhere and when the short form equals the long one.
 
 ## 1.5.0 (2026-12-04)
 

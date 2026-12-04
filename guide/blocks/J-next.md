@@ -132,7 +132,7 @@ turn, and a worker learning that deviations are unwelcome.
 ### 4.22 Verify-at-start (volatile facts)
 
 ```text
-VERIFY BEFORE STARTING. These were true when this prompt was written (<date/time>) and may not be now:
+VERIFY BEFORE STARTING. These were true when written (<date/time>) and may not be now:
 - <fact>: check with `<read-only command>`, expect `<value>`.
 - <fact that is EXPECTED to drift>: check with `<command>`, expect `<value>`; if it differs, <what to
   do instead>. This is not a stop.
