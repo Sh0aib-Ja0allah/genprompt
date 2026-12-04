@@ -63,7 +63,9 @@ opened, read or listed, and its path is never printed, so the generator never pr
 a probe's denial named the absolute home and a run copied it into chat).
 
 --card (card-by-tool, 1.4.1) writes the profile card <home>/generated-prompts/by-repo/<key>.profile.md
-from the parts file's `card` section, in the §2.9 template's layout:
+from the parts file's `card` section, in the §2.9 template's layout. The parts file also carries
+the request's `flags` at its top level, exactly as prompt parts do (`--go --dry-run`, or `-`):
+no `flags` exits 2 and writes nothing, and `--dry-run` there is a dry run (1.6.0, CP11 a2 L1).
   required  repo, path, derived (YYYY-MM-DD), user_level, stamp_files (the manifests and the
             contract, repo-relative)
   optional  key (default: the path's basename, lowercased, `_` and spaces turned into `-`), branch,

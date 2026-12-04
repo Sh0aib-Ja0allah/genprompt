@@ -78,7 +78,7 @@ profile rules at all, when both hold:
 
 Otherwise (card missing, stale or past 90 days), every time, however small the task: read
 `guide/blocks/derive.md` (§2.0 and the card template), derive the profile and write the card with
-`archive.py --card` (`--dry-run` never writes it). It names the only cases that need the rest of §2,
+`archive.py --card` (its parts carry the request's `flags`; `--dry-run` never writes it). It names the only cases that need the rest of §2,
 `stacks/stack-matrix.md` or `stacks/workspaces.md`. Don't assume a file exists. The lock's Stack
 line gives the card's age (today − `derived`, in days); `new` only if this run wrote the card
 (archive.py printed `card new`).
