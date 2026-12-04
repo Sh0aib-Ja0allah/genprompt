@@ -194,6 +194,25 @@ class SplitFlag(unittest.TestCase):
         self.assertEqual(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "seen"}), [])
         self.assertTrue(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "remembered"}))
 
+    def test_landed_is_an_optional_header_key_after_lock(self):
+        # IMP-09 (1.6.0): the lock's landed: word for the followed prompt, in line 1, after lock
+        doc = load_doctor()
+        base = ("<!-- genprompt v3: key=k | repo=r | path=/srv/r | date=2026-12-01 | archetype=L | "
+                "follows=2026-11-30-slice-x.md | flags=- | via=cwd | lock=seen")
+        meta, problems = doc.parse_header(base + " | landed=partial -->")
+        self.assertEqual((meta["landed"], problems), ("partial", []))
+        _meta, problems = doc.parse_header(base + " -->")                    # older files: no key
+        self.assertEqual(problems, [])
+        _meta, problems = doc.parse_header(base.replace(" | lock=seen", " | landed=yes | lock=seen") + " -->")
+        self.assertTrue(problems)                                           # order is fixed
+
+    def test_landed_vocabulary_warns_on_other_values(self):
+        doc = load_doctor()
+        ok = {"flags": "-", "via": "cwd", "lock": "accepted"}
+        for word in ("yes", "partial", "no", "-"):
+            self.assertEqual(doc.vocab_problems(dict(ok, landed=word)), [], word)
+        self.assertEqual(doc.vocab_problems(dict(ok, landed="mostly")), ["landed=mostly is not yes|partial|no|-"])
+
 
 class ReleaseSync(unittest.TestCase):
     """check_release against a temporary copy of the manifests and CHANGELOG."""

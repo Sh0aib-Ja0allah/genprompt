@@ -140,7 +140,8 @@ prompt never lands in the archive; the parts file keeps the whole prompt until i
   written. Fix it and re-run.
 
 The file it produces and the shard row are specified in §10.1–§10.3. Since 2026-11-07 the line-1
-header also carries `flags`, `via` and `lock` after `follows`; older files lack them. A
+header also carries `flags`, `via` and `lock` after `follows`, and since 1.6.0 `landed` after
+`lock` (yes|partial|no for the prompt it follows, or -; IMP-09); older files lack them. A
 `--send` request adds `sent` last (§10.8).
 
 The parts file in `~/.genprompt/tmp/` is scratch: it is not deleted, because a `--replace` re-run

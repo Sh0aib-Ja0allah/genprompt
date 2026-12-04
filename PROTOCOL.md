@@ -179,7 +179,8 @@ Reply "go" to accept, or correct any line.
      (the absolute home from Step 0): `key`, `repo`, `path`, `date`, `archetype` (letters),
      `follows` (`-` if none; `--follows <file>` sets it, else infer it from the chain), `slug`,
      `task`, `header_table`, `grounding`, `prompt` (the whole fenced block, fences included),
-     `self_check`, `rule` if there is a transferable rule, and these three, exactly
+     `self_check`, `rule` if there is a transferable rule, `landed` (the lock's `landed:` word for
+     the prompt this one follows, or `-`), and these three, exactly
      (`archive.py` warns on a missing or unknown value):
      - `flags`: the request's flag names only, space-separated, in order (`--go --brief`;
        `--repo` and `--follows` without values), or `-`.
