@@ -408,11 +408,12 @@ COMMAND_BUDGETS = {
     "approve": 32000, "audit": 33000, "auto": 24000, "cleanup": 33500, "commit": 31500,
     "design": 34000, "docs": 31500, "doctor": 7500, "fix": 36000, "greenfield": 32000,
     "help": 22500, "history": 20000, "hotfix": 34000, "investigate": 37500, "kickoff": 31500,
-    "learn": 24000, "next": 32500, "onboard": 34000, "perf": 33000, "plan": 32000,
+    "learn": 24000, "next": 33000, "onboard": 34000, "perf": 33000, "plan": 32000,
     "profile": 53000, "redesign": 34000, "release": 34000, "resume": 30500, "review": 41000,
     "roadmap": 35000, "security": 36000, "slice": 35000, "test": 34000, "upgrade": 35000,
     # 1.6.0: fix, security 35,500 -> 36,000: BU6-13's lean texts (+991) on 1.5.0's 3454f90 (+365).
     # 1.6.0: slice 34,500 -> 35,000: BU6-13 +687 and BU6-15 +169 on slice.
+    # 1.6.0: next 32,500 -> 33,000: BU6-37 +294 with BU6-19 +218 on next.
     # BU-07 (1.5.0): the team kind, measured on its built shim: 37,655 + 2,000, rounded up to 500.
     # Its FLOOR_BASE row came with the 1.5.0 tag (BU6-10); this budget is unchanged.
     "prompt-engineer": 40000,
