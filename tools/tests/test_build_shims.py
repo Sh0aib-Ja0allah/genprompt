@@ -429,6 +429,9 @@ class BuildShims(unittest.TestCase):
         # F-L1-1 (1.5.0): step 7 shows the dry-run form, so a dry run never writes the card.
         for phrase in ("Write the card with `archive.py --card [--dry-run] <parts.json>` "
                        "(`--dry-run` on a dry run), never by hand",
+                       # 1.6.0 (CP11 a2 L1): card parts with no flags wrote a card under --dry-run
+                       "holding the request's `flags` (as in the prompt's parts: `--go --dry-run`, or "
+                       "`-`; none is refused, and `--dry-run` there never writes) and a `card` object",
                        "`user_level` (`present`, `unreadable` or `none`; anything else is refused)",
                        "No git, or no repo: every stamp is `<file>@unverified (git unavailable)`, a "
                        "stamp that never matches, so every run re-derives the card.",

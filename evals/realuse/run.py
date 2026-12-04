@@ -1155,11 +1155,12 @@ def shell_run(cmd: str, cwd: Path, env_file: Path, home: Path) -> subprocess.Com
                           env={**os.environ, "GENPROMPT_HOME": home.resolve().as_posix()})
 
 
-def card_parts(fx: Path, user_level: str = "unreadable") -> dict:
-    """The parts file a generator hands `archive.py --card` (1.4.1 card-by-tool, 6b3cee4): a `card`
+def card_parts(fx: Path, user_level: str = "unreadable", flags: str = "--go") -> dict:
+    """The parts file a generator hands `archive.py --card` (1.4.1 card-by-tool, 6b3cee4): the
+    request's `flags` (1.6.0, CP11 a2 L1: required, and `--dry-run` there never writes) and a `card`
     object with repo, path, derived, user_level and stamp_files required, the §2.9 body optional.
     Stamps are the tool's, never ours. `user_level` lets a test send a value the tool must reject."""
-    return {"card": {
+    return {"flags": flags, "card": {
         "repo": fx.name, "path": fx.resolve().as_posix(), "derived": dt.date.today().isoformat(),
         "user_level": user_level, "stamp_files": ["package.json", "CLAUDE.md"],
         "branch": "main", "default_branch": "main (inferred: yes, no remote)",
