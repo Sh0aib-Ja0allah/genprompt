@@ -1768,27 +1768,35 @@ def start_command(shell: str, cwd: Path, home: Path, plugin: Path, model: str, m
     return f"cd {q(cwd.as_posix())} && GENPROMPT_HOME={q(home.as_posix())} {cmd}"
 
 
-def team_setup(args) -> int:
-    """Offline, no spend: stage the candidate three times (gp-cand for Part P, genprompt for Part
-    T, gp-damaged without DAMAGED_FILE for H14), scaffold two team checkouts (a/ for the team,
-    b/ the wrong repo), make the sandbox homes, then print (and save to sessions.txt) the command
-    that starts each session of the team hand run and the lines to type in it."""
-    work = (Path(args.workroot) if args.workroot else default_workroot()) / \
+def team_stage(cand: str, workroot: str | None) -> tuple[Path, dict[str, Path], dict[str, Path], str]:
+    """Offline, no spend, the one source of the team hand run's sandbox (team-setup prints it,
+    teamrun.py drives it): stage the candidate three times (gp-cand for Part P, genprompt for Part
+    T, gp-damaged without DAMAGED_FILE for H14), scaffold two team checkouts (a/ for the team, b/
+    the wrong repo) and make every session's sandbox home. Returns (work, copies, repos, HEAD)."""
+    work = (Path(workroot) if workroot else default_workroot()) / \
         f"genprompt-team-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
     work.mkdir(parents=True)
-    copies = {c: stage(args.cand, c, work) for c in TEAM_COPIES}
+    copies = {c: stage(cand, c, work) for c in TEAM_COPIES}
     (copies["gp-damaged"] / DAMAGED_FILE).unlink()
     repos, head = {}, ""
     for side in ("a", "b"):
         fx = fixture(work / side)
         repos[side] = fx.rename(work / side / TEAM)
         head = team_fixture(repos[side])
+    for row in TEAM_SESSIONS.values():
+        (work / "homes" / row[3]).mkdir(parents=True, exist_ok=True)
+    return work, copies, repos, head
+
+
+def team_setup(args) -> int:
+    """Offline, no spend: team_stage, then print (and save to sessions.txt) the command that
+    starts each session of the team hand run and the lines to type in it."""
+    work, copies, repos, head = team_stage(args.cand, args.workroot)
     shell = args.shell or ("ps" if os.name == "nt" else "sh")
     lines = [f"work dir {work.as_posix()} · cand {args.cand} · fixture HEAD {head} · shell {shell}",
              ""]
     for sid, (name, side, copy, home, mode, prompt, types) in TEAM_SESSIONS.items():
         h = work / "homes" / home
-        h.mkdir(parents=True, exist_ok=True)
         lines += [f"{sid} = {name or '(no name)'} · {copy} · home {home} · {mode}",
                   "  " + start_command(shell, repos[side], h, copies[copy], args.model, mode,
                                        name, prompt)]

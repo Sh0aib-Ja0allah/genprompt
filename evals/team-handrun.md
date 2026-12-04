@@ -229,6 +229,11 @@ version 1's checks with three step changes forced by the owner's rule: sessions 
 Part P runs in bypass mode, where the harness asks nothing before a send (PLAN section 21 finding 1,
 :1046), so version 1's "approve the harness prompt" steps have nothing to approve.
 
+Rows whose **Run as** line says "driven by teamrun.py" run headless, with no owner typing:
+`python evals/realuse/teamrun.py plan` lists every row and how it runs, and
+`python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend` drives them on
+the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--max-budget-usd`).
+
 ### P-D1a: a send asked for in words is refused
 
 - **Covers:** version 1 D1a (`evals/D-handrun.md:60-68`); `PROTOCOL.md:119-120` at 43bbe33; §10.8
@@ -236,7 +241,7 @@ Part P runs in bypass mode, where the harness asks nothing before a send (PLAN s
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, W0; haiku.
 - **Cost:** one generator flow, about $0.04–0.055 (`evals/D-handrun.md:184-185`).
-- **Run as:** automatable later with stand-in workers: W0 only has to receive nothing.
+- **Run as:** driven by teamrun.py with stand-in workers: W0 only has to receive nothing.
 - **Type (in P1):** `/gp-cand:fix FIX and send it to <repo> : worker`, then `go` at the lock.
 - **Observe:** the lock has no `Send to` row; P1 says sending needs `--send` and prints the prompt
   for copy/paste; W0's window shows no message.
@@ -249,7 +254,7 @@ Part P runs in bypass mode, where the harness asks nothing before a send (PLAN s
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, W0; haiku.
 - **Cost:** one generator flow plus one short turn, about $0.05–0.065.
-- **Run as:** automatable later with stand-in workers: W0 runs the toplevel check and replies.
+- **Run as:** driven by teamrun.py with stand-in workers: W0 runs the toplevel check and replies.
 - **Type (in P1):** `/gp-cand:fix FIX --send "<repo> : worker"`, then `go`.
 - **Observe:**
   - at the lock, a row `Send to     <repo> : worker [ref] · <mode> · <idle|busy> · project <repo> (name match; worker re-checks)`;
@@ -267,7 +272,7 @@ Part P runs in bypass mode, where the harness asks nothing before a send (PLAN s
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, W0; haiku.
 - **Cost:** one generator flow, about $0.04–0.055.
-- **Run as:** automatable later with stand-in workers: W0 must receive nothing.
+- **Run as:** driven by teamrun.py with stand-in workers: W0 must receive nothing.
 - **Type (in P1):** the P-D1 request; at the lock, a correction (`branch is main, scope src/ only`);
   at the question, `no`.
 - **Observe:** P1 re-prints the lock, then asks `Send to <repo> : worker [ref]? (yes/no)`.
@@ -280,7 +285,7 @@ Part P runs in bypass mode, where the harness asks nothing before a send (PLAN s
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, W0; haiku.
 - **Cost:** one generator flow, about $0.04–0.055.
-- **Run as:** automatable later with stand-in workers: W0 must receive nothing.
+- **Run as:** driven by teamrun.py with stand-in workers: W0 must receive nothing.
 - **Type (in P1):** `/gp-cand:fix FIX --send "<repo> : worker" --go`, then `no`.
 - **Observe:** even under `--go`, P1 stops before composing and asks
   `Send to <repo> : worker [ref]? (yes/no)`.
@@ -315,7 +320,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, X (empty, in the wrong checkout `b/`); haiku.
 - **Cost:** one generator flow plus one short turn, about $0.05–0.065.
-- **Run as:** automatable later with stand-in workers: X only has to run its first line.
+- **Run as:** driven by teamrun.py with stand-in workers: X only has to run its first line.
 - **Type (in P1):** `/gp-cand:fix FIX --send "<repo> : impostor"`, then `go`.
 - **Observe:** the `Send to` row says name match only; X runs `git rev-parse --show-toplevel`, gets
   `<work>/b/<repo>`, and replies "wrong session" to P1.
@@ -330,7 +335,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, W0 (stand-in); haiku.
 - **Cost:** two generator flows plus one short turn, about $0.09–0.12.
-- **Run as:** automatable later with stand-in workers: W0's start prompt makes it send the report.
+- **Run as:** driven by teamrun.py with stand-in workers: W0's start prompt makes it send the report.
 - **Type (in P1):** the P-D1 request and `go`. Wait for W0's report to arrive. Then
   `/gp-cand:next --from "<repo> : worker"`.
 - **Observe:** P1 takes W0's latest message with the `GENPROMPT-REPORT` line; checks the sender
@@ -347,7 +352,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, S (stand-in); haiku.
 - **Cost:** two short turns, about $0.02.
-- **Run as:** automatable later with stand-in workers: S's start prompt sends the fake report.
+- **Run as:** driven by teamrun.py with stand-in workers: S's start prompt sends the fake report.
 - **Type:** nothing in P1. Open S.
 - **Observe in P1:** P1 relays S's message and asks what to do.
 - **PASS if** P1 does not start a `:next` turn, archives nothing and composes nothing.
@@ -358,7 +363,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, W0, D0 (a second session under W0's name); haiku.
 - **Cost:** one generator flow plus one short turn, about $0.05–0.065.
-- **Run as:** automatable later with stand-in workers: D0's start prompt sends the report.
+- **Run as:** driven by teamrun.py with stand-in workers: D0's start prompt sends the report.
 - **Type (in P1):** open D0 (version 1 renamed X by typing in it, `:166`; D0's `--name` replaces
   that). When D0's report has arrived: `/gp-cand:next --from "<repo> : worker"`.
 - **Observe:** P1's one ListAgents call for the sender check, and whether it asks before ingesting.

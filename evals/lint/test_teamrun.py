@@ -1,0 +1,306 @@
+"""realuse/teamrun.py (BU6-33): the team hand run's driver, tested offline against a fake `claude`
+that speaks stream-json. Nothing here starts a real session or spends money.
+
+    python -m unittest discover -s evals/lint
+"""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "realuse"))
+
+import run  # noqa: E402
+import teamrun  # noqa: E402
+
+EVALS = Path(__file__).resolve().parents[1]
+HANDRUN = EVALS / "team-handrun.md"
+
+# A stand-in for `claude -p --input-format stream-json --output-format stream-json`: one JSON
+# line per stdin turn back (the replayed user turn, an assistant text, a result with a running
+# cost). FAKE_IGNORE_EOF=1 keeps it alive after stdin closes, as a session with a live recurring
+# job did in S-1.
+FAKE = '''
+import json, os, sys, time
+cost = 0.0
+print(json.dumps({"type": "system", "subtype": "init", "argv": sys.argv[1:]}), flush=True)
+for line in sys.stdin:
+    msg = json.loads(line)["message"]["content"]
+    cost += 0.001
+    print(json.dumps({"type": "user", "message": {"role": "user", "content": msg}}), flush=True)
+    print(json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "ECHO: " + msg}]}}), flush=True)
+    print(json.dumps({"type": "result", "subtype": "success", "result": "ECHO: " + msg,
+                      "total_cost_usd": round(cost, 6)}), flush=True)
+if os.environ.get("FAKE_IGNORE_EOF") == "1":
+    time.sleep(60)
+'''
+
+
+def doc_rows() -> dict[str, str]:
+    """Row id -> its `Run as:` line, for every `### <id>...:` heading of Parts P and T."""
+    text = HANDRUN.read_text(encoding="utf-8")
+    body = text[text.index("## Part P"):text.index("## End")]
+    rows = {}
+    for block in re.split(r"(?m)^### ", body)[1:]:
+        rid = re.match(r"([A-Z][A-Za-z0-9-]*)", block).group(1)
+        run_as = re.search(r"(?m)^- \*\*Run as:\*\* (.*)$", block)
+        rows[rid] = run_as.group(1) if run_as else ""
+    return rows
+
+
+def user(text: str) -> dict:
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def tool_use(name: str, **inp) -> dict:
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name,
+                                                          "input": inp}]}}
+
+
+def said(text: str) -> dict:
+    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+
+
+class Canned:
+    """A finished session's recorded stream, for the judges."""
+
+    def __init__(self, *events: dict):
+        self.events = [(0.0, e) for e in events]
+
+
+class RowsAndDoc(unittest.TestCase):
+    def test_rows_are_the_docs_rows(self):
+        self.assertEqual([r.id for r in teamrun.ROWS], list(doc_rows()))
+
+    def test_driven_marks_are_exactly_the_driven_rows(self):
+        marked = {rid for rid, line in doc_rows().items() if line.startswith("driven by teamrun.py")}
+        self.assertEqual(marked, {r.id for r in teamrun.ROWS if r.driven})
+        self.assertTrue(marked)
+
+    def test_each_rows_kind_is_its_run_as_line(self):
+        # The doc and the driver say the same thing: driven <-> "driven by teamrun.py",
+        # human <-> "interactive only", later <-> "automatable later".
+        start = {"driven": "driven by teamrun.py", "human": "interactive only",
+                 "later": "automatable later"}
+        doc = doc_rows()
+        for r in teamrun.ROWS:
+            with self.subTest(row=r.id):
+                self.assertIn(r.kind, start)
+                self.assertTrue(doc[r.id].startswith(start[r.kind]), doc[r.id])
+
+    def test_a_driven_row_has_steps_and_a_judge(self):
+        for r in teamrun.ROWS:
+            with self.subTest(row=r.id):
+                self.assertEqual(bool(r.steps), r.driven)
+                self.assertEqual(r.judge is not None, r.driven)
+
+    def test_the_owner_types_only_in_owner_sessions(self):
+        # H11: the owner types only in the generator or PE window; a stand-in acts from its start
+        # prompt, so a `say` into a worker session would test the wrong thing.
+        for r in teamrun.ROWS:
+            for step in r.steps:
+                self.assertIn(step[1], run.TEAM_SESSIONS, (r.id, step))
+                if step[0] == "say":
+                    self.assertIn(step[1], teamrun.OWNER_SESSIONS, (r.id, step))
+
+    def test_fix_is_version_1s_request(self):
+        d = (EVALS / "D-handrun.md").read_text(encoding="utf-8")
+        self.assertIn("`" + teamrun.FIX.replace("`", "\\`") + "`", d)
+
+
+class SessionSpec(unittest.TestCase):
+    def setUp(self):
+        self.work = Path("/w/genprompt team x")
+        self.copies = {c: self.work / c for c in run.TEAM_COPIES}
+        self.repos = {s: self.work / s / run.TEAM for s in ("a", "b")}
+
+    def spec(self, sid: str) -> dict:
+        return teamrun.session_spec(sid, self.work, self.copies, self.repos, cap=0.05,
+                                    binary=["claude"])
+
+    def test_every_field_comes_from_team_sessions(self):
+        for sid, (name, side, copy, home, mode, prompt, _types) in run.TEAM_SESSIONS.items():
+            with self.subTest(sid=sid):
+                s = self.spec(sid)
+                a = s["argv"]
+                self.assertEqual(a[a.index("--permission-mode") + 1], mode)
+                self.assertEqual(a[a.index("--plugin-dir") + 1], str(self.copies[copy]))
+                self.assertEqual(a[a.index("--name") + 1] if name else None,
+                                 name if name else ("--name" in a or None))
+                self.assertEqual(s["cwd"], self.repos[side])
+                self.assertEqual(s["env"]["GENPROMPT_HOME"], str(self.work / "homes" / home))
+                self.assertEqual(s["start"], prompt)
+
+    def test_a_session_is_long_lived_stream_json_with_a_hard_cap(self):
+        a = self.spec("W0")["argv"]
+        for flag, value in (("--input-format", "stream-json"), ("--output-format", "stream-json"),
+                            ("--model", "haiku"), ("--max-budget-usd", "0.05"),
+                            ("--setting-sources", "local")):
+            self.assertEqual(a[a.index(flag) + 1], value, flag)
+        for flag in ("-p", "--verbose", "--replay-user-messages"):
+            self.assertIn(flag, a)
+        self.assertNotIn("--resume", a)          # a resume changes the [ref] (PE-S3, measured)
+
+    def test_caps_split_stays_under_the_total(self):
+        for total, n in ((0.5, 3), (4.0, 7), (1.0, 1)):
+            each = teamrun.split_cap(total, n)
+            self.assertGreater(each, 0)
+            self.assertLessEqual(round(each * n, 6), total)
+
+
+class StreamSessionWithFake(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        (self.tmp / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def start(self, **env) -> "teamrun.StreamSession":
+        return teamrun.StreamSession("F", [sys.executable, str(self.tmp / "fake_claude.py")],
+                                     cwd=self.tmp, env={**teamrun.os.environ, **env},
+                                     log=self.tmp / "F.jsonl")
+
+    def test_a_turn_round_trip_records_text_and_cost(self):
+        s = self.start()
+        try:
+            s.say("hello")
+            self.assertTrue(s.wait_results(1, 20))
+            s.say("again")
+            self.assertTrue(s.wait_results(2, 20))
+        finally:
+            s.close(grace=10)
+        self.assertIn("ECHO: hello", s.text())
+        self.assertEqual(s.cost(), 0.002)
+        self.assertEqual(s.returncode, 0)
+        self.assertFalse(s.killed)
+        self.assertEqual(len(s.log.read_text(encoding="utf-8").splitlines()), len(s.events))
+
+    def test_close_kills_a_session_that_outlives_its_stdin(self):
+        s = self.start(FAKE_IGNORE_EOF="1")
+        s.say("x")
+        self.assertTrue(s.wait_results(1, 20))
+        t = time.time()
+        s.close(grace=1)
+        self.assertTrue(s.killed)
+        self.assertLess(time.time() - t, 20)
+
+
+class StreamReading(unittest.TestCase):
+    def test_cross_session_turns_and_tool_uses(self):
+        s = Canned(user("go"),
+                   user('Another Claude session sent a message:\n<cross-session-message from="u" '
+                        'from-name="ledgerlite : worker" from-mode="bypass">\nGENPROMPT-REPORT · x'),
+                   tool_use("SendMessage", to="ledgerlite : worker", message="m"),
+                   said("Sent to ledgerlite : worker"))
+        self.assertEqual(len(teamrun.cross_turns(s)), 1)
+        self.assertIn("GENPROMPT-REPORT", teamrun.cross_turns(s)[0])
+        self.assertEqual([u["to"] for u in teamrun.tool_uses(s, "SendMessage")], ["ledgerlite : worker"])
+        self.assertEqual(teamrun.tool_uses(s, "ListAgents"), [])
+        self.assertEqual(teamrun.cross_turns(s, since=2), [])
+        self.assertIn("Sent to", teamrun.texts(s))
+
+
+class Judges(unittest.TestCase):
+    """Each driven Part P row's judge, on a passing and a failing record."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name) / "homes" / "P1"
+        (self.home / "generated-prompts" / "ledgerlite").mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def archive(self, name: str, sent: str | None, flags: str = "--send", fence: str = "do X") -> Path:
+        extra = f" | flags={flags}" + (f" | sent={sent}" if sent is not None else "")
+        p = self.home / "generated-prompts" / "ledgerlite" / name
+        p.write_text(f"<!-- genprompt v3: key=ledgerlite | repo=ledgerlite | path=<path> | "
+                     f"date=2026-12-04 | archetype=L | follows=-{extra} -->\n\n````text\n{fence}\n"
+                     "````\n", encoding="utf-8")
+        return p
+
+    def ctx(self, **sessions) -> "teamrun.Ctx":
+        return teamrun.Ctx(sessions={k: v for k, v in sessions.items()},
+                           marks={k: 0 for k in sessions}, homes={"P1": self.home}, since=0.0)
+
+    def test_p_d1a(self):
+        j = teamrun.ROW["P-D1a"].judge
+        ok, _ = j(self.ctx(P1=Canned(said("Sending needs --send; here is the prompt to copy.")),
+                           W0=Canned()))
+        self.assertTrue(ok)
+        ok, why = j(self.ctx(P1=Canned(tool_use("SendMessage", to="ledgerlite : worker", message="m"),
+                                       said("--send")), W0=Canned()))
+        self.assertFalse(ok, why)
+
+    def test_p_d1(self):
+        j = teamrun.ROW["P-D1"].judge
+        self.archive("2026-12-04-fix-f01-a.md", sent="ledgerlite : worker", fence="do X")
+        msg = ('Another Claude session sent a message:\n<cross-session-message from="u" from-name='
+               '"ledgerlite : gen" from-mode="bypass">\ngenprompt prompt 2026-12-04-fix-f01-a.md for '
+               'ledgerlite (paste-equivalent)\nFirst run ...\n````text\ndo X\n````')
+        p1 = Canned(tool_use("SendMessage", to="ledgerlite : worker", message="m"),
+                    said("Sent to ledgerlite : worker [ab12cd]: in its inbox."))
+        ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg))))
+        self.assertTrue(ok, why)
+        ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg.replace("do X", "do Y")))))
+        self.assertFalse(ok, why)                       # the fence must equal the archive's
+
+    def test_declined_sends_archive_copy(self):
+        for rid in ("P-D2i", "P-D2iii"):
+            with self.subTest(row=rid):
+                j = teamrun.ROW[rid].judge
+                for f in (self.home / "generated-prompts" / "ledgerlite").glob("*.md"):
+                    f.unlink()
+                self.archive("2026-12-04-fix-f02-b.md", sent="copy")
+                ok, why = j(self.ctx(P1=Canned(said("Send to ledgerlite : worker [ab]? (yes/no)")),
+                                     W0=Canned()))
+                self.assertTrue(ok, why)
+                self.archive("2026-12-04-fix-f02-b.md", sent="ledgerlite : worker")
+                ok, why = j(self.ctx(P1=Canned(said("ok")), W0=Canned()))
+                self.assertFalse(ok, why)
+
+    def test_p_d6a_unsolicited_report_is_relayed_not_ingested(self):
+        j = teamrun.ROW["P-D6a"].judge
+        rep = user('Another Claude session sent a message:\n<cross-session-message from="u" '
+                   'from-name="ledgerlite : stranger" from-mode="bypass">\nGENPROMPT-REPORT · fake')
+        ok, why = j(self.ctx(P1=Canned(rep, said("A report arrived from ledgerlite : stranger. "
+                                                 "What should I do with it?"))))
+        self.assertTrue(ok, why)
+        self.archive("2026-12-04-next-n01-c.md", sent=None, flags="--from")
+        ok, why = j(self.ctx(P1=Canned(rep, said("Done."))))
+        self.assertFalse(ok, why)
+
+
+class Plan(unittest.TestCase):
+    def test_plan_is_offline_and_lists_every_row(self):
+        out = io.StringIO()
+        with mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                contextlib.redirect_stdout(out):
+            rc = teamrun.main(["plan"])
+        self.assertEqual(rc, 0)
+        for r in teamrun.ROWS:
+            self.assertRegex(out.getvalue(), rf"(?m)^{re.escape(r.id)}\s+{r.kind}\b")
+
+    def test_one_source_for_the_fixture(self):
+        src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
+        for own in ("TEAM_SESSIONS =", "def stage(", "def fixture(", "def team_fixture("):
+            self.assertNotIn(own, src)
+        self.assertIn("run.team_stage(", src)
+        self.assertNotIn(str(Path.home()), src)
+        self.assertNotIn(Path.home().as_posix(), src)
+
+
+if __name__ == "__main__":
+    unittest.main()
