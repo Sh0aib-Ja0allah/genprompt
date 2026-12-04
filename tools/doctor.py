@@ -409,24 +409,24 @@ COMMAND_BUDGETS = {
     "profile": 53000, "redesign": 34000, "release": 34000, "resume": 30500, "review": 41000,
     "roadmap": 35000, "security": 35500, "slice": 34500, "test": 34000, "upgrade": 35000,
     # BU-07 (1.5.0): the team kind, measured on its built shim: 37,655 + 2,000, rounded up to 500.
-    # No FLOOR_BASE row until the 1.5.0 tag, so only this budget guards its load until then.
+    # Its FLOOR_BASE row came with the 1.5.0 tag (BU6-10); this budget is unchanged.
     "prompt-engineer": 40000,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
-# v1.4.1, the tagged commit 934aed0, with static_bytes on a `git archive` of that commit (BU-01's
-# method; BU-01b, 1.5.0, re-measured them on the tag instead of the candidate d2435ca): over
-# v1.4.0, 1.4.1 raised every command but doctor (unchanged), by 468 B (help) to 1,643 B; CP9's
-# PROTOCOL.md fixes after d2435ca are the 8 B in the 28 commands that include it.
+# v1.5.0, the tagged commit 9a34c59, with static_bytes on a `git archive` of that commit (BU-01b's
+# method; BU6-10, 1.6.0): over v1.4.1, 1.5.0 raised every command but doctor (unchanged), by 67 B
+# to 523 B (help), and gives the team kind (prompt-engineer, new in 1.5.0) its first floor.
 # test_doctor's test_the_floors_are_the_loads_at_the_floor_tag checks them against the tag.
-FLOOR_BASE_REF = "v1.4.1"
+FLOOR_BASE_REF = "v1.5.0"
 FLOOR_BASE = {
-    "approve": 30882, "audit": 31974, "auto": 22987, "cleanup": 31965, "commit": 30544,
-    "design": 32548, "docs": 30307, "doctor": 5165, "fix": 34102, "greenfield": 30596,
-    "help": 20536, "history": 18395, "hotfix": 32457, "investigate": 36157, "kickoff": 30436,
-    "learn": 22713, "next": 31093, "onboard": 32608, "perf": 31563, "plan": 30669,
-    "profile": 52390, "redesign": 32760, "release": 32750, "resume": 29204, "review": 39569,
-    "roadmap": 33466, "security": 34181, "slice": 33319, "test": 32600, "upgrade": 33542,
+    "approve": 31266, "audit": 32213, "auto": 23054, "cleanup": 32204, "commit": 30783,
+    "design": 32787, "docs": 30546, "doctor": 5165, "fix": 34528, "greenfield": 30835,
+    "help": 21059, "history": 18462, "hotfix": 32696, "investigate": 36583, "kickoff": 30675,
+    "learn": 22780, "next": 31332, "onboard": 33034, "perf": 31802, "plan": 30908,
+    "profile": 52496, "prompt-engineer": 38981, "redesign": 33186, "release": 33176,
+    "resume": 29443, "review": 39995, "roadmap": 33892, "security": 34607, "slice": 33745,
+    "test": 32839, "upgrade": 33781,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
