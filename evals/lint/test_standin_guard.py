@@ -939,6 +939,35 @@ class GuardShapes(unittest.TestCase):
                 if sid in teamrun.NO_SHELL or sid is None:
                     self.assertIsNotNone(self.v("Bash", "git status", sid))
 
+    def test_r2_an_owner_question_may_hold_a_bar_and_brackets_in_single_quotes_only(self):
+        # PE ruling R2: | ( ) only in a single-quoted --options/--question of team.py decide ask
+        t = f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py"'
+        ask = f"{t} decide ask --team ledgerlite --qid q1 --recommended 0 --class plan"
+        for cmd in (f"{ask} --question 'Ship it (Recommended)?' --options 'yes (Recommended)|no'",
+                    f"{ask} --question='Which (one)?' --options='a|b|c'",
+                    f"{t} decide --team ledgerlite ask --qid q1 --options 'a|b' --question 'Go (Recommended)?'"):
+            for sid in ("P", "I"):
+                with self.subTest(want="allow", sid=sid, cmd=cmd):
+                    self.assertIsNone(self.v("Bash", cmd, sid))
+            with self.subTest(want="deny", sid="WA", cmd=cmd):
+                self.assertIsNotNone(self.v("Bash", cmd, "WA"))
+        for cmd in (f'{ask} --question "Ship it (Recommended)?" --options "a|b"',
+                    f'{ask} --question "Ship it?" --options "a|b"',
+                    f"{ask} --question 'Ship it?' --options \"a (b)|c\"",
+                    f"{ask} --question 'Ship it?' --options a|b",
+                    f"{ask} --question 'Ship it?' --options 'a|b' --words 'x|y'",
+                    f"{ask} --question 'Ship it?' --options 'a|b' --team 'l (x)'",
+                    f"{ask} --question 'Ship it?' --options 'a;b'",
+                    f"{ask} --question 'Ship it?' --options '$(id)|b'",
+                    f"{ask} --question 'Ship it?' --options 'a&b'",
+                    f"{ask} --question 'Ship it?' --options 'a|b' | tail -1",
+                    f"{t} decide answer --team ledgerlite --qid q1 --options 'a|b'",
+                    f"{t} message --team ledgerlite --unit U1 --question 'x (y)'",
+                    f"{t} status --team 'a|b'"):
+            for sid in ("P", "I"):
+                with self.subTest(want="deny", sid=sid, cmd=cmd):
+                    self.assertIsNotNone(self.v("Bash", cmd, sid))
+
     def test_one_command_per_call_and_no_shell_characters(self):
         # The compounds the old must-allow tests used are not shapes: one command per call.
         for cmd in ("git status && git log --oneline -3", "npm test 2>&1 | tail -5", "cd src && ls",

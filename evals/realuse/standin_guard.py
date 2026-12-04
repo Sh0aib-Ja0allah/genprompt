@@ -29,12 +29,16 @@ The shell shapes (1.7.0). A command is cut into tokens at single spaces; a token
 run of [A-Za-z0-9_%+,./:=^~-] ending in at most one quoted part, so ; & | ( ) { } < > $ `, a
 backslash, a newline, a tab, a glob, a redirection or a second command never parse. A quoted part
 holds none of those characters either, but in the one commit message (single quotes: anything but
-a newline; double quotes: no $ ` or backslash) and in a quoted token a shape judges as a path,
-where a Windows backslash may stand. No token but a git range (abc..HEAD, no slash) holds `..`;
+a newline; double quotes: no $ ` or backslash); in a quoted token a shape judges as a path, where
+a Windows backslash may stand and the path is judged whole by _outside (PE ruling R3); and (R2)
+in a single-quoted --options or --question value of `team.py decide ask`, which may hold | ( )
+(an owner question's "a|b" and "(Recommended)"). No token but a git range (abc..HEAD, no slash) holds `..`;
 none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
 anywhere. Every path a shape
 takes must resolve inside <work> from the session's cwd. There is no cd, -C, --git-dir,
 --work-tree, -c, alias or wrapper in any shape, and an option a shape does not list is denied.
+PROTOCOL.md's `cd "<repo>" && git <verb>` for another repo stays denied (PE ruling R1): no
+stand-in row works in another repo.
   git_ident   git rev-parse [--show-toplevel|--short|--abbrev-ref|--verify|-q|--is-inside-work-tree|REV]...;
               git branch --show-current
   git_read    git_ident, and git status [STATUS_FLAGS]; git log [LOG_FLAGS|-N|--max-count=N|
@@ -369,6 +373,11 @@ TEAM_OPTS = {"--team", "--repo", "--dry-run", "--pe-name", "--pe-nonce", "--othe
              "--recommended", "--source", "--class", "--timer", "--due", "--choice", "--slots", "--gate",
              "--stale-min", "--slot", "--why", "--force", "--resume", "--reason", "--repair"}
 TEAM_PATH_OPTS = {"--repo", "--file"}
+# PE ruling R2 (2026-12-04): an owner question's options are `a|b` and a label may read
+# "(Recommended)", so | ( ) may stand in a SINGLE-quoted --options or --question value of
+# `team.py decide ask` (the shell reads nothing inside single quotes); nowhere else.
+TEAM_TEXT_OPTS = {"--options", "--question"}
+SOFT_OK = {"|", "(", ")"}
 
 
 def _plain_path(text: str) -> str:
@@ -395,13 +404,14 @@ def _archive_args(a, paths):
     return True
 
 
-def _team_args(a, paths):
+def _team_args(a, paths, soft):
     if not a or a[0].quote is not None or a[0].text not in TEAM_SUBS:
         return False
-    take_path = False
+    take_path = take_soft = False
+    texts = []                     # R2: single-quoted --options/--question values
     for t in a[1:]:
         if t.quote is None and t.text in TEAM_ACTIONS:
-            take_path = False
+            take_path = take_soft = False
             continue
         name = t.prefix.split("=", 1)[0] if t.prefix.startswith("--") else ""
         if name:
@@ -410,15 +420,22 @@ def _team_args(a, paths):
             if "=" in t.prefix:
                 if name in TEAM_PATH_OPTS:
                     paths.append(t)
+                if name in TEAM_TEXT_OPTS and t.quote == "'":
+                    texts.append(t)
             take_path = name in TEAM_PATH_OPTS and "=" not in t.prefix
+            take_soft = name in TEAM_TEXT_OPTS and "=" not in t.prefix
             continue
         if take_path:
             paths.append(t)
-        take_path = False
+        if take_soft and t.quote == "'" and not t.prefix:
+            texts.append(t)
+        take_path = take_soft = False
+    if a[0].text == "decide" and any(t.quote is None and t.text == "ask" for t in a[1:]):
+        soft.extend(texts)
     return True
 
 
-def _tool(toks, fams, work, copy, paths):
+def _tool(toks, fams, work, copy, paths, soft):
     prog = toks[0].text
     if len(toks) < 2:
         return "a tool with no script"
@@ -429,7 +446,7 @@ def _tool(toks, fams, work, copy, paths):
             a = toks[2:]
             if fam == "archive" and _archive_args(a, paths):
                 return None
-            if fam == "team" and _team_args(a, paths):
+            if fam == "team" and _team_args(a, paths, soft):
                 return None
             if fam == "doctor" and len(a) <= 1 and _flags(a, {"--suite", "--archive", "--suggest-fixes"}):
                 return None
@@ -505,6 +522,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
         return "Bash: not one plain command (; & | ( ) $ ` { } < > \\, a newline or a bad quote)"
     prog = toks[0].text if toks[0].quote is None else ""
     paths: list[_Tok] = []
+    soft: list[_Tok] = []                                     # R2: team.py decide ask texts
     exempt: set[int] = set()
     if prog == "git" and any(f.startswith("git_") for f in fams):
         why = _git(toks, fams)
@@ -515,7 +533,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
             paths += [t for t in toks[2:] if t.quote is None and "/" in t.text and not _range(t)
                       and not t.text.startswith("-") and ":" not in t.text]
     elif prog in ("python", "python3", "sh") and set(fams) & set(TOOL_SCRIPTS):
-        why = _tool(toks, fams, work, copy, paths)
+        why = _tool(toks, fams, work, copy, paths, soft)
         exempt.add(1)                                         # the tool's own path, matched exactly
     elif prog == "npm" and "npm" in fams:
         why = _npm(toks, paths)
@@ -525,7 +543,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
         return f"Bash: `{toks[0].text}` is not one of this session's shapes"
     if why:
         return f"Bash: {why}"
-    path_ids = {id(t) for t in paths}
+    path_ids, soft_ids = {id(t) for t in paths}, {id(t) for t in soft}
     for i, t in enumerate(toks):
         if i in exempt:
             continue
@@ -535,7 +553,8 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
             return "Bash names a URL or a remote"
         if PCT_VAR_RE.search(t.text):
             return "Bash names a %NAME% variable"
-        if t.quote and set(t.inner) & (PATH_BAD if id(t) in path_ids else TEXT_BAD):
+        bad = PATH_BAD if id(t) in path_ids else TEXT_BAD - SOFT_OK if id(t) in soft_ids else TEXT_BAD
+        if t.quote and set(t.inner) & bad:
             return "Bash: a quoted argument holds a shell character"
     for t in paths:
         value = t.text.split("=", 1)[1] if t.prefix.startswith("--") and "=" in t.prefix else t.text
