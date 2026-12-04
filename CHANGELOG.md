@@ -36,6 +36,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   (`(?:^|\n)[ \t]*\|\s*[`*_]*ledgerlite : (?!Prompt Engineers?(?:\b|_))\w`). The PE's own name
   stays out however it is wrapped: `(?:\b|_)`, because `_` is a word character. The comment no
   longer says only `i` reaches the grader; it takes any of dgimsuvy.
+- 2026-12-04 · evals/build_cases.py (team-dry-run `team-sheet`) · NIT on 09584be: the space after
+  the row's pipe is `[ \t]*`, not `\s*`, so a lone `|` line no longer joins the prose line below
+  it ("|\nledgerlite : csv") into a team row.
 
 ## 1.5.0 (2026-12-04)
 
