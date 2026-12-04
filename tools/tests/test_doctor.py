@@ -186,6 +186,14 @@ class SplitFlag(unittest.TestCase):
         meta = {"flags": "--split --go", "via": "argument", "lock": "go"}
         self.assertEqual(doc.vocab_problems(meta), [])
 
+    def test_lock_seen_is_a_known_value_and_wait_a_known_flag(self):
+        # IMP-07 (1.6.0): a lock accepted earlier in the chat archives lock=seen; --wait forces it.
+        doc = load_doctor()
+        self.assertIn("--wait", doc.known_flags())
+        self.assertEqual(doc.vocab_problems({"flags": "--wait", "via": "cwd", "lock": "accepted"}), [])
+        self.assertEqual(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "seen"}), [])
+        self.assertTrue(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "remembered"}))
+
 
 class ReleaseSync(unittest.TestCase):
     """check_release against a temporary copy of the manifests and CHANGELOG."""

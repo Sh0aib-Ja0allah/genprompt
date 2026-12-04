@@ -686,7 +686,9 @@ HEADER_OPTIONAL = ("flags", "via", "lock", "sent")   # E-05 fields: optional, tr
 # The E-05 vocabulary (PROTOCOL Step 6 item 2). Required for new prompts (a WARN from the lint when
 # missing or unknown); files archived before it lack the fields and stay valid in --archive.
 VIA_VALUES = ("argument", "continuation", "cwd", "ask")
-LOCK_VALUES = ("go", "auto", "accepted", "corrected")   # go/auto skipped the wait: not confirmed locks
+# go/auto/seen skipped the wait: not confirmed locks. seen (IMP-07, 1.6.0): a lock for the repo was
+# accepted earlier in the same chat.
+LOCK_VALUES = ("go", "auto", "seen", "accepted", "corrected")
 STAT_FLAGS = ("--go", "--brief", "--dry-run", "--verbose", "--unattended")
 # E-12 (§10.8): `sent` is written only when --send was requested: the bare session name the prompt
 # went to (a team prompt: several names joined by ", ", D-2), or `copy` when the user declined (or
