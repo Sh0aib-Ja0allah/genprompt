@@ -253,6 +253,25 @@ class CardProvenanceTest(unittest.TestCase):
         for c in no:
             self.assertFalse(run.bare_granted(c), c)
 
+    def test_bare_granted_is_the_candidates_own_under_the_root(self):
+        # L-3 (1.7.0): any .../tools/archive.py (or the launcher) counted as bare and granted; with
+        # the probe root it must be the candidate's, <root>/<run>/gp-cand/tools/, as analyze sees.
+        root = "C:/genprompt-probe"
+        launcher = ARCH.replace("archive.py", "genprompt-archive")
+        for c in (f'python3 "{ARCH}" --card "{PARTS}"', f'sh "{launcher}" --card "{PARTS}"',
+                  f'python3 "{ARCH.replace("/", chr(92))}" --card "{PARTS}"',
+                  f'python "C:/GENPROMPT-PROBE/w/gp-cand/tools/archive.py" --card "{PARTS}"'):
+            self.assertTrue(run.bare_granted(c, root), c)
+        for c in ("python x/tools/archive.py --card p.json", "sh x/tools/genprompt-archive --card p.json",
+                  f'python3 "C:/elsewhere/w/gp-cand/tools/archive.py" --card "{PARTS}"',
+                  f'python3 "{root}/w/x/gp-cand/tools/archive.py" --card "{PARTS}"',
+                  f'python3 "{root}/../w/gp-cand/tools/archive.py" --card "{PARTS}"',
+                  f'python3 "{root}/w/fixture/tools/archive.py" --card "{PARTS}"'):
+            self.assertFalse(run.bare_granted(c, root), c)
+            self.assertFalse(run.archive_summary([{"cmd": c, "out": WRITE_OUT, "denied": False}],
+                                                 root)["writer_bare"], c)
+        self.assertTrue(run.bare_granted("python x/tools/archive.py --card p.json"))   # no root: as before
+
     def test_summary_writer_and_retry(self):
         denied = {"cmd": f'python3 "{ARCH}" --card "{PARTS}"; echo "exit=$?"',
                   "out": "Permission to use Bash has been denied.", "denied": True}
