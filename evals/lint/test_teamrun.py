@@ -762,6 +762,14 @@ class Plan(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("dry:", out.getvalue())
 
+    def test_one_source_for_the_fence(self):
+        # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
+        src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
+        self.assertNotIn("def fence_sha256(", src)
+        self.assertNotIn("FENCE_RE = re.compile(", src)
+        self.assertIs(teamrun.fence_sha256, run.fence_sha256)
+        self.assertIs(teamrun.FENCE_RE, run.REPEAT_FENCE_RE)
+
     def test_one_source_for_the_fixture(self):
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
         for own in ("TEAM_SESSIONS =", "def stage(", "def fixture(", "def team_fixture("):

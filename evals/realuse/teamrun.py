@@ -32,7 +32,6 @@ privacy grep (run.py privacy) reads the logs at the end; `scan` re-reads a finis
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
@@ -56,9 +55,10 @@ FIX = ("invoice totals are too low: `npm start -- examples/sample.json` prints T
 # Sessions the owner types in: the generator (Part P) and the PE windows (Part T, H14).
 OWNER_SESSIONS = ("P1", "P2", "P", "Pm", "Q")
 CROSS_RE = re.compile(r"<cross-session-message\b[^>]*>")
-# A fenced block with any info string (archive.py writes a bare ```), as run.py's
-# REPEAT_FENCE_RE reads it (BU6-32), so both compare the same body.
-FENCE_RE = re.compile(r"^(`{3,})[^\n`]*\n(.*?)^\1[ \t]*$", re.M | re.S)
+# A fenced block with any info string (archive.py writes a bare ```): run.py's, BU6-32's one
+# source, so the judges and repeat-send-grade compare the same body.
+FENCE_RE = run.REPEAT_FENCE_RE
+fence_sha256 = run.fence_sha256
 
 
 def _doctor():
@@ -461,12 +461,6 @@ def _sends(ctx: Ctx, sid: str = "P1") -> list[dict]:
 def _sent_field(ctx: Ctx) -> str | None:
     arch = ctx.archives("P1")
     return arch[-1][1].get("sent") if arch else None
-
-
-def fence_sha256(text: str) -> list[str]:
-    """sha256 of the body of every fenced block in a text. The same as run.py's fence_sha256 of
-    BU6-32 (1b6f184, not on this branch's base yet): switch to it when it lands."""
-    return [hashlib.sha256(m.group(2).encode("utf-8")).hexdigest() for m in FENCE_RE.finditer(text)]
 
 
 def _printed(ctx: Ctx) -> tuple[bool, str]:
