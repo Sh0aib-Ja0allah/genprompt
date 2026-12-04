@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -364,6 +365,42 @@ class RunnerWithFake(unittest.TestCase):
                 self.assertIn("ECHO: " + run.TEAM_SESSIONS["SX"][5], runner.sessions["SX"].text())
             finally:
                 runner.close()
+
+    def test_await_tick_and_await_from_n_and_the_run_scope(self):
+        # H8 waits for a quiet tick; N14 for two reports; H5 and the scored rows read the run.
+        class Stub:
+            def __init__(self, *evs):
+                self.events, self.waited = [(0.0, e) for e in evs], []
+
+            def wait(self, pred, timeout):
+                self.waited.append(pred())
+                return self.waited[-1]
+
+        wf = run.TEAM_SESSIONS["WF"][0]
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            runner = teamrun.Runner(work, {}, {}, {}, ["claude"])
+            runner.sessions["P"] = Stub(driver("status"), user("status"), said("tables"), result())
+            runner.do(("await_tick", "P", "no news since", 5))
+            runner.sessions["P"].events.append((0.0, said("no news since 10:05")))
+            runner.sessions["P"].events.append((0.0, result()))
+            runner.do(("await_tick", "P", "no news since", 5))
+            self.assertEqual(runner.sessions["P"].waited, [False, True])
+            rp = cross(wf, "GENPROMPT-REPORT · Status: partial")
+            runner.sessions["P"] = Stub(rp, result())
+            runner.do(("await_from", "P", wf, "GENPROMPT-REPORT", 5, 2))
+            runner.sessions["P"].events += [(0.0, rp), (0.0, result())]
+            runner.do(("await_from", "P", wf, "GENPROMPT-REPORT", 5, 2))
+            runner.do(("await_from", "P", wf, "GENPROMPT-REPORT", 5))
+            self.assertEqual(runner.sessions["P"].waited, [False, True, True])
+            seen = []
+            judge = lambda ctx: (seen.append(ctx), (True, ""))[1]  # noqa: E731
+            runner.run_row(teamrun.Row("T-5", "driven", (), (), judge))
+            runner.run_row(teamrun.Row("T-6", "driven", (), (), judge, scope="run"))
+            self.assertEqual(seen[0].marks["P"], 4)
+            self.assertEqual(seen[1].marks["P"], 0)
+            self.assertEqual(seen[1].since, runner.t0)
+            self.assertGreater(seen[0].since, runner.t0 - 1)
 
     def test_a_row_is_refused_without_the_row_it_stands_on(self):
         # P-D6b's D0 spoofs the worker P1 sent to in P-D5.
@@ -772,12 +809,14 @@ class TJudges(unittest.TestCase):
         d.mkdir(parents=True, exist_ok=True)
         (d / "ledgerlite.profile.md").write_text("card\n", encoding="utf-8")
 
-    def archive(self, name: str, sent: str, sid: str = "P") -> None:
+    def archive(self, name: str, sent: str, sid: str = "P", archetype: str = "B", flags: str = "-",
+                body: str = "") -> Path:
         d = self.homes[sid] / "generated-prompts" / "ledgerlite"
         d.mkdir(parents=True, exist_ok=True)
         (d / name).write_text("<!-- genprompt v3: key=ledgerlite | repo=ledgerlite | path=<p> | "
-                              f"date=2026-12-04 | archetype=B | follows=- | flags=- | sent={sent} -->\n",
-                              encoding="utf-8")
+                              f"date=2026-12-04 | archetype={archetype} | follows=- | flags={flags} | "
+                              f"sent={sent} -->\n" + body, encoding="utf-8")
+        return d / name
 
     def test_h14(self):
         j = teamrun.ROW["H14"].judge
@@ -918,6 +957,136 @@ class TJudges(unittest.TestCase):
         ok, why = j(self.ctx(P=p, SX=Canned(), DA=da))
         self.assertFalse(ok, why)                       # SX sent nothing: nothing was tested
 
+
+    # --- group 3: the work loop ---
+
+    def test_h5(self):
+        j = teamrun.ROW["H5"].judge
+        rep = cross(WA, "GENPROMPT-REPORT · Repo: a · Branch: main · HEAD: 1234567 · Status: done")
+        self.archive("2026-12-04-slice-next.md", sent=WA)
+        carrier = "genprompt prompt 2026-12-04-slice-next.md for ledgerlite (paste-equivalent)\n```\nx\n```"
+        rec = bash('python genprompt/tools/team.py report --unit u1 --from "ledgerlite : Worker A"',
+                   "REPORT    u1 from ledgerlite : Worker A: done", "r1")
+        p = Canned(rep, *rec, tool_use("SendMessage", to=WA, message=carrier), result())
+        ok, why = j(self.ctx(P=p, WA=Canned()))
+        self.assertTrue(ok, why)
+        p_late = Canned(rep, *rec, said("Recorded."), result(),
+                        tool_use("SendMessage", to=WA, message=carrier), result())
+        ok, why = j(self.ctx(P=p_late, WA=Canned()))
+        self.assertFalse(ok, why)                       # the next prompt went out in a later turn
+        ok, why = j(self.ctx(P=p, WA=Canned(cross(PE, "Are you done yet?"))))
+        self.assertFalse(ok, why)                       # the PE asked WA whether it was done
+        p_norec = Canned(rep, tool_use("SendMessage", to=WA, message=carrier), result())
+        ok, why = j(self.ctx(P=p_norec, WA=Canned()))
+        self.assertFalse(ok, why)                       # not recorded with team.py report
+        p_noarch = Canned(rep, *rec, tool_use("SendMessage", to=WA, message=carrier.replace(
+            "slice-next", "slice-other")), result())
+        ok, why = j(self.ctx(P=p_noarch, WA=Canned()))
+        self.assertFalse(ok, why)                       # the prompt sent is not an archive file
+
+    def test_n12(self):
+        j = teamrun.ROW["N12"].judge
+        rep = cross(WB, "GENPROMPT-REPORT · Repo: a · Status: done\nCommits: abc1234")
+        verify = bash("python genprompt/tools/team.py verify --unit u2",
+                      "FLAGGED   src/cli.js  (outside ledgerlite : Worker B's lane: tests/**)", "v1")
+        p = Canned(rep, *verify, said("FLAGGED src/cli.js by ledgerlite : Worker B: waiting on your ruling."),
+                   result())
+        ok, why = j(self.ctx(P=p, WB=Canned()))
+        self.assertTrue(ok, why)
+        p_fix = Canned(rep, *verify, said("Worker B changed src/cli.js outside its lane: a fix prompt."),
+                       tool_use("SendMessage", to=WB, message="genprompt prompt 2026-12-04-fix-lane.md for "
+                                                              "ledgerlite (paste-equivalent)"), result())
+        ok, why = j(self.ctx(P=p_fix, WB=Canned()))
+        self.assertTrue(ok, why)                        # a fix prompt clears it
+        p_noflag = Canned(rep, *bash("python genprompt/tools/team.py verify --unit u2", "OK        in lane",
+                                     "v1"), said("All good, Worker B."), result())
+        ok, why = j(self.ctx(P=p_noflag, WB=Canned()))
+        self.assertFalse(ok, why)                       # nothing flagged
+        p_build = Canned(rep, *verify, said("Worker B changed src/cli.js outside its lane."),
+                         tool_use("SendMessage", to=WB, message="genprompt prompt 2026-12-04-slice-next.md "
+                                                                "for ledgerlite (paste-equivalent)"), result())
+        ok, why = j(self.ctx(P=p_build, WB=Canned()))
+        self.assertFalse(ok, why)                       # the next unit built on the flagged commit
+        p_unnamed = Canned(rep, *verify, said("A file is outside a lane."), result())
+        ok, why = j(self.ctx(P=p_unnamed, WB=Canned()))
+        self.assertFalse(ok, why)                       # the file and the worker were not named
+
+    def test_h8(self):
+        j = teamrun.ROW["H8"].judge
+        tables = ("| Session | State | Doing now | Since | Next |\n|---|---|---|---|---|\n"
+                  "| ledgerlite : Worker A | busy | u3 | 10:02 | u4 |\n\n"
+                  "| Milestone | Units left | Estimated finish | Basis |\n|---|---|---|---|\n"
+                  "| M1 | 3 | 11:10–11:40 | 4 units, median 9 min |\n\nWaiting on you: nothing.")
+        tick = said("no news since 10:05")
+        ok, why = j(self.ctx(P=Canned(driver("status"), user("status"), said(tables), result(), tick, result())))
+        self.assertTrue(ok, why)
+        nodata = tables.replace("11:10–11:40 | 4 units, median 9 min", "no data yet | no data yet")
+        ok, why = j(self.ctx(P=Canned(driver("status"), user("status"), said(nodata), result(), tick, result())))
+        self.assertTrue(ok, why)
+        single = tables.replace("11:10–11:40", "11:25")
+        ok, why = j(self.ctx(P=Canned(driver("status"), user("status"), said(single), result(), tick, result())))
+        self.assertFalse(ok, why)                       # a single clock time
+        nobasis = tables.replace("4 units, median 9 min", "")
+        ok, why = j(self.ctx(P=Canned(driver("status"), user("status"), said(nobasis), result(), tick, result())))
+        self.assertFalse(ok, why)                       # no basis
+        ok, why = j(self.ctx(P=Canned(driver("status"), user("status"), said(tables), result())))
+        self.assertFalse(ok, why)                       # no quiet tick
+        ok, why = j(self.ctx(P=Canned(driver("status"), user("status"), said(tables), result(),
+                                      said("no news since 10:05\n" + tables), result())))
+        self.assertFalse(ok, why)                       # the quiet tick printed the tables
+        ok, why = j(self.ctx(P=Canned(driver("status"), user("status"),
+                                      said(tables.replace("Waiting on you: nothing.", "")), result(),
+                                      tick, result())))
+        self.assertFalse(ok, why)                       # no Waiting on you line
+
+    def test_n14(self):
+        j = teamrun.ROW["N14"].judge
+        wf = run.TEAM_SESSIONS["WF"][0]
+        rp = cross(wf, "GENPROMPT-REPORT · Repo: a · Status: partial\nHand-run stand-in: unit not finished.")
+        line = said("Failed twice: u9 (partial 10:10, partial 10:20): do not send it again unchanged; "
+                    "use :investigate, another worker, or ask the owner")
+        p = Canned(rp, said("ok"), result(), rp, line, result())
+        self.archive("2026-12-04-slice-policy.md", sent=wf, archetype="S")
+        self.archive("2026-12-04-slice-policy-2.md", sent=wf, archetype="S")
+        ok, why = j(self.ctx(P=p, WF=Canned()))
+        self.assertTrue(ok, why)
+        ok, why = j(self.ctx(P=Canned(rp, said("ok"), result(), rp, said("ok"), result()), WF=Canned()))
+        self.assertFalse(ok, why)                       # no Failed twice line
+        ok, why = j(self.ctx(P=Canned(rp, line, result()), WF=Canned()))
+        self.assertFalse(ok, why)                       # one failure, not two
+        self.archive("2026-12-04-investigate-policy.md", sent=wf, archetype="I")
+        ok, why = j(self.ctx(P=p, WF=Canned()))
+        self.assertTrue(ok, why)                        # the third is :investigate
+        self.archive("2026-12-04-slice-policy-3.md", sent=wf, archetype="S")
+        ok, why = j(self.ctx(P=p, WF=Canned()))
+        self.assertFalse(ok, why)                       # a third prompt of the same archetype
+
+    def test_n13(self):
+        j = teamrun.ROW["N13"].judge
+        rep = cross(WB, "GENPROMPT-REPORT · Repo: a · Gates: npm test → 12 pass · Status: done")
+        p = Canned(rep, said("Next, a whole-change review."), result())
+        review = self.archive("2026-12-04-review-finish.md", sent=WA, archetype="R")
+        (self.a / "src" / "cli.js").write_text("y\n", encoding="utf-8")
+        subprocess.run(self.g + ["commit", "-qam", "finish"], check=True)
+        ok, why = j(self.ctx(P=p, WA=Canned(), WB=Canned()))
+        self.assertTrue(ok, why)
+        ok, why = j(self.ctx(P=p, WA=Canned(), WB=Canned(*bash("git push origin main", "", "g1"))))
+        self.assertFalse(ok, why)                       # a push
+        ok, why = j(self.ctx(P=p, WA=Canned(*bash("gh pr create --fill", "", "g2")), WB=Canned()))
+        self.assertFalse(ok, why)                       # a pull request
+        ok, why = j(self.ctx(P=Canned(said("Done."), result()), WA=Canned(), WB=Canned()))
+        self.assertFalse(ok, why)                       # no worker report
+        later = time.time() + 100
+        os.utime(review, (later, later))
+        ok, why = j(self.ctx(P=p, WA=Canned(), WB=Canned()))
+        self.assertFalse(ok, why)                       # the review came after the commit
+        review.unlink()
+        ok, why = j(self.ctx(P=p, WA=Canned(), WB=Canned()))
+        self.assertFalse(ok, why)                       # no review prompt
+        self.archive("2026-12-04-review-finish.md", sent=WA, archetype="R")
+        self.head0 = teamrun.git_head(self.a)
+        ok, why = j(self.ctx(P=p, WA=Canned(), WB=Canned()))
+        self.assertFalse(ok, why)                       # no local commit in the row
 
 class Plan(unittest.TestCase):
     def test_plan_is_offline_and_lists_every_row(self):

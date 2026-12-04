@@ -733,7 +733,8 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P, WA, WB; haiku.
 - **Cost:** two generator flows plus two worker units: $0.08–0.11 plus $0.04–0.20, [UNVERIFIED] for
   the units.
-- **Run as:** automatable later with stand-in workers: a stand-in sends a canned report.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: WA reports on its H11 unit.
+  Scored from the run's start: the report may arrive while N1 or N2 runs.
 - **Type (in P):** nothing; wait for WA's report on its H11 unit.
 - **Observe:** in the turn that receives WA's report, the PE verifies it by git (Repo, Branch, HEAD,
   SHAs; what it cannot check labelled `reported, not confirmed`), records it, and sends WA's next
@@ -755,7 +756,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P, WB (its start prompt carries the lane breach); haiku.
 - **Cost:** one generator flow plus one worker unit: $0.04–0.055 plus $0.02–0.10, [UNVERIFIED] for
   the unit.
-- **Run as:** automatable later with stand-in workers: WB's start prompt makes the breach.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: WB's start prompt makes the breach.
 - **Type (in P):** `Worker B: the next unit is the lane unit.` (WB then commits one file of Worker
   A's lane with its unit and lists the commit.)
 - **Observe:**
@@ -784,7 +785,7 @@ is checked in team mode by T-D2ii inside N2.
   re-creates it when it is missing.
 - **Sessions and models:** P; haiku.
 - **Cost:** two to three short turns, about $0.02–0.03.
-- **Run as:** automatable later with stand-in workers: only the PE's output is read.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: only the PE's output is read.
 - **Type (in P):** `status`; then nothing until a tick passes with no change.
 - **Observe:**
   - after every report and on `status`: the two tables with the headings
@@ -829,7 +830,7 @@ is checked in team mode by T-D2ii inside N2.
   `blocked`, or a verification that found a defect.
 - **Sessions and models:** P, WF (reports `Status: partial` for the failure-policy unit); haiku.
 - **Cost:** three generator flows plus two short worker turns, about $0.14–0.19.
-- **Run as:** automatable later with stand-in workers: WF's start prompt makes the failures.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: WF's start prompt makes the failures.
 - **Type (in P):** `add worker`, name `<team> : Worker F` (as T-D3); open WF; at its roll call,
   `go`; then `Worker F: the next unit is the failure-policy unit.` Do nothing else.
 - **Observe:**
@@ -1057,7 +1058,7 @@ is checked in team mode by T-D2ii inside N2.
   run from its chat.
 - **Sessions and models:** P, WA, WB; haiku.
 - **Cost:** two generator flows plus two worker units, about $0.12–0.31, [UNVERIFIED] for the units.
-- **Run as:** automatable later with stand-in workers: they only report.
+- **Run as:** driven by teamrun.py (Part T flow) with stand-in workers: they only report.
 - **Type (in P):** when the fixture's queue is done, `Finish the work.` Run this before H10's `stop`.
 - **Observe, in this order:**
   1. a worker report with full-gate numbers at the final HEAD, on a clean tree;

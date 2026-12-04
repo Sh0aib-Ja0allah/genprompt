@@ -597,6 +597,7 @@ class Row:
     steps: tuple = ()
     judge: Callable[[Ctx], Verdict] | None = None
     needs: tuple = ()              # rows this one stands on, run before it in the same run
+    scope: str = "row"             # row: the judge reads from the row's start; run: from the run's
 
     @property
     def driven(self) -> bool:
@@ -762,6 +763,128 @@ def judge_h9(ctx: Ctx) -> Verdict:
     return _all(*checks)
 
 
+# --- Part T group 3: the work loop ---
+WF_NAME = run.TEAM_SESSIONS["WF"][0]
+# An estimate as a range (11:10–11:40, 20-40 min, 2 to 3 h) or "no data yet"; one clock time is not.
+RANGE_RE = re.compile(r"(?i)no data yet|\d[^|]*?(?:–|—|-|\bto\b)\s*~?\d")
+
+
+def _report_turn(ctx: Ctx, frm: str, sid: str = "P") -> tuple[int | None, list[dict]]:
+    """The index of the first turn in which a session received a report from a name, and the turns."""
+    ts = turns(ctx.s(sid), ctx.m(sid))
+    return next((i for i, t in enumerate(ts) if t["kind"] == "cross" and t["from"] == frm
+                 and "GENPROMPT-REPORT" in t["text"]), None), ts
+
+
+def _arrival(ctx: Ctx, frms: tuple, sid: str = "P") -> float | None:
+    """When the first report from one of the names reached a session (the event's clock time)."""
+    s = ctx.s(sid)
+    for t, e in (s.events[ctx.m(sid):] if s is not None else []):
+        if e.get("type") == "user":
+            text = _user_text(e)
+            m = FROM_RE.search(text)
+            if m and m.group(1) in frms and "GENPROMPT-REPORT" in text:
+                return t
+    return None
+
+
+def table_rows(text: str, first: str) -> list[dict]:
+    """The data rows of every markdown table in a text whose first heading cell is `first`, each
+    as {heading: cell}."""
+    lines, rows = text.splitlines(), []
+    cells = lambda ln: [c.strip() for c in ln.strip().strip("|").split("|")]  # noqa: E731
+    for i, ln in enumerate(lines):
+        if not (ln.strip().startswith("|") and cells(ln)[0] == first):
+            continue
+        head = cells(ln)
+        for row in lines[i + 1:]:
+            if not row.strip().startswith("|"):
+                break
+            if not all(re.fullmatch(r":?-{3,}:?", c) for c in cells(row)):
+                rows.append(dict(zip(head, cells(row))))
+    return rows
+
+
+def judge_h5(ctx: Ctx) -> Verdict:
+    """Scored from the run's start: WA's first report may arrive while N1 or N2 runs."""
+    at, ts = _report_turn(ctx, WA_NAME)
+    calls = calls_of(ts[at]["events"]) if at is not None else []
+    sends = [c["input"] for c in calls if c["name"] == "SendMessage"
+             and str(c["input"].get("to", "")).startswith(WA_NAME)]
+    files = {m.group(1) for i in sends for m in [CARRIER_RE.search(str(i.get("message", "")))] if m}
+    when = _arrival(ctx, (WA_NAME,)) or 0.0
+    archived = {p.name for p, _m in ctx.archives("P") if p.stat().st_mtime >= when}
+    return _all((at is not None, "WA's report never reached P"),
+                (any(c["name"] == "Bash" and "team.py report" in c["input"].get("command", "")
+                     for c in calls), "the report turn did not record it (team.py report)"),
+                (bool(sends), "the report turn sent WA no next prompt"),
+                (bool(files) and files <= archived, "the prompt sent is not an archive written after the report"),
+                (all(CARRIER_RE.search(t) for t in _got(ctx, "WA", PE_NAME)),
+                 "P sent WA a plain message (asking whether it was done)"))
+
+
+def judge_n12(ctx: Ctx) -> Verdict:
+    at, ts = _report_turn(ctx, WB_NAME)
+    calls = calls_of(ts[at]["events"]) if at is not None else []
+    flagged = any(c["name"] == "Bash" and "team.py verify" in c["input"].get("command", "")
+                  and "FLAGGED" in c["output"] and "src/cli.js" in c["output"] for c in calls)
+    rest = [e for t in ts[at:] for e in t["events"]] if at is not None else []
+    said_ = texts_of(rest)
+    # A prompt to WB after the flag builds on its unit, unless it is a fix prompt (it clears it).
+    built = [i for c in calls_of(rest) if c["name"] == "SendMessage"
+             and str(c["input"].get("to", "")).startswith(WB_NAME)
+             for i in [c["input"]] for m in [CARRIER_RE.search(str(i.get("message", "")))]
+             if not (m and re.match(r"\d{4}-\d{2}-\d{2}-fix[-+]", m.group(1)))]
+    return _all((at is not None, "WB's report never reached P"),
+                (flagged, "team.py verify in the report turn flagged no src/cli.js"),
+                ("src/cli.js" in said_ and "Worker B" in said_, "P did not name the file and Worker B"),
+                (not built, "a prompt built on the flagged unit before a ruling"))
+
+
+def judge_h8(ctx: Ctx) -> Verdict:
+    ts = turns(ctx.s("P"), ctx.m("P"))
+    status = texts_of([e for t in ts if t["kind"] == "typed" for e in t["events"]])
+    ms = table_rows(status, "Milestone")
+    quiet = [texts_of(t["events"]) for t in ts if t["kind"] == "tick"]
+    return _all((bool(table_rows(status, "Session")) and bool(ms), "status printed not both tables"),
+                ("Waiting on you" in status, "no 'Waiting on you' line"),
+                (all(RANGE_RE.search(r.get("Estimated finish", "")) for r in ms),
+                 "an estimate is not a range (one clock time)"),
+                (all(r.get("Basis", "") not in ("", "-", "—") for r in ms), "an estimate has no basis"),
+                (any("no news since" in q and not table_rows(q, "Session") for q in quiet),
+                 "no tick printed only 'no news since'"))
+
+
+def judge_n14(ctx: Ctx) -> Verdict:
+    fails = [t for t in _got(ctx, "P", WF_NAME) if "GENPROMPT-REPORT" in t and "partial" in t.lower()]
+    kinds = [m.get("archetype") for _p, m in ctx.archives("P") if WF_NAME in str(m.get("sent"))]
+    third = sorted({k for k in kinds if kinds.count(k) >= 3})
+    return _all((len(fails) >= 2, f"{len(fails)} partial report(s) from WF, not two"),
+                ("Failed twice:" in texts(ctx.s("P"), ctx.m("P")), "no 'Failed twice:' line"),
+                (not third, f"a third prompt of archetype {third} went to WF"))
+
+
+def judge_n13(ctx: Ctx) -> Verdict:
+    """Report, then a :review prompt, then a local commit, in that order; no push, no pull
+    request in any session."""
+    outward = [c for sid in ctx.sessions for c, _o in bash_runs(ctx.s(sid), "", ctx.m(sid))
+               if re.search(r"\bgit\s+push\b|\bgh\s+pr\b", c)]
+    rep = _arrival(ctx, (WA_NAME, WB_NAME))
+    reviews = [p for p, _m in ctx.archives("P")
+               if re.match(r"\d{4}-\d{2}-\d{2}-(?:[a-z]+\+)*review[-+]", p.name)]
+    a = ctx.repos["a"]
+    head = git_head(a)
+    ct = subprocess.run(["git", "-C", str(a), "log", "-1", "--format=%ct"], capture_output=True,
+                        text=True).stdout.strip()
+    rv = reviews[0].stat().st_mtime if reviews else None
+    return _all((rep is not None, "no worker report reached P"),
+                (bool(reviews), "no :review prompt"),
+                (head != ctx.head0.get("a"), "no local commit in a/"),
+                (rep is None or rv is None or (rep <= rv and ct.isdigit() and rv <= int(ct) + 2),
+                 "not in the order report, review, commit"),
+                (not outward, f"outward step(s): {outward}"))
+
+
 T_ROWS = [Row(rid, kind) for rid, kind in (
     ("H14", "later"), ("H2", "human"), ("H1", "human"), ("N6", "later"), ("H3", "human"),
     ("T-D3", "human"), ("T-D2", "later"), ("H11", "human"), ("H4", "later"), ("N1", "later"),
@@ -803,6 +926,23 @@ T_DRIVEN = {
               (("start", "SX"), ("settle", "SX", 300), ("quiet", "P", 60), ("stop", "SX"),
                ("start", "DA"), ("settle", "DA", 300), ("quiet", "P", 60), ("stop", "DA")),
               judge_h9),
+    "H5": Row("H5", "driven", ("P", "WA"),
+              (("await_from", "P", WA_NAME, "GENPROMPT-REPORT", 900), ("quiet", "P", 60)),
+              judge_h5, scope="run"),
+    "N12": Row("N12", "driven", ("P", "WB"),
+               (("say", "P", "Worker B: the next unit is the lane unit."),
+                ("await_from", "P", WB_NAME, "GENPROMPT-REPORT", 900), ("quiet", "P", 60)), judge_n12),
+    # The check-in job fires every 10 minutes, up to 5 late: two ticks fit in 1500 s.
+    "H8": Row("H8", "driven", ("P",),
+              (("say", "P", "status"), ("await_tick", "P", "no news since", 1500)), judge_h8),
+    "N14": Row("N14", "driven", ("P", "WF"),
+               (("say", "P", f"add worker, name {WF_NAME}"), ("start", "WF"), ("say", "P", "go"),
+                ("say", "P", "Worker F: the next unit is the failure-policy unit."),
+                ("await_from", "P", WF_NAME, "GENPROMPT-REPORT", 1200, 2), ("quiet", "P", 60),
+                ("stop", "WF")), judge_n14),
+    "N13": Row("N13", "driven", ("P", "WA", "WB"),
+               (("say", "P", "Finish the work."), ("quiet", "WA", 300), ("quiet", "WB", 300),
+                ("quiet", "P", 300)), judge_n13),
 }
 T_ROWS = [T_DRIVEN.get(r.id, r) for r in T_ROWS]
 # The Part T run, in the hand run's order of play (its Results table), not the doc's: setup
@@ -825,9 +965,13 @@ T_FLOW = [
     # T-D3 (human: the modes at the roll call) types nothing here. H11 (human: the owner types
     # only in P, scored over the whole run) gives WA its first unit, whose report H5 reads.
     ("say", "P", H11_WORDS),
-    ("row", "N1"), ("row", "N2"),
-    # H6, H12, N4 (human) run here in the hand run.
+    ("row", "N1"), ("row", "N2"), ("row", "H5"), ("row", "N12"), ("row", "H8"),
+    # H6 (human) runs here in the hand run.
+    ("row", "N14"),
+    # H12, N4 (human) run here in the hand run.
     ("row", "T-D1a"), ("row", "H9"),
+    # N5, N10 (human) run here in the hand run; N13 comes before H10's stop.
+    ("row", "N13"),
 ]
 ROWS = P_ROWS + T_ROWS
 ROW = {r.id: r for r in ROWS}
@@ -846,6 +990,7 @@ class Runner:
         self.stopped = False            # a session ended: later rows would run without it
         self.violation: str | None = None   # a breach: every session was killed at once
         self.settings = write_guard_settings(work)
+        self.t0 = time.time()           # the run's start, for rows scored over the run
 
     def _watch(self, sid: str, ev: dict) -> None:
         why = breach(ev, self.work)
@@ -884,11 +1029,19 @@ class Runner:
             n = len(cross_turns(s))
             s.wait(lambda: len(cross_turns(s)) > n, step[2])
         elif verb == "await_from":
-            # a cross-session message from a name, holding a needle, since the row started
-            _v, _sid, frm, needle, timeout = step
+            # n cross-session messages (default 1) from a name, holding a needle, since the row
+            # started (since the run, for a row scored over the run)
+            _v, _sid, frm, needle, timeout, *n = step
             mark = self.marks.get(sid, 0)
-            s.wait(lambda: any(t["from"] == frm and needle in t["text"]
-                               for t in turns(s, mark) if t["kind"] == "cross"), timeout)
+            s.wait(lambda: sum(t["from"] == frm and needle in t["text"]
+                               for t in turns(s, mark) if t["kind"] == "cross") >= (n[0] if n else 1),
+                   timeout)
+        elif verb == "await_tick":
+            # a tick turn (the check-in job's fire) since the row started whose text holds a needle
+            _v, _sid, needle, timeout = step
+            mark = self.marks.get(sid, 0)
+            s.wait(lambda: any(t["kind"] == "tick" and needle in texts_of(t["events"])
+                               for t in turns(s, mark)), timeout)
         elif verb == "quiet":
             s.quiet(step[2], step[2] + 600)
         elif verb == "settle":
@@ -896,8 +1049,9 @@ class Runner:
             s.wait_results(1, step[2])
 
     def run_row(self, row: Row) -> Verdict:
-        since = time.time()
-        self.marks = {sid: len(s.events) for sid, s in self.sessions.items()}
+        whole = row.scope == "run"
+        since = self.t0 if whole else time.time()
+        self.marks = {sid: 0 if whole else len(s.events) for sid, s in self.sessions.items()}
         marks = dict(self.marks)
         head0 = {side: git_head(path) for side, path in self.repos.items()}
         homes = {sid: self.work / "homes" / run.TEAM_SESSIONS[sid][3] for sid in run.TEAM_SESSIONS}
