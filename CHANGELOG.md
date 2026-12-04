@@ -4,9 +4,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges tool traffic (tool
+  inputs and results) by the real-home marks only, A5's rule (CP6: a tool may print the ~/.claude
+  folder's name), and reply text by shows_private: archive.py's own "no temp, ~/.claude or
+  credential path" check line in a tool result failed every run that archives, on every OS (7
+  events in teamrun run 1). A real-home path in a tool result still FAILs (the Reviewer's MEDIUM).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line skips the CLI's
   system/init event, whose memory_paths and scratchpad_path name the home as metadata, not a leak:
-  it failed every Windows run (24 such events in teamrun run 1). Result and assistant text naming
+  it failed every Windows run (17 such events in teamrun run 1). Result and assistant text naming
   the home still FAIL (M-2 on the CP11 plan).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's G2 counts a lock row with one space
   after "Send to" (`Send to <name> [ref] · <mode>`): the row is told from the yes/no question by

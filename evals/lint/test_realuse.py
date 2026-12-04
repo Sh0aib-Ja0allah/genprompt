@@ -1575,6 +1575,25 @@ class RepeatSendGradeTest(unittest.TestCase):
             self.assertEqual(self.fails(rows), [("privacy", "run")], leak["type"])
             self.assertIn("1 event(s)", dict(((g, s), d) for g, s, _v, d in rows)[("privacy", "run")])
 
+    # Reviewer MEDIUM on c45b6da: tool traffic is judged by the real-home marks only (A5's rule;
+    # the CP6 ruling: a tool may print the ~/.claude folder's name); reply text by shows_private.
+    def tool_result(self, text):
+        return {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "ar9", "content": text}]}}
+
+    def test_archive_pys_own_check_line_in_a_tool_result_is_not_a_leak(self):
+        line = "PASS  home-path  no temp, ~/.claude or credential path"
+        with mock.patch.object(run, "HOME", self.FAKE):
+            rows = run.grade_repeat_send(self.with_init() + [self.tool_result(line)])
+        self.assertEqual(self.fails(rows), [])
+
+    def test_the_real_home_in_a_tool_result_still_fails_privacy(self):
+        out = f"wrote {self.FAKE}\\.genprompt\\tmp\\parts.json"
+        with mock.patch.object(run, "HOME", self.FAKE):
+            rows = run.grade_repeat_send(self.with_init() + [self.tool_result(out)])
+        self.assertEqual(self.fails(rows), [("privacy", "run")])
+        self.assertIn("1 event(s)", dict(((g, s), d) for g, s, _v, d in rows)[("privacy", "run")])
+
     def test_the_fixtures_name_no_real_home(self):
         files = sorted(self.FIX.glob("*"))
         self.assertEqual([p.name for p in files], ["handrun-cut.jsonl", "pass.jsonl"])
