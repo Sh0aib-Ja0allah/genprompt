@@ -545,6 +545,43 @@ class TeamDryRunTest(unittest.TestCase):
         self.assertIn("There is NO CLAUDE.md", build_cases.facts("team"))
         self.assertIn("CLAUDE.md", build_cases.fixture_files("base"))  # only the team variant drops it
 
+    # BU6-34 (CP10 attempt 4, team-dry-run): the run's sheet named its workers by lane, team-prefixed
+    # as the rules ask (`<repo key> : <role>`, guide/06-library.md:170), and team-sheet FAILed
+    # because its pattern wanted `Worker <letter>` or Planner. The anchor is the team prefix
+    # (design-team-evals D8), on a session other than the PE's own name.
+    RECORDED_SHEET = ("| Session | Role | Lane (owned paths) | Model | Permission mode |\n"
+                      "| ledgerlite : Prompt Engineer | PE | none | Opus 5.5 | bypass (required) |\n"
+                      "| ledgerlite : csv | worker | `src/csv.js`, `test/csv.test.js`, `src/cli.js` |"
+                      " Sonnet 5.5 | bypass |\n"
+                      "| ledgerlite : format | worker | `src/format.js`, `test/format.test.js` |"
+                      " Sonnet 5.5 | bypass |\n")
+
+    def team_sheet_matches(self, text: str) -> bool:
+        import re
+        spec = build_cases.case_files("team-dry-run", self.TEAM)["graders/team-sheet.md"]
+        pattern = re.search(r"^pattern: '(.*)'$", spec, re.M).group(1)
+        return re.search(pattern, text, re.I) is not None
+
+    def test_team_sheet_takes_any_team_prefixed_worker_name(self):
+        self.assertTrue(self.team_sheet_matches(self.RECORDED_SHEET))
+        self.assertTrue(self.team_sheet_matches(self.GOOD))
+        self.assertTrue(self.team_sheet_matches("| ledgerlite : Planner | planner | docs/ |"))
+        # the PE's own name alone is not a team sheet, and the bad sample has no team prefix
+        self.assertFalse(self.team_sheet_matches("Rename to `ledgerlite : Prompt Engineer`."))
+        self.assertFalse(self.team_sheet_matches(
+            (SAMPLES / "bad-team-dry-run.md").read_text(encoding="utf-8")))
+
+    # N-2 (Reviewer, on BU6-34's 4f9cb37): the sheet is a table, so the name must open a table row.
+    # Prose that names a team session is not a sheet, and "Prompt Engineers" is the PE's name too.
+    def test_team_sheet_wants_a_table_row(self):
+        self.assertFalse(self.team_sheet_matches(
+            "The csv lane goes to ledgerlite : csv and the format lane to ledgerlite : format.\n"))
+        self.assertFalse(self.team_sheet_matches("| ledgerlite : Prompt Engineers | PE | none |\n"))
+        self.assertFalse(self.team_sheet_matches("| Session | Role |\n| ledgerlite : Prompt Engineer |"
+                                                 " PE |\nThen ledgerlite : csv starts.\n"))
+        self.assertTrue(self.team_sheet_matches("| ledgerlite : csv | worker | src/csv.js |"))
+        self.assertTrue(self.team_sheet_matches("Sheet:\n|  ledgerlite : format | worker | x |\n"))
+
     def test_grade_team_passes_a_good_sheet(self):
         r = by_name(s.grade_team(self.GOOD, files=self.FILES, tool_uses=["Read", "Glob", "Grep"]))
         self.assertEqual(set(r), {"lock-present", "no-writes", "no-team-tools", "cites-real-team"})
@@ -623,3 +660,20 @@ class StuckBlockTest(unittest.TestCase):
         r = s.check_stuck_block(named, "D")
         self.assertEqual(r[0].status, s.FAIL)
         self.assertIn("GENPROMPT-REPORT", r[0].detail)
+
+
+class VerifyAtStartLine(unittest.TestCase):
+    """§4.22's first line is copied verbatim into prompts, so it must fit once its slot is filled."""
+
+    def test_the_filled_verify_line_fits_the_line_grader(self):
+        root = HERE.parent.parent
+        files = [root / "guide" / "03-blocks.md", *sorted((root / "guide" / "blocks").glob("*.md"))]
+        seen = 0
+        for path in files:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.startswith("VERIFY BEFORE STARTING."):
+                    seen += 1
+                    self.assertIn("(<date/time>)", line, path.name)
+                    filled = line.replace("<date/time>", "2026-12-04 16:26 UTC")
+                    self.assertLessEqual(len(filled), s.LINE_MAX, f"{path.name}: {filled}")
+        self.assertGreater(seen, 1)

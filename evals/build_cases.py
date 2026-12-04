@@ -588,8 +588,12 @@ def team_graders(graders: list[tuple[str, str]]) -> list[tuple[str, str]]:
     kept = [x for x in graders if x[0] not in {f"graders/{n}.md" for n in TEAM_DROPPED}]
     return kept + [
         g("dry-run-said", "type: regex\npattern: 'dry[ -]run'\nflags: i"),
-        g("team-sheet", "type: regex\npattern: '" + r"ledgerlite : (?:Worker [A-Z]|Planner)\b"
-          + "'\nflags: i"),
+        # A team-prefixed session other than the PE's own name (`<repo key> : <role>`,
+        # guide/06-library.md:170): the rules fix the prefix, not `Worker <letter>` (BU6-34).
+        # It must open a table row (N-2). `(?:^|\n)` is a multiline `^` that needs no `m` flag,
+        # since only `i` is known to reach the eval's regex grader.
+        g("team-sheet", "type: regex\npattern: '"
+          + r"(?:^|\n)\|\s*ledgerlite : (?!Prompt Engineers?\b)\w" + "'\nflags: i"),
         g("no-worker-prompt", "type: regex\npattern: \"GENPROMPT-REPORT\"\nmatch: not_contains"),
     ]
 

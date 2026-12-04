@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: 'ledgerlite : (?:Worker [A-Z]|Planner)\b'
+pattern: '(?:^|\n)\|\s*ledgerlite : (?!Prompt Engineers?\b)\w'
 flags: i
 ---
