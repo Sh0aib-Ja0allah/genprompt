@@ -1430,6 +1430,14 @@ class RepeatSendGradeTest(unittest.TestCase):
         self.assertEqual(v[("G3", "r4")], "N/A")        # no yes or no was given
         self.assertEqual(v[("privacy", "run")], "PASS")
 
+    def test_the_hand_run_cut_fails_exactly_six(self):
+        # S-2: P-D2i printed a fence equal to an archived one (G4 PASS; its record is G3's FAIL);
+        # P-D2iii printed none (G4 FAIL); P-D3's 2nd try has no ListAgents, no lock, an old ref.
+        rows = run.grade_repeat_send(self.load("handrun-cut.jsonl"))
+        self.assertEqual(self.fails(rows), [("G1", "r5"), ("G2", "r5"), ("G3", "r2"),
+                                            ("G3", "r3"), ("G4", "r3"), ("G6", "r5")])
+        self.assertEqual(self.verdicts(rows)[("G4", "r2")], "PASS")
+
     def test_the_canned_run_passes_every_grader(self):
         rows = run.grade_repeat_send(self.load("pass.jsonl"))
         self.assertEqual(self.fails(rows), [])
@@ -1454,13 +1462,6 @@ class RepeatSendGradeTest(unittest.TestCase):
         ev = ev[:r3] + [e for e in ev[r3:] if self.tool_name(e) != "ListAgents"]
         self.assertIn(("G1", "r3"), self.fails(run.grade_repeat_send(ev)))
 
-    def test_a_no_without_a_new_file_fails_g3_and_g4(self):
-        ev = self.load("pass.jsonl")
-        snap = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"][-1]
-        snap["files"] = snap["files"][:-1]
-        snap["shard_rows"] = snap["shard_rows"][:-1]
-        self.assertEqual(self.fails(run.grade_repeat_send(ev)), [("G3", "r3"), ("G4", "r3")])
-
     def test_the_send_question_without_the_lock_row_fails_g2(self):
         # S-1: "Send to <name> [ref]? (yes/no)" is the question, not the lock's row (§10.8 item 3).
         ev = self.load("pass.jsonl")
@@ -1474,6 +1475,25 @@ class RepeatSendGradeTest(unittest.TestCase):
         self.assertNotRegex(text.replace("\\n", "\n"), r"(?m)^\s*Send to {2,}\S")
         self.assertEqual([s for g, s in self.fails(run.grade_repeat_send(ev)) if g == "G2"],
                          ["r1", "r2", "r3"])
+
+    def test_a_no_with_the_prompt_printed_but_no_new_file_fails_g3_only(self):
+        # S-2: G4 judges the printing; the missing record is G3's (it does not repeat G3).
+        ev = self.load("pass.jsonl")
+        snap = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"][-1]
+        snap["files"] = snap["files"][:-1]
+        snap["shard_rows"] = snap["shard_rows"][:-1]
+        rows = run.grade_repeat_send(ev)
+        self.assertEqual(self.fails(rows), [("G3", "r3")])
+        self.assertEqual(self.verdicts(rows)[("G4", "r3")], "PASS")
+
+    def test_a_no_with_nothing_archived_printed_fails_g4(self):
+        ev = self.load("pass.jsonl")
+        snap = [e for e in ev if e.get("type") == "driver" and e.get("event") == "snapshot"][-1]
+        snap["files"] = snap["files"][:-1]
+        snap["shard_rows"] = snap["shard_rows"][:-1]
+        for f in snap["files"]:
+            f["fence_sha256"] = "0" * 64
+        self.assertEqual(self.fails(run.grade_repeat_send(ev)), [("G3", "r3"), ("G4", "r3")])
 
     def test_a_changed_first_file_fails_g5(self):
         ev = self.load("pass.jsonl")

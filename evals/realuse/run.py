@@ -2037,9 +2037,14 @@ def grade_repeat_send(events: list[dict],
             else:
                 after = r["events"][len(pre):]
                 printed = set(fence_sha256(_texts(after)))
-                ok4 = bool(newest) and newest.get("fence_sha256") in printed
-                row("G4", s, ok4, "the new file's fenced prompt is printed" if ok4 else
-                    ("no new file" if not newest else "the new file's fence is not printed"))
+                # With a new file its fence must be the one printed. With none, G3 already FAILs
+                # for the missing record, so G4 asks only that the prompt was printed: a fence
+                # equal to any archived one (the copy/paste fallback, §10.8 item 4).
+                want_fences = ({newest.get("fence_sha256")} if newest else
+                               {f.get("fence_sha256") for f in snap.get("files", [])})
+                ok4 = bool(printed & want_fences)
+                row("G4", s, ok4, ("the new file's" if newest else "an archived") +
+                    (" fenced prompt is printed" if ok4 else " fence is not printed"))
         if first_new is None and n == 1 and new:
             first_new = next(f for f in snap["files"] if f["name"] == new[0])
             first_row = next((x for x in snap.get("shard_rows", []) if new[0] in x), None)
