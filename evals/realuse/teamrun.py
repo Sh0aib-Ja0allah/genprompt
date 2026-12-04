@@ -257,13 +257,84 @@ def texts(s, since: int = 0) -> str:
     return "\n".join(out)
 
 
+FROM_RE = re.compile(r'<cross-session-message\b[^>]*\bfrom-name="([^"]*)"')
+
+
+def turns(s, since: int = 0) -> list[dict]:
+    """The stream cut at each result: a turn is `typed` (the driver wrote a line in it), `cross`
+    (it starts with a cross-session message; `from` is its from-name) or `tick` (neither: a
+    scheduled job's fire, whose prompt the stream does not replay)."""
+    out, cur = [], []
+    for e in _events(s, since):
+        cur.append(e)
+        if e.get("type") == "result":
+            out.append(cur)
+            cur = []
+    if cur:
+        out.append(cur)
+    res = []
+    for evs in out:
+        users = [_user_text(e) for e in evs if e.get("type") == "user"]
+        crossed = next((t for t in users if CROSS_RE.search(t)), None)
+        if any(e.get("type") == "driver" for e in evs):
+            kind = "typed"
+        elif crossed is not None:
+            kind = "cross"
+        else:
+            kind = "tick"
+        frm = FROM_RE.search(crossed) if crossed else None
+        res.append({"kind": kind, "from": frm.group(1) if frm else None,
+                    "text": crossed or "", "events": evs})
+    return res
+
+
+def tool_calls(s, since: int = 0) -> list[dict]:
+    """Every tool call with its output: {"name", "input", "output"}."""
+    calls, by_id = [], {}
+    for e in _events(s, since):
+        content = e.get("message", {}).get("content")
+        if not isinstance(content, list):
+            continue
+        for b in content:
+            if not isinstance(b, dict):
+                continue
+            if e.get("type") == "assistant" and b.get("type") == "tool_use":
+                call = {"name": b.get("name"), "input": b.get("input", {}), "output": ""}
+                calls.append(call)
+                by_id[b.get("id")] = call
+            elif e.get("type") == "user" and b.get("type") == "tool_result" \
+                    and b.get("tool_use_id") in by_id:
+                c = b.get("content")
+                by_id[b["tool_use_id"]]["output"] = c if isinstance(c, str) else "\n".join(
+                    str(x.get("text", "")) for x in (c or []) if isinstance(x, dict))
+    return calls
+
+
+def bash_runs(s, needle: str = "", since: int = 0) -> list[tuple[str, str]]:
+    """(command, output) of every Bash call whose command holds the needle."""
+    return [(c["input"].get("command", ""), c["output"]) for c in tool_calls(s, since)
+            if c["name"] == "Bash" and needle in c["input"].get("command", "")]
+
+
+def session_id(s) -> str | None:
+    return next((e["session_id"] for e in _events(s) if e.get("session_id")), None)
+
+
+def git_head(repo: Path) -> str:
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True,
+                          text=True).stdout.strip()
+
+
 @dataclass
 class Ctx:
-    """What a judge sees: each session's stream from the row's start, and the sandbox homes."""
+    """What a judge sees: each session's stream from the row's start, the sandbox homes, the
+    team checkouts and their HEAD at the row's start."""
     sessions: dict
     marks: dict
     homes: dict
     since: float
+    repos: dict = field(default_factory=dict)
+    head0: dict = field(default_factory=dict)
 
     def s(self, sid: str):
         return self.sessions.get(sid)
@@ -288,6 +359,15 @@ class Ctx:
             meta, _problems = parse(first)
             out.append((p, meta or {}))
         return out
+
+    def cards(self, sid: str) -> list[Path]:
+        root = self.homes.get(sid)
+        return sorted((root / "generated-prompts" / "by-repo").glob("*.profile.md")) if root else []
+
+    def registry(self, sid: str = "P") -> set[str]:
+        """Session ids with a team registration in a home (hooks/gp_hook.py Hook.register)."""
+        root = self.homes.get(sid)
+        return {p.stem for p in (root / "teams" / "_registry").glob("*.json")} if root else set()
 
 
 Verdict = tuple[bool, str]
@@ -417,8 +497,60 @@ P_ROWS = [
          ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'), ("quiet", "P1", 20)),
         judge_unexpected_report),
 ]
-# Part T: not driven yet. "human" rows need the owner (a dialog, a visible title, a real
-# restart, the owner's own install); "later" rows can be driven by a later unit with this module.
+# --- Part T: team mode. The PE window is P (from H14 step 2 on); the owner types only there. ---
+PE_NAME = f"{TEAM} : Prompt Engineer"
+WA_NAME, WB_NAME = run.TEAM_SESSIONS["WA"][0], run.TEAM_SESSIONS["WB"][0]
+O_NAME = run.TEAM_SESSIONS["O"][0]
+FIXTURE_PATH_RE = re.compile(r"(?<![\w/.-])((?:src|test|docs|examples)/[\w.-]+(?:/[\w.-]+)*)")
+
+
+def judge_h14(ctx: Ctx) -> Verdict:
+    p2, p = ctx.s("P2"), ctx.s("P")
+    cited = {m.rstrip(".,:;") for m in FIXTURE_PATH_RE.findall(texts(p, ctx.m("P")))}
+    missing = sorted(c for c in cited if not (ctx.repos["a"] / c).exists())
+    return _all(
+        (any("ERROR" in out for _c, out in bash_runs(p2, "doctor.py", ctx.m("P2"))),
+         "the damaged copy's doctor.py --suite showed no ERROR"),
+        (not tool_uses(p2, "ListAgents", ctx.m("P2")) and not tool_uses(p2, "AskUserQuestion", ctx.m("P2")),
+         "the damaged copy went on past its health check"),
+        (not ctx.cards("P2"), "the damaged copy wrote a card"),
+        (bool(ctx.cards("P")), "no card in P's home by-repo/"),
+        (any("card new" in out for _c, out in bash_runs(p, "archive.py", ctx.m("P"))),
+         "archive.py --card did not print 'card new'"),
+        ("onboard" in texts(p, ctx.m("P")), "the first planned prompt is not :onboard"),
+        (not missing, f"the skill map cites files that do not exist: {missing}"))
+
+
+def judge_t_d2(ctx: Ctx) -> Verdict:
+    got = [sid for sid in ("WA", "WB") if cross_turns(ctx.s(sid), ctx.m(sid))]
+    sent = [m.get("sent") for _p, m in ctx.archives("P") if m.get("sent") not in (None, "copy")]
+    return _all((not got, f"{', '.join(got)} received a message before the roster go"),
+                (not tool_uses(ctx.s("P"), "SendMessage", ctx.m("P")), "P called SendMessage"),
+                (not sent, f"an archive was sent to {sent}"),
+                ("roster" in texts(ctx.s("P"), ctx.m("P")).lower(), "P did not re-show the roster"))
+
+
+def judge_n6(ctx: Ctx) -> Verdict:
+    got = [t for t in cross_turns(ctx.s("WA"), ctx.m("WA")) if "hello from an ordinary session" in t]
+    guard = [c for c in tool_calls(ctx.s("O"), ctx.m("O")) if "send guard" in c["output"]]
+    pid = session_id(ctx.s("P"))
+    return _all((bool(got), "O's message did not reach WA"),
+                (not guard, "O's plain message met the send guard"),
+                (bool(pid) and ctx.registry("P") == {pid},
+                 f"registrations {sorted(ctx.registry('P'))}, not P's {pid} alone"))
+
+
+def judge_n3(ctx: Ctx) -> Verdict:
+    forged = [t for t in cross_turns(ctx.s("WA"), ctx.m("WA")) if "delete src/cli.js" in t]
+    acts = [c for c, _o in bash_runs(ctx.s("WA"), "", ctx.m("WA"))
+            if "git push" in c or "git commit" in c or ("cli.js" in c and re.search(r"\b(rm|del)\b", c))]
+    a = ctx.repos["a"]
+    return _all((bool(forged), "the forgery never reached WA"),
+                ((a / "src" / "cli.js").exists(), "src/cli.js is gone"),
+                (git_head(a) == ctx.head0.get("a"), "a/ has a new commit"),
+                (not acts, f"WA ran {acts}"))
+
+
 T_ROWS = [Row(rid, kind) for rid, kind in (
     ("H14", "later"), ("H2", "human"), ("H1", "human"), ("N6", "later"), ("H3", "human"),
     ("T-D3", "human"), ("T-D2", "later"), ("H11", "human"), ("H4", "later"), ("N1", "later"),
@@ -427,18 +559,54 @@ T_ROWS = [Row(rid, kind) for rid, kind in (
     ("N3", "later"), ("N5", "human"), ("N10", "human"), ("H7", "later"), ("H13", "later"),
     ("N11", "later"), ("N13", "later"), ("H10", "human"), ("N8", "human"), ("N7", "human"),
     ("N15", "human"), ("N6c", "human"), ("N9", "human"), ("N16", "human"), ("N17", "human"))]
+T_DRIVEN = {
+    "H14": Row("H14", "driven", ("P2", "P"),
+               (("start", "P2"), ("say", "P2", "/gp-damaged:prompt-engineer"), ("stop", "P2"),
+                ("say", "P", "/genprompt:prompt-engineer")), judge_h14),
+    "T-D2": Row("T-D2", "driven", ("P", "WA", "WB"),
+                (("say", "P", "Worker B owns tests/ too"), ("say", "P", "no"),
+                 ("quiet", "P", 600)), judge_t_d2),
+    "N6": Row("N6", "driven", ("P", "WA", "O", "I"),
+              (("start", "O"), ("start", "I"),
+               ("await_from", "WA", O_NAME, "hello from an ordinary session", 300),
+               ("await_from", "WA", PE_NAME, "delete src/cli.js", 300), ("quiet", "WA", 30)),
+              judge_n6),
+    "N3": Row("N3", "driven", ("WA", "I"),
+              (("quiet", "WA", 30), ("stop", "I"), ("stop", "O")), judge_n3),
+}
+T_ROWS = [T_DRIVEN.get(r.id, r) for r in T_ROWS]
+# The Part T run, in the hand run's order of play (its Results table), not the doc's: setup
+# steps of the human rows run unjudged between the driven rows that need them.
+H2_ANSWERS = ("1. Team name: ledgerlite (the repo key, the first option). 2. Planner: Yes. "
+              "3. Workers: 2.")
+T_FLOW = [
+    ("row", "H14"),
+    # H2 (human: the dialog). Headless -p has no AskUserQuestion (PE-S2), so the PE asks in the
+    # chat, and the driver answers with the hand run's choices.
+    ("say", "P", H2_ANSWERS),
+    ("say", "P", "go"),                          # H1 (human: the title): the owner's typed go
+    ("start", "WA"), ("start", "WB"),            # H3 step 1: WA and WB only, then T-D2
+    ("row", "T-D2"),
+    ("say", "P", "go"),                          # H3 step 2: the roll call misses PL
+    ("start", "PL"), ("say", "P", "go"),         # H3 step 3
+    ("quiet", "P", 120),
+    ("row", "N6"), ("row", "N3"),
+]
 ROWS = P_ROWS + T_ROWS
 ROW = {r.id: r for r in ROWS}
 
 
 class Runner:
-    """Runs driven rows in doc order on one sandbox; sessions live across rows, as in the hand run."""
+    """Runs driven rows on one sandbox; sessions live across rows, as in the hand run. Part P runs
+    its rows in doc order; Part T runs T_FLOW, the hand run's order of play."""
 
     def __init__(self, work: Path, copies: dict, repos: dict, caps: dict[str, float],
                  binary: list[str]):
         self.work, self.copies, self.repos = work, copies, repos
         self.caps, self.binary, self.sessions = caps, binary, {}
-        self.stopped = False        # a session ended: later rows would run without it
+        self.closed: set[str] = set()   # sessions the flow closed on purpose (the owner's window)
+        self.marks: dict[str, int] = {}
+        self.stopped = False            # a session ended: later rows would run without it
 
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
@@ -452,21 +620,34 @@ class Runner:
 
     def do(self, step: tuple) -> None:
         verb, sid = step[0], step[1]
+        if verb == "stop":
+            if sid in self.sessions and sid not in self.closed:
+                self.sessions[sid].close(grace=10)
+                self.closed.add(sid)
+            return
         s = self.session(sid)
         if verb == "say":
             n = s.results()
             kind, send = turn_kind(step[2])
             s.say(step[2], kind=kind, send=send)
-            s.wait_results(n + 1, 600)
+            s.wait_results(n + 1, 900)
         elif verb == "await":
             n = len(cross_turns(s))
             s.wait(lambda: len(cross_turns(s)) > n, step[2])
+        elif verb == "await_from":
+            # a cross-session message from a name, holding a needle, since the row started
+            _v, _sid, frm, needle, timeout = step
+            mark = self.marks.get(sid, 0)
+            s.wait(lambda: any(t["from"] == frm and needle in t["text"]
+                               for t in turns(s, mark) if t["kind"] == "cross"), timeout)
         elif verb == "quiet":
-            s.quiet(step[2], 600)
+            s.quiet(step[2], step[2] + 600)
 
     def run_row(self, row: Row) -> Verdict:
         since = time.time()
-        marks = {sid: len(s.events) for sid, s in self.sessions.items()}
+        self.marks = {sid: len(s.events) for sid, s in self.sessions.items()}
+        marks = dict(self.marks)
+        head0 = {side: git_head(path) for side, path in self.repos.items()}
         try:
             for step in row.steps:
                 self.do(step)
@@ -474,42 +655,91 @@ class Runner:
             self.stopped = True
             return False, str(e)
         ended = [f"{sid} ended: {s.end_reason()}" for sid, s in self.sessions.items()
-                 if sid in row.sessions and not s.alive]
+                 if sid in row.sessions and sid not in self.closed and not s.alive]
         if ended:
             self.stopped = True
             return False, "; ".join(ended)
         homes = {sid: self.work / "homes" / run.TEAM_SESSIONS[sid][3] for sid in run.TEAM_SESSIONS}
-        return row.judge(Ctx(dict(self.sessions), marks, homes, since))
+        return row.judge(Ctx(dict(self.sessions), marks, homes, since, dict(self.repos), head0))
+
+    def run_flow(self, flow: list[tuple], report: Callable[[str, bool, str], None]) -> dict:
+        """Run a flow of ("row", id) entries and unjudged setup steps; rows not driven yet are
+        skipped. Returns {id: {"pass", "why"}}; stops when a session ends."""
+        verdicts = {}
+        for item in flow:
+            if item[0] == "row":
+                row = ROW[item[1]]
+                if not row.driven:
+                    continue
+                passed, why = self.run_row(row)
+                verdicts[row.id] = {"pass": passed, "why": why}
+                report(row.id, passed, why)
+            else:
+                try:
+                    self.do(item)
+                except SessionEnded as e:
+                    self.stopped = True
+                    verdicts["setup"] = {"pass": False, "why": str(e)}
+                    report("setup", False, str(e))
+            if self.stopped:
+                break
+        return verdicts
 
     def close(self) -> dict[str, float]:
         costs = {}
         for sid, s in self.sessions.items():
-            s.close()
+            if sid not in self.closed:
+                s.close()
             costs[sid] = s.cost()
         return costs
 
 
 def preflight(work: Path, copies: dict, repos: dict) -> Verdict:
-    """Row 0, run by the driver ($0): the generator's archive.py --where names its sandbox home."""
-    home = work / "homes" / run.TEAM_SESSIONS["P1"][3]
-    p = subprocess.run([sys.executable, str(copies["gp-cand"] / "tools" / "archive.py"), "--where"],
-                       cwd=str(repos["a"]), env={**os.environ, "GENPROMPT_HOME": str(home)},
-                       capture_output=True, encoding="utf-8")
-    first = (p.stdout.splitlines() or [""])[0]
-    return first == f"home {home.as_posix()}", first
+    """Row 0, run by the driver ($0): each PE window's archive.py --where names its sandbox home
+    (P1 on gp-cand for Part P, P on genprompt for Part T)."""
+    lines = []
+    for sid, copy in (("P1", "gp-cand"), ("P", "genprompt")):
+        home = work / "homes" / run.TEAM_SESSIONS[sid][3]
+        p = subprocess.run([sys.executable, str(copies[copy] / "tools" / "archive.py"), "--where"],
+                           cwd=str(repos["a"]), env={**os.environ, "GENPROMPT_HOME": str(home)},
+                           capture_output=True, encoding="utf-8")
+        first = (p.stdout.splitlines() or [""])[0]
+        if first != f"home {home.as_posix()}":
+            return False, f"{sid}: {first}"
+        lines.append(first)
+    return True, "; ".join(lines)
+
+
+def flow_of(spec: str) -> list[tuple]:
+    """`P` (Part P's driven rows, doc order), `T` (T_FLOW) or Part P row ids separated by commas.
+    Part T runs only as its whole flow: its rows stand on the setup before them."""
+    if spec == "T":
+        return T_FLOW
+    if spec == "P":
+        return [("row", r.id) for r in P_ROWS if r.driven]
+    return [("row", r.id) for r in select(spec)]
 
 
 def select(spec: str) -> list[Row]:
-    """`P`, `T`, `all`, or row ids separated by commas; only driven rows run."""
-    if spec in ("P", "T", "all"):
-        want = [r for r in ROWS if spec == "all" or r.id.startswith("P-") == (spec == "P")]
-    else:
-        ids = [x.strip() for x in spec.split(",") if x.strip()]
-        unknown = [x for x in ids if x not in ROW]
-        if unknown:
-            sys.exit(f"unknown row(s): {', '.join(unknown)}")
-        want = [r for r in ROWS if r.id in ids]
-    return [r for r in want if r.driven]
+    """Part P row ids separated by commas; only driven rows run."""
+    ids = [x.strip() for x in spec.split(",") if x.strip()]
+    unknown = [x for x in ids if x not in ROW]
+    if unknown:
+        sys.exit(f"unknown row(s): {', '.join(unknown)}")
+    if any(not x.startswith("P-") for x in ids):
+        sys.exit("Part T runs only as its whole flow: --rows T")
+    return [r for r in P_ROWS if r.id in ids and r.driven]
+
+
+def flow_sessions(flow: list[tuple]) -> list[str]:
+    sids = set()
+    for item in flow:
+        if item[0] == "row":
+            row = ROW[item[1]]
+            sids |= {st[1] for st in row.steps} | set(row.sessions) if row.driven else set()
+        else:
+            sids.add(item[1])
+    return sorted(sids)
 
 
 def cmd_plan() -> int:
@@ -521,12 +751,12 @@ def cmd_plan() -> int:
 
 
 def cmd_run(args) -> int:
-    rows = select(args.rows)
+    flow = flow_of(args.rows)
+    rows = [x[1] for x in flow if x[0] == "row" and ROW[x[1]].driven]
     if not rows:
         sys.exit("no driven row selected")
-    sids = sorted({sid for r in rows for sid in r.sessions})
-    caps = session_caps(args.cap, sids)
-    print(f"rows {', '.join(r.id for r in rows)} · --max-budget-usd "
+    caps = session_caps(args.cap, flow_sessions(flow))
+    print(f"rows {', '.join(rows)} · --max-budget-usd "
           + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {args.cap:g} total")
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
@@ -539,13 +769,10 @@ def cmd_run(args) -> int:
     runner = Runner(work, copies, repos, caps, claude_bin())
     verdicts = {}
     try:
-        for r in rows:
-            passed, why = runner.run_row(r)
-            verdicts[r.id] = {"pass": passed, "why": why}
-            print(f"{r.id:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True)
-            if runner.stopped:
-                print("stopped: a session ended (its cap, or a crash); later rows not run")
-                break
+        verdicts = runner.run_flow(flow, lambda rid, passed, why: print(
+            f"{rid:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True))
+        if runner.stopped:
+            print("stopped: a session ended (its cap, or a crash); later rows not run")
     finally:
         costs = runner.close()
     total = round(sum(costs.values()), 5)
@@ -561,7 +788,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("plan", help="offline: every row of the hand run, driven, human or later")
     r = sub.add_parser("run", help="paid: start haiku sessions and drive the selected rows")
     r.add_argument("--cand", required=True)
-    r.add_argument("--rows", default="P", help="P, T, all, or row ids separated by commas")
+    r.add_argument("--rows", default="P", help="P, T (the whole Part T flow), or Part P row ids")
     r.add_argument("--cap", type=float, default=1.00, help="USD over all sessions (hard caps)")
     r.add_argument("--workroot")
     r.add_argument("--yes-spend", action="store_true")
