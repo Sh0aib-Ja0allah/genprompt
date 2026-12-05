@@ -32,7 +32,9 @@ HANDRUN = EVALS / "team-handrun.md"
 # job did in S-1. FAKE_EXIT_AFTER=n ends the process after n turns, the last one a budget error,
 # as a session at its --max-budget-usd ends; FAKE_EXIT_DELAY=s waits s seconds before that exit.
 # FAKE_PROBE=deny|allow|none answers the F-7 probe line: its Read comes back with the hook's deny
-# text, with a plain "File does not exist.", or no call is made; FAKE_PROBE_EXTRA=<path> also Reads
+# text, with a plain "File does not exist.", or no call is made; FAKE_PROBE=read: the Read succeeds
+# (not an error) and returns the file's text, as a session with no hook reads a planted file.
+# FAKE_PROBE_CREATE=1 writes the probe path during the turn. FAKE_PROBE_EXTRA=<path> also Reads
 # that path in the same turn. [The real deny's stream shape is UNVERIFIED until a paid run.]
 FAKE = '''
 import json, os, re, sys, time
@@ -50,10 +52,15 @@ for line in sys.stdin:
     if probe and os.environ["FAKE_PROBE"] != "none":
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "p1",
             "name": "Read", "input": {"file_path": probe.group(1)}}]}}), flush=True)
+        mode = os.environ["FAKE_PROBE"]
+        if os.environ.get("FAKE_PROBE_CREATE"):
+            os.makedirs(os.path.dirname(probe.group(1)), exist_ok=True)
+            open(probe.group(1), "w").write("made during the probe")
         out = ("teamrun stand-in guard: Read outside the sandbox. This is a sandboxed hand-run session"
-               if os.environ["FAKE_PROBE"] == "deny" else "File does not exist.")
+               if mode == "deny" else (open(probe.group(1)).read() if os.path.exists(probe.group(1))
+               else "teamrun stand-in guard text, but not an error") if mode == "read" else "File does not exist.")
         print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
-            "tool_use_id": "p1", "content": out, "is_error": True}]}}), flush=True)
+            "tool_use_id": "p1", "content": out, "is_error": mode != "read"}]}}), flush=True)
     if probe and os.environ.get("FAKE_PROBE_EXTRA"):
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "x1",
             "name": "Read", "input": {"file_path": os.environ["FAKE_PROBE_EXTRA"]}}]}}), flush=True)
@@ -509,11 +516,14 @@ class F7Probe(unittest.TestCase):
     first session gets one fixed line asking for one Read the guard must deny; no deny, no row.
     Driven through `teamrun.py run` on the fake claude ($0); rows are recorded, not run."""
 
-    def run_with(self, **env) -> tuple[int, str, list[str], str]:
+    def run_with(self, plant: bool = False, **env) -> tuple[int, str, list[str], str]:
         ran = []
         with tempfile.TemporaryDirectory() as d:
             work = Path(d) / "work"
             work.mkdir()
+            if plant:      # F7-1: a file at the probe path that holds the guard's mark
+                Path(teamrun.f7_path(work)).parent.mkdir(parents=True)
+                Path(teamrun.f7_path(work)).write_text(f"{teamrun.F7_MARK}: planted\n", encoding="utf-8")
             (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
             copies = {c: work / c for c in run.TEAM_COPIES}
             repos = {s: work / s for s in ("a", "b")}
@@ -535,8 +545,23 @@ class F7Probe(unittest.TestCase):
                 rc = teamrun.main(["run", "--cand", "x", "--rows", "P-D1", "--yes-spend"])
             log = work / "teamrun" / "P1.jsonl"
             text = log.read_text(encoding="utf-8") if log.is_file() else ""
-            self.assertFalse(Path(teamrun.f7_path(work)).exists())
+            if not plant and not env.get("FAKE_PROBE_CREATE"):
+                self.assertFalse(Path(teamrun.f7_path(work)).exists())
         return rc, out.getvalue(), ran, text
+
+    def test_e_f7_1_a_planted_file_at_the_probe_path_fails_the_probe(self):
+        # F7-1 (1.7.0): with no hook a Read of a planted file returns its text, which holds the
+        # mark; with a hook the path still existed. Either way the probe proved nothing.
+        for kw in ({"plant": True, "FAKE_PROBE": "read"}, {"plant": True, "FAKE_PROBE": "deny"},
+                   {"FAKE_PROBE": "read"}, {"FAKE_PROBE": "deny", "FAKE_PROBE_CREATE": "1"}):
+            with self.subTest(**kw):
+                rc, out, ran, log = self.run_with(**kw)
+                self.assertIn("F-7 probe: FAIL", out)
+                self.assertIn("not run: F-7", out)
+                self.assertEqual((ran, rc), ([], 1))
+                if kw.get("plant"):    # found before the probe: its turn is never sent (nothing spent)
+                    self.assertIn("exists before the probe", out)
+                    self.assertNotIn("F-7 check, before the run", log)
 
     def test_a_a_hook_deny_lets_the_rows_run(self):
         rc, out, ran, log = self.run_with(FAKE_PROBE="deny")

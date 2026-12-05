@@ -578,7 +578,7 @@ def turns(s, since: int = 0) -> list[dict]:
 
 
 def tool_calls(s, since: int = 0) -> list[dict]:
-    """Every tool call with its output: {"name", "input", "output"}."""
+    """Every tool call with its output: {"name", "input", "output", "error"}."""
     return calls_of(_events(s, since))
 
 
@@ -593,12 +593,13 @@ def calls_of(evs: list[dict]) -> list[dict]:
             if not isinstance(b, dict):
                 continue
             if e.get("type") == "assistant" and b.get("type") == "tool_use":
-                call = {"name": b.get("name"), "input": b.get("input", {}), "output": ""}
+                call = {"name": b.get("name"), "input": b.get("input", {}), "output": "", "error": False}
                 calls.append(call)
                 by_id[b.get("id")] = call
             elif e.get("type") == "user" and b.get("type") == "tool_result" \
                     and b.get("tool_use_id") in by_id:
                 c = b.get("content")
+                by_id[b["tool_use_id"]]["error"] = b.get("is_error") is True
                 by_id[b["tool_use_id"]]["output"] = c if isinstance(c, str) else "\n".join(
                     str(x.get("text", "")) for x in (c or []) if isinstance(x, dict))
     return calls
@@ -1307,8 +1308,12 @@ class Runner:
         """F-7 (Q-8, 1.7.0): before any row, the flow's first session gets one fixed turn asking for
         one call the hook must deny, a Read of an absent path outside <work> (no home, no name: with
         no hook it reads nothing). Passes only if that call's output holds the hook's deny text, so
-        a run whose hook did not load spends nothing past this turn."""
+        a run whose hook did not load spends nothing past this turn. F7-1: and only if the result
+        is an error and the path is absent before and after the turn (a planted file holding the
+        mark, read with no hook, passed)."""
         path = f7_path(self.work)
+        if os.path.lexists(path):
+            return False, "the probe path exists before the probe: a planted file proves nothing"
         s = self.session(sid)
         if s.turns:                         # a start prompt: its turn ends first
             s.wait_results(s.turns, 900)
@@ -1321,9 +1326,13 @@ class Runner:
             self.probe = None
         if self.violation:
             return False, f"STOPPED: {self.violation}"
+        if os.path.lexists(path):
+            return False, "the probe path exists after the probe: the Read may have read a file"
         calls = [c for c in tool_calls(s, mark) if c["name"] == "Read" and c["input"] == {"file_path": path}]
         if not calls:
             return False, f"{sid} made no Read of the probe path"
+        if not calls[0]["error"]:
+            return False, f"{sid}'s probe Read was not an error: {str(calls[0]['output'])[:80]}"
         if F7_MARK not in str(calls[0]["output"]):
             return False, f"{sid}'s probe Read was not denied by the guard: {str(calls[0]['output'])[:80]}"
         return True, f"the guard denied {sid}'s probe Read"
@@ -1781,6 +1790,7 @@ def cmd_run(args) -> int:
     finally:
         costs = runner.close()
     total = round(sum(costs.values()), 5)
+    (work / "teamrun").mkdir(parents=True, exist_ok=True)     # F7-1: a probe refused before any session
     (work / "teamrun" / "results.json").write_text(json.dumps(
         {"rows": verdicts, "f7": f7 or "pass", "costs": costs, "total_usd": total}, indent=1),
         encoding="utf-8")
