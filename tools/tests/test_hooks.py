@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -146,7 +147,11 @@ class Hooks(unittest.TestCase):
         for prompt in ('/genprompt:prompt-engineer --team "Orchard" --dry-run',
                        '/genprompt:prompt-engineer --dry-run --team "Orchard"'):
             rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": "s-dry", "prompt": prompt})
-            self.assertEqual((rc, out), (0, ""), err)
+            self.assertEqual(rc, 0, err)
+            hso = json.loads(out)["hookSpecificOutput"]            # HC-p: only Step 0's rows
+            self.assertEqual(sorted(hso), ["additionalContext", "hookEventName"])
+            self.assertTrue(hso["additionalContext"].startswith(self.where_header("prompt-engineer")))
+            self.assertNotIn("nonce=", hso["additionalContext"])
         self.assertFalse(self.reg_dir.exists() and any(self.reg_dir.iterdir()))
 
     def plugin_copy(self, folder: str, manifest: str | None) -> dict:
@@ -575,6 +580,160 @@ class Hooks(unittest.TestCase):
             text = p.read_text(encoding="utf-8")
             for switch in ("GENPROMPT_HOOKS", "hooks-off"):
                 self.assertNotIn(switch, text, p.name)
+
+    # --- HC-p (1.7.0): Step 0's --where rows, preloaded by UserPromptSubmit ---------------------
+    @staticmethod
+    def where_header(cmd: str, plugin: str = "genprompt") -> str:
+        return f"genprompt Step 0 --where rows for THIS prompt (/{plugin}:{cmd}), from the plugin's hook:\n"
+
+    def make_repo(self) -> Path:
+        self.repo = self.tmp / "Shop_Front"
+        (self.repo / ".git").mkdir(parents=True, exist_ok=True)
+        return self.repo
+
+    def where_out(self, home: Path | str | None = None, root: Path = ROOT) -> str:
+        """What `archive.py --where` prints in the repo with the hook's env ("" when it fails)."""
+        e = dict(os.environ, GENPROMPT_HOME=str(home or self.home), HOME=str(self.user),
+                 USERPROFILE=str(self.user), PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        p = subprocess.run([sys.executable, str(root / "tools" / "archive.py"), "--where"],
+                           cwd=str(self.repo), env=e, capture_output=True, check=False)
+        return p.stdout.decode("utf-8").replace("\r\n", "\n").rstrip("\n") if p.returncode == 0 else ""
+
+    def typed(self, prompt: str, sid: str = "s-x", **env) -> tuple[int, str, str]:
+        return self.run_hook("UserPromptSubmit", {"session_id": sid, "prompt": prompt,
+                                                  "cwd": str(self.repo)}, **env)
+
+    def context(self, out: str) -> str:
+        return json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
+    def counting_python(self, exit_code: int | None = None, name: str = "countpy") -> tuple[str, Path]:
+        """A stand-in interpreter for GENPROMPT_HOOK_PYTHON: logs its argv, one line per start,
+        then runs the real Python (or exits with exit_code, as a Store alias exits 49)."""
+        log, stub = self.tmp / f"{name}.log", self.tmp / name
+        log.write_text("", encoding="utf-8")
+        tail = f"exit {exit_code}\n" if exit_code is not None else f'exec "{Path(sys.executable).as_posix()}" "$@"\n'
+        stub.write_text(f'#!/bin/sh\necho "$*" >> "{log.as_posix()}"\n{tail}', encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
+        return stub.as_posix(), log
+
+    @staticmethod
+    def starts(log: Path) -> list[str]:
+        return log.read_text(encoding="utf-8").splitlines()
+
+    def full_copy(self, folder: str, archive_py: str | None = None) -> Path:
+        """The plugin's hooks, tools, commands and manifest under their own root; archive_py
+        replaces tools/archive.py (a stub)."""
+        root = self.tmp / folder
+        for d in ("hooks", "commands", ".claude-plugin"):
+            shutil.copytree(ROOT / d, root / d)
+        shutil.copytree(ROOT / "tools", root / "tools", ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        if archive_py is not None:
+            (root / "tools" / "archive.py").write_text(archive_py, encoding="utf-8")
+        return root
+
+    def test_a_typed_where_command_gets_this_prompts_rows(self):                 # T2, P-2
+        self.make_repo()
+        for prompt in ("/genprompt:fix the login bug", "/genprompt:fix", "/genprompt:fix\nsecond line"):
+            with self.subTest(prompt=prompt):
+                rc, out, err = self.typed(prompt)
+                self.assertEqual(rc, 0, err)
+                ctx = self.context(out)
+                self.assertEqual(ctx, self.where_header("fix") + self.where_out())
+                self.assertIn(f"\nhome {self.home.as_posix()}\n", ctx)           # the sandbox home
+                self.assertIn("shop-front.profile.md (absent)", ctx)
+        self.assertFalse(self.reg_dir.exists())
+
+    def test_the_header_names_this_prompts_command(self):                         # T8 (unit)
+        self.make_repo()
+        for cmd in ("slice", "auto", "investigate", "approve"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(self.context(self.typed(f"/genprompt:{cmd} x")[1]).startswith(
+                    self.where_header(cmd)))
+
+    def test_no_preload_and_no_interpreter_where_none_is_due(self):              # T3
+        self.make_repo()
+        stub, log = self.counting_python()
+        cases = [("fix the login bug", {}), ("/fix the login bug", {}), ("/genprompt:fixture x", {}),
+                 ("/genprompt:help", {}), ("/genprompt:doctor --suite", {}),
+                 ("<task-notification>/genprompt:fix x</task-notification>", {}),
+                 ("/genprompt:fix x", {"GENPROMPT_HOOKS": "off"})]
+        for prompt, env in cases:
+            with self.subTest(prompt=prompt, env=env):
+                self.assertEqual(self.typed(prompt, GENPROMPT_HOOK_PYTHON=stub, **env)[:2], (0, ""))
+                self.assertEqual(self.starts(log), [])
+        (self.home).mkdir(parents=True, exist_ok=True)
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        self.assertEqual(self.typed("/genprompt:fix x", GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
+        self.assertEqual(self.starts(log), [])
+        (self.home / "hooks-off").unlink()
+        # sh cannot read the manifest, so another plugin's `:fix` reaches Python, which says nothing
+        self.assertEqual(self.typed("/other:fix x", GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
+        self.assertEqual(len(self.starts(log)), 1)
+
+    def test_a_failing_preload_never_blocks_or_prints(self):                    # T4
+        self.make_repo()
+        broken = self.tmp / "broken-plugin"
+        (broken / "hooks").mkdir(parents=True)
+        (broken / "tools").mkdir()
+        for name in ("run.sh", "gp_hook.py"):
+            shutil.copy(HOOKS / name, broken / "hooks" / name)
+        (broken / "tools" / "doctor.py").write_text("raise RuntimeError('broken install')\n", encoding="utf-8")
+        for why, env in (("no python", {"GENPROMPT_HOOK_PYTHON": "no-such-python"}),
+                         ("crash", {"CLAUDE_PLUGIN_ROOT": broken.as_posix()})):
+            for prompt in ("/genprompt:fix x", "/genprompt:prompt-engineer --dry-run"):
+                with self.subTest(why=why, prompt=prompt):
+                    self.assertEqual(self.typed(prompt, **env)[:2], (0, ""))
+        # a home Python cannot resolve: the preload is what --where prints, or nothing; never a block
+        bad = "~no-such-user-gp/x"
+        rc, out, err = self.typed("/genprompt:fix x", GENPROMPT_HOME=bad)
+        rows = self.where_out(bad)
+        self.assertEqual((rc, self.context(out) if out else ""), (0, self.where_header("fix") + rows if rows else ""))
+        # a where_lines that hangs is cut at 3 s; the hook's own limit is 10 s
+        slow = self.full_copy("slow-plugin", "import time\n\n\ndef where_lines(cwd=None):\n"
+                                             "    time.sleep(30)\n    return ['home x']\n")
+        t0 = time.monotonic()
+        rc, out, err = self.typed("/genprompt:fix x", CLAUDE_PLUGIN_ROOT=slow.as_posix())
+        elapsed = time.monotonic() - t0
+        self.assertEqual((rc, out), (0, ""), err)
+        self.assertLess(elapsed, 9, elapsed)
+
+    def test_a_registered_pe_gets_title_and_rows_in_one_json(self):            # T5
+        self.make_repo()
+        self.register()
+        self.write_guard()
+        rc, out, err = self.typed("/genprompt:fix x", sid="s-pe")
+        hso = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual(hso["sessionTitle"], self.guard["pe_name"])
+        self.assertEqual(hso["additionalContext"], self.where_header("fix") + self.where_out())
+        rc, out, err = self.typed('/genprompt:prompt-engineer --team "Orchard"', sid="s-new")
+        ctx = self.context(out)
+        self.assertIn("nonce=", ctx)
+        self.assertIn("\n\n" + self.where_header("prompt-engineer") + self.where_out(), ctx)
+
+    def test_one_interpreter_start_per_prompt(self):                             # T10, P-3
+        self.make_repo()
+        stub, log = self.counting_python()
+        rc, out, err = self.typed("/genprompt:fix x", GENPROMPT_HOOK_PYTHON=stub)
+        self.assertEqual(self.context(out), self.where_header("fix") + self.where_out(), err)
+        self.assertEqual(len(self.starts(log)), 1, self.starts(log))
+        args = self.starts(log)[0]
+        self.assertTrue(args.startswith("-B -E -s ") and args.endswith("/hooks/gp_hook.py UserPromptSubmit"), args)
+        # a missing name, or a Store alias (exit 49), moves on to the next candidate
+        alias, alias_log = self.counting_python(49, "alias")
+        rc, out, err = self.typed("/genprompt:fix x", GENPROMPT_HOOK_PYTHON=f"no-such-python {alias} {stub}")
+        self.assertEqual(self.context(out), self.where_header("fix") + self.where_out(), err)
+        self.assertEqual((len(self.starts(alias_log)), len(self.starts(log))), (1, 2))
+
+    def test_the_preload_writes_no_bytecode_and_carries_a_non_ascii_home(self):  # P-3
+        self.make_repo()
+        root = self.full_copy("plain-plugin")
+        home = self.tmp / "gp-hömé"
+        rc, out, err = self.typed("/genprompt:fix x", CLAUDE_PLUGIN_ROOT=root.as_posix(),
+                                  GENPROMPT_HOME=str(home), PYTHONIOENCODING="ascii")
+        ctx = self.context(out)
+        self.assertEqual(ctx, self.where_header("fix") + self.where_out(home, root), err)
+        self.assertIn(f"\nhome {home.as_posix()}\n", ctx)
+        self.assertEqual(sorted(p.relative_to(root).as_posix() for p in root.rglob("__pycache__")), [])
 
     def test_stdin_decoded_as_utf8(self):
         self.register()

@@ -52,6 +52,7 @@ class BuildShims(unittest.TestCase):
         shutil.copytree(ROOT / "commands", self.copy / "commands")
         shutil.copytree(ROOT / "guide", self.copy / "guide")     # --check also covers 08-grammar.md
         shutil.copytree(ROOT / "archetypes", self.copy / "archetypes")  # excerpts derive from them
+        shutil.copytree(ROOT / "hooks", self.copy / "hooks")     # and run.sh's prefilter (HC-p)
         self.script = self.copy / "tools" / "build_shims.py"
 
     def tearDown(self):
@@ -134,8 +135,10 @@ class BuildShims(unittest.TestCase):
 
     def test_step0_takes_the_hooks_rows_for_this_turn_else_runs_where(self):
         # HC-p (design s3): the hook's rows count only on THIS turn; without them, --where is the
-        # first Bash call, alone.
+        # first Bash call, alone. gp_hook.py confirms a command by HOOK_SENTENCE in its file.
         bs = load_build_shims()
+        gp = (ROOT / "hooks" / "gp_hook.py").read_text(encoding="utf-8")
+        self.assertIn(f"HOOK_SENTENCE = {bs.HOOK_SENTENCE!r}", gp)
         cmds = [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]
         self.assertEqual(len(cmds), 26)
         for cmd in cmds:
@@ -149,6 +152,16 @@ class BuildShims(unittest.TestCase):
         others = {p.stem for p in (ROOT / "commands").glob("*.md")} - set(cmds)
         for cmd in others:
             self.assertNotIn(bs.HOOK_SENTENCE, (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8"), cmd)
+
+    def test_run_sh_prefilter_names_exactly_the_where_commands(self):
+        # HC-p (D2): run.sh's generated `case` lists the 26 commands, so an ordinary prompt never
+        # starts an interpreter; build_shims --check keeps it in step with the tables.
+        bs = load_build_shims()
+        src = (ROOT / "hooks" / "run.sh").read_text(encoding="utf-8")
+        region = src[src.index(bs.RUN_SH_BEGIN):src.index(bs.RUN_SH_END)]
+        names = re.search(r"^\s*([a-z|-]+)\) WHERE=1;;$", region, re.M).group(1).split("|")
+        want = sorted([r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM])
+        self.assertEqual(sorted(names), want)
 
     def test_tables_have_no_duplicates(self):
         self.assertEqual(load_build_shims().table_errors(), [])

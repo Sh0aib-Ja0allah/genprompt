@@ -797,13 +797,32 @@ def grammar_region() -> str:
     return "\n".join(parts)
 
 
-def expected_docs() -> dict[Path, str | None]:
-    """Hand-written docs with a generated region. None: the file or its markers are missing."""
-    cur = GRAMMAR.read_text(encoding="utf-8") if GRAMMAR.exists() else ""
-    b, e = cur.find(GRAMMAR_BEGIN), cur.find(GRAMMAR_END)
+RUN_SH = ROOT / "hooks" / "run.sh"
+RUN_SH_BEGIN = "  # BEGIN GENERATED: tools/build_shims.py (the commands whose Step 0 takes the hook's rows)"
+RUN_SH_END = "  # END GENERATED"
+
+
+def where_commands() -> list[str]:
+    """The commands whose shim is built with includes(where=True): HC-p's prefilter list."""
+    return [r.cmd for r in ARCHETYPES] + [ENTRY] + [t.cmd for t in TEAM]
+
+
+def run_sh_region() -> str:
+    return f'  case "$CMD" in\n    {"|".join(where_commands())}) WHERE=1;;\n  esac\n'
+
+
+def _region(path: Path, begin: str, end: str, body: str, sep: str) -> str | None:
+    cur = path.read_text(encoding="utf-8") if path.exists() else ""
+    b, e = cur.find(begin), cur.find(end)
     if b < 0 or e < b:
-        return {GRAMMAR: None}
-    return {GRAMMAR: cur[:b + len(GRAMMAR_BEGIN)] + "\n\n" + grammar_region() + "\n" + cur[e:]}
+        return None
+    return cur[:b + len(begin)] + sep + body + cur[e:]
+
+
+def expected_docs() -> dict[Path, str | None]:
+    """Hand-written files with a generated region. None: the file or its markers are missing."""
+    return {GRAMMAR: _region(GRAMMAR, GRAMMAR_BEGIN, GRAMMAR_END, grammar_region() + "\n", "\n\n"),
+            RUN_SH: _region(RUN_SH, RUN_SH_BEGIN, RUN_SH_END, run_sh_region(), "\n")}
 
 
 def say(msg: str) -> None:
