@@ -63,8 +63,8 @@ Every change to the suite also:
 - passes `python tools/doctor.py --suite`
 
 Stability rules.
-- Letters A–X keep their meaning forever. Archived prompts reference them. A new archetype
-  takes the next letter (Y, Z, then AA…).
+- Letters A–X, Y, Z and AA keep their meaning forever. Archived prompts reference them. A new
+  archetype takes the next letter (AB, then AC…).
 - Section numbers are never renumbered. New blocks append (4.28…).
 - No library statistics in runtime files. Counts rot. `/genprompt:doctor` computes live
   numbers on demand.
