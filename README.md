@@ -137,7 +137,10 @@ it into a second Claude Code chat opened on the same repo.
 Opening Claude Code inside the target repo is the smooth path: its read-only git commands are
 pre-approved there. With `--repo` pointing at another folder, Claude Code asks you to approve each
 `cd <repo> && git …`. That is Claude Code's own safety check for running git in a directory other
-than the one you opened.
+than the one you opened. To stop those prompts, make the repo a working directory once:
+`/add-dir <path>` in the session, `claude --add-dir <path>` when you start, or the settings key
+`permissions.additionalDirectories`. A headless `claude -p` run passes `--add-dir` itself. (Per
+Claude Code's `--help` and the binary; not yet run in a paid session.)
 
 ## Commands
 
