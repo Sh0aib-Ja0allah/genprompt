@@ -292,7 +292,7 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         self.assertIn('Reply "/genprompt:<command> --go" to accept, or correct any line.', proto)
         self.assertNotIn('Reply "go"', proto)
-        for words in ("with no new task text", "`lock=accepted`", "the pending request's flags",
+        for words in ("the same command with nothing but `--go`", "`lock=accepted`", "the pending request's flags",
                       "re-print the accept line", "print the corrected lock and wait"):
             self.assertIn(words, proto)
         self.assertIn("`accepted` (the accept\n       command, no line changed)", proto)
@@ -302,6 +302,7 @@ class BuildShims(unittest.TestCase):
         self.assertNotIn("reply `go`", readme.lower())
         library = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
         self.assertIn("the user sends the lock's accept command", library)   # §10.8: still the yes
+        self.assertIn("after the accept command for a corrected", library)   # Reviewer H7-2
         self.assertNotIn("the user replies `go`", library)
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         self.assertNotIn('Wait for "go"', grammar)
