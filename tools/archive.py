@@ -512,9 +512,12 @@ def report_lint(results) -> tuple[int, int]:
 # --- card-by-tool (1.4.1) -------------------------------------------------------------------------
 
 def _git(repo: str, *args: str) -> str | None:
-    """stdout of a read-only git call in repo, or None when git is missing or the call fails."""
+    """stdout of a read-only git call in repo, or None when git is missing or the call fails.
+    M1c-1: pathspecs are literal, so a stamp file such as `:(top)x`, `:/x` or `:!x` names a file in
+    the card's folder and never git's magic outside it."""
     try:
-        proc = subprocess.run(["git", "--no-optional-locks", "-C", repo, *args], capture_output=True,
+        proc = subprocess.run(["git", "--no-optional-locks", "--literal-pathspecs", "-C", repo, *args],
+                              capture_output=True,
                               encoding="utf-8", errors="replace", timeout=30, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -544,7 +547,11 @@ def card_stamps(repo: str, files: list[str]) -> list[str]:
 
 def stamp_file_problem(f: str) -> str | None:
     """D-M1c: a stamp file reaches `git -C <path> log -- <f>`, so it names a file inside the card's
-    folder. None when it does; else the one line that says why not."""
+    folder. None when it does; else the one line that says why not. M1c-2: a control character
+    (a NUL crashed the git call) is refused before anything else."""
+    if any(ord(ch) < 32 for ch in f):
+        return (f"card: stamp_files entry {f!r} holds a control character: a stamp file is a "
+                f"repo-relative file name inside the card's folder")
     f = f.strip()
     kind = ("a UNC or device path" if UNC_RE.match(f) else
             "an absolute path" if f[:1] in ("/", "\\") else

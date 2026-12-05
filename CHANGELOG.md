@@ -109,7 +109,9 @@ chat) failed, incomplete (the known issue above); the hand run cost $0.3012.
   write nothing and name the token; `-` alone stays legal. A misspelt --dry-run was not --dry-run,
   so the card was written (the Reviewer's P1-4 on 3f5b1bb). Prompt parts keep the lint's WARN.
   folder check would reach the network. A `stamp_files` entry that is a UNC, absolute or
-  drive-letter path, or has a `..` part, is refused the same way, one line per entry (D-M1c). A
+  drive-letter path, has a `..` part or holds a control character, is refused the same way, one
+  line per entry (D-M1c, M1c-2), and the stamps' git calls take `--literal-pathspecs`, so
+  `:(top)x`, `:/x` or `:!x` names a file in the card's folder, not git's pathspec magic (M1c-1). A
   monorepo sub-root with its own manifest inside a work tree is still written, stamped from its own
   files (guide/01-target-profile.md: "Resolve to the nearest manifest", "one profile per root"),
   and a folder in no work tree, or with no git, still gets `unverified` stamps (derive step 7). The
