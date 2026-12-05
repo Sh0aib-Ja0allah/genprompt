@@ -95,10 +95,15 @@ def claude_bin() -> list[str]:
 OWNER_WEIGHT, STAND_IN_WEIGHT = 6, 1
 
 
-def session_caps(total: float, sids: list[str]) -> dict[str, float]:
+def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = None) -> dict[str, float]:
     """Each session's --max-budget-usd, weighted to its work, floored so the hard caps add up to
-    at most the total."""
-    weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
+    at most the total. With `turns` (flow_turns: the turns the flow sends each session), each
+    weighs its turns, at least 1 (Q-7, 1.7.0: P2 sends one turn up to N3 but weighed as much as
+    P); without, an owner session weighs 6 and a stand-in 1."""
+    if turns is not None:
+        weights = {sid: max(turns.get(sid, 1), 1) for sid in sids}
+    else:
+        weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
     unit = total / max(sum(weights.values()), 1)
     return {sid: int(unit * w * 10000) / 10000 for sid, w in weights.items()}
 
@@ -1457,13 +1462,40 @@ def flow_sessions(flow: list[tuple]) -> list[str]:
     return sorted(sids)
 
 
+def flow_steps(flow: list[tuple]) -> list[tuple]:
+    """Every step the flow drives, in order: its setup steps and its driven rows' steps."""
+    out = []
+    for item in flow:
+        if item[0] == "row":
+            out += list(ROW[item[1]].steps) if ROW[item[1]].driven else []
+        else:
+            out.append(item)
+    return out
+
+
+def flow_turns(flow: list[tuple]) -> dict[str, int]:
+    """The turns the flow sends each session (Q-7): one per say step, plus its start prompt, if it
+    has one; at least 1. A cross-session message it gets is not counted: the flow does not send it."""
+    sids = flow_sessions(flow)
+    n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
+    for st in flow_steps(flow):
+        if st[0] == "say":
+            n[st[1]] += 1
+    return {sid: max(v, 1) for sid, v in n.items()}
+
+
+def flow_caps(flow: list[tuple], cap: float) -> dict[str, float]:
+    """Each session's --max-budget-usd for a flow: one path for run and plan."""
+    return session_caps(cap, flow_sessions(flow), flow_turns(flow))
+
+
 def flow_line(flow: list[tuple], cap: float) -> str:
     """The rows a flow drives, in order, and each session's --max-budget-usd: one path for run and
-    plan (session_caps over flow_sessions)."""
+    plan (flow_caps)."""
     rows = [x[1] for x in flow if x[0] == "row" and ROW[x[1]].driven]
     if not rows:
         sys.exit("no driven row selected")
-    caps = session_caps(cap, flow_sessions(flow))
+    caps = flow_caps(flow, cap)
     return (f"rows {', '.join(rows)} · --max-budget-usd "
             + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {cap:g} total")
 
@@ -1612,7 +1644,7 @@ def cmd_run(args) -> int:
     deny in its log first, the guard seen denying in that run, before its rows count."""
     flow = flow_of(args.rows, args.until)
     print(flow_line(flow, args.cap))
-    caps = session_caps(args.cap, flow_sessions(flow))
+    caps = flow_caps(flow, args.cap)
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
         return 0

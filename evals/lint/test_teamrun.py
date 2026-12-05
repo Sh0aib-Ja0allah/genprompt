@@ -1949,15 +1949,28 @@ class Plan(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             rc = teamrun.main(["plan", "--rows", "T", "--until", "N3", "--cap", "1.70"])
         self.assertEqual(rc, 0)
-        caps = teamrun.session_caps(1.70, teamrun.flow_sessions(teamrun.flow_of("T", "N3")))
+        flow = teamrun.flow_of("T", "N3")   # Q-7: weighed by the turns the flow sends
+        caps = teamrun.session_caps(1.70, teamrun.flow_sessions(flow), teamrun.flow_turns(flow))
         self.assertIn("rows H14, T-D2, N6, N3 · --max-budget-usd "
                       + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()), out.getvalue())
         self.assertNotIn("N1", out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             teamrun.main(["plan", "--rows", "T", "--until", "N3"])
-        caps = teamrun.session_caps(1.00, teamrun.flow_sessions(teamrun.flow_of("T", "N3")))
+        flow = teamrun.flow_of("T", "N3")   # Q-7: weighed by the turns the flow sends
+        caps = teamrun.session_caps(1.00, teamrun.flow_sessions(flow), teamrun.flow_turns(flow))
         self.assertIn(", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + " · 1 total", out.getvalue())
+
+    def test_q7_caps_weigh_each_session_by_the_turns_the_flow_sends_it(self):
+        # Q-7 (1.7.0): P2 (one typed turn up to N3) was weighed as an owner, 6 to 1, as much as P
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            teamrun.main(["plan", "--rows", "T", "--until", "N3", "--cap", "1.70"])
+        part = out.getvalue().split("--max-budget-usd ", 1)[1].split(" · ")[0]
+        caps = {sid: float(c) for sid, c in (x.split() for x in part.split(", "))}
+        self.assertGreater(caps["P"], caps["P2"])
+        self.assertLess(caps["P2"], 6 * caps["WA"], caps)
+        self.assertLessEqual(round(sum(caps.values()), 6), 1.70)
 
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
