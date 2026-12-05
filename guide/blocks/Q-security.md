@@ -254,7 +254,7 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 5 | Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist |
 | 6 | Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J) |
 | 7 | Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented |
-| 8 | **Literal gates in this prompt**, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); read-only: side effects listed |
+| 8 | **Literal gates in this prompt**, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); a repo-text command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects listed |
 | 9 | Baseline with expected delta and the honesty clause (read-only: unchanged) |
 | 10 | Scope bounded negatively, out-of-scope by path (L, A: one by ID/path/command, with why) |
 | 11 | Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes |
