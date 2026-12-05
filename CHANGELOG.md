@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py · WHERE_NOTE, the `--where` row every run reads before its first
+  git call, said "still run archive.py bare for --card and the archive" with no condition, an
+  always-on cue for CP11 attempt 6's L2 C1 (a card-fresh run read derive.md and wrote a card
+  parts file it never ran). It now reads "run archive.py bare: the archive and any --card Step 2
+  needs (--dry-run on a dry run)"; 242 bytes, as before. No command load moves.
 - 2026-12-05 · tools/archive.py · `--card` with empty or blank input (stdin or file) exits 2 with
   `FAIL  input  card input is empty: on a card-fresh run do not call --card; the card you read
   stands. …` and `CARD NOT WRITTEN: no card input.`, instead of a bare JSON parse error. CP11
