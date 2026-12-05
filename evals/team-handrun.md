@@ -238,19 +238,21 @@ the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--
 then `python evals/realuse/teamrun.py run --cand <sha> --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35 --yes-spend`.
 Each batch's P1 need includes its two F-7 probe turns: at the measured rate, up to $0.73–0.81 in
 batch 1 and $0.67–0.74 in batch 2. `flow_caps` gives each of a batch's own sessions the $0.03
-floor, then splits the rest by its turns (a stand-in's at 0.1), so P1 gets 0.9615, then 1.155;
+floor, then splits the rest by its turns (a stand-in's at 0.1), so P1 gets 0.9622, then 1.1838;
 `plan` prints, for each batch:
 
 ```text
-rows P-D1a, P-D1, P-D2i, P-D2iii · --max-budget-usd P1 0.9615, W0 0.0384 · 1 total
-P1: cap 0.9615, needs 0.67–0.77 for 11 turns
-rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.0487, P1 1.155, S 0.0487, W0 0.0487, X 0.0487 · 1.35 total
-P1: cap 1.155, needs 0.37–0.42 for 6 turns
+rows P-D1a, P-D1, P-D2i, P-D2iii · --max-budget-usd P1 0.9622, W0 0.0377 · 1 total
+P1: cap 0.9622, needs 0.73–0.84 for 12 turns
+rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.0415, P1 1.1838, S 0.0415, W0 0.0415, X 0.0415 · 1.35 total
+P1: cap 1.1838, needs 0.61–0.70 for 10 turns
 ```
 
-`plan`'s needs line counts typed turns only. The P rows' received turns are not counted, so size
-caps by the measured high-end need above. The F-7 probe goes to each batch's first session
-(`first_session`): P1 in batch 1, but X in batch 2 (P-D4 starts X first), not P1.
+`plan`'s needs line counts P1's typed turns and the reports it receives: each P row's wait for a
+worker's report reaching P1 is one turn (D3-1, 1.8.0), 1 in batch 1 and 4 in batch 2. A
+stand-in's own wait is not counted. Each cap still leaves P1 its high-end need plus $0.04. The
+F-7 probe goes to each batch's first session (`first_session`): P1 in batch 1, but X in batch 2
+(P-D4 starts X first), not P1.
 
 The caps total $2.35. Each paid run makes its own F-7 probe (`cmd_run` in teamrun.py), so the
 second batch adds two P1 turns' worth, about +$0.12–0.14 over one run (on this tree they land on
