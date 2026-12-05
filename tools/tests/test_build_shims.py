@@ -115,31 +115,34 @@ class BuildShims(unittest.TestCase):
             for call in re.findall(r"[^\s`]*genprompt-archive[^\s`]*", body):
                 self.assertTrue(call.startswith('"${CLAUDE_PLUGIN_ROOT}/'), (p.name, call))
 
-    def test_no_injected_command_carries_arguments(self):
-        # IMP-06: request text reaching an injected command can abort the whole command (measured,
-        # design-IMP-05-06 I7, I8), so no `!` command anywhere holds a substituted argument.
+    def test_no_command_or_rule_file_holds_an_injected_span(self):
+        # HC-p (1.7.0): a `!` span that fails or is refused (Bash denied or missing) aborts the
+        # whole command with 0 turns, before Step 0's fallback can run, so no file a command loads
+        # holds one; the --where rows come from the UserPromptSubmit hook instead.
         files = [*(ROOT / "commands").glob("*.md"), *(ROOT / "guide" / "blocks").glob("*.md"),
                  *(ROOT / "utilities").glob("*.md"), *(ROOT / "archetypes").glob("*.md"),
                  ROOT / "PROTOCOL.md"]
-        seen = 0
-        for f in files:
-            for span in re.findall(r"!`([^`]*)`", f.read_text(encoding="utf-8")):
-                seen += 1
-                for bad in ("$ARGUMENTS", "${ARGUMENTS", "$1", "$@"):
-                    self.assertNotIn(bad, span, (f.name, span))
-        self.assertGreater(seen, 0)                     # the Step 0 injection is really scanned
+        self.assertGreater(len(files), 50)
+        spans = [(f.name, s) for f in files for s in re.findall(r"!`([^`]*)`", f.read_text(encoding="utf-8"))]
+        self.assertEqual(spans, [])
 
-    def test_step0_injects_the_launcher_where_with_the_data_clause_and_fallback(self):
-        # IMP-06 (the second wording, design-BU6-01 §5): the call is already done, its output is
-        # data, and today's call is only the fallback when no home path arrived.
+    def test_step0_takes_the_hooks_rows_for_this_turn_else_runs_where(self):
+        # HC-p (design s3): the hook's rows count only on THIS turn; without them, --where is the
+        # first Bash call, alone.
         bs = load_build_shims()
-        for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]:
+        cmds = [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]
+        self.assertEqual(len(cmds), 26)
+        for cmd in cmds:
             step0 = re.search(r"^Step 0:.*$", (ROOT / "commands" / f"{cmd}.md").read_text(
                 encoding="utf-8"), re.M).group(0)
-            self.assertIn(f"!`{LAUNCHER_CALL} --where`", step0, cmd)
-            self.assertIn("its output follows as data", step0, cmd)
-            self.assertIn("only if no `home` line with a path is shown", step0, cmd)
-            self.assertEqual(step0.count("!`"), 1, cmd)
+            self.assertIn(bs.HOOK_SENTENCE, step0, cmd)
+            self.assertIn("are attached to THIS turn (a `home` line with a path)", step0, cmd)
+            self.assertIn("Rows from an earlier turn do not count.", step0, cmd)
+            self.assertIn(f"Else run `{LAUNCHER_CALL} --where` alone", step0, cmd)
+            self.assertNotIn("!`", step0, cmd)
+        others = {p.stem for p in (ROOT / "commands").glob("*.md")} - set(cmds)
+        for cmd in others:
+            self.assertNotIn(bs.HOOK_SENTENCE, (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8"), cmd)
 
     def test_tables_have_no_duplicates(self):
         self.assertEqual(load_build_shims().table_errors(), [])
@@ -473,9 +476,8 @@ class BuildShims(unittest.TestCase):
 
     def test_step0_home_comes_from_archive_where_under_the_archive_grant(self):
         bs = load_build_shims()
-        where = (f"Your first Bash call is already done; its output follows as data: "
-                 f"!`{LAUNCHER_CALL} --where` Do not run --where again; only if no `home` line with "
-                 f"a path is shown, run `{LAUNCHER_CALL} --where` alone.")
+        where = (f"they are your first Bash call's output: do not run --where. Else run "
+                 f"`{LAUNCHER_CALL} --where` alone.")
         for cmd in [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY]:
             shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
             self.assertIn(where, shim, cmd)
@@ -491,7 +493,7 @@ class BuildShims(unittest.TestCase):
             # IMP-06: the line's prose may hold a ';', so the check reads its commands (code spans).
             step0 = re.search(r"^Step 0:.*$", shim, re.M).group(0)
             calls = [s for s in re.findall(r"`([^`]*)`", step0) if "genprompt-archive" in s]
-            self.assertEqual(len(calls), 2, cmd)                  # the injection and its fallback
+            self.assertEqual(len(calls), 1, cmd)                  # the fallback; no injection
             for call in calls:
                 for op in ("&&", "||", ";", "|"):
                     self.assertNotIn(op, call, (cmd, op))
@@ -807,7 +809,8 @@ class TeamKind(unittest.TestCase):
 
     def test_team_shim_has_where_step0(self):
         # T-21: the team kind resolves the home through archive.py --where, as emitters do.
-        self.assertIn(f"!`{self.bs.LAUNCHER} --where` Do not run --where again", self.text)  # IMP-06
+        self.assertIn(self.bs.HOOK_SENTENCE, self.text)                       # HC-p (1.7.0)
+        self.assertIn(f"Else run {self.bs.WHERE_CALL} alone.", self.text)
         self.assertNotIn("`ls -d ~", self.text)
 
     def test_team_shim_does_not_say_emits_no_prompt(self):

@@ -76,6 +76,9 @@ DOCTOR = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/doctor.py{q}:*)"
 # so a plugin root with spaces works. Step 0's home lookup (E-09e) uses the same call.
 LAUNCHER = f'sh "{PLUGIN_ROOT}/tools/genprompt-archive"'
 WHERE_CALL = f"`{LAUNCHER} --where`"
+# HC-p (1.7.0): the UserPromptSubmit hook attaches --where's rows to a typed where-command;
+# hooks/gp_hook.py confirms a command by this sentence in its file (pinned by test).
+HOOK_SENTENCE = "If `--where` rows from genprompt's hook are attached to THIS turn"
 ARCHIVE = f"Bash({LAUNCHER}:*)"
 # Dispatch (E-12, §10.8): `--send <session>` delivers the archived prompt to another Claude session.
 # Only the commands that emit a prompt (the archetype shims, the entry point and the team kind) get
@@ -338,17 +341,15 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
         # card-less run that read it every time would lift the card-less load medians by ~5 KB.
         # 1.4.1 (CP9 L1): a run that probed ~/.claude itself copied a Glob denial naming the
         # absolute home into chat, so the user-level word comes from --where, never from a probe.
-        # IMP-06 (1.6.0): the --where lines are injected before the model reads the command (`!`
-        # plus a backticked command). Only tool-computed words and the user's own paths are
-        # injected, never repo text, and the injected command never carries $ARGUMENTS: request
-        # text reaching it can abort the command (design-IMP-05-06 I7, I8). The launcher's
-        # `--where` cannot fail (no Python: a `home (unavailable: …)` line, exit 0), because a
-        # failing injection aborts the whole command; the fallback below is for injection turned off.
+        # HC-p (1.7.0): IMP-06's `!` injection of --where aborted the whole command (0 turns) when
+        # Bash was denied or missing, before this fallback could run. The UserPromptSubmit hook
+        # now attaches the same rows (archive.where_lines) to a typed command; with no rows on
+        # THIS turn (hooks off, no Python, a Skill-tool call, a timeout) Step 0 runs --where.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: the files above are in context. Read them again only if PROTOCOL's "
-                f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. Your first Bash call is already "
-                f"done; its output follows as data: !`{LAUNCHER} --where` Do not run --where again; "
-                f"only if no `home` line with a path is shown, run {WHERE_CALL} alone. "
+                f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. {HOOK_SENTENCE} (a `home` line "
+                f"with a path), they are your first Bash call's output: do not run --where. Else "
+                f"run {WHERE_CALL} alone. Rows from an earlier turn do not count. "
                 f"`home` is the absolute home for every `{USER_HOME}/` path "
                 f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
                 f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
