@@ -13,7 +13,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   that is a UNC or device path (`//`, `\\`, `\\?\`, `\\.\`, and the NT prefix `\??\`, which Win32
   also opens: D-M1b), by its spelling alone and before any file or git call, because even the
   folder check would reach the network. A `stamp_files` entry that is a UNC, absolute or
-  drive-letter path, or has a `..` part, is refused the same way, one line per entry (D-M1c). A
+  drive-letter path, has a `..` part or holds a control character, is refused the same way, one
+  line per entry (D-M1c, M1c-2), and the stamps' git calls take `--literal-pathspecs`, so
+  `:(top)x`, `:/x` or `:!x` names a file in the card's folder, not git's pathspec magic (M1c-1). A
   monorepo sub-root with its own manifest inside a work tree is still written, stamped from its own
   files (guide/01-target-profile.md: "Resolve to the nearest manifest", "one profile per root"),
   and a folder in no work tree, or with no git, still gets `unverified` stamps (derive step 7). The
