@@ -117,6 +117,19 @@ chat) failed, incomplete (the known issue above); the hand run cost $0.3012.
   and a folder in no work tree, or with no git, still gets `unverified` stamps (derive step 7). The
   path and the stamp files came from model-written parts and reached `git -C` unchecked (the
   Reviewer's M-1).
+- 2026-12-05 · evals/realuse/standin_guard.py · a path that starts with two slashes of either kind
+  (`\\server\share`, `//server/share`, `\\?\`, `\\.\`) is denied as written, before anything
+  resolves it, for Read, Write, Edit, Glob, Grep and Bash path tokens: the guard's realpath (on
+  Windows nt._getfinalpathname) opened the UNC path, an SMB touch that can leak NTLM, while
+  deciding to deny it (the Reviewer's H-2). On POSIX a backslash path keeps "outside the sandbox".
+- 2026-12-05 · tools/team.py · `verify`, `report` and `queue draft` refuse a --base, --head or
+  --commits value that starts with `-` (exit 2, nothing recorded), and verify's cat-file,
+  merge-base, show and rev-list calls put `--end-of-options` before each rev: `verify
+  --base=--output=<file>` made rev-list write that file outside the repo (the Reviewer's H-1).
+- 2026-12-05 · evals/realuse/standin_guard.py · team.py's --base, --head and --commits run only
+  with rev values (a name or a sha, no leading `-`; --commits a comma list), in the `=` and the
+  space form, and no team.py option value may start with `-`: the stand-ins' allowed `verify
+  --base=--output=<file>` wrote a file outside <work> in every shape session (H-1).
 - 2026-12-05 · tools/archive.py · `--card` parts carry the request's `flags` at their top level, as
   prompt parts do: `--dry-run` there writes nothing and prints `card not written (--dry-run)`, and
   card parts with no `flags` exit 2 before the home is touched. Card parts held no flags, so a

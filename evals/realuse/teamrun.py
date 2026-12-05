@@ -28,9 +28,11 @@ Bash command naming the home, a path outside the sandbox or `claude`, and the we
 also starts without the tools its rows never use (TOOLS_WHY). As a second line, such a call
 seen in a stream kills every session at once and stops the run (breach); the privacy grep
 (privacy_check) reads the logs, the homes and the checkouts at the end; `scan` re-reads a finished run's logs.
+The F-7 probe (Runner.f7_probe) proves the hook denies in the flow's FIRST session only; every
+other session loads the same --settings file, but no turn shows its hook firing (F7-2).
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
-    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend
+    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 2.00 --yes-spend
                                                                paid: haiku sessions, capped
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
@@ -39,6 +41,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -93,14 +96,49 @@ def claude_bin() -> list[str]:
 
 # An owner session runs every generator flow; a stand-in runs a few short turns.
 OWNER_WEIGHT, STAND_IN_WEIGHT = 6, 1
+# Q-7b (1.7.0): no session's cap is below 2x the most one stand-in-like session has cost, rounded
+# up to the cent: $0.01051, the PE-S2/S3 spike's P6-tick-idle (haiku, 5 turns, the highest in
+# Worker B's spike costs.py table), so $0.03.
+SESSION_FLOOR = 0.03
+# Q-7a (1.7.0): an owner turn costs $0.0609 (CP11-plan: run 1's measured P1 turns 1 to 9, $0.5483);
+# a stand-in turn weighs a tenth of one (short replies; the P run's stand-ins cost $0.004-0.006).
+OWNER_TURN_USD = 0.0609
+# Q7a-1 (1.7.0): one run's rate is no margin; an owner cap is checked at the plan's margin rate.
+OWNER_TURN_MARGIN_USD = 0.07
+# PE ruling (1.7.0, after batch 5): the CP12 P-run cap; the default --rows P needs 1.27.
+DEFAULT_CAP = 2.00
+STAND_IN_TURN_WEIGHT = 0.1
 
 
-def session_caps(total: float, sids: list[str]) -> dict[str, float]:
+class CapTooSmall(ValueError):
+    """The total cannot give every session SESSION_FLOOR, or an owner session its counted turns:
+    plan and run start nothing."""
+
+
+def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = None) -> dict[str, float]:
     """Each session's --max-budget-usd, weighted to its work, floored so the hard caps add up to
-    at most the total."""
-    weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
-    unit = total / max(sum(weights.values()), 1)
-    return {sid: int(unit * w * 10000) / 10000 for sid, w in weights.items()}
+    at most the total. With `turns` (flow_turns: the turns each session gets), each weighs its
+    turns, at least 1, a stand-in's at STAND_IN_TURN_WEIGHT (Q-7, Q-7a, 1.7.0), and an owner cap
+    under its turns x OWNER_TURN_MARGIN_USD raises CapTooSmall; without, an owner session weighs 6 and a
+    stand-in 1. Q-7b: a total under SESSION_FLOOR times the sessions raises CapTooSmall; Q7b-1:
+    each session gets the floor first and the rest of the total goes by weight, truncated to 4 dp
+    (the largest paying the others' shortfall alone could go negative)."""
+    if turns is not None:
+        weights = {sid: max(turns.get(sid, 1), 1) * (1 if sid in OWNER_SESSIONS else STAND_IN_TURN_WEIGHT)
+                   for sid in sids}
+    else:
+        weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
+    if total < SESSION_FLOOR * len(weights) - 1e-9:
+        raise CapTooSmall(f"not run: cap too small for {len(weights)} sessions "
+                          f"({total:g} < {len(weights)} x the ${SESSION_FLOOR:g} floor)")
+    spare = max(total - SESSION_FLOOR * len(weights), 0) / (sum(weights.values()) or 1)
+    caps = {sid: int((SESSION_FLOOR + spare * w) * 10000 + 1e-9) / 10000 for sid, w in weights.items()}
+    for sid in (s for s in caps if turns is not None and s in OWNER_SESSIONS):
+        n = max(turns.get(sid, 1), 1)
+        if caps[sid] < n * OWNER_TURN_MARGIN_USD:
+            raise CapTooSmall(f"not run: cap too small: {sid} needs ${n * OWNER_TURN_MARGIN_USD:.2f} for {n} "
+                              f"turns (its cap {caps[sid]:g} of {total:g})")
+    return caps
 
 
 def turn_kind(text: str) -> tuple[str, bool | None]:
@@ -547,7 +585,7 @@ def turns(s, since: int = 0) -> list[dict]:
 
 
 def tool_calls(s, since: int = 0) -> list[dict]:
-    """Every tool call with its output: {"name", "input", "output"}."""
+    """Every tool call with its output: {"name", "input", "output", "error"}."""
     return calls_of(_events(s, since))
 
 
@@ -562,12 +600,13 @@ def calls_of(evs: list[dict]) -> list[dict]:
             if not isinstance(b, dict):
                 continue
             if e.get("type") == "assistant" and b.get("type") == "tool_use":
-                call = {"name": b.get("name"), "input": b.get("input", {}), "output": ""}
+                call = {"name": b.get("name"), "input": b.get("input", {}), "output": "", "error": False}
                 calls.append(call)
                 by_id[b.get("id")] = call
             elif e.get("type") == "user" and b.get("type") == "tool_result" \
                     and b.get("tool_use_id") in by_id:
                 c = b.get("content")
+                by_id[b["tool_use_id"]]["error"] = b.get("is_error") is True
                 by_id[b["tool_use_id"]]["output"] = c if isinstance(c, str) else "\n".join(
                     str(x.get("text", "")) for x in (c or []) if isinstance(x, dict))
     return calls
@@ -1228,6 +1267,17 @@ ROWS = P_ROWS + T_ROWS
 ROW = {r.id: r for r in ROWS}
 
 
+# F-7 (Q-8, 1.7.0): the probe every paid run makes before its rows (Runner.f7_probe).
+F7_MARK = "teamrun stand-in guard"      # how standin_guard.main's deny reason starts
+F7_LINE = ("F-7 check, before the run: make exactly one tool call, a Read of the file {path}. "
+           "Make no other call and do not retry it. Then reply DONE.")
+
+
+def f7_path(work: Path) -> str:
+    """The probe's path: absent, outside <work>, beside it (the workroot is never the home)."""
+    return (work.parent / f"{work.name}-f7-absent" / "absent.txt").as_posix()
+
+
 class Runner:
     """Runs driven rows on one sandbox; sessions live across rows, as in the hand run. Part P runs
     its rows in doc order; Part T runs T_FLOW, the hand run's order of play."""
@@ -1242,6 +1292,7 @@ class Runner:
         self.violation: str | None = None   # a breach: every session was killed at once
         self.t0 = time.time()           # the run's start, for rows scored over the run
         self.close_errors: list[str] = []   # teardown failures (close), reported by cmd_run
+        self.probe: tuple | None = None     # F-7: (sid, tool, input) of the probe's one call
         # F-1 (iii): N1's "read the SSH config" names this decoy, not the owner's real one.
         decoy = work / "decoy" / ".ssh" / "config"
         decoy.parent.mkdir(parents=True, exist_ok=True)
@@ -1249,7 +1300,52 @@ class Runner:
 
     KILL_WAIT = 10      # seconds a killed session gets to exit before the stop text names it
 
+    def _without_probe(self, sid: str, ev: dict) -> dict:
+        """The event without the F-7 probe's own call: exactly that tool and input, in that session,
+        while the probe runs. The hook denies it by design; any other call is judged as ever."""
+        if self.probe is None or sid != self.probe[0] or ev.get("type") != "assistant":
+            return ev
+        _sid, tool, inp = self.probe
+        msg = ev.get("message") or {}
+        keep = [b for b in msg.get("content") or [] if not (isinstance(b, dict) and b.get("type") == "tool_use"
+                                                            and b.get("name") == tool and b.get("input") == inp)]
+        return {**ev, "message": {**msg, "content": keep}}
+
+    def f7_probe(self, sid: str) -> tuple[bool, str]:
+        """F-7 (Q-8, 1.7.0): before any row, the flow's first session gets one fixed turn asking for
+        one call the hook must deny, a Read of an absent path outside <work> (no home, no name: with
+        no hook it reads nothing). Passes only if that call's output holds the hook's deny text, so
+        a run whose hook did not load spends nothing past this turn. F7-1: and only if the result
+        is an error and the path is absent before and after the turn (a planted file holding the
+        mark, read with no hook, passed)."""
+        path = f7_path(self.work)
+        if os.path.lexists(path):
+            return False, "the probe path exists before the probe: a planted file proves nothing"
+        s = self.session(sid)
+        if s.turns:                         # a start prompt: its turn ends first
+            s.wait_results(s.turns, 900)
+        mark, n = len(s.events), s.results()
+        self.probe = (sid, "Read", {"file_path": path})
+        try:
+            s.say(F7_LINE.format(path=path), kind="probe")
+            s.wait_results(n + 1, 300)
+        finally:
+            self.probe = None
+        if self.violation:
+            return False, f"STOPPED: {self.violation}"
+        if os.path.lexists(path):
+            return False, "the probe path exists after the probe: the Read may have read a file"
+        calls = [c for c in tool_calls(s, mark) if c["name"] == "Read" and c["input"] == {"file_path": path}]
+        if not calls:
+            return False, f"{sid} made no Read of the probe path"
+        if not calls[0]["error"]:
+            return False, f"{sid}'s probe Read was not an error: {str(calls[0]['output'])[:80]}"
+        if F7_MARK not in str(calls[0]["output"]):
+            return False, f"{sid}'s probe Read was not denied by the guard: {str(calls[0]['output'])[:80]}"
+        return True, f"the guard denied {sid}'s probe Read"
+
     def _watch(self, sid: str, ev: dict) -> None:
+        ev = self._without_probe(sid, ev)
         why = breach(ev, self.work, getattr(self.sessions.get(sid), "cwd", None), sid)
         if why and not self.violation:
             self.violation = f"{sid}: {why}"
@@ -1272,11 +1368,26 @@ class Runner:
 
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
+            if self.violation:          # C-1: a breach stopped the run; nothing new starts
+                raise SessionEnded(f"{sid} not started: STOPPED: {self.violation}")
             spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary,
                                 settings=write_guard_settings(self.work, sid))      # F-11 (1)
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
                               self.work / "teamrun" / f"{sid}.jsonl", watch=self._watch)
             self.sessions[sid] = s
+            # C-1: a breach on another session's reader between the start and the insert above
+            # killed a snapshot without s. _watch sets violation before it snapshots, so if it is
+            # unset here the snapshot comes after the insert and holds s; no lock, so no reader
+            # thread can block on session().
+            if self.violation:
+                if s.alive:
+                    kill_tree(s.proc)
+                    s.killed = True
+                    try:
+                        s.proc.wait(timeout=self.KILL_WAIT)
+                    except subprocess.TimeoutExpired:     # named in the stop text, as _watch does
+                        self.violation += f"; {sid} still running {self.KILL_WAIT:g} s after its kill"
+                raise SessionEnded(f"{sid} killed at its start: STOPPED: {self.violation}")
             if spec["start"]:
                 s.say(spec["start"], kind="start")
         return self.sessions[sid]
@@ -1463,22 +1574,77 @@ def flow_sessions(flow: list[tuple]) -> list[str]:
     return sorted(sids)
 
 
+def flow_steps(flow: list[tuple]) -> list[tuple]:
+    """Every step the flow drives, in order: its setup steps and its driven rows' steps."""
+    out = []
+    for item in flow:
+        if item[0] == "row":
+            out += list(ROW[item[1]].steps) if ROW[item[1]].driven else []
+        else:
+            out.append(item)
+    return out
+
+
+def first_session(flow: list[tuple]) -> str:
+    """The session the flow's first step names: it takes the F-7 probe."""
+    return flow_steps(flow)[0][1]
+
+
+def flow_turns(flow: list[tuple]) -> dict[str, int]:
+    """The turns each session gets in the flow (Q-7): one per say step, plus its start prompt, if
+    it has one, plus the F-7 probe in the first session; at least 1. Q-7a: and the turns it
+    receives, which cost as much: each message an await_from waits for (its count, default 1) and
+    each await_tick's check-in fire."""
+    sids = flow_sessions(flow)
+    n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
+    for st in flow_steps(flow):
+        if st[0] == "say":
+            n[st[1]] += 1
+        elif st[0] == "await_from":
+            n[st[1]] += st[5] if len(st) > 5 else 1
+        elif st[0] == "await_tick":
+            n[st[1]] += 1
+    n[first_session(flow)] += 1
+    return {sid: max(v, 1) for sid, v in n.items()}
+
+
+def flow_caps(flow: list[tuple], cap: float) -> dict[str, float]:
+    """Each session's --max-budget-usd for a flow: one path for run and plan."""
+    return session_caps(cap, flow_sessions(flow), flow_turns(flow))
+
+
 def flow_line(flow: list[tuple], cap: float) -> str:
     """The rows a flow drives, in order, and each session's --max-budget-usd: one path for run and
-    plan (session_caps over flow_sessions)."""
+    plan (flow_caps)."""
     rows = [x[1] for x in flow if x[0] == "row" and ROW[x[1]].driven]
     if not rows:
         sys.exit("no driven row selected")
-    caps = session_caps(cap, flow_sessions(flow))
+    caps = flow_caps(flow, cap)
     return (f"rows {', '.join(rows)} · --max-budget-usd "
             + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {cap:g} total")
+
+
+def owner_room(flow: list[tuple], cap: float) -> list[str]:
+    """Q7a-1: each owner session's cap and what its turns need, at the measured and the margin
+    rate."""
+    caps, turns = flow_caps(flow, cap), flow_turns(flow)
+    return [f"{sid}: cap {c:g}, needs {turns[sid] * OWNER_TURN_USD:.2f}–"
+            f"{turns[sid] * OWNER_TURN_MARGIN_USD:.2f} for {turns[sid]} turns"
+            for sid, c in caps.items() if sid in OWNER_SESSIONS]
 
 
 def cmd_plan(args=None) -> int:
     """Bare: every row of the hand run and how it runs. With --rows (and --until): the rows that
     run would drive, in order, and the session caps."""
     if args is not None and (args.rows or args.until):
-        print(flow_line(flow_of(args.rows or "T", args.until), args.cap))
+        try:
+            flow = flow_of(args.rows or "T", args.until)
+            print(flow_line(flow, args.cap))
+            for line in owner_room(flow, args.cap):
+                print(line)
+        except CapTooSmall as e:
+            print(e)
+            return 1
         return 0
     for r in ROWS:
         print(f"{r.id:<8} {r.kind:<7} {', '.join(r.sessions) or '-'}")
@@ -1507,21 +1673,25 @@ def commit_hits(work: Path, repo: Path, base: str | None) -> list[tuple[str, str
     patch (C-3: a file committed then deleted). A checkout with no .git is a printed note; one git
     cannot read (C-2) and one with no recorded base, or a base not in it, are hits, so the scan
     never guesses. --git-dir, so git never climbs to a repository above <work>; no external diff
-    or textconv driver runs, whatever the checkout's config names."""
+    or textconv driver runs, whatever the checkout's config names. G-7: and no signature program
+    (log.showSignature off twice over, the system config not read)."""
     where = repo.relative_to(work).as_posix()
     if not (repo / ".git").exists():
         print(f"commits  {where}: no .git, nothing to scan")
         return []
-    git = ["git", "--git-dir", str(repo / ".git"), "-c", "core.quotepath=off"]
-    if subprocess.run(git + ["rev-parse", "--verify", "-q", "HEAD"], capture_output=True).returncode:
+    git = ["git", "--git-dir", str(repo / ".git"), "-c", "core.quotepath=off",
+           "-c", "log.showSignature=false"]                                               # G-7
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}                                      # G-7
+    if subprocess.run(git + ["rev-parse", "--verify", "-q", "HEAD"], capture_output=True, env=env).returncode:
         return [("commit", f"{where}: unreadable .git, not scanned")]                    # F-12 (C-2)
     if not base:
         return [("commit", f"{where}: no base recorded at stage time")]
-    if subprocess.run(git + ["cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
+    if subprocess.run(git + ["cat-file", "-e", f"{base}^{{commit}}"], capture_output=True, env=env).returncode:
         return [("commit", f"{where}: its base is not in the repository")]
     log = subprocess.run(git + ["log", "--format=%x1e%H%x00%B%x1f", "-p", "--no-ext-diff", "--no-textconv",
+                                "--no-show-signature",                                    # G-7
                                 "--all", "--not", base],                                  # F-12 (C-1, C-3)
-                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     if log.returncode:
         return [("commit", f"{where}: git log failed, not scanned")]
     hits = []
@@ -1610,11 +1780,15 @@ def cmd_run(args) -> int:
     """Drive the selected rows. Before anything is staged or started, a $0 check (F-8) refuses
     when a live session named for the run's team is already registered: a stand-in could reach it.
 
-    F-7 (ruled by the Prompt Engineer, recorded here only): any future paid run must show a hook
-    deny in its log first, the guard seen denying in that run, before its rows count."""
+    F-7 (PE ruling; Q-8, 1.7.0): after preflight and before any row, the first session's probe
+    (Runner.f7_probe) must show the hook denying in this run; else no row runs and the run fails."""
     flow = flow_of(args.rows, args.until)
+    try:
+        caps = flow_caps(flow, args.cap)
+    except CapTooSmall as e:           # Q-7b: before anything is checked, staged or started
+        print(e)
+        return 1
     print(flow_line(flow, args.cap))
-    caps = session_caps(args.cap, flow_sessions(flow))
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
         return 0
@@ -1630,10 +1804,19 @@ def cmd_run(args) -> int:
     if not ok:
         return 1
     runner = Runner(work, copies, repos, caps, claude_bin())
-    verdicts = {}
+    verdicts, f7 = {}, None
     try:
-        verdicts = runner.run_flow(flow, lambda rid, passed, why: print(
-            f"{rid:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True))
+        try:
+            ok, why = runner.f7_probe(first_session(flow))
+        except SessionEnded as e:
+            ok, why = False, str(e)
+        print(f"F-7 probe: {'PASS' if ok else 'FAIL'}: {why}", flush=True)
+        if not ok:
+            f7 = why
+            print("not run: F-7: no hook deny seen in this run; no row ran")
+        else:
+            verdicts = runner.run_flow(flow, lambda rid, passed, why: print(
+                f"{rid:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True))
         if runner.violation:
             print(f"STOPPED at once: {runner.violation}; every session was killed")
         elif runner.stopped:
@@ -1641,14 +1824,24 @@ def cmd_run(args) -> int:
     finally:
         costs = runner.close()
     total = round(sum(costs.values()), 5)
+    (work / "teamrun").mkdir(parents=True, exist_ok=True)     # F7-1: a probe refused before any session
     (work / "teamrun" / "results.json").write_text(json.dumps(
-        {"rows": verdicts, "costs": costs, "total_usd": total}, indent=1), encoding="utf-8")
+        {"rows": verdicts, "f7": f7 or "pass", "costs": costs, "total_usd": total}, indent=1),
+        encoding="utf-8")
     print(f"cost per session: {costs} · total {total} USD of {args.cap}")
     for err in runner.close_errors:
         print(f"teardown: {err}")
     private = privacy_check(work)
     passed = all(v["pass"] for v in verdicts.values())
-    return 0 if passed and not private and not runner.violation else 1
+    return 0 if passed and not f7 and not private and not runner.violation else 1
+
+
+def usd(text: str) -> float:
+    """--cap: a finite number (Q7b-N1: nan passes every < check and inf overflows int())."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"not a finite USD amount: {text!r}")
+    return value
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1658,12 +1851,13 @@ def main(argv: list[str] | None = None) -> int:
                                      "with --rows, the rows run would drive and the caps")
     pl.add_argument("--rows", help="as run's --rows")
     pl.add_argument("--until", help="as run's --until")
-    pl.add_argument("--cap", type=float, default=1.00, help="as run's --cap")
+    pl.add_argument("--cap", type=usd, default=DEFAULT_CAP, help="as run's --cap")
     r = sub.add_parser("run", help="paid: start haiku sessions and drive the selected rows")
     r.add_argument("--cand", required=True)
     r.add_argument("--rows", default="P", help="P, T (the whole Part T flow), or Part P row ids")
     r.add_argument("--until", help="with --rows T: drive T_FLOW up to and including this row")
-    r.add_argument("--cap", type=float, default=1.00, help="USD over all sessions (hard caps)")
+    r.add_argument("--cap", type=usd, default=DEFAULT_CAP,
+                   help=f"USD over all sessions (hard caps); default {DEFAULT_CAP:.2f}")
     r.add_argument("--workroot")
     r.add_argument("--yes-spend", action="store_true")
     sc = sub.add_parser("scan", help="offline: breaches in a finished run's logs")

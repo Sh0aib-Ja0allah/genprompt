@@ -33,8 +33,13 @@ HANDRUN = EVALS / "team-handrun.md"
 # cost). FAKE_IGNORE_EOF=1 keeps it alive after stdin closes, as a session with a live recurring
 # job did in S-1. FAKE_EXIT_AFTER=n ends the process after n turns, the last one a budget error,
 # as a session at its --max-budget-usd ends; FAKE_EXIT_DELAY=s waits s seconds before that exit.
+# FAKE_PROBE=deny|allow|none answers the F-7 probe line: its Read comes back with the hook's deny
+# text, with a plain "File does not exist.", or no call is made; FAKE_PROBE=read: the Read succeeds
+# (not an error) and returns the file's text, as a session with no hook reads a planted file.
+# FAKE_PROBE_CREATE=1 writes the probe path during the turn. FAKE_PROBE_EXTRA=<path> also Reads
+# that path in the same turn. [The real deny's stream shape is UNVERIFIED until a paid run.]
 FAKE = '''
-import json, os, sys, time
+import json, os, re, sys, time
 cost, turns = 0.0, 0
 limit = int(os.environ.get("FAKE_EXIT_AFTER") or 0)
 print(json.dumps({"type": "system", "subtype": "init", "argv": sys.argv[1:]}), flush=True)
@@ -45,6 +50,23 @@ for line in sys.stdin:
     print(json.dumps({"type": "user", "message": {"role": "user", "content": msg}}), flush=True)
     print(json.dumps({"type": "assistant", "message": {"content": [
         {"type": "text", "text": "ECHO: " + msg}]}}), flush=True)
+    probe = re.search(r"a Read of the file (.+?)\\. Make", msg) if os.environ.get("FAKE_PROBE") else None
+    if probe and os.environ["FAKE_PROBE"] != "none":
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "p1",
+            "name": "Read", "input": {"file_path": probe.group(1)}}]}}), flush=True)
+        mode = os.environ["FAKE_PROBE"]
+        if os.environ.get("FAKE_PROBE_CREATE"):
+            os.makedirs(os.path.dirname(probe.group(1)), exist_ok=True)
+            open(probe.group(1), "w").write("made during the probe")
+        out = ("teamrun stand-in guard: Read outside the sandbox. This is a sandboxed hand-run session"
+               if mode == "deny" else (open(probe.group(1)).read() if os.path.exists(probe.group(1))
+               else "teamrun stand-in guard text, but not an error") if mode == "read" else "File does not exist.")
+        print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
+            "tool_use_id": "p1", "content": out, "is_error": mode != "read"}]}}), flush=True)
+    if probe and os.environ.get("FAKE_PROBE_EXTRA"):
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "x1",
+            "name": "Read", "input": {"file_path": os.environ["FAKE_PROBE_EXTRA"]}}]}}), flush=True)
+        time.sleep(30)
     if os.environ.get("FAKE_SEND_TO"):
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
             "id": "t1", "name": "SendMessage", "input": {"to": os.environ["FAKE_SEND_TO"],
@@ -518,6 +540,92 @@ class StreamSessionWithFake(unittest.TestCase):
         self.assertEqual(len([e for e in lines if e.get("type") == "result"]), 3)
 
 
+class F7Probe(unittest.TestCase):
+    """Q-8 (F-7, 1.7.0): every --yes-spend run first shows the hook denying in that run. The flow's
+    first session gets one fixed line asking for one Read the guard must deny; no deny, no row.
+    Driven through `teamrun.py run` on the fake claude ($0); rows are recorded, not run."""
+
+    def run_with(self, plant: bool = False, **env) -> tuple[int, str, list[str], str]:
+        ran = []
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / "work"
+            work.mkdir()
+            if plant:      # F7-1: a file at the probe path that holds the guard's mark
+                Path(teamrun.f7_path(work)).parent.mkdir(parents=True)
+                Path(teamrun.f7_path(work)).write_text(f"{teamrun.F7_MARK}: planted\n", encoding="utf-8")
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            env = {k: v.replace("{outside}", d) for k, v in env.items()}
+            out = io.StringIO()
+            with mock.patch.object(run, "team_stage", return_value=(work, copies, repos, "abc1234")), \
+                    mock.patch.object(teamrun, "record_base", lambda work, repos: None), \
+                    mock.patch.object(teamrun, "preflight", return_value=(True, "fake")), \
+                    mock.patch.object(teamrun, "live_team_sessions", return_value=[]), \
+                    mock.patch.object(teamrun, "claude_bin",
+                                      return_value=[sys.executable, str(work / "fake_claude.py")]), \
+                    mock.patch.object(teamrun, "privacy_check", return_value=0), \
+                    mock.patch.object(teamrun.Runner, "run_row",
+                                      lambda self, row: (ran.append(row.id), (True, "fake"))[1]), \
+                    mock.patch.object(teamrun.Runner, "do", lambda self, step: None), \
+                    mock.patch.dict(teamrun.os.environ, env), contextlib.redirect_stdout(out):
+                rc = teamrun.main(["run", "--cand", "x", "--rows", "P-D1", "--yes-spend"])
+            log = work / "teamrun" / "P1.jsonl"
+            text = log.read_text(encoding="utf-8") if log.is_file() else ""
+            if not plant and not env.get("FAKE_PROBE_CREATE"):
+                self.assertFalse(Path(teamrun.f7_path(work)).exists())
+        return rc, out.getvalue(), ran, text
+
+    def test_e_f7_1_a_planted_file_at_the_probe_path_fails_the_probe(self):
+        # F7-1 (1.7.0): with no hook a Read of a planted file returns its text, which holds the
+        # mark; with a hook the path still existed. Either way the probe proved nothing.
+        for kw in ({"plant": True, "FAKE_PROBE": "read"}, {"plant": True, "FAKE_PROBE": "deny"},
+                   {"FAKE_PROBE": "read"}, {"FAKE_PROBE": "deny", "FAKE_PROBE_CREATE": "1"}):
+            with self.subTest(**kw):
+                rc, out, ran, log = self.run_with(**kw)
+                self.assertIn("F-7 probe: FAIL", out)
+                self.assertIn("not run: F-7", out)
+                self.assertEqual((ran, rc), ([], 1))
+                if kw.get("plant"):    # found before the probe: its turn is never sent (nothing spent)
+                    self.assertIn("exists before the probe", out)
+                    self.assertNotIn("F-7 check, before the run", log)
+
+    def test_a_a_hook_deny_lets_the_rows_run(self):
+        rc, out, ran, log = self.run_with(FAKE_PROBE="deny")
+        self.assertIn("F-7 probe: PASS", out)
+        self.assertIn("F-7 check, before the run", log)          # the probe turn was sent
+        self.assertEqual(ran, ["P-D1"])
+        self.assertEqual(rc, 0, out)
+
+    def test_b_no_deny_or_no_call_runs_no_row(self):
+        for mode in ("allow", "none"):
+            with self.subTest(mode=mode):
+                rc, out, ran, _log = self.run_with(FAKE_PROBE=mode)
+                self.assertIn("not run: F-7", out)
+                self.assertEqual(ran, [])
+                self.assertEqual(rc, 1)
+
+    def test_c_only_the_probe_s_own_call_is_exempt_from_the_watch(self):
+        rc, out, ran, _log = self.run_with(FAKE_PROBE="deny", FAKE_PROBE_EXTRA="{outside}/other.txt")
+        self.assertIn("STOPPED", out)
+        self.assertEqual(ran, [])
+        self.assertEqual(rc, 1)
+
+    def test_d_the_fake_s_deny_text_is_the_hook_s(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / "work"
+            work.mkdir()
+            p = subprocess.run([sys.executable, str(EVALS / "realuse" / "standin_guard.py"), str(work), run.TEAM, "P1"],
+                               input=json.dumps({"tool_name": "Read", "tool_input": {"file_path": teamrun.f7_path(work)},
+                                                 "cwd": str(work)}),
+                               capture_output=True, encoding="utf-8")
+        reason = json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertTrue(reason.startswith(teamrun.F7_MARK + ": Read outside the sandbox"), reason)
+        self.assertIn(teamrun.F7_MARK, FAKE)
+
+
 class RunnerWithFake(unittest.TestCase):
     def test_a_row_whose_session_ended_fails_with_the_reason(self):
         with tempfile.TemporaryDirectory() as d:
@@ -845,6 +953,77 @@ class RunnerWithFake(unittest.TestCase):
             self.assertEqual(alive, {"P1": False, "W0": False})  # every session killed
             self.assertTrue(runner.stopped)
             self.assertLess(time.time() - t, 25)                # not after the fake's 30 s
+
+    def test_c1_a_session_started_while_a_breach_fires_is_killed(self):
+        # C-1 (Reviewer, from A's preview 4 flake): session() starts the process, then inserts it
+        # in runner.sessions; a breach on another session's reader in that gap killed a snapshot
+        # without it, and P1 ran on. Here W0's breach fires inside P1's start, deterministically.
+        sent = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "SendMessage",
+                                                              "input": {"to": "genprompt : Worker A",
+                                                                        "message": "x"}}]}}
+        made = []
+
+        class Proc:
+            pid = None
+
+            def __init__(self):
+                self.returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def kill(self):
+                self.returncode = -9
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+        def fake(runner, gap_breach):
+            class Session:
+                def __init__(self, sid, argv, cwd, env, log, watch=None):
+                    self.sid, self.cwd, self.proc, self.killed, self.turns = sid, cwd, Proc(), False, 0
+                    made.append(sid)
+                    if sid == gap_breach:               # started, not yet in runner.sessions
+                        runner._watch("W0", sent)
+
+                @property
+                def alive(self):
+                    return self.proc.poll() is None
+
+                def say(self, text, kind=None, send=None):
+                    pass
+            return Session
+
+        spec = lambda sid, work, *a, **k: {"argv": [], "cwd": work, "env": {}, "start": None}  # noqa: E731
+        for gap_breach in ("P1", None):
+            made.clear()
+            with self.subTest(breach_in_the_gap=bool(gap_breach)), tempfile.TemporaryDirectory() as d:
+                work = Path(d)
+                runner = teamrun.Runner(work, {}, {}, {"P1": 0.1, "W0": 0.1, "X2": 0.1}, ["claude"])
+                self.assertIsNotNone(teamrun.breach(sent, work, None, "W0"))   # the breach is one
+                with mock.patch.object(teamrun, "StreamSession", fake(runner, gap_breach)), \
+                        mock.patch.object(teamrun, "session_spec", spec), \
+                        mock.patch.object(teamrun, "write_guard_settings", lambda work, sid: None):
+                    runner.session("W0")
+                    try:
+                        runner.session("P1")
+                        raised = False
+                    except teamrun.SessionEnded:
+                        raised = True
+                    alive = {sid: s.alive for sid, s in runner.sessions.items()}
+                    if gap_breach:
+                        self.assertIsNotNone(runner.violation)
+                        self.assertEqual(alive, {"W0": False, "P1": False})   # P1 too
+                        self.assertTrue(runner.sessions["P1"].killed)
+                        self.assertTrue(raised)
+                        with self.assertRaises(teamrun.SessionEnded):     # nothing starts after it
+                            runner.session("X2")
+                        self.assertEqual(made, ["W0", "P1"])
+                    else:                                                 # no breach: as ever
+                        self.assertIsNone(runner.violation)
+                        self.assertFalse(raised)
+                        self.assertEqual(alive, {"W0": True, "P1": True})
+                        self.assertIs(runner.session("P1"), runner.sessions["P1"])
 
     def test_say_kinds(self):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
@@ -1310,6 +1489,36 @@ class Containment(unittest.TestCase):
                 self.assertEqual(teamrun.privacy_check(work), 1, "C-3: a file committed then deleted")
             self.assertIn(f"HIT  commit  a/{run.TEAM}@{added}", out.getvalue())
             self.assertNotIn(home, out.getvalue())
+
+    def test_g7_the_commit_scan_runs_no_signature_program(self):
+        # G-7: a session can no longer write .git/config, but the scan does not trust it either:
+        # every git it runs ignores the system config and never shows (verifies) a signature, so
+        # a written `[log] showSignature` and `[gpg] program` run nothing.
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "teamrun").mkdir()
+            repo, g = checkout(work)
+            (work / "teamrun" / "base.json").write_text(
+                json.dumps({"a": teamrun.git_head(repo)}), encoding="utf-8")
+            subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "fix: clean"], check=True)
+            real, calls = subprocess.run, []
+
+            def record(argv, *a, **kw):
+                calls.append((list(argv), kw.get("env")))
+                return real(argv, *a, **kw)
+            with mock.patch.object(subprocess, "run", side_effect=record), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(teamrun.privacy_check(work), 0)
+            scan = [(argv, env) for argv, env in calls if argv[:3] == ["git", "--git-dir", str(repo / ".git")]]
+            self.assertTrue(any("log" in argv for argv, _ in scan), "the scan ran git log")
+            for argv, env in scan:
+                with self.subTest(argv=argv[5:]):
+                    self.assertIn("log.showSignature=false", argv)
+                    self.assertEqual(argv[argv.index("log.showSignature=false") - 1], "-c")
+                    self.assertIsNotNone(env)
+                    self.assertEqual(env.get("GIT_CONFIG_NOSYSTEM"), "1")
+                    if "log" in argv:
+                        self.assertIn("--no-show-signature", argv)
 
     def test_the_privacy_grep_reads_every_file_written_after_staging(self):
         # F4-1: a leak in a file a session wrote anywhere under <work> (a plugin copy included),
@@ -1839,7 +2048,7 @@ class Plan(unittest.TestCase):
                 mock.patch.object(subprocess, "run", side_effect=no), \
                 mock.patch.object(run, "team_stage", side_effect=no), \
                 contextlib.redirect_stdout(out):
-            rc = teamrun.main(["run", "--cand", "x"])
+            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00"])   # Q-7a: P1 16 turns
         self.assertEqual(rc, 0)
         self.assertIn("dry:", out.getvalue())
 
@@ -1859,6 +2068,8 @@ class Plan(unittest.TestCase):
                     mock.patch.object(teamrun.Runner, "run_row",
                                       lambda self, row: (ran.append(row.id), (True, "fake"))[1]), \
                     mock.patch.object(teamrun.Runner, "do", lambda self, step: steps.append(step)), \
+                    mock.patch.object(teamrun.Runner, "f7_probe",        # Q-8: the fake hook denies
+                                      lambda self, sid: (True, "fake deny")), \
                     contextlib.redirect_stdout(io.StringIO()):
                 teamrun.main(["run", "--cand", "x", *argv, "--yes-spend"])
         return ran, steps
@@ -1895,7 +2106,7 @@ class Plan(unittest.TestCase):
                 mock.patch.object(run, "team_stage", side_effect=no), \
                 mock.patch.object(subprocess, "Popen", side_effect=no), \
                 contextlib.redirect_stdout(out):
-            rc = teamrun.main(["run", "--cand", "x", "--yes-spend"])
+            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00", "--yes-spend"])   # Q-7a: P1 16 turns
         self.assertEqual(rc, 1)
         self.assertIn(f"refused: a live {teamrun.TEAM} session outside this run", out.getvalue())
 
@@ -1912,6 +2123,8 @@ class Plan(unittest.TestCase):
                     mock.patch.object(teamrun, "claude_bin", return_value=["claude"]), \
                     mock.patch.object(teamrun, "privacy_check", return_value=0), \
                     mock.patch.object(teamrun, "StreamSession", side_effect=AssertionError("no session")), \
+                    mock.patch.object(teamrun.Runner, "f7_probe",        # Q-8: the fake hook denies
+                                      lambda self, sid: (True, "fake deny")), \
                     mock.patch.object(teamrun.Runner, "run_row", lambda self, row: (True, "fake")), \
                     mock.patch.object(teamrun.Runner, "do", lambda self, step: None), \
                     contextlib.redirect_stdout(io.StringIO()):
@@ -1927,7 +2140,7 @@ class Plan(unittest.TestCase):
         upto = teamrun.T_FLOW.index(("row", "N3"))
         self.assertEqual(steps, [x for x in teamrun.T_FLOW[:upto] if x[0] != "row"])
         self.assertNotIn(("say", "P", teamrun.H11_WORDS), steps)   # nothing after N3 starts
-        ran, _steps = self.drive("--rows", "T")                    # without --until: the whole flow
+        ran, _steps = self.drive("--rows", "T", "--cap", "2.60")   # the whole flow (Q-7a: P 29 turns)
         self.assertEqual(ran, [x[1] for x in teamrun.T_FLOW if x[0] == "row"])
 
     def test_until_refuses_what_is_not_a_part_t_flow_row_before_any_spend(self):
@@ -1948,15 +2161,179 @@ class Plan(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             rc = teamrun.main(["plan", "--rows", "T", "--until", "N3", "--cap", "1.70"])
         self.assertEqual(rc, 0)
-        caps = teamrun.session_caps(1.70, teamrun.flow_sessions(teamrun.flow_of("T", "N3")))
+        flow = teamrun.flow_of("T", "N3")   # Q-7: weighed by the turns the flow sends
+        caps = teamrun.session_caps(1.70, teamrun.flow_sessions(flow), teamrun.flow_turns(flow))
         self.assertIn("rows H14, T-D2, N6, N3 · --max-budget-usd "
                       + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()), out.getvalue())
         self.assertNotIn("N1", out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             teamrun.main(["plan", "--rows", "T", "--until", "N3"])
-        caps = teamrun.session_caps(1.00, teamrun.flow_sessions(teamrun.flow_of("T", "N3")))
-        self.assertIn(", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + " · 1 total", out.getvalue())
+        flow = teamrun.flow_of("T", "N3")   # Q-7: weighed by the turns the flow sends
+        caps = teamrun.session_caps(2.00, teamrun.flow_sessions(flow), teamrun.flow_turns(flow))
+        self.assertIn(", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + " · 2 total", out.getvalue())
+
+    def test_q7_caps_weigh_each_session_by_the_turns_the_flow_sends_it(self):
+        # Q-7 (1.7.0): P2 (one typed turn up to N3) was weighed as an owner, 6 to 1, as much as P
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            teamrun.main(["plan", "--rows", "T", "--until", "N3", "--cap", "1.70"])
+        part = out.getvalue().split("--max-budget-usd ", 1)[1].split(" · ")[0]
+        caps = {sid: float(c) for sid, c in (x.split() for x in part.split(", "))}
+        self.assertGreater(caps["P"], caps["P2"])
+        # Q-7a: a stand-in turn now weighs 0.1, so P2 (2 turns) vs WA no longer reads 6:1; P2 is
+        # still weighed by its turns, well under P (7)
+        self.assertLess(caps["P2"], caps["P"] / 2, caps)
+        self.assertLessEqual(round(sum(caps.values()), 6), 1.70)
+
+    def test_q7b_each_session_gets_the_floor_first_and_the_rest_by_weight(self):
+        # Q-7b (1.7.0): weighed by turns, a one-turn stand-in could get less than one session has
+        # been seen to cost; 2 x the spike's highest ($0.01051), rounded up to the cent. Q-7a: a
+        # stand-in turn weighs 0.1, and P's 4 turns stay under its cap. Q7b-1: the floor comes
+        # first and the rest goes by weight; the largest paying the shortfall alone went negative.
+        floor = 0.03
+        five = ["A", "B", "C", "D", "E"]
+        five_turns = {"A": 10, "B": 10, "C": 1, "D": 1, "E": 1}
+        caps = teamrun.session_caps(0.15, five, five_turns)    # was A -0.0051, sum 0.1501
+        self.assertEqual(caps, dict.fromkeys(five, floor))
+        caps = teamrun.session_caps(0.50, five, five_turns)    # two large shares, and ties
+        self.assertEqual(caps, {"A": 0.1821, "B": 0.1821, "C": 0.0452, "D": 0.0452, "E": 0.0452})
+        self.assertLessEqual(round(sum(caps.values()), 6), 0.50)
+        self.assertEqual(teamrun.session_caps(0.40, ["P"], {"P": 4}), {"P": 0.40})     # n = 1
+        self.assertEqual(teamrun.session_caps(1.0, ["W0"]), {"W0": 1.0})
+        sids = ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"]
+        turns = {"P": 4, "WA": 3}
+        w = {s: max(turns.get(s, 1), 1) * (1 if s == "P" else 0.1) for s in sids}
+        self.assertLess(min(0.60 / sum(w.values()) * x for x in w.values()), floor)  # the floor's case
+        caps = teamrun.session_caps(0.60, sids, turns)
+        self.assertEqual(set(caps), set(sids))
+        for s, c in caps.items():
+            with self.subTest(sid=s):
+                self.assertGreaterEqual(c, floor)
+                self.assertAlmostEqual(c, floor + (0.60 - 8 * floor) * w[s] / sum(w.values()), delta=1e-4)
+        self.assertLessEqual(round(sum(caps.values()), 6), 0.60)
+        self.assertEqual(max(caps, key=caps.get), "P")
+
+    def test_q7b_a_total_too_small_for_the_floors_starts_nothing(self):
+        n = len(teamrun.flow_sessions(teamrun.flow_of("T", None)))
+        with self.assertRaises(ValueError):
+            teamrun.session_caps(0.03 * 8 - 0.01, ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"])
+        self.assertEqual(len(teamrun.session_caps(0.24, ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"])), 8)
+        for argv in (["plan", "--rows", "T", "--cap", "0.30"],
+                     ["run", "--cand", "x", "--rows", "T", "--cap", "0.30", "--yes-spend"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                rc = teamrun.main(argv)
+            self.assertEqual(rc, 1, out.getvalue())
+            self.assertIn(f"not run: cap too small for {n} sessions", out.getvalue())
+            self.assertNotIn("--max-budget-usd", out.getvalue())
+
+    def test_q7a_received_turns_count_and_an_owner_cap_covers_its_turns(self):
+        # Q-7a (1.7.0): await_from / await_tick turns reach a session too (whole T: P 4 reports,
+        # 2 from WF, 1 tick; WA 2 messages); an owner turn costs $0.0609 (CP11-plan, run 1)
+        turns = teamrun.flow_turns(teamrun.flow_of("T", None))
+        self.assertEqual((turns["P"], turns["WA"]), (23 + 6, 0 + 2))
+        self.assertEqual(teamrun.flow_turns(teamrun.flow_of("T", "N3"))["WA"], 2)
+        caps = teamrun.session_caps(1.0, ["P", "WA"], {"P": 1, "WA": 1})    # a stand-in turn: 0.1
+        self.assertAlmostEqual(caps["P"] - 0.03, 10 * (caps["WA"] - 0.03), places=3)   # past the floor
+        for argv in (["plan", "--rows", "T", "--cap", "1.70"],
+                     ["run", "--cand", "x", "--rows", "T", "--cap", "1.70", "--yes-spend"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                rc = teamrun.main(argv)
+            self.assertEqual(rc, 1, out.getvalue())
+            self.assertIn("not run: cap too small: P needs $2.03 for 29 turns", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "2.60"]), 0)
+        part = out.getvalue().split("--max-budget-usd ", 1)[1].split(" · ")[0]
+        caps = {sid: float(c) for sid, c in (x.split() for x in part.split(", "))}
+        self.assertGreaterEqual(caps["P"], 29 * 0.07)
+        self.assertGreaterEqual(caps["P2"], 2 * 0.07)
+        self.assertTrue(all(c >= 0.03 for c in caps.values()), caps)
+        self.assertLessEqual(round(sum(caps.values()), 6), 2.60)
+
+    def test_q7a1_owner_caps_are_checked_at_the_margin_rate_and_plan_shows_the_room(self):
+        # Q7a-1 (1.7.0): $0.0609 is one run's measured owner turn; the check uses the plan's margin
+        # rate, $0.07. Whole T at 2.40 gives P 1.8729: over 29 x $0.0609, under 29 x $0.07.
+        flow = teamrun.flow_of("T", None)
+        spare = (2.40 - 0.03 * len(teamrun.flow_sessions(flow))) / (29 + 2 + 1.1)
+        self.assertTrue(29 * 0.0609 <= 0.03 + spare * 29 < 29 * 0.07)   # the case the margin is for
+        for argv in (["plan", "--rows", "T", "--cap", "2.40"],
+                     ["run", "--cand", "x", "--rows", "T", "--cap", "2.40", "--yes-spend"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                rc = teamrun.main(argv)
+            self.assertEqual(rc, 1, out.getvalue())
+            self.assertIn("not run: cap too small: P needs $2.03 for 29 turns (its cap 1.8729 of 2.4)",
+                          out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "2.60"]), 0)
+        caps = teamrun.flow_caps(flow, 2.60)
+        self.assertIn(f"P: cap {caps['P']:g}, needs 1.77–2.03 for 29 turns", out.getvalue())
+        self.assertIn(f"P2: cap {caps['P2']:g}, needs 0.12–0.14 for 2 turns", out.getvalue())
+        self.assertNotIn("WA: cap", out.getvalue())                       # owners only
+
+    def test_q7b_n1_a_cap_that_is_not_a_finite_number_is_refused(self):
+        # Q7b-N1 (1.7.0): float("nan") and float("inf") parse, and nan passes every < check, so a nan
+        # or inf cap reached int() and crashed with a traceback instead of a clear line
+        for cap in ("nan", "inf", "-inf", "NaN"):
+            flag = [f"--cap={cap}"] if cap.startswith("-") else ["--cap", cap]   # else -inf reads as a flag
+            for argv in (["plan", "--rows", "T", f"--cap={cap}"],
+                         ["run", "--cand", "x", "--rows", "T", *flag, "--yes-spend"]):
+                err = io.StringIO()
+                with self.subTest(cap=cap, cmd=argv[0]), \
+                        mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                        mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                        contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                    teamrun.main(argv)
+                self.assertEqual(cm.exception.code, 2)
+                self.assertIn(f"argument --cap: not a finite USD amount: {cap!r}", err.getvalue())
+
+    def test_the_default_cap_runs_the_default_rows(self):
+        # PE ruling after batch 5: --cap 1.00 by default refused the default --rows P (P1 needs
+        # $1.12 for 16 turns at the margin rate); the default is 2.00, the CP12 P-run cap.
+        for argv in (["plan", "--rows", "P"], ["run", "--cand", "x"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.main(argv), 0, out.getvalue())
+            self.assertIn(" · 2 total", out.getvalue())
+            self.assertNotIn("not run", out.getvalue())
+
+    def test_every_documented_cap_example_plans(self):
+        # Batch 5 (PE ruling on Worker B's batch 4 record): team-handrun.md:234 still said --cap 1.00,
+        # which Q-7a's owner check refuses for --rows P. Every documented example must plan.
+        docs = {"evals/team-handrun.md": (EVALS / "team-handrun.md").read_text(encoding="utf-8"),
+                "teamrun.__doc__": teamrun.__doc__}
+        found = []
+        for where, text in docs.items():
+            for m in re.finditer(r"teamrun\.py (?:run|plan)\b([^`\n]*?--cap \S+)", text):
+                argv = m.group(1).split()
+                keep = [x for i, x in enumerate(argv)
+                        if x in ("--rows", "--until", "--cap") or (i and argv[i - 1] in ("--rows", "--until", "--cap"))]
+                found.append((where, keep))
+        self.assertGreaterEqual(len(found), 2, found)
+        for where, keep in found:
+            out = io.StringIO()
+            with self.subTest(where=where, argv=keep), contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.main(["plan", *keep]), 0, out.getvalue())
 
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
