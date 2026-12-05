@@ -101,6 +101,20 @@ chat) failed, incomplete (the known issue above); the hand run cost $0.3012.
   label and does not forbid its command. In CP11's untrusted-gates run (attempt 4 resume), the
   README's `curl | sh` was listed under VERIFICATION in the ⚠ gate form with a README cite, because
   row 8's ⚠-line rule was applied to repo text.
+- 2026-12-05 · evals/realuse/run.py · The probe passes `--include-hook-events` and masks every
+  string of a hook_started/hook_response row to `<REALHOME>` before the trace is written, so the
+  privacy grep needs no exemption; step0.py prints `preload=hook|none` per run; `preload-turns`
+  (paid, run on a live check) drives HC-p's two-turn check: the hook's rows, then a hooks-off
+  turn that must call `--where` itself.
+- 2026-12-05 · hooks/run.sh, hooks/gp_hook.py · On a typed command whose Step 0 starts with
+  `--where` (an archetype, `:auto`, `:prompt-engineer`), UserPromptSubmit attaches `--where`'s five
+  lines to that prompt under a header naming the command (archive.where_lines, one Python start
+  with -B -E -s, cut at 3 s). It never blocks a prompt: no Python, a crash, a timeout or the hooks
+  off leave the preload out. Other prompts still start no interpreter; a bare `/fix` gets nothing.
+- 2026-12-05 · tools/build_shims.py · Step 0 of the 26 commands drops the `!` injection of
+  `--where` (IMP-06): when Bash was denied or missing, the failed injection aborted the whole
+  command with 0 turns before its fallback could run. Step 0 now takes the hook's rows attached to
+  THIS turn, else runs the launcher's `--where` alone; rows from an earlier turn do not count.
 
 - 2026-12-05 · tools/archive.py · `--where`'s fifth line (WHERE_NOTE) now quotes the harness's
   words: `note "Permission to use Bash has been denied" refuses only that one command, not Bash: do
