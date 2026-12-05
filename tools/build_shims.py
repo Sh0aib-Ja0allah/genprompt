@@ -506,6 +506,8 @@ _TIER_ROW = re.compile(r"^\|\s*(?:Delta|Focused|Slice|Program)\s*\|[^|]*\|([^|]+
 
 
 def _sec_key(s: str) -> int:
+    # Only for §4.x block ids (_SEC_HEAD, _SEC_REF): the int after the dot. Never sort §5 letters
+    # with it: a letter id such as AA has no int part, and int() raises.
     return int(s.split(".")[1])
 
 
