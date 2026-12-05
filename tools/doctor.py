@@ -310,7 +310,7 @@ def write_grants_of(text: str) -> set[str]:
 def expected_write_grants(cmd: str, emitters: list[str]) -> set[str]:
     emits = cmd in emitters or cmd in TEAM_COMMANDS
     scopes = WRITE_BOUNDARY_EMIT if emits else WRITE_BOUNDARY.get(cmd, ())
-    return {f"{tool}(~/.genprompt/{s})" for s in scopes for tool in ("Write", "Edit")}
+    return {f"Edit(~/.genprompt/{s})" for s in scopes}       # R7-23: Edit covers the write
 
 
 def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
