@@ -393,8 +393,10 @@ class Hook:
         mismatch form (J5-a: anywhere else, a mention is narration, an echo or a lock row)."""
         name = str(rec.get("send_to") or "")
         said = last_assistant_text(self.data.get("transcript_path"))
-        lines = [ln.strip().strip("*`").strip() for ln in (said or "").splitlines()]
-        last = next((ln for ln in reversed(lines) if ln), "")
+        # J5a-1: pick the last non-blank line first, then strip `*` and backticks from it alone, so
+        # a closing fence becomes "" and fails instead of exposing the line above it
+        last = next((ln for ln in reversed((said or "").splitlines()) if ln.strip()), "")
+        last = last.strip().strip("*`").strip()
         n = re.escape(name)
         return bool(name) and any(re.fullmatch(p, last) for p in (
             rf"Send to {n}(?: \[[^\]\s]+\])?\? \(yes/no\)",

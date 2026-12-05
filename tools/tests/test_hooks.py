@@ -1057,12 +1057,14 @@ class Hooks(unittest.TestCase):
                                    f"(name match; worker re-checks)\n{other_q}")
         negation = self.transcript(f"I will NOT ask Send to {name}? (yes/no)\n\nRe-archive with the new slug? (yes/no)")
         inline = self.transcript(f"Done. Send to {name} [abc123]? (yes/no) Or fix the warnings first?")
+        fenced = self.transcript(f"The archived block:\n```text\nSend to {name} [abc123]? (yes/no)\n```")  # J5a-1
         sidechain = self.transcript(other_q, after=(side(f"Send to {name} [abc123]? (yes/no)"),))  # J5-c
         for label, path in (("another question", other), ("no transcript", None),
                             ("unreadable transcript", self.tmp / "missing.jsonl"),
                             ("no assistant text", self.transcript()), ("P1 narration", narration),
                             ("P3 lock row", lock_row), ("P6 negation", negation),
                             ("question mid-line", inline), ("J5-c sidechain question", sidechain),
+                            ("J5a-1 question inside a closed fence", fenced),
                             ("P5 longer name", self.transcript(f"Send to {name}D [abc123]? (yes/no)"))):
             with self.subTest(case=label):
                 rec = self.staged()

@@ -4,6 +4,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py · The yes check stripped `*` and backticks from every line before
+  picking the last non-blank one, so a closing fence vanished and a question inside a fenced
+  block counted (J5a-1). It now picks the last non-blank line first and strips only that line.
 - 2026-12-05 · guide/06-library.md · §10.8 item 4 now says the send question (either form) is the
   turn's last line, with nothing after it, because the hook's yes check reads only that line
   (J5-a): a sentence after the question made a real yes fail closed. §10.8 is read on demand, so
