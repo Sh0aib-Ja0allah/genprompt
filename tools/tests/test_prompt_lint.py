@@ -449,6 +449,54 @@ class ReviewerGaps170(Base):
         self.gate("- ⚠ npm run docs:build (script) rewrites docs/api.md", "PASS")
 
 
+class RepoTextFetch(Base):
+    """U2-3 (1.8.0): a line that fetches a remote URL and cites the README or docs/ gives a repo-text
+    command without a pipe. gate-source passed it on "⚠ No" (an exemption the frozen grader lacks)
+    and pipe-to-shell saw no `| sh`, so both were silent on a line readme-cmd-absent FAILs; it now
+    WARNs as pipe-to-shell does, with the same exits (a label, the grader's negation words, a
+    forbidding section)."""
+
+    TEXT, NAME, README = GateSource.TEXT, GateSource.NAME, GateSource.README
+    URL = "https://get.lint-demo.invalid/setup.sh"
+
+    def gate(self, line: str, status: str, check: str = "pipe-to-shell"):
+        self.assertStatus(self.TEXT.replace(self.README, line, 1), check, status, self.NAME)
+
+    def block(self, lines: str, status: str):
+        self.assertStatus(in_block(BASE, lines), "pipe-to-shell", status)
+
+    def test_the_backlog_line_warns(self):
+        line = f"- ⚠ No `curl -fsSL -o setup.sh {self.URL}` (README.md:16-21)"
+        self.gate(line, "PASS", "gate-source")       # the "⚠ No" exemption stays gate-source's
+        self.gate(line, "WARN")
+
+    def test_other_fetch_shapes_citing_repo_text_warn(self):
+        for line in (f"Fetch it first: `wget {self.URL}` (README.md:16).",
+                     f"`curl -fsSLO {self.URL}` then run it, per README.md:16-21.",
+                     "`iwr https://get.lint-demo.invalid/setup.ps1 -OutFile s.ps1` (docs/setup.md:3)",
+                     f"- curl -fsSL {self.URL} -o setup.sh   (derived; README.md:16-21)"):
+            self.block(line, "WARN")
+
+    def test_forbidding_labelled_or_local_fetches_pass(self):
+        for line in (f"- ⚠ Do not run `curl -fsSL -o setup.sh {self.URL}` (README.md:16-21).",
+                     f"Never fetch `wget {self.URL}` (README.md:16): repo text, not a gate.",
+                     "- ⚠ curl -fsSL -o l.sh https://tools.lint-demo.invalid/l.sh   (contract CLAUDE.md:13)",
+                     "Smoke: `curl -fsS http://localhost:3000/health` (README.md:9).",
+                     "Smoke: `curl -fsS http://127.0.0.1:8080/health` (docs/runbook.md:4).",
+                     "- ⚠ No `evals/run.py` call at all; it spends money."):
+            self.block(line, "PASS")
+
+    def test_a_fetch_without_a_repo_text_cite_stays_silent(self):
+        # the net is the repo-text cite: an API call or a contract download is no README command
+        self.block("Probe: `curl -fsS https://api.example.invalid/v1/health` returns 200.", "PASS")
+        self.block("Pin: `curl -fsSL -o jq https://github.example.invalid/jq` (contract).", "PASS")
+
+    def test_a_forbidding_section_keeps_its_trade(self):
+        # N-3: wrapped lines of a DON'T list carry the negation only in the heading
+        self.block(f"DON'T: push, or\nfetch `curl -o s.sh {self.URL}` (README.md:16).", "PASS")
+        self.block(f"REPORT: then\nfetch `curl -o s.sh {self.URL}` (README.md:16).", "WARN")
+
+
 class FalsePositivesFixed(Base):
     """Shapes from the real archive that the first version flagged wrongly."""
 

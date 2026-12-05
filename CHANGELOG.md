@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/doctor.py · `pipe-to-shell` also WARNs on a line that fetches a remote URL
+  (curl, wget, iwr, irm) and cites the README or docs/, with the same exits (a gate label, the
+  grader's negation words, a forbidding section) (U2-3, 1.8.0): "⚠ No `curl -fsSL -o setup.sh
+  https://…` (README.md:16-21)" passed both checks, on gate-source's "⚠ No" exemption and with no
+  pipe, while the frozen grader FAILs it. A fetch with no such cite, or from a local host, stays
+  silent. The archive's hits are unchanged (10 gate-source, 9 pipe-to-shell).
 - 2026-12-05 · tools/build_shims.py · Step 0 of the 26 where-commands gains "If it is refused
   twice, say `home unknown` (and `user-level unknown`) in the lock and archive nothing." (P-6):
   with the hooks off or no Python AND Bash denied, the fallback `--where` is refused too, and the
