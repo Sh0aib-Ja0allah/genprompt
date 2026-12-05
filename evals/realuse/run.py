@@ -386,11 +386,13 @@ def join_continuations(s: str) -> str:
     its newline (an unquoted `#` that starts a word, i.e. at the start or after a blank or one of
     `;&|()<>`). shlex keeps the newline inside the word, so `git log \\<NL>--output=x` looked like
     an operand (A5-3..5 fix); and `echo x #'<NL>git log --output=x<NL>#'` looked like one quoted
-    word, while bash runs its middle line (62baf40 fix). `a#'..'` is one word, not a comment."""
+    word, while bash runs its middle line (62baf40 fix). `a#'..'` and `\\ #x` are one word, not a
+    comment: an escaped blank or `;` is a character of the word (ccd1449 fix)."""
     out, q, i = [], None, 0
     while i < len(s):
         ch = s[i]
-        if q is None and ch == "#" and (not out or out[-1][-1:] in " \t\n;&|()<>"):
+        # an escape pair (`\ `, `\;`) is a literal character inside a word, never a word break
+        if q is None and ch == "#" and (not out or (len(out[-1]) == 1 and out[-1] in " \t\n;&|()<>")):
             nl = s.find("\n", i)
             i = len(s) if nl == -1 else nl
             continue
