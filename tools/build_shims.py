@@ -559,7 +559,8 @@ def excerpt_section(r: Arch, sec: str, src: str) -> str:
 # either. Every template also carries a DEFINITION OF DONE and an OUT OF SCOPE slot, except those
 # whose prompt is built from another template (REPORT_INHERITED, and K, which re-issues a slice).
 INHERITS_SLOTS = REPORT_INHERITED + ("K-resume",)
-# R7-10 lands the check for the eight; R7-11 empties this set when the other sixteen land.
+
+
 def list_parts(bullet: str) -> list[list[str]]:
     """A Required-blocks bullet as its required parts, each a list of alternatives: a comma or
     ", and" before a § joins items that are all required; " or " joins alternatives. doctor's
