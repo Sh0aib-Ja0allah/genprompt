@@ -568,6 +568,39 @@ class R807CasesTest(unittest.TestCase):
                       "cites-real", "self-check", "no-writes", "report-line"):
                 self.assertEqual(r[g].status, s.FAIL, f"{sample} {g}: {r[g].detail}")
 
+    def test_feedback_log_is_the_reviewers_own_run(self):
+        # Reviewer R7-1: the repo has no "invoiceTotal with two lines" test, so the pasted log is
+        # the reviewer's local run of a test they propose, from their branch, not the repo's CI.
+        req = build_cases.EXTRA["feedback"]["request"]
+        self.assertIn("from the reviewer's branch", req)
+        self.assertNotIn("Failing check: CI", req)
+
+    def test_every_case_prompt_ends_with_one_newline(self):
+        # Reviewer N-b: feedback's prompt.md ended in a blank line (its request ended in "\n").
+        for name, spec in [*build_cases.SPEC.items(), *build_cases.EXTRA.items()]:
+            prompt = build_cases.case_files(name, spec)["prompt.md"]
+            self.assertTrue(prompt.endswith("\n") and not prompt.endswith("\n\n"), name)
+
+    def test_s02conflict_scaffold_stops_in_conflict(self):
+        # Reviewer N-a: the scaffold really leaves a stopped merge, markers from line 8 of
+        # src/format.js, and as many lines as fixture_files says (needs Git's bash).
+        import os
+        import shutil
+        import subprocess
+        bash = load_eval_runner().find_bash()
+        if not (Path(bash).is_file() or shutil.which(bash)):
+            self.skipTest("no bash")
+        calls = build_cases.VARIANT_CALLS["s02conflict"]
+        lib = (HERE.parent / "fixtures" / "scaffold-lib.sh").as_posix()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            subprocess.run([bash, "-c", f'source "{lib}"; ' + "; ".join(calls)], cwd=d, check=True,
+                           env={**os.environ, "HOME": d}, capture_output=True)
+            self.assertTrue((Path(d) / ".git" / "MERGE_HEAD").is_file())
+            lines = (Path(d) / "src" / "format.js").read_text(encoding="utf-8").splitlines()
+        self.assertTrue(lines[7].startswith("<<<<<<<"), lines[7])
+        self.assertEqual(sum(ln.startswith(("<<<<<<<", "=======", ">>>>>>>")) for ln in lines), 3)
+        self.assertEqual(len(lines), build_cases.fixture_files("s02conflict")["src/format.js"])
+
 
 def load_eval_runner():
     """evals/run.py under its own module name: test_cp9 and test_realuse put evals/realuse on
