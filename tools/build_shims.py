@@ -560,6 +560,13 @@ def excerpt_section(r: Arch, sec: str, src: str) -> str:
 # whose prompt is built from another template (REPORT_INHERITED, and K, which re-issues a slice).
 INHERITS_SLOTS = REPORT_INHERITED + ("K-resume",)
 # R7-10 lands the check for the eight; R7-11 empties this set when the other sixteen land.
+def list_parts(bullet: str) -> list[list[str]]:
+    """A Required-blocks bullet as its required parts, each a list of alternatives: a comma or
+    ", and" before a § joins items that are all required; " or " joins alternatives. doctor's
+    content floor reads the lists through this too, so the two readers cannot disagree."""
+    return [re.split(r"\s+or\s+", part) for part in re.split(r",\s*(?:and\s+)?(?=§)", bullet)]
+
+
 def required_list_errors(r: Arch) -> list[str]:
     text = archetype_text(r)
     m = re.search(r"^## Required blocks\n(.*?)^## ", text, re.S | re.M)
@@ -569,9 +576,10 @@ def required_list_errors(r: Arch) -> list[str]:
     inserted = set(_INSERT_REF.findall(tpl))
     errors = []
     for bullet in re.split(r"\n- ", "\n" + m.group(1).strip()):
-        for alt in re.split(r",\s*(?=§)", bullet):
-            ids = _SEC_REF.findall(alt)
-            if not ids or "(inline" in alt:
+        for alts in list_parts(bullet):
+            part = " or ".join(alts)
+            ids = _SEC_REF.findall(part)        # any one alternative's block meets the part
+            if not ids or "(inline" in part:
                 continue
             if not inserted & set(ids):
                 errors.append(f"archetypes/{r.stem}.md lists §{ids[0]} but its template never INSERTs it")
