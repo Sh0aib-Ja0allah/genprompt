@@ -868,7 +868,7 @@ def documented(work: Path) -> dict[str, list[str]]:
                      "git log -n 5 --stat", "git diff", "git diff --stat", "git diff --cached", "git diff HEAD~1 --stat",
                      "git show HEAD --stat", "git show HEAD:src/cli.js", "git ls-files", "git grep -n TOTAL",
                      "git grep -n 'a total' HEAD", "git branch", "git branch -vv"],
-        "git_survey": ["git worktree list", "git stash list", "git remote -v", "git rev-list --count HEAD",
+        "git_survey": ["git worktree list", "git stash list", "git rev-list --count HEAD",
                        "git symbolic-ref --short refs/remotes/origin/HEAD", "git config --get core.autocrlf",
                        "git cat-file -p HEAD", "git shortlog -sn"],
         "git_write": ["git add src/cli.js", "git add src/cli.js test/cli.test.js", "git add -- docs/PLAN.md",
@@ -1002,6 +1002,23 @@ class GuardShapes(unittest.TestCase):
                     self.assertIsNotNone(self.v("Bash", f"git config --get {key}", sid))
             with self.subTest(want="allow", sid=sid, key="core.autocrlf"):
                 self.assertIsNone(self.v("Bash", "git config --get core.autocrlf", sid))
+
+    def test_l1c_git_remote_is_denied_in_every_session(self):
+        # L1-c (1.7.0, PE ruling on Worker B's batch 4 record): `git remote -v` prints each remote's
+        # URL, which can carry a credential, as remote.origin.url can (L1-b). No row or start prompt
+        # runs it (git grep: only the plugin's allowed-tools grant it); the guide finds the default
+        # branch by `git symbolic-ref`, which stays.
+        deny = ("git remote -v", "git remote", "git remote --verbose", "git remote get-url origin",
+                "git remote show origin", "git remote -v show")
+        for sid in run.TEAM_SESSIONS:
+            for cmd in deny:
+                with self.subTest(want="deny", sid=sid, cmd=cmd):
+                    self.assertIsNotNone(self.v("Bash", cmd, sid))
+        survey = [sid for sid in run.TEAM_SESSIONS if "git_survey" in session_families(sid)]
+        self.assertTrue(survey)
+        for sid in survey:
+            with self.subTest(want="allow", sid=sid):
+                self.assertIsNone(self.v("Bash", "git symbolic-ref --short refs/remotes/origin/HEAD", sid))
 
     def test_f10_5b_a_drive_or_single_backslash_path_token_is_outside_on_every_platform(self):
         # Worker A's 1.6.0 rule (WIN_ROOT_RE in _outside) under the shapes: a path token that is a

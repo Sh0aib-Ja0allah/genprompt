@@ -46,9 +46,10 @@ stand-in row works in another repo.
               git show [SHOW_FLAGS|--format=FMT|REV|REV:PATH]...; git branch [--show-current|-vv|
               -a|-r|--list]; git ls-files [LSFILES_FLAGS|PATH]... [-- PATH...]; git grep [GREP_FLAGS]
               PATTERN [REV] [-- PATH...]
-  git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git remote -v; git
-              rev-list --count REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD; git
-              config --get core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
+  git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git rev-list --count
+              REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD; git config --get
+              core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
+              (L1-c: no git remote; its URLs can carry a credential and no row reads them)
   git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE"
   npm         npm test; npm run lint; npm start; npm start -- ARG... (no quotes)
   files       ls [-FLAGS] [PATH]...; head|tail [-n N|-N] PATH...; wc [-l|-w|-c|-m] PATH...;
@@ -338,7 +339,8 @@ def _git_commit(a):
 # L1-b (1.7.0): `git config --get` reads only the keys a row needs, an allowlist. user.*, author.*,
 # committer.*, sendemail.*, github.user and credential.* name the owner; remote.*.url can carry a
 # credential URL, and no row reads it. The one key the plugin's text names: core.autocrlf
-# (guide/07-environment.md, line endings).
+# (guide/07-environment.md, line endings). L1-c: `git remote -v` prints those URLs, so no
+# git_survey shape runs `git remote`.
 CONFIG_KEYS = frozenset({"core.autocrlf"})
 
 GIT_VERBS = {
@@ -359,7 +361,6 @@ GIT_VERBS = {
     "git_survey": {        # the plugin's allowed-tools, read-only
         "worktree": lambda a: [t.text for t in a] == ["list"],
         "stash": lambda a: [t.text for t in a] == ["list"],
-        "remote": lambda a: [t.text for t in a] == ["-v"],
         "rev-list": lambda a: len(a) == 2 and a[0].text == "--count" and (_rev(a[1]) or _range(a[1])),
         "symbolic-ref": lambda a: [t.text for t in a] in (["refs/remotes/origin/HEAD"],
                                                           ["--short", "refs/remotes/origin/HEAD"]),
