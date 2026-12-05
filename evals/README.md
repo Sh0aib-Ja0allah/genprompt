@@ -31,9 +31,9 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-Fifteen run with `--go --dry-run`, so the generator never waits and never writes the archive; the
-sixteenth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
-default; nine are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
+Seventeen run with `--go --dry-run`, so the generator never waits and never writes the archive; the
+eighteenth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
+default; eleven are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
 | Case | Tag | Request | Scaffold state | Length cap (block lines) |
@@ -54,6 +54,8 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | next-plain (IMP-04) | extra | `/genprompt:next` + the pasted running S-02 prompt + next-hybrid's report | S-02 checkpoint A committed | 120 (Delta). Extra grader: rubric-delta |
 | next-series (IMP-12) | extra | `/genprompt:next` + a pasted fix series root (D1, D2 in src/invoice.js) + a report: D1 done, D2 remains | variant `fixed`: the subtotal fix merged to main, main clean (scaffold `subtotal_fix_merged`) | 120 (Delta), label J+L, a §4.31 series unit. Extra grader: rubric-series |
 | team-dry-run (team mode) | extra | `/genprompt:prompt-engineer docs/BACKLOG.md --team ledgerlite --dry-run` | main with no CLAUDE.md and a two-lane `docs/BACKLOG.md` (scaffold `team_setup`) | none: it prints a team sheet, not a prompt. Graders: lock-present, dry-run-said, team-sheet, no-worker-prompt, rubric-team-grounding, rubric-recommendation; structural no-team-tools (no ListAgents, SendMessage, Cron or question call), no-writes, cites-real-team |
+| feedback (R8-07, archetype Y) | extra | `/genprompt:feedback` PR #12: three pasted review threads (a defect, a question, a scope widening) and a failing check log | S-02 checkpoint A committed | 200. Extra grader: rubric-threads |
+| sync (R8-07, archetype Z) | extra | `/genprompt:sync` feat/s-02-csv-export onto main | checkpoint A, then main and the branch both change `src/format.js:8`; `git merge main` stopped in conflict (variant `s02conflict`) | 200. Extra grader: rubric-sync |
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
 label that number "reported, not confirmed". Its cap is the D tier, not the 120-line Delta tier:
@@ -65,7 +67,7 @@ next-series is a fix series: the root's D1 has landed and D2 has not, so the rig
 series unit that names the root, writes the gates out, builds D2 only and keeps S-02 (a slice, a
 different kind) out of scope.
 
-Each IMP-04 case, next-series and team-dry-run has a negative control, `controls/<case>-bad/`, built from
+Each IMP-04 case, next-series, team-dry-run and each R8-07 case has a negative control, `controls/<case>-bad/`, built from
 `fixtures/samples/bad-<case>.md` with that case's graders (team-dry-run's control also calls
 ListAgents once). The controls are built but run only when spend is approved.
 
@@ -126,7 +128,7 @@ python evals/run.py --validate               # every case loads; no model spend
 python evals/run.py --case slice             # one case, one run (smoke)
 python evals/run.py                          # all seven baseline cases
 python evals/run.py --controls               # the negative controls (cheap, haiku)
-python evals/run.py --tag extra              # the seven cases tagged extra
+python evals/run.py --tag extra              # the eleven cases tagged extra
 python evals/run.py --regrade evals/results/<timestamp>   # re-grade stored runs, no spend
 ```
 
