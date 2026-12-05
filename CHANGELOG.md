@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py · The empty-card-input message ends "To write or refresh a card,
+  pass its JSON on stdin or as a file." (N-3), and a UTF-8 BOM on stdin is stripped as utf-8-sig
+  strips it in a file (N-4): a BOM-only stdin gets the empty-input message, not "Unexpected UTF-8
+  BOM", and card JSON after a BOM is read. No command load moves (archive.py is in none).
 - 2026-12-05 · tools/archive.py · `--card` with empty or blank input (stdin or file) exits 2 with
   `FAIL  input  card input is empty: on a card-fresh run do not call --card; the card you read
   stands. …` and `CARD NOT WRITTEN: no card input.`, instead of a bare JSON parse error. CP11

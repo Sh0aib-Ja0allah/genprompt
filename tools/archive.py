@@ -387,7 +387,10 @@ def user_level(user_home: Path | None = None) -> str:
 
 
 def read_parts(arg: str | None) -> str:
-    return sys.stdin.read() if arg in (None, "-") else Path(arg).read_text(encoding="utf-8-sig")
+    # N-4 (1.8.0): a BOM is stripped on stdin too, as utf-8-sig strips it in a file
+    if arg in (None, "-"):
+        return sys.stdin.read().removeprefix("\ufeff")
+    return Path(arg).read_text(encoding="utf-8-sig")
 
 
 def load_parts(arg: str | None) -> dict:
@@ -656,7 +659,7 @@ def main(argv: list[str]) -> int:
         # JSON parse error, and fell back to deriving. Empty input names the case and the way out.
         if p is None:
             say("FAIL  input  card input is empty: on a card-fresh run do not call --card; the card "
-                "you read stands. To refresh a card, pass its JSON on stdin or as a file.")
+                "you read stands. To write or refresh a card, pass its JSON on stdin or as a file.")
             say("CARD NOT WRITTEN: no card input.")
             return EXIT_INPUT
         # CP11 attempt 2, L1 (1.6.0): card parts carried no `flags`, so a --card call that left off
