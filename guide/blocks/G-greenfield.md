@@ -193,6 +193,6 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 18 | Follows/amends/reviews in the header; prior work confirmed landed, partial said |
 | 19 | Every number labelled `verified by artifact` or `reported, not confirmed`; nothing run |
 | 20 | No leaked example specifics; volatile facts in §4.22; no attribution or finality claim; occupancy checked |
-| 21 | Tool row: copy archive.py's verdict, or say why it ships |
-| 22 | Tool row: copy archive.py's verdict; no python: FAIL |
-| 23 | Every trap and locked decision has a "because" reason (stop-list: row 13, scope: row 10) |
+| 21 | Tool row: copy archive.py's verdict |
+| 22 | Tool row: copy archive.py's verdict |
+| 23 | Every trap and locked decision has a "because" reason |
