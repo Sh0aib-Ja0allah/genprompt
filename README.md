@@ -311,6 +311,8 @@ When you type a command whose Step 0 starts with `--where` (an archetype, `:auto
 prompt: your genprompt home, its local rules, the user-level word, the card path and one note,
 nothing from your repo. The command then skips that call. If the hook fails, is off, or takes more
 than 3 seconds, it adds nothing and Step 0 runs `--where` itself; it never blocks a prompt.
+Another plugin's command with the same name (such as `/other:fix`) starts Python once too, and
+gets nothing attached.
 
 On every other prompt the hooks still start, check your genprompt home with the shell and exit,
 writing nothing to your repos or your genprompt home. No interpreter starts unless you typed such

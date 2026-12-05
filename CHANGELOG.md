@@ -110,7 +110,9 @@ chat) failed, incomplete (the known issue above); the hand run cost $0.3012.
   `--where` (an archetype, `:auto`, `:prompt-engineer`), UserPromptSubmit attaches `--where`'s five
   lines to that prompt under a header naming the command (archive.where_lines, one Python start
   with -B -E -s, cut at 3 s). It never blocks a prompt: no Python, a crash, a timeout or the hooks
-  off leave the preload out. Other prompts still start no interpreter; a bare `/fix` gets nothing.
+  off leave the preload out. Other prompts still start no interpreter, except another plugin's
+  command with the same name (`/other:fix`): it starts the interpreter once and gets nothing
+  attached. A bare `/fix` gets nothing.
 - 2026-12-05 · tools/build_shims.py · Step 0 of the 26 commands drops the `!` injection of
   `--where` (IMP-06): when Bash was denied or missing, the failed injection aborted the whole
   command with 0 turns before its fallback could run. Step 0 now takes the hook's rows attached to
