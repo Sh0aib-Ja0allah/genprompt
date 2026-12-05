@@ -19,7 +19,7 @@
 | Archetype | D — slice execution (§5.D), with E-style rulings folded in |
 | Target repo | c:\...\<repo>  ·  branch main  ·  scope apps/mobile |
 | Follows | 2026-07-26-approve-...-r1-column-boundary-amendment.md |
-| Worker | strongest model, effort high (§4.21; advisory; /model) |
+| Worker | strongest model, effort high (§4.1; advisory; /model) |
 ```
 `Follows` / `Amends` / `Depends on` / `Re-issues` is what makes the library a chain rather than a
 pile. Never omit it when one applies.
