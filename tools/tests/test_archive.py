@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -860,10 +861,13 @@ class CardByTool(unittest.TestCase):
         c.update(over)
         return c
 
+    OMIT = object()
+
     def run_card(self, card: dict, *flags: str, **top) -> tuple[int, str]:
-        # Card parts carry the request's flags, as prompt parts do (CP11 a2 L1); flags=None sends none.
+        # Card parts carry the request's flags, as prompt parts do (CP11 a2 L1); flags=OMIT sends
+        # none, flags=None sends JSON null.
         top.setdefault("flags", "--go")
-        if top["flags"] is None:
+        if top["flags"] is self.OMIT:
             del top["flags"]
         src = Path(self._tmp.name) / "card.json"
         src.write_text(json.dumps({"card": card, **top}), encoding="utf-8")
@@ -949,9 +953,13 @@ class CardByTool(unittest.TestCase):
 
     def test_b_card_parts_with_no_flags_exit_2_and_write_nothing(self):
         self.commit_all()
-        for cli in ((), ("--dry-run",)):
-            with self.subTest(cli=cli):
-                code, out = self.run_card(self.section(), *cli, flags=None)
+        # P1-3 (1.7.0): blank strings pin the strip() half, a list and null the isinstance half
+        cases = [((), self.OMIT), (("--dry-run",), self.OMIT),
+                 ((), ""), ((), "  "), ((), ["--dry-run"]), ((), None)]
+        for cli, flags in cases:
+            with self.subTest(cli=cli, flags="(absent)" if flags is self.OMIT else flags):
+                shutil.rmtree(self.home, ignore_errors=True)   # one case's write never fails the next
+                code, out = self.run_card(self.section(), *cli, flags=flags)
                 self.assertEqual(code, 2, out)
                 self.assertIn("`flags`", out)
                 self.assertEqual(self.card_lines(out), [])
@@ -979,6 +987,7 @@ class CardByTool(unittest.TestCase):
                              ("--dry_run", "--dry_run"), ("--go,--dry-run", "--go,--dry-run"),
                              ("--dry-run,", "--dry-run,")):
             with self.subTest(flags=flags):
+                shutil.rmtree(self.home, ignore_errors=True)
                 code, out = self.run_card(self.section(), flags=flags)
                 self.assertEqual(code, 2, out)
                 self.assertIn(f"unknown flag {token}", out)
