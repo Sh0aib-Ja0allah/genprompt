@@ -1044,6 +1044,44 @@ class CardByTool(unittest.TestCase):
         self.assertEqual(self.card_lines(out), ["card new"])
         self.assertIn("tools/archive.py@missing", self.card.read_text(encoding="utf-8"))
 
+    # M1c-1: git reads `:(top)`, `:/` and `:!` in a pathspec as magic, so from a sub-root a stamp
+    # could name a file outside the card's folder. Stamps are literal file names.
+    def test_m1c_pathspec_magic_cannot_reach_outside_a_sub_root(self):
+        self.commit_all()
+        (self.repo / "secret.txt").write_text("root\n", encoding="utf-8")
+        for sub in ("a", "b"):
+            d = self.repo / "packages" / sub
+            d.mkdir(parents=True)
+            (d / "package.json").write_text(f'{{"name": "{sub}"}}\n', encoding="utf-8")
+        self.git("add", "secret.txt", "packages")
+        self.git("commit", "-q", "-m", "subs")
+        sub_a = self.repo / "packages" / "a"
+        card = self.home / "generated-prompts" / "by-repo" / "a.profile.md"
+        for entry in (":(top)secret.txt", ":/secret.txt", ":(top)packages/b/package.json",
+                      ":!package.json"):
+            with self.subTest(entry=entry):
+                if card.exists():
+                    card.unlink()
+                code, out = self.run_card(self.section(path=str(sub_a), repo="a",
+                                                       stamp_files=["package.json", entry]))
+                self.assertEqual(code, 0, out)
+                stamp = next(ln for ln in card.read_text(encoding="utf-8").splitlines()
+                             if ln.startswith("stamp:"))
+                self.assertIn(f"{entry}@missing", stamp)
+
+    # M1c-2: a NUL or other control character in a stamp entry crashed the git call (ValueError).
+    def test_m1c_control_characters_in_a_stamp_entry_are_refused(self):
+        self.commit_all()
+        for entry in ("pack\x00age.json", "a\x1fb", "a\tb", "package.json\n"):
+            with self.subTest(entry=entry):
+                code, out = self.run_card(self.section(stamp_files=["package.json", entry]))
+                self.assertEqual(code, 2, out)
+                problem = [ln for ln in out.splitlines() if "stamp_files entry" in ln]
+                self.assertEqual(len(problem), 1, out)
+                self.assertIn("control character", problem[0])
+                self.assertNotIn("Traceback", out)
+                self.assertFalse(self.card.exists())
+
     def test_m1_a_monorepo_sub_root_with_its_own_manifest_writes_its_card(self):
         """guide/01-target-profile.md: "Resolve to the nearest manifest" and, in a monorepo, "one
         profile per root". A sub-root inside the work tree is a legitimate card path; its stamp is
