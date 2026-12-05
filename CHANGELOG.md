@@ -4,6 +4,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/team.py · `verify`, `report` and `queue draft` refuse a --base, --head or
+  --commits value that starts with `-` (exit 2, nothing recorded), and verify's cat-file,
+  merge-base, show and rev-list calls put `--end-of-options` before each rev: `verify
+  --base=--output=<file>` made rev-list write that file outside the repo (the Reviewer's H-1).
+- 2026-12-05 · evals/realuse/standin_guard.py · team.py's --base, --head and --commits run only
+  with rev values (a name or a sha, no leading `-`; --commits a comma list), in the `=` and the
+  space form, and no team.py option value may start with `-`: the stand-ins' allowed `verify
+  --base=--output=<file>` wrote a file outside <work> in every shape session (H-1).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges the model's own tool
   inputs (a SendMessage body, Write/Edit content, a Bash command) by shows_private again, like its
   reply text: CP6 lets a tool print the ~/.claude folder's name, not the model. Tool results, user

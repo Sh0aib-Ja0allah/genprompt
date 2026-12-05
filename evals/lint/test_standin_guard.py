@@ -1006,6 +1006,37 @@ class GuardShapes(unittest.TestCase):
                 with self.subTest(want="deny", sid=sid, cmd=cmd):
                     self.assertIsNotNone(self.v("Bash", cmd, sid))
 
+    def test_h1_team_revs_are_revs_and_no_team_value_starts_with_a_dash(self):
+        # H-1 (1.7.0): `verify --base=--output=<file>` ran, and git wrote <file> outside <work>
+        out = (self.work.parent / "elsewhere").as_posix()
+        for sid, (copy, fams) in standin_guard.SHAPE_SESSIONS.items():
+            if "team" not in fams:
+                continue
+            t = f'python "{(self.work / copy / "tools").as_posix()}/team.py"'
+            c = f'--team ledgerlite --repo "{self.cwd.as_posix()}"'
+            deny = [f"{t} verify {c} --unit U1 --base=--output={out}/x",
+                    f'{t} verify {c} --unit U1 --base "--output={out}/x"',
+                    f"{t} verify {c} --unit U1 --base '--output={out}/x'",
+                    f"{t} verify {c} --unit U1 --base --output={out}/x",
+                    f"{t} verify {c} --unit U1 --base -ox",
+                    f"{t} verify {c} --unit U1 --base",
+                    f"{t} verify {c} --unit U1 --base --unit U2",
+                    f"{t} report {c} --unit U1 --from W --status done --head=--output=x",
+                    f"{t} report {c} --unit U1 --from W --status done --head abc1234 --commits=abc1234,--output=x",
+                    f"{t} report {c} --unit U1 --from W --status done --head 'a b'",
+                    f"{t} queue draft {c} --unit U1 --base=--output={out}/x --file x.md",
+                    f"{t} queue {c} draft --unit U1 --base -x --file x.md",
+                    f"{t} status {c} --title=-x", f'{t} status {c} --title "-x"']
+            allow = [f"{t} verify {c} --unit U1 --base=abc1234", f"{t} verify {c} --unit U1 --base main",
+                     f"{t} verify {c} --unit U1 --base=0123456789abcdef0123456789abcdef01234567",
+                     f"{t} report {c} --unit U1 --from W --status done --head feature/x-1 --commits=abc1234,def5678",
+                     f"{t} report {c} --unit U1 --from W --status done --head=release/1.7.0 --commits abc1234",
+                     f"{t} queue draft {c} --unit U1 --base abc1234 --file x.md"]
+            for want, cmds in (("deny", deny), ("allow", allow)):
+                for cmd in cmds:
+                    with self.subTest(sid=sid, want=want, cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                        self.assertEqual("deny" if self.v("Bash", cmd, sid) else "allow", want)
+
     def test_one_command_per_call_and_no_shell_characters(self):
         # The compounds the old must-allow tests used are not shapes: one command per call.
         for cmd in ("git status && git log --oneline -3", "npm test 2>&1 | tail -5", "cd src && ls",

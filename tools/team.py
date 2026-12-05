@@ -543,6 +543,14 @@ def git(repo: str, *args: str) -> str | None:
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
+def option_rev(*revs) -> str | None:
+    """H-1 (1.7.0): the first rev a model gave (--base, --head, --commits) that git would read as
+    an option: `--base=--output=<file>` made verify's rev-list write that file. Refused before any
+    git call; the git calls that take such a rev also put --end-of-options before it, but plain
+    rev-parse prints that word back instead of ending its options, so the refusal guards it."""
+    return next((str(r) for r in revs if str(r).startswith("-")), None)
+
+
 # --- output -------------------------------------------------------------------------------------
 
 def say(msg: str = "") -> None:
@@ -1613,6 +1621,9 @@ def queue_draft(c: Ctx) -> int:
     if not a.base:
         say("FAIL  input  queue draft needs --base <the HEAD the draft was grounded on>")
         return EXIT_INPUT
+    if option_rev(a.base):
+        say(f"FAIL  input  {a.base!r} is not a commit: a rev never starts with '-'")
+        return EXIT_INPUT
     path = Path(a.file.replace("{home}", str(c.home))) if a.file else None
     if path is not None and not path.is_absolute():
         path = c.home / path
@@ -1819,6 +1830,10 @@ def cmd_report(c: Ctx) -> int:
         say(f"REFUSED no send of {a.unit} is recorded; a report is taken only for a unit that was sent")
         return EXIT_REFUSED
     commits = [x.strip() for x in (a.commits or "").split(",") if x.strip()]
+    bad = option_rev(a.head, *commits)
+    if bad:
+        say(f"FAIL  input  {bad!r} is not a commit: a rev never starts with '-'")
+        return EXIT_INPUT
     new = [("report", "pe", {"unit": a.unit, "from": a.sender, "status": a.status, "branch": a.branch,
                              "head": a.head, "commits": commits, "header": a.header})]
     try:
@@ -1852,6 +1867,10 @@ def cmd_verify(c: Ctx) -> int:
     rep = u["report"]
     base = a.base or (u.get("base") if u.get("base") not in (None, "-") else c.st["init"].get("base"))
     head = rep.get("head")
+    bad = option_rev(base, head, *rep.get("commits", []))
+    if bad:
+        say(f"FAIL  input  {bad!r} is not a commit: a rev never starts with '-'")
+        return EXIT_INPUT
     if git(c.repo, "rev-parse", "--is-inside-work-tree") != "true":
         say("FAIL  git    not a git work tree, or git is not available")
         return EXIT_INPUT
@@ -1860,22 +1879,22 @@ def cmd_verify(c: Ctx) -> int:
     fails, files, outside = [], set(), []
     say(f"VERIFY    {a.unit}  base {base} .. head {head}  ({len(rep.get('commits', []))} reported commits)")
     for sha in rep.get("commits", []):
-        if git(c.repo, "cat-file", "-e", f"{sha}^{{commit}}") is None:
+        if git(c.repo, "cat-file", "-e", "--end-of-options", f"{sha}^{{commit}}") is None:
             fails.append(f"FAIL  commit {sha} does not exist")
             continue
         inside = (git(c.repo, "rev-parse", sha) != git(c.repo, "rev-parse", base)      # base..head excludes base
-                  and git(c.repo, "merge-base", "--is-ancestor", base, sha) is not None
-                  and git(c.repo, "merge-base", "--is-ancestor", sha, head) is not None)
+                  and git(c.repo, "merge-base", "--is-ancestor", "--end-of-options", base, sha) is not None
+                  and git(c.repo, "merge-base", "--is-ancestor", "--end-of-options", sha, head) is not None)
         if not inside:
             fails.append(f"FAIL  commit {sha} is not between base and head")
             continue
-        for f in (git(c.repo, "show", "--name-only", "--format=", sha) or "").splitlines():
+        for f in (git(c.repo, "show", "--name-only", "--format=", "--end-of-options", sha) or "").splitlines():
             if f.strip():
                 files.add(f.strip())
     for f in sorted(files):
         if not in_lane(f, lane):
             outside.append(f)
-    listed = (git(c.repo, "rev-list", f"{base}..{head}") or "").split()
+    listed = (git(c.repo, "rev-list", "--end-of-options", f"{base}..{head}") or "").split()
     rep_full = [git(c.repo, "rev-parse", s) or s for s in rep.get("commits", [])]
     unattributed = [s[:7] for s in listed if s not in rep_full]
     say(f"FILES     {len(files)} changed by the reported commits")

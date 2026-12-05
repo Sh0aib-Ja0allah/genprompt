@@ -389,6 +389,17 @@ TEAM_OPTS = {"--team", "--repo", "--dry-run", "--pe-name", "--pe-nonce", "--othe
              "--recommended", "--source", "--class", "--timer", "--due", "--choice", "--slots", "--gate",
              "--stale-min", "--slot", "--why", "--force", "--resume", "--reason", "--repair"}
 TEAM_PATH_OPTS = {"--repo", "--file"}
+# H-1 (1.7.0): team.py hands these to git (verify: rev-parse, merge-base, rev-list base..head), so
+# `--base=--output=<file>` made git write a file outside <work>. Their values are revs only (a
+# name or a sha, no leading `-`; --commits a comma list of them), and no team.py value of any
+# option may start with `-`, in the `=` form or as the bare token after the option.
+TEAM_REV_OPTS = {"--base", "--head", "--commits"}
+REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
+
+
+def _rev_ok(name: str, value: str) -> bool:
+    revs = [x for x in value.split(",") if x] if name == "--commits" else [value]
+    return all(REV_RE.fullmatch(r) for r in revs)
 # PE ruling R2 (2026-12-04): an owner question's options are `a|b` and a label may read
 # "(Recommended)", so | ( ) may stand in a SINGLE-quoted --options or --question value of
 # `team.py decide ask` (the shell reads nothing inside single quotes); nowhere else.
@@ -424,8 +435,15 @@ def _team_args(a, paths, soft):
     if not a or a[0].quote is not None or a[0].text not in TEAM_SUBS:
         return False
     take_path = take_soft = False
+    take_rev = ""                  # H-1: a rev option's space form: the next token is its value
     texts = []                     # R2: single-quoted --options/--question values
     for t in a[1:]:
+        if take_rev:
+            if t.prefix.startswith("--") or (t.quote is None and t.text in TEAM_ACTIONS) \
+                    or not _rev_ok(take_rev, t.text):
+                return False
+            take_rev = ""
+            continue
         if t.quote is None and t.text in TEAM_ACTIONS:
             take_path = take_soft = False
             continue
@@ -434,18 +452,26 @@ def _team_args(a, paths, soft):
             if name not in TEAM_OPTS:
                 return False
             if "=" in t.prefix:
+                value = t.text.split("=", 1)[1]
+                if value.startswith("-") or (name in TEAM_REV_OPTS and not _rev_ok(name, value)):
+                    return False
                 if name in TEAM_PATH_OPTS:
                     paths.append(t)
                 if name in TEAM_TEXT_OPTS and t.quote == "'":
                     texts.append(t)
+            take_rev = name if name in TEAM_REV_OPTS and "=" not in t.prefix else ""
             take_path = name in TEAM_PATH_OPTS and "=" not in t.prefix
             take_soft = name in TEAM_TEXT_OPTS and "=" not in t.prefix
             continue
+        if t.text.startswith("-"):  # H-1: a value never starts with `-` ("--output=x" quoted, -x)
+            return False
         if take_path:
             paths.append(t)
         if take_soft and t.quote == "'" and not t.prefix:
             texts.append(t)
         take_path = take_soft = False
+    if take_rev:                   # a rev option with no value
+        return False
     if a[0].text == "decide" and any(t.quote is None and t.text == "ask" for t in a[1:]):
         soft.extend(texts)
     return True
