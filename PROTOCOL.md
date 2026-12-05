@@ -32,7 +32,7 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 - Never edit the genprompt root.
 - Run `archive.py` as Step 0's launcher call shows, alone and bare (no `cd`, pipe or `&&`). A
   refused Bash call refuses that command, not Bash, whatever the message says: retry once (bare,
-  or a read as below), then still run the archive and any `--card` Step 2 needs (`--dry-run` on a
+  or a read as below), then still run `--card` if no fresh card, and the archive (`--dry-run` on a
   dry run).
 
 **Every worker repo is read-only to you.**
