@@ -19,8 +19,10 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   plugin's command with the same name (such as `/other:fix`) starts Python once and gets nothing
   attached. A `--repo` value that names an existing folder is stat'ed to key that record; a UNC or
   device path never is, but a mapped network drive letter or a junction to a UNC path can be: you
-  have to type such a value, and no prefix rule can tell it apart. While its check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and a
-  block in `.git/info/exclude` in the working folder; the block stays.
+  have to type such a value, and no prefix rule can tell it apart. A typed `--send` request also
+  starts a send record (below). While its check-in exists, Claude Code writes
+  `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the working folder; the
+  block stays.
 - The send guard's limit: it catches mistakes and wrong sends. It does not stop a session that sets
   out to get around it, because in bypass permission mode a session can change files and settings
   on your machine, the hooks' own included. Two switches turn the hooks off, for you to use:

@@ -304,8 +304,9 @@ call that drops `--dry-run` stays a dry run: a dry record under 15 minutes old a
 later card or archive call for that repo (the `--repo` target, else the folder), from any session.
 A `--repo` path keys by its git top folder, as the card does; a `--repo` name that differs from its
 folder name records under a key no card uses, so that target stays unguarded. A Skill-tool call
-writes no record. If the hook fails, is off, or takes more than 3 seconds, it
-adds nothing and Step 0 runs `--where` itself; it never blocks a prompt.
+writes no record (neither this one nor the send record below). If the hook fails, is off, or
+takes more than 3 seconds, it adds nothing and Step 0 runs `--where` itself; it never blocks a
+prompt.
 Another plugin's command with the same name (such as `/other:fix`) starts Python once too, and
 gets nothing attached.
 
@@ -322,8 +323,9 @@ send leaves `sent=copy`.
 On every other prompt the hooks still start, check your genprompt home with the shell and exit,
 writing nothing to your repos or your genprompt home. No interpreter starts unless you typed such
 a command or a `prompt-engineer` command, or a send record of that session lives, or a session
-sends a message while a team is registered on this machine, or while `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
-`~otheruser/...`); then the guard decides, and blocks the send if it cannot check.
+sends a message while a team is registered on this machine, or while `GENPROMPT_HOME` is set to
+a form the shell cannot resolve (such as `~otheruser/...`); then the guard decides, and blocks
+the send if it cannot check.
 
 **Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
 own rules never name them to the model:
