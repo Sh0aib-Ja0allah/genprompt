@@ -952,6 +952,39 @@ def shows_home(text: str, marks: list[str] | None = None) -> bool:
                for m in (marks if marks is not None else home_marks()))
 
 
+MASK = "<REALHOME>"
+HOOK_ROWS = ("hook_started", "hook_response")
+
+
+def _masked(v, pats: list[re.Pattern]):
+    if isinstance(v, str):
+        for p in pats:
+            v = p.sub(MASK, v)
+        return v
+    if isinstance(v, list):
+        return [_masked(x, pats) for x in v]
+    if isinstance(v, dict):
+        return {k: _masked(x, pats) for k, x in v.items()}
+    return v
+
+
+def mask_hook_row(line: str, marks: list[str]) -> str:
+    """HC-p (1.7.0): the probe asks for --include-hook-events, so the UserPromptSubmit preload
+    shows in its traces (step0's `preload`). A hook_started/hook_response row can name the home in
+    any string field (the hook's output holds --where's rows; P-1), so every string in it, nested
+    JSON text included, has each real-home spelling replaced by MASK before the trace is written.
+    Every other line passes unchanged."""
+    try:
+        e = json.loads(line)
+    except json.JSONDecodeError:
+        return line
+    if not isinstance(e, dict) or e.get("type") != "system" or e.get("subtype") not in HOOK_ROWS:
+        return line
+    spell = set(marks) | {m.replace("\\", "\\\\") for m in marks if "\\" in m}
+    pats = [re.compile(re.escape(m) + r"(?![\w.-])", re.I) for m in sorted(spell, key=len, reverse=True)]
+    return json.dumps(_masked(e, pats), ensure_ascii=False) + "\n"
+
+
 def posix_rule_path(p: Path) -> str:
     """A permission-rule path: //c/Users/x on Windows, /home/x elsewhere."""
     s = p.resolve().as_posix()
@@ -1554,7 +1587,8 @@ def claude_cmd(work: Path, plugin: Path | None, model: str, budget: str,
     .cmd shim whose cmd.exe cuts an argument at a newline and reads `<`, `>` and `%...%` in it
     (BU-32). The multi-value --disallowedTools list stays last."""
     cmd = [shutil.which("claude") or "claude", "-p", "--model", model,
-           "--output-format", "stream-json", "--verbose", "--add-dir", str(work),
+           "--output-format", "stream-json", "--verbose", "--include-hook-events",
+           "--add-dir", str(work),
            "--setting-sources", "local", "--strict-mcp-config", "--permission-mode", "dontAsk",
            "--no-session-persistence", "--max-budget-usd", budget]
     if plugin:
@@ -1566,10 +1600,13 @@ def claude_cmd(work: Path, plugin: Path | None, model: str, budget: str,
 
 
 def run_claude(cmd: list[str], prompt: str, cwd: Path, out: Path, env: dict | None = None) -> int:
-    with out.open("w", encoding="utf-8") as f:
-        p = subprocess.run(cmd, input=prompt, cwd=cwd, stdout=f, stderr=subprocess.PIPE,
-                           text=True, encoding="utf-8", errors="replace",
-                           env={**os.environ, **env} if env else None)
+    p = subprocess.run(cmd, input=prompt, cwd=cwd, capture_output=True,
+                       text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, **env} if env else None)
+    marks = home_marks()
+    with out.open("w", encoding="utf-8") as f:            # hook rows masked before they land
+        # StringIO splits at newlines only: a raw U+2028 inside a JSON string keeps its line
+        f.write("".join(mask_hook_row(ln, marks) for ln in io.StringIO(p.stdout or "")))
     if p.returncode:
         print(f"  {out.name}: exit {p.returncode}: {p.stderr[-300:]}")
     return p.returncode

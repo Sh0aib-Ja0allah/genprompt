@@ -90,6 +90,33 @@ class Step0Test(unittest.TestCase):
         self.assertTrue(refused["aborted"])
         self.assertFalse(refused["abort_names_home"])
 
+    def test_preload_read_from_the_masked_hook_response_row(self):
+        # HC-p (1.7.0, T7): the probe's --include-hook-events rows, masked at write time, show
+        # whether the UserPromptSubmit hook attached Step 0's --where rows to the run's prompt
+        ctx = ("genprompt Step 0 --where rows for THIS prompt (/gp-cand:fix), from the plugin's "
+               "hook:\nhome <REALHOME>/.genprompt")
+        out = json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": ctx}})
+
+        def hook(event: str = "UserPromptSubmit", stdout: str = out) -> dict:
+            return {"type": "system", "subtype": "hook_response", "hook_event": event,
+                    "output": stdout, "stdout": stdout, "stderr": "", "exit_code": 0}
+
+        cases = [((hook(),), "hook"), ((), "none"), ((hook(stdout=""),), "none"),
+                 ((hook("SessionStart"),), "none"),
+                 (({"type": "system", "subtype": "hook_started", "hook_event": "UserPromptSubmit"},), "none")]
+        for rows, want in cases:
+            with self.subTest(rows=rows):
+                f = self.facts(*rows, tool("Read", file_path=CARD), result(3))
+                self.assertEqual(f["preload"], want)
+                self.assertIn(f"preload={want}", step0.row("r.jsonl", f))
+        run = self.tmp / "gp-fix-haiku.jsonl"
+        run.write_text(lines(hook(), tool("Read", file_path=CARD), result(3)), encoding="utf-8")
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            step0.main([str(run)], MARKS)
+        self.assertIn("where_before_other=0", printed.getvalue())
+        self.assertIn("preload=hook", printed.getvalue())
+
     def test_missing_stream_is_reported_not_crashed(self):
         empty = self.tmp / "empty.jsonl"
         empty.write_text("not json\n", encoding="utf-8")
