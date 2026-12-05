@@ -39,8 +39,8 @@ DOC = load(TOOLS / "doctor.py", "doctor_home_test")
 # call. The line checks below drop it the way test_archive drops USER_LEVEL_ROW, so they compare
 # the first four lines unchanged; test_where_ends_with_the_refused_call_cue pins it.
 WHERE_NOTE = ('note "Permission to use Bash has been denied" refuses only that command, '
-              'not Bash: never stop or call Bash unavailable; run archive.py bare: the archive '
-              'and any --card Step 2 needs (--dry-run on a dry run); one git verb per call, '
+              'not Bash: never stop or call Bash unavailable; still run archive.py bare: the '
+              'archive and any --card Step 2 needs (--dry-run on a dry run); one git verb per call, '
               'never git -C')
 WHERE_NOTE_ROW = re.compile("^" + re.escape(WHERE_NOTE) + r"\r?\n", re.M)
 
@@ -308,12 +308,14 @@ class ToolsHonourTheOverride(unittest.TestCase):
     def test_where_cue_runs_card_only_when_step_2_needs_it(self):
         # N-1 (1.8.0): the hook attaches this row to every run, so an unconditional "run ... for
         # --card and the archive" kept sending card-fresh runs to --card (CP11-a5). Same words as
-        # PROTOCOL's retry rule, and no longer than the 1.6.0 row's 242 bytes: it is per-run context.
+        # PROTOCOL's retry rule, "still" kept (b7-1), and no longer than the 1.6.0 row's 242 bytes
+        # plus that word: it is per-run context.
         arc = load(TOOLS / "archive.py", "archive_where_cue_test")
         self.assertEqual(arc.WHERE_NOTE, WHERE_NOTE)
-        self.assertIn("the archive and any --card Step 2 needs (--dry-run on a dry run)", arc.WHERE_NOTE)
+        self.assertIn("still run archive.py bare: the archive and any --card Step 2 needs "
+                      "(--dry-run on a dry run)", arc.WHERE_NOTE)
         self.assertNotIn("for --card and the archive", arc.WHERE_NOTE)
-        self.assertLessEqual(len(arc.WHERE_NOTE.encode("utf-8")), 242)
+        self.assertLessEqual(len(arc.WHERE_NOTE.encode("utf-8")), 242 + len("still "))
 
     def test_where_takes_no_other_argument(self):
         code, out = run_tool(TOOLS / "archive.py", "--where", str(self.src), home=self.tmp / "h")

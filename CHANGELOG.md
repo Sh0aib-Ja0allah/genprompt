@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · PROTOCOL.md, tools/archive.py · Both texts keep the "still" that 1.4.1 added
+  because runs gave up the card and the archive after a refusal: "then still run the archive
+  and any `--card` Step 2 needs" and "still run archive.py bare: the archive and any --card
+  Step 2 needs". PROTOCOL loaders +12 B, WHERE_NOTE 248 B. Port of 985c6ea.
 - 2026-12-05 · PROTOCOL.md · After a refused Bash call, the retry rule no longer says "still run
   `--card` and the archive" without a condition, which CP11 attempt 6's fix r1 followed into the
   card path after its `git -C` denial. It now says: retry once (bare, or a read as below), then

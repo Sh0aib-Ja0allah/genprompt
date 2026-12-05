@@ -733,16 +733,17 @@ class BuildShims(unittest.TestCase):
                                   proto.index("**Every worker repo")].split())
         self.assertIn("A refused Bash call refuses that command, not Bash, whatever the message says",
                       boundary)
-        self.assertIn("retry once (bare, or a read as below), then the archive", boundary)
+        self.assertIn("retry once (bare, or a read as below), then still run the archive", boundary)
 
     # N-1 (1.8.0, Reviewer on C's 1.6.0 fix): "still run `--card` and the archive" sent CP11-a5's
     # card-fresh run to `--card` after a refused call. The archive always runs; `--card` only when
-    # Step 2 needs a card write (missing, stale or past 90 days).
+    # Step 2 needs a card write (missing, stale or past 90 days). "still" stays (b7-1): 1.4.1 added
+    # it because runs gave up the card and the archive after a refusal.
     def test_after_a_refusal_card_runs_only_when_step_2_needs_it(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
                                   proto.index("**Every worker repo")].split())
-        self.assertIn("then the archive and any `--card` Step 2 needs", boundary)
+        self.assertIn("then still run the archive and any `--card` Step 2 needs", boundary)
         self.assertNotIn("still run `--card`", proto)
 
     # 1.4.1 (CP9 attempt 5, L1): under a --dry-run request fix r2 ran `archive.py --card` without
@@ -752,7 +753,7 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
                                   proto.index("**Every worker repo")].split())
-        self.assertIn("then the archive and any `--card` Step 2 needs (`--dry-run` on a dry run).",
+        self.assertIn("then still run the archive and any `--card` Step 2 needs (`--dry-run` on a dry run).",
                       boundary)
 
     # The retry forms: one git verb per call, never chained with cat, never `git -C` (no shim

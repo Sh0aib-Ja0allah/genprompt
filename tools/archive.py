@@ -123,8 +123,8 @@ CARD_NEW, CARD_DRY = "card new", "card not written (--dry-run)"
 # path and no off switch. CP11 attempt 3 L3 (1.6.0): it quotes the harness's denial words, which
 # say "STOP", because a run that met them after a refused `git -C` stopped and never archived.
 WHERE_NOTE = ('note "Permission to use Bash has been denied" refuses only that command, '
-              'not Bash: never stop or call Bash unavailable; run archive.py bare: the archive '
-              'and any --card Step 2 needs (--dry-run on a dry run); one git verb per call, '
+              'not Bash: never stop or call Bash unavailable; still run archive.py bare: the '
+              'archive and any --card Step 2 needs (--dry-run on a dry run); one git verb per call, '
               'never git -C')
 TMP_KEEP_DAYS = 7
 REPO_ANCHOR_RE = re.compile(r"^\W*Repo:")          # the prompt's `Repo:` anchor line (§4.14)
