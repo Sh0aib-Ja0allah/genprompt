@@ -1001,8 +1001,13 @@ class CardByTool(unittest.TestCase):
                    PYTHONDONTWRITEBYTECODE="1")
         blank = Path(self._tmp.name) / "blank.json"
         blank.write_text(" \n", encoding="utf-8")
+        bom = Path(self._tmp.name) / "bom.json"
+        bom.write_text("﻿", encoding="utf-8")
         for label, args, stdin in (("empty stdin", (), ""), ("blank stdin", (), "  \n\t\n"),
-                                   ("blank stdin, -", ("-",), "\n"), ("blank file", (str(blank),), "")):
+                                   ("blank stdin, -", ("-",), "\n"), ("blank file", (str(blank),), ""),
+                                   # N-4: a BOM is stripped on stdin as utf-8-sig strips it in a file
+                                   ("BOM-only stdin", (), "﻿"), ("BOM, blank stdin", ("-",), "﻿ \n"),
+                                   ("BOM-only file", (str(bom),), "")):
             for cli in ((), ("--dry-run",)):
                 with self.subTest(label, cli=cli):
                     proc = subprocess.run([sys.executable, str(ARCHIVE_PY), "--card", *cli, *args],
@@ -1013,9 +1018,24 @@ class CardByTool(unittest.TestCase):
                     self.assertIn("FAIL  input  card input is empty", out)
                     self.assertIn("do not call --card", out)
                     self.assertIn("the card you read stands", out)
+                    # N-3: the way out names both cases
+                    self.assertIn("To write or refresh a card, pass its JSON on stdin or as a file.", out)
                     self.assertNotIn("Expecting value", out)
+                    self.assertNotIn("BOM", out)
                     self.assertEqual(self.card_lines(out), [])
                     self.assertFalse(self.home.exists(), "nothing under the home, not even the folder")
+
+    def test_e_card_json_on_stdin_with_a_bom_is_read(self):
+        # N-4: a BOM before real card JSON on stdin is stripped, as utf-8-sig strips it in a file
+        self.commit_all()
+        env = dict(os.environ, GENPROMPT_HOME=str(self.home), PYTHONIOENCODING="utf-8",
+                   PYTHONDONTWRITEBYTECODE="1")
+        proc = subprocess.run([sys.executable, str(ARCHIVE_PY), "--card"],
+                              input="﻿" + json.dumps({"card": self.section(), "flags": "--go"}),
+                              env=env, capture_output=True, encoding="utf-8", check=False)
+        out = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, out)
+        self.assertEqual(self.card_lines(out), ["card new"])
 
     def test_c_flags_without_dry_run_writes_the_card(self):
         self.commit_all()

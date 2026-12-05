@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py · The empty-card-input message ends "To write or refresh a card,
+  pass its JSON on stdin or as a file." (N-3), and a UTF-8 BOM on stdin is stripped as utf-8-sig
+  strips it in a file (N-4): a BOM-only stdin gets the empty-input message, not "Unexpected UTF-8
+  BOM", and card JSON after a BOM is read. No command load moves (archive.py is in none).
 - 2026-12-05 · hooks/gp_hook.py · The yes check stripped `*` and backticks from every line before
   picking the last non-blank one, so a closing fence vanished and a question inside a fenced
   block counted (J5a-1). It now picks the last non-blank line first and strips only that line.
