@@ -14,8 +14,9 @@
 - The user's request is the source of truth. Quote it, then list what it leaves open (users, the
   one flow that must work, data, hosting). Ask only for what changes the stack; record the rest
   as assumptions the brief states.
-- Choose the stack from the request and the user's other repos (`{home}` profile cards), with one
-  reason per choice. If the request names a stack, use it.
+- Choose the stack from the request and the user's other repos (their profile cards in
+  `~/.genprompt/generated-prompts/by-repo/`), with one reason per choice. If the request names a
+  stack, use it.
 - Name the docs by §2.7 (the repo's convention, or N6 with a declared new convention).
 - Every package the skeleton adds is listed in the brief and approved at the gate.
 - The gates are the manifest scripts and the contract Phase 2 drafts. The run command Phase 3

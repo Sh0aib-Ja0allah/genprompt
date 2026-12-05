@@ -1022,7 +1022,8 @@ def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
 PATH_LINE_RE = re.compile(r"[\w./-]+\.[A-Za-z0-9]+:\d+")
 # §4.21's content floor, per archetype, derived from its own file (one source with IMP-15's lists):
 # OUT OF SCOPE and DEFINITION OF DONE unless the template inherits them (J, K), WHAT YOU CANNOT DO
-# where the list names §4.13 without a condition, path:line except for a ruling or continuation.
+# where the list names §4.13 without a condition, path:line except for a ruling or continuation
+# or an empty repo (AA).
 FLOOR_NO_CITES = ("E", "J", "AA")
 # "§4.13 or <block>" is met by either: the word each alternative block makes the worker write.
 # STOP/DEFER's wording logs a skipped item "DEFERRED" (§4.20); "stop" and "revert" are too common.
