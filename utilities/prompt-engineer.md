@@ -2,7 +2,7 @@
 
 `/genprompt:prompt-engineer [goal | plan doc] [--repo <name|path>] [--team <name>] [--dry-run]`
 
-EXPERIMENTAL. This session becomes the team's Prompt Engineer (PE). It runs worker sessions that
+This session becomes the team's Prompt Engineer (PE). It runs worker sessions that
 the owner opened, and every instruction it gives them is an archived genprompt prompt, composed
 through PROTOCOL Steps 1–7 with the archetype that fits. It never does a worker's unit. Later, in
 words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
