@@ -380,6 +380,27 @@ def hard_newlines(masked: str) -> str:
     return "".join(out)
 
 
+def join_continuations(s: str) -> str:
+    """`s` with every backslash-newline outside single quotes deleted, as bash reads it (an odd
+    backslash run before the newline; inside double quotes too). shlex keeps the newline inside
+    the word, so `git log \\<NL>--output=x` looked like an operand, not an option (A5-3..5 fix)."""
+    out, q, i = [], None, 0
+    while i < len(s):
+        ch = s[i]
+        if q != "'" and ch == "\\":
+            if s[i + 1:i + 2] == "\n":
+                i += 2
+                continue
+            out.append(s[i:i + 2])
+            i += 2
+            continue
+        if ch in "'\"" and q in (None, ch):
+            q = None if q else ch
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def split_unquoted(s: str, masked: str) -> list[str]:
     """Split `s` at the separators BASH_SEP_RE finds in its masked form."""
     parts, start = [], 0
@@ -514,10 +535,11 @@ def env_dump(toks: list[str], cmd: str) -> bool:
 
 
 def opts_ok(args: list[str], flags=frozenset(), valued=frozenset(), letters: str = "",
-            count: bool = False, max_ops: int | None = None) -> bool:
+            count: bool = False, max_ops: int | None = None, glued=frozenset()) -> bool:
     """A5-5 (1.7.0): every option of a read word (or a git verb) is on its own closed list.
     `flags` take no value; `valued` take one: a short one glued (-n5) or as the next word, a long
     one only as --name=value (so an option the list knows never swallows a word it does not);
+    `glued` are short ones whose value is optional (git's -U), so only -U3 counts as a value;
     `letters` may be bundled (-la); `count` allows -<N> (head -20, git log -5). Operands are the
     words that are not options (all words after `--`); `max_ops` caps them."""
     ops, i, dashdash = 0, 0, False
@@ -536,6 +558,8 @@ def opts_ok(args: list[str], flags=frozenset(), valued=frozenset(), letters: str
             if "=" in a and a.split("=", 1)[0] in valued:
                 continue
             return False
+        if a[:2] in glued and len(a) > 2:
+            continue
         if a[:2] in valued:
             if a == a[:2]:
                 if i >= len(args):
@@ -603,7 +627,7 @@ GIT_VERBS = {
                         "--shortstat", "--numstat", "--no-color", "-w", "-b", "-R", "-p",
                         "--patch", "--ignore-all-space", "--ignore-space-change", "--summary",
                         "--no-renames", "--check"},
-                 valued={"-U", "--unified", "--stat", "--diff-filter"}),
+                 valued={"--unified", "--stat", "--diff-filter"}, glued={"-U"}),
     "status": dict(flags={"--porcelain", "--porcelain=v1", "--porcelain=v2", "--short",
                           "--branch", "-uall", "-uno", "-unormal", "-u",
                           "--untracked-files=all", "--untracked-files=no",
@@ -749,7 +773,10 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
         toks = shlex.split(part, posix=True)
     except ValueError:
         return False
-    if not toks:
+    # backstop (A5-3..5 fix): a word holding a control character is not judged (a CR after a
+    # backslash stays in the word). LF is exempt: once safe_bash has joined backslash-newlines, a
+    # newline reaches a word only inside quotes, where bash keeps it in the word too (L-1)
+    if not toks or any(re.search(r"[\x00-\x09\x0b-\x1f\x7f]", t) for t in toks):
         return False
     root = norm_path(probe).rstrip("/") if probe else None
     # L-2 (1.7.0): leading NAME=value words only set the command's environment (`X=1 sh -c ...`
@@ -836,10 +863,14 @@ def safe_bash(cmd: str, probe: str | None = None, write: bool = False,
     pipeline (|) is safe on its own. `2>&1` and `2>/dev/null` are allowed; any other redirect,
     a subshell, a group, a background `&` or a substitution ($( ), backticks) is not. Quote-aware
     (run 3 ruling): `( ) | ; > < &` inside single or double quotes are not shell syntax."""
-    s = BASH_OK_REDIRECT_RE.sub("", cmd)
+    s = BASH_OK_REDIRECT_RE.sub("", join_continuations(cmd))
     masked, ok = mask_quotes(s)
     masked = hard_newlines(masked)                      # L-1
     if not ok or BASH_BAD_SYNTAX_RE.search(masked.replace("&&", "  ")):
+        return False
+    # $'..' (ANSI-C, bash decodes \x2d as `-`) and $".." outside quotes: shlex reads both as
+    # `$`-text, so `$'-i'` passed as an operand (A5-3..5 fix)
+    if re.search(r"\$['\"]", masked):
         return False
     return all(p.strip() and safe_part(p, probe, write, allow_find)
                for p in split_unquoted(s, masked))
