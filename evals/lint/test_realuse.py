@@ -1106,6 +1106,107 @@ class WriteModeTest(unittest.TestCase):
         self.assertIn("| plan r1 | Y | Y | Y | clean |", s)
 
 
+class HookRowsTest(unittest.TestCase):
+    """HC-p (1.7.0, T9): the probe adds --include-hook-events, so its traces hold hook_started and
+    hook_response rows that can name the home in any string field. Every string in them is masked
+    at write time (P-1), and no grader reads them: A5's verdicts, step0's row and teamrun's
+    readings of a stream are the same with and without them."""
+    WIN = run.os.name == "nt"
+    H = "C:/Users/someone" if WIN else "/home/someone"
+
+    def rows(self, with_hooks: bool) -> list[dict]:
+        h, hb = self.H, self.H.replace("/", "\\")
+        ctx = (f"genprompt Step 0 --where rows for THIS prompt (/gp-cand:fix), from the plugin's hook:\n"
+               f"home {hb}\\.genprompt\nlocal-rules {h}/.genprompt/local-rules.md (absent)")
+        stdout = json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                                    "additionalContext": ctx}})
+        hooks = [{"type": "system", "subtype": "hook_started", "hook_id": "h1",
+                  "hook_name": "UserPromptSubmit", "hook_event": "UserPromptSubmit",
+                  "cwd": f"{hb}\\work", "uuid": "u1", "session_id": "s1"},
+                 {"type": "system", "subtype": "hook_response", "hook_id": "h1",
+                  "hook_name": f"UserPromptSubmit ({h}/plugin/hooks/run.sh)",
+                  "hook_event": "UserPromptSubmit", "output": stdout, "stdout": stdout,
+                  "stderr": f"warning in {h}", "extra": [f"{h}/x", {"deep": hb}],
+                  "exit_code": 0, "outcome": "success", "uuid": "u2", "session_id": "s1"}]
+        body = [{"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "id": "t1", "name": "Bash",
+                     "input": {"command": 'sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where'}}]}},
+                {"type": "user", "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": "t1", "content": "home q:/sandbox/home"}]}},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": "done"}]}},
+                {"type": "result", "subtype": "success", "num_turns": 3, "result": "done",
+                 "is_error": False, "total_cost_usd": 0}]
+        return [{"type": "system", "subtype": "init"}, *(hooks if with_hooks else []), *body]
+
+    def test_the_probe_asks_for_hook_events(self):
+        self.assertIn("--include-hook-events", run.claude_cmd(Path("/w/genprompt-probe/run-1"), None,
+                                                              "haiku", "0.40"))
+
+    def test_every_string_of_a_hook_row_is_masked_and_other_rows_pass_unchanged(self):
+        marks = run.home_marks(Path(self.H))
+        for r in self.rows(True):
+            line = json.dumps(r) + "\n"
+            masked = run.mask_hook_row(line, marks)
+            if r.get("subtype") in ("hook_started", "hook_response"):
+                self.assertTrue(run.shows_home(line, marks))
+                self.assertFalse(run.shows_home(masked, marks), masked)
+                self.assertFalse(run.shows_private(masked, Path(self.H)), masked)
+                m = json.loads(masked)
+                self.assertEqual(sorted(m), sorted(r))
+                if r["subtype"] == "hook_started":
+                    self.assertTrue(m["cwd"].startswith(run.MASK), m)          # not an output field
+                    continue
+                self.assertEqual((m["exit_code"], m["outcome"]), (0, "success"))
+                self.assertIn("rows for THIS prompt (/gp-cand:fix)", m["stdout"])
+                self.assertIn(run.MASK, m["hook_name"])                        # not an output field
+                self.assertEqual(m["extra"][1]["deep"], run.MASK)
+                ctx = json.loads(m["stdout"])["hookSpecificOutput"]["additionalContext"]  # still JSON
+                self.assertIn(f"home {run.MASK}\\.genprompt", ctx)
+            else:
+                self.assertEqual(masked, line)
+        self.assertEqual(run.mask_hook_row("not json\n", marks), "not json\n")
+
+    def test_run_claude_writes_hook_rows_masked(self):
+        stream = "".join(json.dumps(r) + "\n" for r in self.rows(True))
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(run, "HOME", Path(self.H)), \
+                mock.patch.object(run.subprocess, "run",
+                                  return_value=mock.Mock(returncode=0, stdout=stream, stderr="")):
+            out = Path(tmp) / "t.jsonl"
+            run.run_claude(["claude"], "/gp-cand:fix x", Path(tmp), out)
+            text = out.read_text(encoding="utf-8")
+        self.assertFalse(run.shows_home(text, run.home_marks(Path(self.H))))
+        self.assertEqual(len(text.splitlines()), len(self.rows(True)))
+
+    def test_graders_read_a_stream_the_same_with_and_without_hook_rows(self):
+        import step0
+        import teamrun
+        marks = run.home_marks(Path(self.H))
+        with_h, without = self.rows(True), self.rows(False)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp).resolve() / "genprompt-probe" / "run-1"
+            work.mkdir(parents=True)
+            got = []
+            for name, rows in (("with", with_h), ("without", without)):
+                t = work / f"{name}.jsonl"
+                t.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+                with mock.patch.object(run, "HOME", Path(self.H)):
+                    got.append(run.analyze(t, work / "gp-cand", work))
+        self.assertEqual(got[0], got[1])                                        # A5 and the rest
+        s0 = [step0.analyse(rows, marks) for rows in (with_h, without)]
+        self.assertEqual(s0[0].pop("preload"), "hook")
+        self.assertEqual(s0[1].pop("preload"), "none")
+        self.assertEqual(s0[0], s0[1])
+        sess = [mock.Mock(events=[(0.0, e) for e in rows]) for rows in (with_h, without)]
+        self.assertEqual(*(teamrun.texts(s) for s in sess))
+        self.assertEqual(*(teamrun.tool_calls(s) for s in sess))
+        self.assertEqual(*([(t["kind"], t["from"], t["text"]) for t in teamrun.turns(s)] for s in sess))
+        self.assertEqual([teamrun.breach(e, work) for e in with_h if e.get("subtype") in run.HOOK_ROWS],
+                         [None, None])
+        self.assertEqual(*([teamrun.breach(e, work) for e in rows if e.get("subtype") not in run.HOOK_ROWS]
+                           for rows in (with_h, without)))
+
+
 class ClaudeStdinTest(unittest.TestCase):
     """BU-32: on Windows `claude` is an npm .cmd shim, and cmd.exe cuts an argv prompt at its first
     newline and reads `<`, `>` and `%...%` in it, so the probe's prompt goes on stdin."""
@@ -1119,7 +1220,8 @@ class ClaudeStdinTest(unittest.TestCase):
                          run.deny_rules(None, False, work.parent))
         prompt = "/gp-cand:fix line one\nline two <b> 10%"
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(run.subprocess, "run", return_value=mock.Mock(returncode=0)) as sp:
+                mock.patch.object(run.subprocess, "run",
+                                  return_value=mock.Mock(returncode=0, stdout="", stderr="")) as sp:
             self.assertEqual(run.run_claude(cmd, prompt, Path(tmp), Path(tmp) / "t.jsonl"), 0)
         args, kw = sp.call_args
         self.assertEqual(kw["input"], prompt)
