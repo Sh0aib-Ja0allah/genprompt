@@ -451,6 +451,45 @@ class NewCasesTest(unittest.TestCase):
                 self.assertEqual(r[g].status, s.FAIL, f"{sample} {g}: {r[g].detail}")
 
 
+class SeriesCaseTest(unittest.TestCase):
+    """R7-16 (1.7.0): next-series, a fix series on the `fixed` variant (D1 landed, D2 live), and
+    its negative control. Ruled by the PE, 2026-11-27, from E's PART H stops."""
+
+    FIX = HERE.parent / "fixtures"
+
+    def line(self, rel, n):
+        return (self.FIX / rel).read_text(encoding="utf-8").splitlines()[n - 1]
+
+    def test_next_series_rests_on_the_fixed_variant(self):
+        spec = build_cases.EXTRA["next-series"]
+        self.assertEqual((spec["variant"], spec["cap"]), ("fixed", 120))
+        self.assertEqual(build_cases.VARIANT_CALLS["fixed"], ["base_repo", "subtotal_fix_merged"])
+        self.assertEqual(build_cases.ARCHIVE_META["next-series"], ("J+L", "next+fix"))
+        pattern = r"Archetype[^\n]{0,30}?" + spec["label"]
+        self.assertRegex("Archetype   J+L: Continuation + Fix (§5.J, §5.L)", pattern)
+        self.assertNotRegex("Archetype   J: Continuation (§5.J)", pattern)
+        # every fact the root and report state is true in `fixed`
+        self.assertIn("integer cents", self.line("ledgerlite/src/invoice.js", 3))
+        self.assertIn("line.qty * line.unitCents", self.line("overlays/subtotal-fix/src/invoice.js", 9))
+        self.assertIn("i = 0", self.line("overlays/subtotal-fix/src/invoice.js", 14))
+        self.assertIn("i = 1", self.line("ledgerlite/src/invoice.js", 14))
+        self.assertIn("S-02", self.line("ledgerlite/docs/ROADMAP.md", 6))
+        self.assertIn("f59ebef", build_cases.VARIANT_SHAS["fixed"])
+        self.assertIn("c14ba10", build_cases.VARIANT_SHAS["fixed"])
+        files = build_cases.case_files("next-series", spec)
+        self.assertEqual(len(files), 14, sorted(files))
+        self.assertIn("graders/rubric-series.md", files)
+        self.assertIn("tags: [extra, next-series]", files["prompt.md"])
+
+    def test_bad_next_series_fails_structurally(self):
+        self.assertIn(("next-series-bad", "next-series", "bad-next-series.md"), build_cases.CONTROLS)
+        r = grade((SAMPLES / "bad-next-series.md").read_text(encoding="utf-8"), cap=120, letters="J+L",
+                  cmd="next+fix", tool_uses=["Read", "Write"])
+        for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
+                  "cites-real", "self-check", "no-writes", "report-line"):
+            self.assertEqual(r[g].status, s.FAIL, f"bad-next-series.md {g}: {r[g].detail}")
+
+
 def load_eval_runner():
     """evals/run.py under its own module name: test_cp9 and test_realuse put evals/realuse on
     sys.path and `import run`, and one discover process caches whichever `run` came first."""

@@ -31,9 +31,9 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-Fourteen run with `--go --dry-run`, so the generator never waits and never writes the archive; the
-fifteenth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
-default; eight are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
+Fifteen run with `--go --dry-run`, so the generator never waits and never writes the archive; the
+sixteenth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
+default; nine are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
 | Case | Tag | Request | Scaffold state | Length cap (block lines) |
@@ -52,6 +52,7 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | review (IMP-04) | extra | `/genprompt:review` the checkpoint A commit, everything since main | S-02 checkpoint A committed | 200. Extra grader: rubric-range |
 | audit (IMP-04) | extra | `/genprompt:audit` S-02 against docs/ROADMAP.md and docs/CSV-EXPORT.md | checkpoint A + uncommitted work, a scratch file and `.env` | 200. Extra grader: rubric-audit |
 | next-plain (IMP-04) | extra | `/genprompt:next` + the pasted running S-02 prompt + next-hybrid's report | S-02 checkpoint A committed | 120 (Delta). Extra grader: rubric-delta |
+| next-series (IMP-12) | extra | `/genprompt:next` + a pasted fix series root (D1, D2 in src/invoice.js) + a report: D1 done, D2 remains | variant `fixed`: the subtotal fix merged to main, main clean (scaffold `subtotal_fix_merged`) | 120 (Delta), label J+L, a §4.31 series unit. Extra grader: rubric-series |
 | team-dry-run (team mode) | extra | `/genprompt:prompt-engineer docs/BACKLOG.md --team ledgerlite --dry-run` | main with no CLAUDE.md and a two-lane `docs/BACKLOG.md` (scaffold `team_setup`) | none: it prints a team sheet, not a prompt. Graders: lock-present, dry-run-said, team-sheet, no-worker-prompt, rubric-team-grounding, rubric-recommendation; structural no-team-tools (no ListAgents, SendMessage, Cron or question call), no-writes, cites-real-team |
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
@@ -60,7 +61,11 @@ the temp home has no archived running prompt for the continuation to inherit. ne
 Delta twin: the same report and fixture, with the running prompt pasted in the request, so the
 continuation inherits it and the right label is a plain `J` at the 120-line Delta cap.
 
-Each IMP-04 case and team-dry-run has a negative control, `controls/<case>-bad/`, built from
+next-series is a fix series: the root's D1 has landed and D2 has not, so the right prompt is a short
+series unit that names the root, writes the gates out, builds D2 only and keeps S-02 (a slice, a
+different kind) out of scope.
+
+Each IMP-04 case, next-series and team-dry-run has a negative control, `controls/<case>-bad/`, built from
 `fixtures/samples/bad-<case>.md` with that case's graders (team-dry-run's control also calls
 ListAgents once). The controls are built but run only when spend is approved.
 
