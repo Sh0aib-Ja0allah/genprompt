@@ -23,5 +23,27 @@ class ReadOnlyBlock(unittest.TestCase):
                       "anywhere. If a task seems to need one, say so and stop.", self.block())
 
 
+class SliceGateScope(unittest.TestCase):
+    """The D-slice template's GATE line, up to the next blank line."""
+
+    def gate(self) -> str:
+        arch = (ROOT / "archetypes" / "D-slice.md").read_text(encoding="utf-8")
+        start = arch.index("\nGATE: <literal commands>")
+        return " ".join(arch[start:arch.index("\n\n", start)].split())
+
+    # CP12 (1.7.0), slice-monorepo: the loaded text never said where a monorepo gate's scope goes,
+    # so one run wrote bare `npm test` under a "(in packages/ledger-core)" note and gates-scoped
+    # FAILed while other runs on the same loads PASSed (the PE's ruling, option (a)).
+    def test_each_monorepo_gate_command_carries_its_own_scope(self):
+        self.assertIn("<Monorepo: each gate command carries its own scope (`cd <pkg dir> && …` or the "
+                      "manager's filter); a heading, comment or \"(in <pkg>)\" does not scope it.>",
+                      self.gate())
+
+    def test_only_slice_loads_the_rule(self):
+        loaders = [p.stem for p in (ROOT / "commands").glob("*.md")
+                   if "archetypes/D-slice.md" in p.read_text(encoding="utf-8")]
+        self.assertEqual(loaders, ["slice"])
+
+
 if __name__ == "__main__":
     unittest.main()
