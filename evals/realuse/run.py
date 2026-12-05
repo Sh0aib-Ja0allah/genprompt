@@ -1147,8 +1147,9 @@ def card_table(rows: list[tuple[str, dict]]) -> str:
 # The card-less WARN base is the floor's command bytes plus CARDLESS_EXTRA, the card-less run's own
 # rule bytes: every L1 median minus its @-included bytes was 5,997 in CP10 attempt 4 (f125b8f, the
 # v1.5.0 bytes, so floor + extra = CP10's L1 medians, CP11-plan 3.1's line) and in CP11 attempts 1
-# and 2. Re-measure it with the floor re-pin (it was 5,311 at v1.4.0).
-CARDLESS_EXTRA = 5997
+# and 2. Q2: keyed to the floor tag it was measured at; a tag with no entry skips the card-less WARN
+# and says so (re-measure it with the floor re-pin: it was 5,311 at v1.4.0).
+CARDLESS_EXTRA = {"v1.5.0": 5997}
 R5_WARN = 0.05
 
 
@@ -1163,10 +1164,13 @@ def r5_tables(doctor: Path):
 
 def budget_checks(home: str, medians: dict[str, float],
                   cand: Path) -> tuple[list[tuple[str, bool, str]], list[str]]:
-    """(gates, WARN lines), by the tables of the candidate staged at `cand`. Card-fresh: a median over its command's budget FAILs; more than 5% over
-    the floor tag's load is a WARN. Card-less: more than 5% over the floor's load + CARDLESS_EXTRA
-    is a WARN only."""
+    """(gates, WARN lines), by the tables of the candidate staged at `cand`. Card-fresh: a median
+    over its command's budget FAILs; more than 5% over the floor tag's load is a WARN. Card-less:
+    more than 5% over the floor's load + CARDLESS_EXTRA for its tag is a WARN only (none for the
+    tag: skipped, one line says so)."""
     budgets, floors, ref = r5_tables(cand / "tools" / "doctor.py")
+    if home != "card" and ref not in CARDLESS_EXTRA:
+        return [], [f"card-less WARN skipped: re-measure CARDLESS_EXTRA for {ref}"]
     warns, over, det = [], [], []
     for case, m in medians.items():
         floor = floors.get(case)
@@ -1177,7 +1181,7 @@ def budget_checks(home: str, medians: dict[str, float],
                 if m > b:
                     over.append(case)
         elif floor:
-            floor += CARDLESS_EXTRA
+            floor += CARDLESS_EXTRA[ref]
         if floor and m > floor * (1 + R5_WARN):
             warns.append(f"WARN  {case} median {m:,.0f} is {(m - floor) / floor:+.1%} over {ref}'s "
                          f"{'card-fresh floor' if home == 'card' else 'card-less median'} {floor:,}")
