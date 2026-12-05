@@ -691,7 +691,9 @@ class Hooks(unittest.TestCase):
         # a where_lines that hangs is cut at WHERE_WAIT_S (3 s). The cut is timed inside the hook's
         # process, from the stub's start to the interpreter's exit (an atexit mark), so a loaded
         # machine's slow shell and interpreter start do not count: the whole run once took 9.26 s
-        # under parallel G6 runs (1.7.0). The whole run need only stay inside the hook's own 10 s.
+        # under parallel G6 runs (1.7.0). The inner span is the real check. The outer bound is 20 s:
+        # a missing cut takes at least 30 s (the stub sleeps 30), and Claude Code's 10 s hook
+        # timeout only cancels the preload, after which Step 0 calls --where itself.
         wait = load("gp_hook_wait", HOOKS / "gp_hook.py").WHERE_WAIT_S
         marks = self.tmp / "slow-marks.txt"
         slow = self.full_copy("slow-plugin", (
@@ -707,7 +709,7 @@ class Hooks(unittest.TestCase):
         at = dict(ln.split() for ln in marks.read_text(encoding="utf-8").splitlines())
         self.assertEqual(sorted(at), ["exit", "start"], at)
         self.assertLess(float(at["exit"]) - float(at["start"]), wait + 1, at)
-        self.assertLess(elapsed, 10, elapsed)
+        self.assertLess(elapsed, 20, elapsed)
 
     def test_a_registered_pe_gets_title_and_rows_in_one_json(self):            # T5
         self.make_repo()
