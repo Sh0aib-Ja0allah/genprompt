@@ -234,10 +234,18 @@ older estimates.
 Rows whose **Run as** line says "driven by teamrun.py" run headless, with no owner typing:
 `python evals/realuse/teamrun.py plan` lists every row and how it runs. Two batches drive them on
 the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--max-budget-usd`):
-`python evals/realuse/teamrun.py run --cand <sha> --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.15 --yes-spend`,
-then `python evals/realuse/teamrun.py run --cand <sha> --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.15 --yes-spend`.
-At the measured rate each batch's P1 needs about $0.62–0.67, inside its cap (P1 0.9857 in the
-first, which has only P1 and W0; 0.6899 in the second); P-D6b stands on P-D5, in the same batch.
+`python evals/realuse/teamrun.py run --cand <sha> --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00 --yes-spend`,
+then `python evals/realuse/teamrun.py run --cand <sha> --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35 --yes-spend`.
+Each batch's P1 need includes its two F-7 probe turns: at the measured rate, up to $0.73–0.81 in
+batch 1 and $0.67–0.74 in batch 2. `session_caps` weights each batch's own sessions (P1 6, a
+stand-in 1), so the caps differ; `plan` prints:
+
+```text
+rows P-D1a, P-D1, P-D2i, P-D2iii · --max-budget-usd P1 0.8571, W0 0.1428 · 1 total
+rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.135, P1 0.81, S 0.135, W0 0.135, X 0.135 · 1.35 total
+```
+
+The caps total $2.35; real spend is unchanged. P-D6b stands on P-D5, in the same batch.
 At a TARGET LOCK, type the accept command (PROTOCOL Step 3), not a plain `go`: a plain turn carries
 no tool grants (H7, 1.7.0). Use the candidate's prefix, `/gp-cand:fix --go`, because `/genprompt:`
 runs the released plugin.

@@ -33,12 +33,15 @@ other session loads the same --settings file, but no turn shows its hook firing 
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
     python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
-        --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.15             paid: haiku sessions, capped;
+        --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00             paid: haiku sessions, capped;
     python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
-        --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.15                Part P in two batches: P1 needs
-                                                               about $0.62-0.67 a batch at the
+        --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35                Part P in two batches: at the
                                                                measured $0.137 a row (CP11-plan
-                                                               :369-377)
+                                                               :369-377), plus each batch's two
+                                                               F-7 probe turns, P1 needs up to
+                                                               $0.73-0.81, then $0.67-0.74, and
+                                                               gets 0.8571, then 0.81 (`plan`
+                                                               shows each split)
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
 from __future__ import annotations

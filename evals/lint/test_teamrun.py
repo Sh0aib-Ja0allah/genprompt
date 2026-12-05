@@ -1042,14 +1042,26 @@ class RunnerWithFake(unittest.TestCase):
     def test_part_p_runs_in_two_batches(self):
         # Reviewer B2 (1.7.0): at the measured $0.137 a P1 row one --rows P run outgrows P1's cap,
         # so Part P runs as two batches. Together they are Part P's driven rows, each once, and a
-        # row's needs sit in its own batch (P-D6b stands on P-D5).
-        cmds = ["--rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.15",
-                "--rows P-D4,P-D5,P-D6a,P-D6b --cap 1.15"]
-        for text in (teamrun.__doc__, HANDRUN.read_text(encoding="utf-8")):
+        # row's needs sit in its own batch (P-D6b stands on P-D5). Each cap leaves P1 above its
+        # batch's high-end need, F-7 probe turns included (session_caps weights each batch's own
+        # sessions), and the hand-run doc quotes `plan`'s line for each, so a weight or cap change
+        # shows here.
+        cmds = ["--rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00",
+                "--rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35"]
+        high_need = (0.81, 0.74)
+        handrun = HANDRUN.read_text(encoding="utf-8")
+        for text in (teamrun.__doc__, handrun):
             for cmd in cmds:
                 self.assertIn(cmd, text)
             self.assertNotIn("--rows P --cap", text)
         batches = [c.split()[1].split(",") for c in cmds]
+        p1 = []
+        for c, b in zip(cmds, batches):
+            cap = float(c.split()[-1])
+            self.assertIn(teamrun.flow_line(teamrun.flow_of(",".join(b)), cap), handrun)
+            p1.append(teamrun.session_caps(cap, teamrun.flow_sessions(teamrun.flow_of(",".join(b))))["P1"])
+        for cap, need in zip(p1, high_need):
+            self.assertGreater(cap, need)
         driven = [r.id for r in teamrun.P_ROWS if r.driven]
         self.assertEqual(sorted(sum(batches, [])), sorted(driven))
         rows = {r.id: r for r in teamrun.P_ROWS}
