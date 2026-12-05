@@ -1009,6 +1009,32 @@ class CardByTool(unittest.TestCase):
                     self.assertTrue(out.strip().splitlines()[-1].startswith("CARD NOT WRITTEN"), out)
                     self.assertFalse((self.home / "generated-prompts").exists())
 
+    # D-M1c: each stamp_files entry reaches `git -C <path> log -- <entry>`, so it must name a file
+    # inside the card's folder, never one outside it.
+    def test_m1c_stamp_files_outside_the_card_folder_are_refused(self):
+        self.commit_all()
+        cases = (("//host/share/x", "UNC or device path"), ("\\\\host\\share\\x", "UNC or device path"),
+                 ("/etc/passwd", "absolute path"), ("\\x\\y", "absolute path"),
+                 ("C:/x/package.json", "drive-letter path"), ("c:x", "drive-letter path"),
+                 ("../package.json", "`..` part"), ("a\\..\\..\\b", "`..` part"))
+        for entry, why in cases:
+            with self.subTest(entry=entry):
+                code, out = self.run_card(self.section(stamp_files=["package.json", entry]))
+                self.assertEqual(code, 2, out)
+                problem = [ln for ln in out.splitlines() if "stamp_files entry" in ln]
+                self.assertEqual(len(problem), 1, out)
+                self.assertIn(repr(entry), problem[0])
+                self.assertIn(why, problem[0])
+                self.assertEqual(self.card_lines(out), [])
+                self.assertFalse(self.card.exists())
+
+    def test_m1c_a_plain_repo_relative_stamp_file_still_passes(self):
+        self.commit_all()
+        code, out = self.run_card(self.section(stamp_files=["package.json", "tools/archive.py"]))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.card_lines(out), ["card new"])
+        self.assertIn("tools/archive.py@missing", self.card.read_text(encoding="utf-8"))
+
     def test_m1_a_monorepo_sub_root_with_its_own_manifest_writes_its_card(self):
         """guide/01-target-profile.md: "Resolve to the nearest manifest" and, in a monorepo, "one
         profile per root". A sub-root inside the work tree is a legitimate card path; its stamp is

@@ -121,6 +121,8 @@ CARD_NEW, CARD_DRY = "card new", "card not written (--dry-run)"
 # M-1: //host/share, \\host\share, the \\?\ and \\.\ device paths, and (D-M1b) the NT object
 # prefix \??\ (\??\UNC\host\share, \??\C:\x), which Win32 opens too.
 UNC_RE = re.compile(r"^(?:[\\/]{2}|\\\?\?\\)")
+DRIVE_RE = re.compile(r"^[A-Za-z]:")                   # D-M1c: C:\x, C:/x and drive-relative c:x
+DOTDOT_RE = re.compile(r"(?:^|[\\/])\.\.(?:[\\/]|$)")
 # CP10 L3 (1.5.0): --where's last line, read right before the run's first git call. It names no
 # path and no off switch.
 WHERE_NOTE = ("note a refused Bash call refuses only that command, not Bash: still run archive.py "
@@ -536,6 +538,18 @@ def card_stamps(repo: str, files: list[str]) -> list[str]:
     return out
 
 
+def stamp_file_problem(f: str) -> str | None:
+    """D-M1c: a stamp file reaches `git -C <path> log -- <f>`, so it names a file inside the card's
+    folder. None when it does; else the one line that says why not."""
+    f = f.strip()
+    kind = ("a UNC or device path" if UNC_RE.match(f) else
+            "an absolute path" if f[:1] in ("/", "\\") else
+            "a drive-letter path" if DRIVE_RE.match(f) else
+            "a path with a `..` part" if DOTDOT_RE.search(f) else None)
+    return kind and (f"card: stamp_files entry {f!r} is {kind}: a stamp file is a repo-relative "
+                     f"file name inside the card's folder")
+
+
 def card_problems(c) -> list[str]:
     """Why a card section cannot be written (nothing is written then)."""
     if not isinstance(c, dict):
@@ -551,6 +565,8 @@ def card_problems(c) -> list[str]:
     files = c.get("stamp_files")
     if files and (not isinstance(files, list) or not all(isinstance(f, str) and f.strip() for f in files)):
         out.append("card: stamp_files must be a list of repo-relative file names")
+    elif files:
+        out += [p for p in map(stamp_file_problem, files) if p]
     if c.get("derived") and not doctor.DATE_RE.match(str(c["derived"])):
         out.append(f"card: derived {c['derived']!r} is not YYYY-MM-DD")
     key = c.get("key") or card_key(str(c.get("path") or ""))
