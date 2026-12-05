@@ -276,7 +276,7 @@ check-in with no change prints one line: `no news since HH:MM`.
 
 **The hooks.** The plugin ships three hooks, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
-  `--dry-run`), and renames it;
+  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below);
 - the second, the **send guard**, refuses any message from that session that is not an archived
   genprompt prompt to a confirmed session, and every message while a stop file exists, after your
   yes ended, or when it cannot check;
@@ -285,10 +285,16 @@ check-in with no change prints one line: `no news since HH:MM`.
 A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
 a check-in) never registers or renames a session.
 
-In every other session the hooks still start on each prompt, check your genprompt home with the
-shell and exit, writing nothing to your repos or your genprompt home. No interpreter starts unless
-you typed a `prompt-engineer` command, or a session sends a message while a team is registered on
-this machine, or while `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
+When you type a command whose Step 0 starts with `--where` (an archetype, `:auto` or
+`:prompt-engineer`), the first hook starts Python once and attaches `--where`'s five lines to that
+prompt: your genprompt home, its local rules, the user-level word, the card path and one note,
+nothing from your repo. The command then skips that call. If the hook fails, is off, or takes more
+than 3 seconds, it adds nothing and Step 0 runs `--where` itself; it never blocks a prompt.
+
+On every other prompt the hooks still start, check your genprompt home with the shell and exit,
+writing nothing to your repos or your genprompt home. No interpreter starts unless you typed such
+a command or a `prompt-engineer` command, or a session sends a message while a team is registered
+on this machine, or while `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
 `~otheruser/...`); then the guard decides, and blocks the send if it cannot check.
 
 **Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
@@ -301,8 +307,8 @@ own rules never name them to the model:
 
 While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every
 status table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type,
-and "prompts only" is a rule the model follows, not a check. Uninstalling the plugin removes the
-hooks.
+and "prompts only" is a rule the model follows, not a check. Every command then makes its own
+`--where` call. Uninstalling the plugin removes the hooks.
 
 **When a session comes back.** A session that restarts gets a new address. The Prompt Engineer
 marks it "confirm again" and asks you once before it sends to it again, because your yes covered
@@ -413,7 +419,7 @@ and rename are off, and "prompts only" is a rule the model follows.
 | `archetypes/` | One template per archetype, A–X, plus the picker |
 | `stacks/stack-matrix.md` | Stack detection and role labels; routes to one gate ladder per ecosystem in `stacks/ladders/` |
 | `utilities/` | Specs for help, history, doctor, learn, profile and the team command (prompt-engineer) |
-| `hooks/` | The three hooks of team mode, behind one wrapper; they exit at once outside a team |
+| `hooks/` | Three hooks behind one wrapper: team mode, and Step 0's `--where` lines for a typed command; else they exit at once |
 | `examples/` | Worked examples of strong blocks, for illustration only |
 | `commands/` | The slash commands. Generated: do not edit by hand |
 | `tools/build_shims.py` | Generates `commands/` from one table |
