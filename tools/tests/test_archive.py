@@ -972,6 +972,67 @@ class CardByTool(unittest.TestCase):
         self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"])
         self.assertFalse(self.card.exists())
 
+    # M-1 (1.7.0): the card's `path` is model-written, and the stamps run `git -C <path>`.
+    def test_m1_unc_path_is_refused_before_any_git_or_filesystem_call(self):
+        """A UNC or device path is refused by its spelling alone: even the is_dir() check would
+        be a network touch, so neither it nor git may run (spied in-process)."""
+        import contextlib
+        import io
+        from unittest import mock
+        arc = _load_archive()
+        calls: list[str] = []
+
+        def spy_git(repo, *args):
+            calls.append(f"git {repo} {' '.join(args)}")
+            return None
+
+        def spy_is_dir(path_self):
+            calls.append(f"is_dir {path_self}")
+            return False
+
+        for unc in ("//h/s", "\\\\h\\s", "\\\\?\\C:\\x", "\\\\.\\x"):
+            for dry in (False, True):
+                with self.subTest(path=unc, dry=dry):
+                    calls.clear()
+                    buf = io.StringIO()
+                    with mock.patch.object(arc, "_git", spy_git), \
+                            mock.patch.object(arc.Path, "is_dir", spy_is_dir), \
+                            mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), \
+                            contextlib.redirect_stdout(buf):
+                        code = arc.write_card({"card": self.section(path=unc), "flags": "--go"}, dry)
+                    out = buf.getvalue()
+                    self.assertEqual(code, 2, out)
+                    self.assertEqual(calls, [], "a git or is_dir call was made for a UNC path")
+                    self.assertIn("FAIL  card", out)
+                    self.assertIn("UNC", out)
+                    self.assertTrue(out.strip().splitlines()[-1].startswith("CARD NOT WRITTEN"), out)
+                    self.assertFalse((self.home / "generated-prompts").exists())
+
+    def test_m1_a_subfolder_of_a_repo_is_refused(self):
+        """Its stamps would come from the parent repo, so a card for it would look fresh while
+        describing another folder."""
+        self.commit_all()
+        sub = self.repo / "src"
+        sub.mkdir()
+        (sub / "package.json").write_text("{}\n", encoding="utf-8")
+        code, out = self.run_card(self.section(path=str(sub), repo="src"))
+        self.assertEqual(code, 2, out)
+        self.assertIn("FAIL  card", out)
+        self.assertIn("not its root", out)
+        self.assertTrue(out.strip().splitlines()[-1].startswith("CARD NOT WRITTEN"), out)
+        self.assertEqual(self.card_lines(out), [])
+        self.assertFalse((self.home / "generated-prompts").exists())
+
+    def test_m1_the_repo_root_still_writes_the_card_in_any_slash_style(self):
+        """Positive control for the root check: the root itself, spelt with forward slashes and a
+        trailing slash, is the same folder git names."""
+        self.commit_all()
+        sha = self.git("log", "-1", "--format=%h", "--", "package.json")
+        code, out = self.run_card(self.section(path=self.repo.as_posix() + "/"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.card_lines(out), ["card new"])
+        self.assertIn(f"package.json@{sha}", self.card.read_text(encoding="utf-8"))
+
     def test_missing_field_or_newline_is_refused(self):
         code, out = self.run_card(self.section(stamp_files=[]))
         self.assertEqual(code, 2, out)

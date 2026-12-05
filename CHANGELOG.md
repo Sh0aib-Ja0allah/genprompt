@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py · `--card` refuses (exit 2, `CARD NOT WRITTEN`) a card `path`
+  that is a UNC or device path (`//`, `\\`, `\\?\`, `\\.\`), by its spelling alone and before any
+  file or git call, because even the folder check would reach the network; and a path inside a git
+  work tree that is not its root, whose stamps would come from the parent repo and make the card
+  look fresh. A folder in no work tree, or with no git, is still written with `unverified` stamps
+  (derive step 7). The path came from model-written parts and reached `git -C` unchecked (the
+  Reviewer's M-1).
 - 2026-12-05 · tools/archive.py · `--card` parts carry the request's `flags` at their top level, as
   prompt parts do: `--dry-run` there writes nothing and prints `card not written (--dry-run)`, and
   card parts with no `flags` exit 2 before the home is touched. Card parts held no flags, so a
