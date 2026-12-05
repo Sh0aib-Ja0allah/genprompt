@@ -114,16 +114,16 @@ turn, and a worker learning that deviations are unwelcome.
   commit) → WHAT YOU CANNOT DO → standing rules → DO/DON'T → definition of done → report spec →
   terminal imperative.
 - Wrap every block line at 100 characters: prose at a word, a list at its separator, the
-  GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces; the worker prints it
-  unwrapped). Only a lone unbreakable token (path, URL, command) may run past 100.
+  GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces, printed unwrapped). Only a
+  lone unbreakable token (path, URL, command) may run past 100.
 - Length: the cap is a sanity limit, not a target: fill every template slot and §6 row (doctor
-  `floor`). A measured-large scope (a review of over 3 commits or 50 files, a plan or roadmap
-  of over 20 items) may use +20%, row 21 naming the measure; any other overrun needs a one-line
-  reason in the self-check.
+  `floor`; a short ruling, §4.29, meets it through its parent). A measured-large scope (a review
+  of over 3 commits or 50 files, a plan or roadmap of over 20 items) may use +20%, named in row
+  21; any other overrun needs a one-line reason there.
 
 | Tier | Cap | Archetypes |
 |---|---|---|
-| Delta | 120 | E, J (a mid-session ruling or continuation that inherits a running prompt's constraints) |
+| Delta | 120 | E, J (a ruling or continuation that inherits a running prompt's constraints) |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and

@@ -96,6 +96,15 @@ class ShortRuling(unittest.TestCase):
         f = self.home / "generated-prompts" / "demo" / NAME
         return rc, out, f.read_text(encoding="utf-8") if f.exists() else ""
 
+    def test_the_content_floor_names_the_short_ruling(self):
+        # C2 (1.7.0): §4.21's floor and the team spec both say a short ruling meets it through
+        # its parent, so the floor never asks a ruling for slots its parent carries
+        blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+        floor = " ".join(blocks[blocks.index("### 4.21"):blocks.index("### 4.22")].split())
+        self.assertIn("a short ruling, §4.29, meets it through its parent", floor)
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn("A short ruling (§4.29) meets the floor through its parent.", spec)
+
     def test_no_excerpt_carries_4_29_while_e_cites_it(self):
         self.assertIn("4.29", SHIMS.ON_DEMAND_BLOCKS)
         self.assertIn("### 4.29 Short ruling", (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8"))
