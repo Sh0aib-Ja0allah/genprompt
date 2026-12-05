@@ -191,6 +191,9 @@ the work dir, so a Glob from `C:/` could list top-level folder names (in practic
   In 1.6.0 every command's Step 0 runs the launcher through Claude Code before the model starts, and
   where Bash is denied that stops the command (the HC-p known issue). CP11 therefore ran on a staged
   copy of the candidate with that one line removed from each `commands/*.md` and nothing else
-  changed (a maintainer script outside the repo); 1.7.0 moves the stage into `evals/stage.py`.
+  changed (a maintainer script outside the repo). In 1.7.0 Step 0 has no such line: the first hook
+  attaches `--where`'s five lines to the prompt, and if the hook fails, is off or takes over 3 s,
+  Step 0 runs `--where` itself. `evals/stage.py` keeps the stage for a tree that still has the line
+  (a v1.6.0 tree: 26 commands; a 1.7.0 tree: none).
 - There is no offline validate flag. `--validate` uses a $0 cost ceiling, so cases load and no run
   starts.
