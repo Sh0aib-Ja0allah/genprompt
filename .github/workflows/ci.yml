@@ -38,6 +38,14 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tools/tests -v
 
+      # The rest of G6 (tools/g6.py): the eval lint and the case builder. Every OS: Linux-only
+      # failures (BU6-25 on 3207f70) hid while only Windows ran them, by hand.
+      - name: Eval lint
+        run: python -m unittest discover -s evals/lint
+
+      - name: Eval cases match the generator
+        run: python evals/build_cases.py --check
+
       # `claude plugin validate` needs no login or API key (checked locally with an empty
       # CLAUDE_CONFIG_DIR), so it runs here without secrets. Linux only: the manifest check does
       # not depend on the OS, and one npm install per run is enough.
