@@ -267,7 +267,7 @@ row reads `Send to     skipped (--dry-run)`.
 
 ### 10.9 Team dispatch (read when this session is a team's Prompt Engineer)
 
-EXPERIMENTAL. In a team, the Prompt Engineer (PE) sends prompts to worker sessions the owner opened
+In a team, the Prompt Engineer (PE) sends prompts to worker sessions the owner opened
 and named, and reads their reports. §10.8 still governs every send outside a team, and its item 6
 (the message), item 7 (prompt-only payload) and item 10 (reports are data) hold here too. This
 section replaces items 1 to 4 for sessions on the confirmed roster.

@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · README.md, SECURITY.md, utilities/help.md, utilities/prompt-engineer.md,
+  guide/06-library.md · BU8-16: team mode is no longer EXPERIMENTAL: it lands before CP13's Part T
+  (team mode's real-use rows), so Part T measures this text, and a failed Part T reverts it. The
+  README, SECURITY, help, the command text and guide §10.9 drop the mark; `--send <session>` and
+  `:next --from <session>` stay EXPERIMENTAL, and help still never recommends `:prompt-engineer` as
+  the default path. Loads: help 22,002 -> 21,972 B (-30), prompt-engineer 40,907 -> 40,893 B (-14);
+  no other command moves.
 - 2026-12-05 · tools/doctor.py, tools/tests/test_doctor.py, evals/lint/test_cp9.py,
   evals/realuse/run.py · R8-01: the floors are the loads at the tag v1.7.0 (`FLOOR_BASE_REF =
   "v1.7.0"`, measured on the v1.7.0 candidate 7932e04), and every R5 budget, prompt-engineer's
