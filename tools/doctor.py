@@ -418,9 +418,9 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # floor + 2,000 B, rounded up to 500.
 COMMAND_BUDGETS = {
     "approve": 34000, "audit": 35000, "auto": 25500, "cleanup": 35000, "commit": 33500,
-    "design": 35500, "docs": 33000, "doctor": 7500, "fix": 38000, "greenfield": 34000,
-    "help": 23500, "history": 21000, "hotfix": 36000, "investigate": 39500, "kickoff": 33500,
-    "learn": 25500, "next": 35000, "onboard": 35500, "perf": 35000, "plan": 33500,
+    "design": 35500, "docs": 33000, "doctor": 7500, "feedback": 40000, "fix": 38000,
+    "greenfield": 34000, "help": 23500, "history": 21000, "hotfix": 36000, "investigate": 39500,
+    "kickoff": 33500, "learn": 25500, "next": 35000, "onboard": 35500, "perf": 35000, "plan": 33500,
     "profile": 55000, "prompt-engineer": 42000, "redesign": 36000, "release": 35500,
     "resume": 32500, "review": 42500, "roadmap": 37000, "security": 38000, "slice": 37000,
     "test": 36000, "upgrade": 37000,
@@ -767,7 +767,8 @@ MIN_BLOCK_LINES = 5      # counted lines (doctor counts ceil(len/100) per line) 
 TIER_CAPS = {"Delta": 120, "Focused": 200, "Slice": 260, "Program": 350}
 # Keys are whole letters (lists, never a string: "AA" in a string would split into two "A").
 TIER_OF = {**dict.fromkeys(["E", "J"], "Delta"),
-           **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X"], "Focused"),
+           **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X",
+                            "Y"], "Focused"),
            "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T"], "Program")}
 SLICE_MULTI_CAP = 320                                 # D with several checkpoints
 MEASURED_LARGE = 1.2                                  # +20% when self-check row 21 names it

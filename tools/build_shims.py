@@ -268,6 +268,10 @@ ARCHETYPES = [
          "Find the root cause of a bug with unknown cause: repro, trace, path:line (worker prompt)",
          "<symptom: what happens vs expected, and how to trigger it>",
          UNDERSTAND, "unknown-cause bug → root cause, hand-off to :fix", read_only=True),
+    Arch("Y", "feedback", "Y-feedback", "PR feedback",
+         "Answer PR review comments and failing checks: fix, reply or decline each (worker prompt)",
+         "PR #<n> (paste the threads and failing checks, or let the worker read them with gh)",
+         SHIP, "answer a PR's review threads and failing checks"),
 ]
 
 UTILITIES = [
@@ -479,7 +483,8 @@ REPORT_INHERITED = ("J-next",)   # templates whose GENPROMPT-REPORT line comes f
 # IMP-14 (1.6.0): the 13 code-writing templates carry §4.30 WHEN STUCK. Read-only ones (B F H M N P
 # W X) run no code change; E and J inherit the running prompt's; T stops for an approval per action.
 STUCK_BLOCK = "4.30"
-STUCK_LETTERS = frozenset("ACDGIKLOQRSUV")
+# 1.8.0 (R8-04..06): each new archetype joins with its registration, as a whole letter.
+STUCK_LETTERS = frozenset({"A", "C", "D", "G", "I", "K", "L", "O", "Q", "R", "S", "U", "V", "Y"})
 
 # §4.20 is a table of situational blocks; an excerpt carries only the rows its archetype names.
 # Each row's bold name → how an archetype refers to it (case-insensitive, anywhere in its file).

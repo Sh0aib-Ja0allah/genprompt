@@ -140,7 +140,7 @@ class BuildShims(unittest.TestCase):
         gp = (ROOT / "hooks" / "gp_hook.py").read_text(encoding="utf-8")
         self.assertIn(f"HOOK_SENTENCE = {bs.HOOK_SENTENCE!r}", gp)
         cmds = [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]
-        self.assertEqual(len(cmds), 26)
+        self.assertEqual(len(cmds), 27)
         for cmd in cmds:
             step0 = re.search(r"^Step 0:.*$", (ROOT / "commands" / f"{cmd}.md").read_text(
                 encoding="utf-8"), re.M).group(0)
@@ -154,7 +154,7 @@ class BuildShims(unittest.TestCase):
             self.assertNotIn(bs.HOOK_SENTENCE, (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8"), cmd)
 
     def test_run_sh_prefilter_names_exactly_the_where_commands(self):
-        # HC-p (D2): run.sh's generated `case` lists the 26 commands, so an ordinary prompt never
+        # HC-p (D2): run.sh's generated `case` lists the 27 commands, so an ordinary prompt never
         # starts an interpreter; build_shims --check keeps it in step with the tables.
         bs = load_build_shims()
         src = (ROOT / "hooks" / "run.sh").read_text(encoding="utf-8")

@@ -392,6 +392,13 @@ class TwoLetterLabels(unittest.TestCase):
         finally:
             s.CODE_LETTERS = saved
 
+    def test_the_new_archetypes_carry_the_report_line(self):
+        # R8-04..06: each new template inserts the §4.14 report line, so its output is
+        # graded; a J+<new> output carries the new template's line.
+        text = ReportLineTest.out("REPORT: say what you did.")
+        for letters in ("Y", "J+Y"):
+            self.assertNotEqual(s.check_report_line(text, letters=letters), [], letters)
+
 
 class NewCasesTest(unittest.TestCase):
     """IMP-04 (1.5.0): approve, review, audit and next-plain, and their negative controls."""
