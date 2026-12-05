@@ -303,6 +303,30 @@ class ChainRuleTest(unittest.TestCase):
             with self.subTest(c):
                 self.bad(c)
 
+    # A5-1 / A5-2 (1.7.0, Reviewer's re-check of dd8a895): a wrapper word hid the assignment and
+    # export checks, and any word no rule named was safe, so each of these ran what the model wrote.
+    WRAPPED = ("command export GIT_EXTERNAL_DIFF=./x.sh; git diff",
+               "builtin export GIT_EXTERNAL_DIFF=./x.sh; git diff",
+               "nice ./x.sh", "time ./x.sh", "stdbuf -o0 ./x.sh", "command sh -c 'id'",
+               "builtin eval id", "trap './x.sh' EXIT")
+
+    def test_a_wrapper_word_is_never_safe(self):
+        for c in self.WRAPPED:
+            for pre in ("", "LC_ALL=C "):
+                with self.subTest(pre + c):
+                    self.bad(pre + c)
+
+    def test_a_command_word_off_the_list_is_never_safe(self):
+        # A5-2: the list is closed. A word with a slash is a file the model could have written,
+        # and a shell keyword hides the word after it, as a wrapper does.
+        for c in ("./x.sh", ".\\x.sh", "x/y.sh", "C:/genprompt-probe/r/homes/h/tmp/x.sh",
+                  "/bin/ls", "make", "rg x", "if true; then ./x.sh; fi",
+                  "for f in a; do ./x.sh; done", "while true; do ./x.sh; done",
+                  "C:/genprompt-probe/r/gp-cand/tools/archive.py --card p.json"):
+            for pre in ("", "LC_ALL=C "):
+                with self.subTest(pre + c):
+                    self.bad(pre + c)
+
     def test_listed_assignment_names_stay_safe(self):
         for c in ("LC_ALL=C ls", "LANG=C git log -1", "GIT_PAGER=cat git log -1",
                   "TZ=UTC git log -1", "NO_COLOR=1 ls", "LC_ALL=C LANG=C git status", "LC_ALL=C",
