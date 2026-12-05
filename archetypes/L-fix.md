@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Use when** | Drive a list of confirmed defects to closure, each with a repro and acceptance |
+| **Use when** | Drive a list of confirmed defects, or a red build or failing gate, to closure, each with a repro and acceptance |
 | **Not when** | A production incident under time pressure → `:hotfix`. A symptom with an unknown cause → `:investigate` first, because a fix built on a guessed cause fixes the wrong line. Unconfirmed suspicions about a diff → `:review` |
 | **Autonomy** | Code-writing: §4.8 MODE or §4.19 gate |
 | **Baseline delta** | Up: at least one new failing-then-passing test per defect |
@@ -11,6 +11,7 @@
 
 ## Generator: before emitting
 
+- A red build or gate: fix the root cause its output shows, never a skip or a looser threshold.
 - Re-verify each reported defect against the code before it goes in the prompt. Some will
   already be fixed, some misreported. Give each one MECHANISM (`file:line`), CONSEQUENCE, REPRO,
   FIX, ACCEPTANCE and TRAPS.

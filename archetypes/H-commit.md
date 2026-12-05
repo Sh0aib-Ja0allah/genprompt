@@ -45,8 +45,8 @@ this task only.>>
 Scope: <what to include>. Exclude: <what not to include>.
 
 BEFORE COMMITTING
-1. Sync only if `git rev-parse --abbrev-ref @{u}` names an upstream AND the tree is free (lock:
-   <free | OCCUPIED: no sync>): `git fetch`, then `git pull --ff-only`. Otherwise skip the
+1. Sync only if `git rev-parse --abbrev-ref @{u}` names an upstream AND the tree is free (no
+   other session is working in it): `git fetch`, then `git pull --ff-only`. Otherwise skip the
    sync and say why (no upstream, or the tree is occupied).
 2. Inspect `git status --porcelain -uall` and the full diff of staged and unstaged changes.
 3. <Monorepo:> `git status --porcelain -uall -- . ":(exclude)<in-scope path>"` MUST print nothing.

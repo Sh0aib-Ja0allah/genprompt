@@ -24,7 +24,7 @@ it in the TARGET LOCK.
 /genprompt:perf       <symptom or target metric>                      R  measure, then optimise
 /genprompt:upgrade    <package> <from> -> <to>  |  <migration>        S  majors, ORM/data/platform migrations
 /genprompt:hotfix     <symptom, since when, who is affected>          U  triage → mitigate → root cause
-/genprompt:cleanup    <dead code | removal | restore-green | refactor target>  V  no behaviour change
+/genprompt:cleanup    <dead code | removal | CI gate | refactor target>  V  no behaviour change
 ```
 
 ### Understand, decide, document
