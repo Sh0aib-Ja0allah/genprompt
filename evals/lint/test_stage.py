@@ -160,6 +160,90 @@ class Stage(unittest.TestCase):
         src = (ROOT / "evals" / "run.py").read_text(encoding="utf-8")
         self.assertIn("stage.stage(PLUGIN", src)
 
+    # The Reviewer's notes on b233016 (GO with notes): M-1, L-1, L-2, L-3.
+
+    def mini(self, d: str, files: dict[str, str], shims: str | None = None) -> Path:
+        """A committed plugin repo: this tree's build_shims (or `shims`) plus `files`."""
+        repo = Path(d) / "repo"
+        (repo / "tools").mkdir(parents=True)
+        if shims is None:
+            shutil.copy2(ROOT / "tools" / "build_shims.py", repo / "tools" / "build_shims.py")
+        else:
+            (repo / "tools" / "build_shims.py").write_text(shims, encoding="utf-8")
+        for rel, text in files.items():
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_bytes(text.encode("utf-8"))
+        git(repo, "init", "-q")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "fixture")
+        return repo
+
+    def test_m1_no_bang_span_reaches_plugin_eval(self):
+        # M-1: the exact token is stripped; any other `!`...`` span (a near-miss of the token, or
+        # another command) would still run in plugin eval, so the stage refuses it
+        near = self.token[:-1] + " --v`"
+        for body in (f"see {near} here\n", "state: !`git status`\n"):
+            with self.subTest(body=body), \
+                    tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+                text = f"---\ndescription: x\n---\n{self.token}\n{body}"
+                repo = self.mini(d, {"commands/x.md": text})
+                with self.assertRaisesRegex(stage.StageError, r"\(d\)"):
+                    stage.stage(repo, Path(d) / "plugin")
+
+    def test_m1_a_nested_command_file_is_stripped_too(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            repo = self.mini(d, {"commands/a.md": f"a {self.token} b\n",
+                                 "commands/sub/c.md": f"c {self.token} d\n"})
+            out, n = stage.stage(repo, Path(d) / "plugin")
+            self.assertEqual(n, 2)
+            nested = (out / "commands" / "sub" / "c.md").read_text(encoding="utf-8")
+            self.assertEqual(nested, "c  d\n")
+
+    def test_l1_the_token_is_read_without_running_build_shims(self):
+        # L-1: build_shims is read (ast), never executed; a statement that would run stays unrun
+        src = (ROOT / "tools" / "build_shims.py").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            repo = self.mini(d, {}, shims=src + '\nraise SystemExit("build_shims was executed")\n')
+            self.assertEqual(stage.where_token(repo), self.token)
+
+    def test_l1_stage_works_in_a_fresh_process(self):
+        # L-1: run alone, with bytecode writing on, stage() must not add a tools/__pycache__ to the
+        # staged copy (the old exec did, and set the process-global dont_write_bytecode)
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import stage; "
+                "from pathlib import Path; "
+                "out, n = stage.stage(Path(sys.argv[2]), Path(sys.argv[3])); "
+                "print(n, sys.dont_write_bytecode)")
+        env = {k: v for k, v in __import__("os").environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            r = subprocess.run([sys.executable, "-c", code, str(HERE.parent), str(self.repo),
+                                str(Path(d) / "plugin")], capture_output=True, text=True, env=env,
+                               cwd=d)
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            self.assertEqual(r.stdout.split(), [str(len(self.with_token)), "False"])
+            self.assertFalse((Path(d) / "plugin" / "tools" / "__pycache__").exists())
+
+    def test_l2_the_token_has_its_shape(self):
+        # L-2: an empty or reshaped WHERE_CALL would leave the stage deleting nothing, or the
+        # wrong text
+        base = 'PLUGIN_ROOT = "${CLAUDE_PLUGIN_ROOT}"\nLAUNCHER = f\'sh "{PLUGIN_ROOT}/tools/x"\'\n'
+        for where in ('WHERE_CALL = ""\n', 'WHERE_CALL = f"`{LAUNCHER} --list`"\n',
+                      'WHERE_CALL = f"{LAUNCHER} --where"\n'):
+            with self.subTest(where=where), \
+                    tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+                repo = self.mini(d, {"commands/x.md": "x\n"}, shims=base + where)
+                with self.assertRaisesRegex(stage.StageError, "shape"):
+                    stage.stage(repo, Path(d) / "plugin")
+
+    def test_l3_an_archive_that_is_not_head_is_refused(self):
+        # L-3: export-ignore drops files from git archive, export-subst rewrites them
+        for attr in ("README.md export-ignore\n", "README.md export-subst\n"):
+            with self.subTest(attr=attr), \
+                    tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+                repo = self.mini(d, {".gitattributes": attr, "README.md": "$Format:%H$\n",
+                                     "commands/x.md": f"x {self.token}\n"})
+                with self.assertRaisesRegex(stage.StageError, "export"):
+                    stage.stage(repo, Path(d) / "plugin")
+
 
 if __name__ == "__main__":
     unittest.main()
