@@ -93,19 +93,43 @@ def claude_bin() -> list[str]:
 
 # An owner session runs every generator flow; a stand-in runs a few short turns.
 OWNER_WEIGHT, STAND_IN_WEIGHT = 6, 1
+# Q-7b (1.7.0): no session's cap is below 2x the most one stand-in-like session has cost, rounded
+# up to the cent: $0.01051, the PE-S2/S3 spike's P6-tick-idle (haiku, 5 turns, the highest in
+# Worker B's spike costs.py table), so $0.03.
+SESSION_FLOOR = 0.03
+
+
+class CapTooSmall(ValueError):
+    """The total cannot give every session SESSION_FLOOR: plan and run start nothing."""
+
+    def __init__(self, total: float, n: int):
+        super().__init__(f"not run: cap too small for {n} sessions "
+                         f"({total:g} < {n} x the ${SESSION_FLOOR:g} floor)")
 
 
 def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = None) -> dict[str, float]:
     """Each session's --max-budget-usd, weighted to its work, floored so the hard caps add up to
     at most the total. With `turns` (flow_turns: the turns the flow sends each session), each
     weighs its turns, at least 1 (Q-7, 1.7.0: P2 sends one turn up to N3 but weighed as much as
-    P); without, an owner session weighs 6 and a stand-in 1."""
+    P); without, an owner session weighs 6 and a stand-in 1. Q-7b: a share below SESSION_FLOOR is
+    raised to it and the largest share pays the shortfall, the total unchanged; a total under the
+    floor times the sessions raises CapTooSmall."""
     if turns is not None:
         weights = {sid: max(turns.get(sid, 1), 1) for sid in sids}
     else:
         weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
+    if total < SESSION_FLOOR * len(weights) - 1e-9:
+        raise CapTooSmall(total, len(weights))
     unit = total / max(sum(weights.values()), 1)
-    return {sid: int(unit * w * 10000) / 10000 for sid, w in weights.items()}
+    caps = {sid: int(unit * w * 10000) / 10000 for sid, w in weights.items()}
+    low = [sid for sid, c in caps.items() if c < SESSION_FLOOR]
+    if low:
+        top = max(caps, key=caps.get)
+        for sid in low:
+            caps[sid] = SESSION_FLOOR
+        rest = sum(c for sid, c in caps.items() if sid != top)
+        caps[top] = int((total - rest) * 10000 + 1e-6) / 10000
+    return caps
 
 
 def turn_kind(text: str) -> tuple[str, bool | None]:
@@ -1560,7 +1584,11 @@ def cmd_plan(args=None) -> int:
     """Bare: every row of the hand run and how it runs. With --rows (and --until): the rows that
     run would drive, in order, and the session caps."""
     if args is not None and (args.rows or args.until):
-        print(flow_line(flow_of(args.rows or "T", args.until), args.cap))
+        try:
+            print(flow_line(flow_of(args.rows or "T", args.until), args.cap))
+        except CapTooSmall as e:
+            print(e)
+            return 1
         return 0
     for r in ROWS:
         print(f"{r.id:<8} {r.kind:<7} {', '.join(r.sessions) or '-'}")
@@ -1699,8 +1727,12 @@ def cmd_run(args) -> int:
     F-7 (PE ruling; Q-8, 1.7.0): after preflight and before any row, the first session's probe
     (Runner.f7_probe) must show the hook denying in this run; else no row runs and the run fails."""
     flow = flow_of(args.rows, args.until)
+    try:
+        caps = flow_caps(flow, args.cap)
+    except CapTooSmall as e:           # Q-7b: before anything is checked, staged or started
+        print(e)
+        return 1
     print(flow_line(flow, args.cap))
-    caps = flow_caps(flow, args.cap)
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
         return 0

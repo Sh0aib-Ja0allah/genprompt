@@ -2059,6 +2059,44 @@ class Plan(unittest.TestCase):
         self.assertLess(caps["P2"], 6 * caps["WA"], caps)
         self.assertLessEqual(round(sum(caps.values()), 6), 1.70)
 
+    def test_q7b_each_session_gets_the_floor_and_the_largest_pays_for_it(self):
+        # Q-7b (1.7.0): weighed by turns, a one-turn stand-in could get less than one session has
+        # been seen to cost; 2 x the spike's highest ($0.01051), rounded up to the cent
+        floor = 0.03
+        sids = ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"]
+        turns = {"P": 23, "WA": 3}
+        w = {s: max(turns.get(s, 1), 1) for s in sids}
+        weighed = {s: 0.50 / sum(w.values()) * w[s] for s in sids}
+        self.assertLess(min(weighed.values()), floor)          # the case the floor is for
+        caps = teamrun.session_caps(0.50, sids, turns)
+        self.assertEqual(set(caps), set(sids))
+        for s, c in caps.items():
+            with self.subTest(sid=s):
+                self.assertGreaterEqual(c, floor)
+        self.assertLessEqual(round(sum(caps.values()), 6), 0.50)
+        self.assertEqual(caps["WA"], int(weighed["WA"] * 10000) / 10000)   # above the floor: as it was
+        self.assertAlmostEqual(caps["P"], 0.50 - 6 * floor - caps["WA"], places=4)   # the largest pays
+        self.assertEqual(max(caps, key=caps.get), "P")
+        self.assertAlmostEqual(teamrun.session_caps(1.0, sids, turns)["P"], 23 / sum(w.values()), places=3)
+
+    def test_q7b_a_total_too_small_for_the_floors_starts_nothing(self):
+        n = len(teamrun.flow_sessions(teamrun.flow_of("T", None)))
+        with self.assertRaises(ValueError):
+            teamrun.session_caps(0.03 * 8 - 0.01, ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"])
+        self.assertEqual(len(teamrun.session_caps(0.24, ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"])), 8)
+        for argv in (["plan", "--rows", "T", "--cap", "0.30"],
+                     ["run", "--cand", "x", "--rows", "T", "--cap", "0.30", "--yes-spend"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                rc = teamrun.main(argv)
+            self.assertEqual(rc, 1, out.getvalue())
+            self.assertIn(f"not run: cap too small for {n} sessions", out.getvalue())
+            self.assertNotIn("--max-budget-usd", out.getvalue())
+
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
