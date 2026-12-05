@@ -507,3 +507,45 @@ still red after two different fixes → leave it uncommitted, stop, report both 
 skip or weaken a test, loosen a gate, or stash or reset another session's files. Ask
 <here | "<team> : Prompt Engineer", never the owner>.
 ```
+
+### 4.31 Series unit (a J whose next unit repeats the running unit's kind)
+
+Read only when the series test below holds; no excerpt carries this block. A run of same-kind
+units (`next` after `next`, fix after fix, slice after slice) gets a delta that inherits one full
+prompt, the series root, instead of a new full prompt each time.
+
+**The test, all five:**
+1. The report's `Prompt` walks (by `follows`) to a chain whose last two or more units carry the
+   same dominant letter (`X`, or `J+X`), and the next unit has that letter too.
+2. The next unit's work is named already: the root's backlog, the report's "remaining" list, or the
+   user's words. Nothing in it is a new decision.
+3. Gates, contract, stop-list and mode are the root's, unchanged. A changed gate is a full prompt.
+4. The root is still open: no closeout after it, and the unit before this one landed (`landed: yes`
+   on its commits).
+5. No unit of the run failed twice (§10.9 failure policy): a repeat failure is `:investigate`, not a
+   series.
+
+If one fails, write the full prompt of the emitted archetype, and name the failed point in the lock.
+
+**The form** (the label stays honest: `J+X`; the header's `follows` is the report's prompt):
+
+```text
+Series <n> of <run name>. Root: <root archive file>. Repo: <abs path> (branch <branch>), as in the root.
+Everything else in the root stands: anchor, contract, gates, stop-list, mode, team block, report address.
+[INSERT §4.4 Situation: the last unit's SHAs and numbers, labelled]
+NOW: <unit id>: <what it closes>.
+<the emitted archetype's unit body only: its defects, outcomes or build list, each with file:line and
+ how it is accepted>
+OUT OF SCOPE: <the run's later units, by id, "because they are units n+1…">.
+GATES (the root's, verbatim): <labelled gate lines>. Baseline <n> → expected <n+k>.
+[INSERT §4.14 DEFINITION OF DONE for this unit + report header line: GENPROMPT-REPORT · Repo · Branch ·
+ HEAD · Prompt · Gates · Status]
+<terminal imperative>
+```
+
+**Offer `:roadmap` instead** when the run has three or more units left and they sit in one backlog
+doc: in chat, after the lock, one line: "This is unit <n> of <m> in `<doc>`; `/genprompt:roadmap
+<doc>` would drive the rest in one prompt." Emit the series unit anyway; the user picks.
+
+A series unit is still a full archive file with its own 23-row self-check: rows 4 to 6 and 11 to
+13 are `PASS (inherited from <root>)` only where the root carries them verbatim.
