@@ -14,9 +14,10 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   planned prompt; it cannot approve anything. Its hooks run in every session and exit at once
   outside a team, except on a typed command whose Step 0 starts with `--where`: then one Python
   start attaches `--where`'s lines (paths in your genprompt home and one word about
-  `~/.claude/CLAUDE.md`, nothing from your repos) to that prompt and writes nothing. While its
-  check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and a block in
-  `.git/info/exclude` in the working folder; the block stays.
+  `~/.claude/CLAUDE.md`, nothing from your repos) to that prompt and writes nothing; another
+  plugin's command with the same name (such as `/other:fix`) starts Python once and gets nothing
+  attached. While its check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and a
+  block in `.git/info/exclude` in the working folder; the block stays.
 - The send guard's limit: it catches mistakes and wrong sends. It does not stop a session that sets
   out to get around it, because in bypass permission mode a session can change files and settings
   on your machine, the hooks' own included. Two switches turn the hooks off, for you to use:
