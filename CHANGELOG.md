@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+Known issue (1.7.0): Outside bypass, the turn that answers a `Send to …? (yes/no)` question asks
+permission for the archive and parts-file calls (interactive) or is denied (claude -p). The full
+fix is backlog for 1.8.0.
+
 - 2026-12-05 · evals/realuse/run.py · The probe passes `--include-hook-events` and masks every
   string of a hook_started/hook_response row to `<REALHOME>` before the trace is written, so the
   privacy grep needs no exemption; step0.py prints `preload=hook|none` per run; `preload-turns`
