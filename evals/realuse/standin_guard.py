@@ -48,7 +48,7 @@ stand-in row works in another repo.
               PATTERN [REV] [-- PATH...]
   git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git remote -v; git
               rev-list --count REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD; git
-              config --get KEY; git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
+              config --get KEY (never user.*); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
   git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE"
   npm         npm test; npm run lint; npm start; npm start -- ARG... (no quotes)
   files       ls [-FLAGS] [PATH]...; head|tail [-n N|-N] PATH...; wc [-l|-w|-c|-m] PATH...;
@@ -355,8 +355,11 @@ GIT_VERBS = {
         "rev-list": lambda a: len(a) == 2 and a[0].text == "--count" and (_rev(a[1]) or _range(a[1])),
         "symbolic-ref": lambda a: [t.text for t in a] in (["refs/remotes/origin/HEAD"],
                                                           ["--short", "refs/remotes/origin/HEAD"]),
+        # L-1: never a user.* key: that is the owner's name and email from the global config, and
+        # no row reads it (git section names are case-blind)
         "config": lambda a: len(a) == 2 and a[0].text == "--get"
-        and bool(re.fullmatch(r"[A-Za-z0-9.-]+", a[1].text)) and a[1].quote is None,
+        and bool(re.fullmatch(r"[A-Za-z0-9.-]+", a[1].text)) and a[1].quote is None
+        and not a[1].text.lower().startswith("user."),
         "cat-file": lambda a: len(a) == 2 and a[0].text == "-p" and _rev(a[1]),
         "shortlog": lambda a: _flags(a, {"-sn", "-s", "-n"}, _rev),
     },

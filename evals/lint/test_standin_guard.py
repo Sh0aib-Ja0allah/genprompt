@@ -868,7 +868,7 @@ def documented(work: Path) -> dict[str, list[str]]:
                      "git show HEAD --stat", "git show HEAD:src/cli.js", "git ls-files", "git grep -n TOTAL",
                      "git grep -n 'a total' HEAD", "git branch", "git branch -vv"],
         "git_survey": ["git worktree list", "git stash list", "git remote -v", "git rev-list --count HEAD",
-                       "git symbolic-ref --short refs/remotes/origin/HEAD", "git config --get user.name",
+                       "git symbolic-ref --short refs/remotes/origin/HEAD", "git config --get remote.origin.url",
                        "git cat-file -p HEAD", "git shortlog -sn"],
         "git_write": ["git add src/cli.js", "git add src/cli.js test/cli.test.js", "git add -- docs/PLAN.md",
                       'git commit -m "fix: the total"', "git commit -m 'feat(csv): export; keep (cents) | ok'",
@@ -973,6 +973,19 @@ class GuardShapes(unittest.TestCase):
             for sid in list(run.TEAM_SESSIONS) + [None]:
                 with self.subTest(want="deny", tool="PowerShell", sid=sid, cmd=cmd):
                     self.assertIsNotNone(self.v("PowerShell", cmd, sid))
+
+    def test_l1_git_config_never_reads_a_user_key_in_a_survey_session(self):
+        # L-1 (1.7.0): user.* comes from the owner's global config (a name and an email); no row
+        # reads it. Section names are case-blind in git, so User.Email is the same key.
+        survey = [sid for sid in run.TEAM_SESSIONS if "git_survey" in session_families(sid)]
+        self.assertTrue(survey)
+        for sid in survey:
+            for key in ("user.email", "user.name", "User.Email", "USER.NAME", "user.signingkey"):
+                with self.subTest(want="deny", sid=sid, key=key):
+                    self.assertIsNotNone(self.v("Bash", f"git config --get {key}", sid))
+            for key in ("remote.origin.url", "core.autocrlf", "init.defaultBranch", "username.x"):
+                with self.subTest(want="allow", sid=sid, key=key):
+                    self.assertIsNone(self.v("Bash", f"git config --get {key}", sid))
 
     def test_f10_5b_a_drive_or_single_backslash_path_token_is_outside_on_every_platform(self):
         # Worker A's 1.6.0 rule (WIN_ROOT_RE in _outside) under the shapes: a path token that is a
