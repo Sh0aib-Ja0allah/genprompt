@@ -536,21 +536,6 @@ def card_stamps(repo: str, files: list[str]) -> list[str]:
     return out
 
 
-def card_root_problem(path: str) -> str | None:
-    """M-1 (1.7.0): a path inside a git work tree that is not its root would take its stamps from
-    that repo, so the card would look fresh while describing another folder: refused. A folder in
-    no work tree, or with no git at all, keeps its unverified stamps (derive.md step 7)."""
-    if not Path(path).is_dir():
-        return None
-    top = (_git(path, "rev-parse", "--show-toplevel") or "").strip()
-    if not top:
-        return None
-    if os.path.normcase(str(Path(top).resolve())) != os.path.normcase(str(Path(path).resolve())):
-        return ("card: path is inside a git work tree but is not its root, so its stamps would come "
-                "from that repo; name the repo's root folder")
-    return None
-
-
 def card_problems(c) -> list[str]:
     """Why a card section cannot be written (nothing is written then)."""
     if not isinstance(c, dict):
@@ -613,8 +598,6 @@ def write_card(p: dict, dry: bool) -> int:
     """--card: write (or, dry, only show) the profile card; print the lock's card-state line last."""
     c = p.get("card")
     problems = card_problems(c)
-    if not problems:
-        problems = [m for m in (card_root_problem(c["path"]),) if m]
     for msg in problems:
         say(f"FAIL  card  {msg}")
     if problems:

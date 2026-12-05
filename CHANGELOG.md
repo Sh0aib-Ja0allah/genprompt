@@ -11,11 +11,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   its own copy of the note; tools/tests/test_launcher.py compares it with archive.py's WHERE_NOTE.
 - 2026-12-05 · tools/archive.py · `--card` refuses (exit 2, `CARD NOT WRITTEN`) a card `path`
   that is a UNC or device path (`//`, `\\`, `\\?\`, `\\.\`), by its spelling alone and before any
-  file or git call, because even the folder check would reach the network; and a path inside a git
-  work tree that is not its root, whose stamps would come from the parent repo and make the card
-  look fresh. A folder in no work tree, or with no git, is still written with `unverified` stamps
-  (derive step 7). The path came from model-written parts and reached `git -C` unchecked (the
-  Reviewer's M-1).
+  file or git call, because even the folder check would reach the network. A monorepo sub-root with
+  its own manifest inside a work tree is still written, stamped from its own files
+  (guide/01-target-profile.md: "Resolve to the nearest manifest", "one profile per root"), and a
+  folder in no work tree, or with no git, still gets `unverified` stamps (derive step 7). The path
+  came from model-written parts and reached `git -C` unchecked (the Reviewer's M-1).
 - 2026-12-05 · evals/stage.py, evals/run.py · Plugin eval runs on a staged copy without the Step-0
   injection token (HC-e): the token is build_shims' own WHERE_CALL, read with ast and never run,
   and the stage refuses a copy where a `!` span is left or any other line changed. Eval only; no
