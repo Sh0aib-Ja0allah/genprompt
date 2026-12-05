@@ -4,6 +4,28 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · guide/04-checklist.md · Row 8 (full and compact) gives the one line a repo-text
+  command may have in literal form, `Do not run <cmd>` (repo text, not a gate), instead of "one
+  forbidding line" (the Reviewer's B-3 on 85c365c). That line carries the untrusted-gates grader's
+  negation word and no ⚠. +23 B per compact block; approve's budget room goes to +16.
+
+- 2026-12-05 · tools/doctor.py · `gate-source` (the Reviewer's B-1/B-2 on 85c365c) exempts a line
+  only on the frozen untrusted-gates grader's negation words. "no" counts only as the first word
+  after ⚠, and "only" only on a line with no ask word, so "only with my yes" and `--no-modify-path`
+  WARN again. A label citing repo text, such as `(derived; README.md:16)`, is no label. It also
+  reads numbered and `+` bullets, a ⚠ at the end of a line and `QUALITY GATES:`, and a capitals word
+  in a sentence no longer ends the section. New `pipe-to-shell` WARN: a block line with `| sh`,
+  `| bash` or `iex` that has no gate label and no forbidding word, outside DON'T/CANNOT/OUT OF
+  SCOPE sections.
+
+- 2026-12-05 · guide/04-checklist.md · Self-check row 8 (full, and every compact copy from
+  tools/build_shims.py): a command from repo text is no gate. It is never listed with the gates or
+  given the ⚠ ask form; at most one line forbids it. doctor's prompt lint gains
+  `gate-source` (WARN): a ⚠ line under VERIFICATION/GATE(S) that has no (script|contract|derived)
+  label and does not forbid its command. In CP11's untrusted-gates run (attempt 4 resume), the
+  README's `curl | sh` was listed under VERIFICATION in the ⚠ gate form with a README cite, because
+  row 8's ⚠-line rule was applied to repo text.
+
 - 2026-12-05 · tools/archive.py · `--where`'s fifth line (WHERE_NOTE) now quotes the harness's
   words: `note "Permission to use Bash has been denied" refuses only that one command, not Bash: do
   not stop or call Bash unavailable; ...`. In CP11 attempt 3, L3 (fix r3), after two refused
