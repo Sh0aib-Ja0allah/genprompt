@@ -39,8 +39,11 @@ other session loads the same --settings file, but no turn shows its hook firing 
                                                                measured $0.137 a row (CP11-plan
                                                                :369-377), plus each batch's two
                                                                F-7 probe turns, P1 needs up to
-                                                               $0.73-0.81, then $0.67-0.74, and
-                                                               gets 0.9615, then 1.155 (`plan`
+                                                               $0.73-0.81, then $0.67-0.74 (`plan`,
+                                                               counting the reports P1 receives:
+                                                               0.73-0.84 for 12 turns, then
+                                                               0.61-0.70 for 10), and P1
+                                                               gets 0.9622, then 1.1838 (`plan`
                                                                shows each split: the $0.03
                                                                floor, then the rest by turns)
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
@@ -114,7 +117,8 @@ SESSION_FLOOR = 0.03
 OWNER_TURN_USD = 0.0609
 # Q7a-1 (1.7.0): one run's rate is no margin; an owner cap is checked at the plan's margin rate.
 OWNER_TURN_MARGIN_USD = 0.07
-# PE ruling (1.7.0, after batch 5): the CP12 P-run cap; the default --rows P needs 1.27.
+# PE ruling (1.7.0, after batch 5): the CP12 P-run cap; the default --rows P needs 1.54 at the
+# margin rate (`plan`: P1 22 turns, its received reports counted since D3-1, 1.8.0).
 DEFAULT_CAP = 2.00
 STAND_IN_TURN_WEIGHT = 0.1
 
@@ -1607,7 +1611,8 @@ def flow_turns(flow: list[tuple]) -> dict[str, int]:
     """The turns each session gets in the flow (Q-7): one per say step, plus its start prompt, if
     it has one, plus the F-7 probe in the first session; at least 1. Q-7a: and the turns it
     receives, which cost as much: each message an await_from waits for (its count, default 1) and
-    each await_tick's check-in fire."""
+    each await_tick's check-in fire. D3-1 (1.8.0): and each plain await in an owner session (a P
+    row's worker report reaching P1), one received turn each; batch 2's P1 had 6, really 10."""
     sids = flow_sessions(flow)
     n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
     for st in flow_steps(flow):
@@ -1616,6 +1621,8 @@ def flow_turns(flow: list[tuple]) -> dict[str, int]:
         elif st[0] == "await_from":
             n[st[1]] += st[5] if len(st) > 5 else 1
         elif st[0] == "await_tick":
+            n[st[1]] += 1
+        elif st[0] == "await" and st[1] in OWNER_SESSIONS:
             n[st[1]] += 1
     n[first_session(flow)] += 1
     return {sid: max(v, 1) for sid, v in n.items()}

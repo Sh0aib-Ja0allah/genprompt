@@ -2084,7 +2084,7 @@ class Plan(unittest.TestCase):
                 mock.patch.object(subprocess, "run", side_effect=no), \
                 mock.patch.object(run, "team_stage", side_effect=no), \
                 contextlib.redirect_stdout(out):
-            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00"])   # Q-7a: P1 16 turns
+            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00"])   # Q-7a: P1 22 turns (D3-1)
         self.assertEqual(rc, 0)
         self.assertIn("dry:", out.getvalue())
 
@@ -2142,7 +2142,7 @@ class Plan(unittest.TestCase):
                 mock.patch.object(run, "team_stage", side_effect=no), \
                 mock.patch.object(subprocess, "Popen", side_effect=no), \
                 contextlib.redirect_stdout(out):
-            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00", "--yes-spend"])   # Q-7a: P1 16 turns
+            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00", "--yes-spend"])   # Q-7a: P1 22 turns (D3-1)
         self.assertEqual(rc, 1)
         self.assertIn(f"refused: a live {teamrun.TEAM} session outside this run", out.getvalue())
 
@@ -2268,6 +2268,22 @@ class Plan(unittest.TestCase):
             self.assertIn(f"not run: cap too small for {n} sessions", out.getvalue())
             self.assertNotIn("--max-budget-usd", out.getvalue())
 
+    def test_d3_1_an_owner_await_is_a_received_turn(self):
+        # D3-1 (1.8.0): a P row's plain ("await", "P1", secs) waits for the worker's report to reach
+        # P1, a turn that costs as much as a typed one; flow_turns skipped it, so batch 2's needs
+        # line said 6 turns where P1 takes 10. A stand-in's await (W0, X) stays uncounted.
+        b1 = teamrun.flow_of("P-D1a,P-D1,P-D2i,P-D2iii")
+        b2 = teamrun.flow_of("P-D4,P-D5,P-D6a,P-D6b")
+        awaits = [sum(st[0] == "await" and st[1] == "P1" for st in teamrun.flow_steps(f)) for f in (b1, b2)]
+        self.assertEqual(awaits, [1, 4])
+        self.assertEqual(teamrun.flow_turns(b1)["P1"], 11 + 1)
+        self.assertEqual(teamrun.flow_turns(b2)["P1"], 6 + 4)
+        # P-D4 alone: P1 has 2 says and 1 await; X only its F-7 probe (no start prompt), not its await
+        self.assertEqual(teamrun.flow_turns(teamrun.flow_of("P-D4")), {"P1": 2 + 1, "X": 1})
+        for flow, cap in ((b1, 1.00), (b2, 1.35)):
+            caps, turns = teamrun.flow_caps(flow, cap), teamrun.flow_turns(flow)
+            self.assertGreaterEqual(caps["P1"], turns["P1"] * teamrun.OWNER_TURN_MARGIN_USD + 0.04)
+
     def test_q7a_received_turns_count_and_an_owner_cap_covers_its_turns(self):
         # Q-7a (1.7.0): await_from / await_tick turns reach a session too (whole T: P 4 reports,
         # 2 from WF, 1 tick; WA 2 messages); an owner turn costs $0.0609 (CP11-plan, run 1)
@@ -2341,7 +2357,8 @@ class Plan(unittest.TestCase):
 
     def test_the_default_cap_runs_the_default_rows(self):
         # PE ruling after batch 5: --cap 1.00 by default refused the default --rows P (P1 needs
-        # $1.12 for 16 turns at the margin rate); the default is 2.00, the CP12 P-run cap.
+        # $1.12 for 16 turns at the margin rate, $1.54 for 22 since D3-1); the default is 2.00,
+        # the CP12 P-run cap.
         for argv in (["plan", "--rows", "P"], ["run", "--cand", "x"]):
             out = io.StringIO()
             with self.subTest(argv=argv[0]), \
