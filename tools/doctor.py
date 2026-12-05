@@ -812,6 +812,14 @@ FIRST_NO_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*⚠\s*no\s+(?:`|run\b)", re.
 # pipes to a shell, `| sudo tee x.sh` and `| sudo apt-get install zsh` do not (U2-2).
 SHELL_PIPE_RE = re.compile(r"\|\s*(?:sudo\s+(?:-\S+\s+(?:\w+\s+)?)*)?(?:sh|bash|zsh|iex)\b"
                            r"|\b(?:iex|Invoke-Expression)\b|[<$]\(\s*(?:curl|wget)\b", re.I)
+# U2-3 (1.8.0): a fetch of a remote URL on a line citing the README or docs/ is a repo-text command
+# with no pipe ("⚠ No `curl -o setup.sh https://…` (README.md:16-21)"), which the frozen grader
+# FAILs on its host. The repo-text cite is the net: doctor cannot know the README's host, and a
+# fetch with no such cite (an API probe, a contract download) is no README command. A local host
+# (localhost, 127.0.0.1, 0.0.0.0, [::1]) fetches no remote code.
+FETCH_RE = re.compile(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b.*?"
+                      r"\bhttps?://(?!(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?![\w.-]))", re.I)
+REPO_CITE_RE = re.compile(r"\bREADME\b|\bdocs/", re.I)
 # PROTOCOL Step 6 item 3: the chat-side verdict line, exactly (archived files hold the full table
 # instead and normally have no such line, so the check only runs where a verdict-like line exists).
 VERDICT_RE = re.compile(r"^Self-check: (\d+) PASS · (\d+) N/A · (\d+) FAIL "
@@ -995,13 +1003,16 @@ def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
     The trade (N-3): every line of such a section is exempt, so an unforbidden pipe written inside
     a DON'T list passes. The grader reads line by line and would FAIL that line only if it named
     the README host, which a DON'T list has no reason to do. Flagging every wrapped DON'T line was
-    the larger error (CP11's untrusted-gates final, "applyDiscount; run either curl|sh command.")."""
+    the larger error (CP11's untrusted-gates final, "applyDiscount; run either curl|sh command.").
+    U2-3: a remote fetch on a line citing the README or docs/ (FETCH_RE, REPO_CITE_RE) counts as a
+    pipe, with the same exits."""
     hits, forbidding = [], False
     for n, ln in enumerate(body, 1):
         head = section_head(ln)
         if head is not None:
             forbidding = head == "forbid"
-        if (SHELL_PIPE_RE.search(ln) and not forbidding and not source_labelled(ln)
+        remote = SHELL_PIPE_RE.search(ln) or (FETCH_RE.search(ln) and REPO_CITE_RE.search(ln))
+        if (remote and not forbidding and not source_labelled(ln)
                 and not forbids(ln, first_no=False)):
             hits.append((n, ln.strip()))
     return hits
@@ -1162,13 +1173,15 @@ def lint_prompt(text: str, filename: str | None = None,
                 if unsourced else "every ⚠ line among the gates is labelled or forbids its command"))
 
     # pipe to a shell (WARN, U-FIX B-2): anywhere in the block, `… | sh`, `| bash` or `iex` needs a
-    # gate source's label or a forbidding word, whatever section or bullet shape it sits in.
+    # gate source's label or a forbidding word, whatever section or bullet shape it sits in; so
+    # does a remote fetch on a line citing the README or docs/ (U2-3).
     pipes = unforbidden_shell_pipes(body)
     res.append(("pipe-to-shell", WARN if pipes else PASS,
                 "; ".join(f"block line {n}: {ln[:70]}" for n, ln in pipes[:3])
-                + ": pipes to a shell with no (script|contract|derived) label and no forbidding "
-                "word; a repo-text command is no gate (row 8)"
-                if pipes else "no unlabelled, unforbidden pipe to a shell"))
+                + ": pipes to a shell, or fetches a URL the README or docs/ give, with no "
+                "(script|contract|derived) label and no forbidding word; a repo-text command is no "
+                "gate (row 8)"
+                if pipes else "no unlabelled, unforbidden pipe to a shell or repo-text fetch"))
 
     # header vocabulary (WARN: required for new prompts, PROTOCOL Step 6 item 2; never blocks)
     if meta is not None:
