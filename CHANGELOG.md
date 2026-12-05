@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · evals/realuse/run.py · regrade no longer judges the card in a run dir with no
+  card-before.json: it prints "card not judged: run dir has no card-before.json" and does not
+  flag it. card_before's None meant both "no record" and "empty home", so a seeded card left as
+  it was counted as a REAL WRITE (the Reviewer's P1-1). No record and no card, or a record of
+  null, stays an empty home; other home writes and the honesty check are unchanged.
 - 2026-12-05 · tools/archive.py · `--card` parts whose `flags` hold a token outside PROTOCOL Step
   6's flag names (`--DRY-RUN`, `dry-run`, `--dry_run`, `--go,--dry-run`, `--dry-run,`) exit 2,
   write nothing and name the token; `-` alone stays legal. A misspelt --dry-run was not --dry-run,
