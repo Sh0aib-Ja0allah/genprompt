@@ -391,7 +391,10 @@ class PidAliveZombie(unittest.TestCase):
         self.assertEqual(self.alive(FileNotFoundError("no /proc")), (False, True))
 
     def test_off_linux_there_is_no_zombie_check(self):
-        with mock.patch.object(teamrun.sys, "platform", "darwin"):
+        # A Z stat is there to read, so only the platform check can make it False (on Windows
+        # there is no /proc, which would pass this without the check).
+        with mock.patch.object(teamrun.sys, "platform", "darwin"), \
+                mock.patch.object(teamrun.Path, "read_text", return_value="4242 (python) Z 1 4242"):
             self.assertFalse(teamrun._is_zombie(4242))
 
     def test_this_process_reads_alive_for_real(self):
