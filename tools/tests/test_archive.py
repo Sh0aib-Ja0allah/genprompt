@@ -990,7 +990,8 @@ class CardByTool(unittest.TestCase):
             calls.append(f"is_dir {path_self}")
             return False
 
-        for unc in ("//h/s", "\\\\h\\s", "\\\\?\\C:\\x", "\\\\.\\x"):
+        # D-M1b: the NT object prefix \??\ (\??\UNC\host\share, \??\C:\x) is opened by Win32 too.
+        for unc in ("//h/s", "\\\\h\\s", "\\\\?\\C:\\x", "\\\\.\\x", "\\??\\UNC\\h\\s", "\\??\\C:\\x"):
             for dry in (False, True):
                 with self.subTest(path=unc, dry=dry):
                     calls.clear()
