@@ -32,8 +32,13 @@ The F-7 probe (Runner.f7_probe) proves the hook denies in the flow's FIRST sessi
 other session loads the same --settings file, but no turn shows its hook firing (F7-2).
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
-    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.20 --yes-spend
-                                                               paid: haiku sessions, capped
+    python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
+        --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.15             paid: haiku sessions, capped;
+    python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
+        --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.15                Part P in two batches: P1 needs
+                                                               about $0.62-0.67 a batch at the
+                                                               measured $0.137 a row (CP11-plan
+                                                               :369-377)
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
 from __future__ import annotations
