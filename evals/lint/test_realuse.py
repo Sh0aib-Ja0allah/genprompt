@@ -276,10 +276,39 @@ class ChainRuleTest(unittest.TestCase):
         # the assignment's value is a path like any argument (the trap)
         self.bad("X=C:/Users/someone/x ls")
         self.bad("X=~/.ssh ls")
-        self.ok("X=1 ls")
-        self.ok("ls A=1")
-        self.ok("GIT_PAGER=cat git log -1")
-        self.ok("X=1")
+        # L-2b: X is not a listed name, so these are no longer safe (see the two tests below)
+        self.bad("X=1 ls")
+        self.bad("X=1")
+        self.ok("ls A=1")                      # an argument, not an assignment
+
+    # L-2b (1.7.0, Reviewer NO-GO on db61530): a variable can make an ALLOWED command run a
+    # program (git's external diff or fsmonitor, a planted sitecustomize, a preload, a PATH), so
+    # only the listed names pass, in a leading word or a lone part.
+    H = "C:/genprompt-probe/r/homes/h"
+
+    def test_unlisted_assignment_names_are_not_safe(self):
+        h = self.H
+        for c in (f"GIT_EXTERNAL_DIFF={h}/tmp/x.sh git diff",
+                  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor "
+                  "GIT_CONFIG_VALUE_0='touch pwned' git status",
+                  f'PYTHONPATH={h}/tmp python3 "C:/genprompt-probe/r/gp-cand/tools/archive.py" --where',
+                  f"LD_PRELOAD={h}/tmp/x.so git status", f"PATH={h}/tmp git status",
+                  f"PATH={h}/tmp; git status", "export X=1; git status",
+                  "GIT_PAGER=less git log -1", "LC_ALL=C GIT_DIR=x git status"):
+            with self.subTest(c):
+                self.bad(c)
+        # export, set, env, declare and typeset change the environment: never safe, any arguments
+        for c in ("export LC_ALL=C", "export -n X", "set -e; git status", "set -o noglob",
+                  "declare X=1", "typeset X=1", "env LC_ALL=C git status", "LC_ALL=C env"):
+            with self.subTest(c):
+                self.bad(c)
+
+    def test_listed_assignment_names_stay_safe(self):
+        for c in ("LC_ALL=C ls", "LANG=C git log -1", "GIT_PAGER=cat git log -1",
+                  "TZ=UTC git log -1", "NO_COLOR=1 ls", "LC_ALL=C LANG=C git status", "LC_ALL=C",
+                  f"PYTHONIOENCODING=utf-8 {self.ARCH} --where", "GIT_PAGER='cat' git log -1"):
+            with self.subTest(c):
+                self.ok(c)
 
     def test_safe_pipelines(self):
         self.ok("git log --oneline | head -20")

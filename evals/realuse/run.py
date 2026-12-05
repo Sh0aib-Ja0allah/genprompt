@@ -295,6 +295,14 @@ BASH_OK_REDIRECT_RE = re.compile(r"\s*2>\s*(?:&1|/dev/null)(?=\s|$|[;&|])")
 BASH_BAD_SYNTAX_RE = re.compile(r"[<>(){}`]|\$\(|(?<!&)&(?!&)")
 ABS_PATH_RE = re.compile(r"^(?:[A-Za-z]:|/|\\)")
 ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")   # a shell variable assignment word (L-2)
+# L-2b (1.7.0, PE ruling on the Reviewer's NO-GO): the only names an assignment may set, in a
+# leading word or a lone part. Any other can make an allowed command run a program
+# (GIT_EXTERNAL_DIFF, GIT_CONFIG_*, PYTHONPATH, LD_PRELOAD, PATH, ...). The value None means any
+# value (still path-checked); GIT_PAGER only as `cat`. Every name added is a new way to run code:
+# widening this list is the PE's call.
+ASSIGN_OK = {"LC_ALL": None, "LANG": None, "TZ": None, "NO_COLOR": None, "PYTHONIOENCODING": None,
+             "GIT_PAGER": "cat"}
+ENV_SET_CMDS = {"export", "set", "env", "declare", "typeset"}   # L-2b: never safe, any arguments
 # Run 3 ruling: read-only commands Claude Code allows on its own are accepted when their
 # paths stay in the probe root. git subcommands that only read:
 GIT_READ = {"blame", "log", "show", "diff", "grep", "status", "rev-parse", "ls-files", "rev-list",
@@ -616,7 +624,15 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     while k < len(toks) - 1 and ASSIGN_RE.match(toks[k]):
         k += 1
     assigns, toks = toks[:k], toks[k:]
+    # L-2b: every assignment, leading or a lone part (`PATH=x; git status`), sets a listed name
+    for a in assigns + toks[:1]:
+        if ASSIGN_RE.match(a):
+            name, value = a.split("=", 1)
+            if name not in ASSIGN_OK or ASSIGN_OK[name] not in (None, value):
+                return False
     cmd = norm_path(toks[0]).rsplit("/", 1)[-1].removesuffix(".exe")
+    if cmd in ENV_SET_CMDS:
+        return False
     # N1: network egress, environment dumps, secret-bearing paths (inside the root too)
     if cmd in NET_CMDS or env_dump(toks, cmd) or any(secret_path(t) for t in assigns + toks[1:]):
         return False

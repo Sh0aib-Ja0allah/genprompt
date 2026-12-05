@@ -289,6 +289,13 @@ class CardProvenanceTest(unittest.TestCase):
             self.assertFalse(run.archive_summary([{"cmd": c, "out": WRITE_OUT, "denied": False}],
                                                  root)["writer_bare"], c)
         self.assertTrue(run.bare_granted("python x/tools/archive.py --card p.json"))   # no root: as before
+        # A-R1 (Reviewer): the run segment may not be `.` or `..`, which would put the tool at the
+        # root itself or outside it; these go red without cand_tool's (?!\.\.?/) guard.
+        for seg in ("..", "."):
+            for c in (f'python3 "{root}/{seg}/gp-cand/tools/archive.py" --card "{PARTS}"',
+                      f'sh "{root}/{seg}/gp-cand/tools/genprompt-archive" --card "{PARTS}"'):
+                with self.subTest(c):
+                    self.assertFalse(run.bare_granted(c, root), c)
 
     def test_summary_writer_and_retry(self):
         denied = {"cmd": f'python3 "{ARCH}" --card "{PARTS}"; echo "exit=$?"',
