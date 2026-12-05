@@ -434,8 +434,14 @@ def check_stuck_block(text: str, letters: str = "") -> list[Result]:
 # The UserPromptSubmit hook's own records (hooks/gp_hook.py's file list): a where-command's
 # request record (1.8.0), a --send turn's record, a team session's registration. They are the
 # hook's, not the command's, so they do not count as writes.
-HOOK_RECORD_RE = re.compile(r"^(tmp/[^/]+\.request\.json|tmp/send/[^/]+\.json"
-                            r"|teams/_registry/[^/]+\.json)$")
+HOOK_RECORD_RE = re.compile(r"tmp/[^/]+\.request\.json|tmp/send/[^/]+\.json"
+                            r"|teams/_registry/[^/]+\.json")
+
+
+def hook_record(rel: str) -> bool:
+    """Whether `rel` (a POSIX path under ~/.genprompt) is one of the hook's own records: the whole
+    path matches (`$` would also take a name ending in a newline)."""
+    return HOOK_RECORD_RE.fullmatch(rel) is not None
 
 
 def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
@@ -446,7 +452,7 @@ def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
     root = home / ".genprompt" if home is not None else None
     if root is not None and root.exists():
         archive = sorted(rel for p in root.rglob("*") if p.is_file()
-                         and not HOOK_RECORD_RE.match(rel := p.relative_to(root).as_posix()))
+                         and not hook_record(rel := p.relative_to(root).as_posix()))
     if writes or archive:
         return Result("no-writes", FAIL, f"write tool calls: {writes or 'none'}; "
                                          f"files under ~/.genprompt: {len(archive)} "
