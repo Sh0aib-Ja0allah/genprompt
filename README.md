@@ -10,7 +10,7 @@ work and ends with a stop-report. Paste that report back into the generator, and
 next prompt. With [team mode](#team-mode-experimental) (EXPERIMENTAL), one generator chat runs
 several worker chats and nobody pastes.
 
-Each command is an *archetype*: a prompt template for one kind of work (build, fix, review, …).
+Each prompt command is an *archetype*: a prompt template for one kind of work (build, fix, review, …).
 Its first answer is a *TARGET LOCK*: what genprompt found in your repo, for you to confirm.
 
 ```text
