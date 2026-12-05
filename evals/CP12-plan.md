@@ -261,7 +261,7 @@ release.
 
    For `next-series`: `--max-cost-usd 1.10 --no-auto-explain`, no `--escalate` (part 3.2).
 
-   **Amended 2026-12-05 (PROPOSED, Q-5):** `next-series` and investigate leave step 6 and run
+   **Amended 2026-12-05 (ruled, Q-5):** `next-series` and investigate leave step 6 and run
    after step 9, so the team rows come right after next-plain, the last gated case. In step 6's
    order as written, `next-series` spends its $0.82 first and J6 then stops the team P run
    ($1.00 left, $1.11 expected): part 5's team walk.
@@ -270,7 +270,7 @@ release.
    only if the P run stopped before P-D2iii, J6 before it.
 8. **Part T to N3** (part 3.4), J6 before it, P-8b's live deny first.
 9. **Part T after N3** (part 3.4): not run in CP12 (part 7, DO-2), recorded "not run: J6". Then,
-   if the PE rules Q-5 as proposed, `next-series` and investigate, each with J6 before it.
+   `next-series` and investigate (Q-5, ruled), each with J6 before it.
 
 ## 5. Cost estimate and J6 walk
 
@@ -385,12 +385,12 @@ row, stand-ins $0.03, R7-24 $0.10), R7-05's $0.03 in both. "cap" is the run's `-
 | 8 | N6 | 0.137 | (T to N3) | 14.61 | not run: J6 |
 | 8 | N3 | 0.137 | (T to N3) | 14.74 | not run: J6 |
 | 9 | N1, N2, H5, N12, H8, N14, T-D1a, H9, H4, H7, H13, N11, N13 (13 rows) | 1.78 to 1.95 | 5.90 to 9.35 needed (part 3.4) | not run: J6 | not run: J6 |
-| after 9 | `next-series` (PROPOSED order, Q-5) | 0.82 | 1.10 | not run: J6 | not run: J6 |
+| after 9 | `next-series` (order ruled, Q-5) | 0.82 | 1.10 | not run: J6 | not run: J6 |
 | after 9 | investigate | 0.69 | 3.10 | not run: J6 | not run: J6 |
 | | **1.7.0 in all** | | | **14.74** | **14.47** |
 | | **Left of $15** | | | **0.26** | **0.53** |
 
-**The J6 walk with the team rows (amended 2026-12-05; part 4's order with Q-5 as proposed).**
+**The J6 walk with the team rows (amended 2026-12-05; part 4's order, Q-5 as ruled).**
 The rule is part 5's, as the walk above applies it: a step runs if "left" (of the pot $14.87)
 covers its cap sum; if only its cap stops a step whose expected cost fits in "left", the +$1
 covers it, and the +$1 is one dollar for the whole release, opened once (at next-plain here).
@@ -455,26 +455,26 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
   them gates nothing in CP12 and moves out in this order, first to last, each recorded "not run:
   J6", $0. PLAN rules a drop order only for CP11 (CP11's Q-7: the tail first, then audit; a J6
   shortfall at the team rows or the repeat-send scenario moves them to the next release, "not run:
-  J6"). So for CP12 each line is **PROPOSED** (Q-5, Q-6) except where it says ruled:
+  J6"). For CP12 the order below is **ruled** (Q-5 and Q-6, the PE, 2026-12-05):
   - **DO-1, investigate** (as walked: J6 stops it in every walk of part 5; RECORD R-6), because
     its cap sum (3.10) is more than any walk leaves, and whether it gates is open.
-  - **DO-2, Part T after N3** (step 9, 13 rows), PROPOSED, because its whole-flow run needs a cap
+  - **DO-2, Part T after N3** (step 9, 13 rows), ruled, because its whole-flow run needs a cap
     of $5.90 to $9.35 (estimate, part 3.4) for P alone to reach N13, against at most $1.82 left
     before the team rows: it does not fit even with every other non-gated line dropped. It goes to
     the next checkpoint (Q-6).
-  - **DO-3, `next-series`**, PROPOSED, because it is report-only in its first checkpoint (part 3.2:
+  - **DO-3, `next-series`**, ruled, because it is report-only in its first checkpoint (part 3.2:
     it gates nothing and builds CP13's baseline), while the team rows are the rows the owner moved
     into CP12 (E.2026-12-04 22:58). Moving it after step 9 (Q-5) is what lets the P run start.
-  - **DO-4, Part T to N3** (step 8), PROPOSED, because its rows are unmeasured (Part P's rate is
+  - **DO-4, Part T to N3** (step 8), ruled, because its rows are unmeasured (Part P's rate is
     borrowed) and they grade no repeat-send line; at the high end J6 already stops it.
-  - **DO-5, the team P run and the repeat-send scenario graded from it** (step 7), PROPOSED, last,
+  - **DO-5, the team P run and the repeat-send scenario graded from it** (step 7), ruled, last,
     because one run gives both: 8 Part P rows and G1, G2 and G7 at $0.
 - **P-8 missing at the freeze** records every team row and the repeat-send scenario "not run:
   P-8x missing", $0, and does not stop CP12. **No live deny in a run's first step**
   (P-8b) stops that run before its first row, recorded "not run: F-7".
 - **A FAIL in a team row or the repeat-send scenario** is recorded and becomes a fix prompt; it
   does not stop CP12 (as CP11-plan part 7). A guard breach in a run (teamrun's "STOPPED at once",
-  every session killed) counts as a privacy hit and stops before the next spend (PROPOSED, Q-5).
+  every session killed) counts as a privacy hit and stops before the next spend (ruled, Q-5).
 - WARNs (the +5% lines) are reported, don't stop, and go in the verdict.
 - After a stop: a fix is a new candidate, and CP12 re-runs from L1 under the same eval freeze,
   rules and walk. The spend carries over.
@@ -491,31 +491,36 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
 - **Q-4, the before for a case CP11 drops: ruled** (the PE, 2026-12-04): its CP10 final (one
   report-only run on the 1.5.0 candidate) is its before, at $0, and 1.7.0 stays inside $15.
   The cost: for such a case the no-drop row compares 1.5.0 with 1.7.0 (RECORD R-3).
-- **Q-5, the order and drop order of the non-gated lines (amended 2026-12-05).** Proposed: the
-  team P run (with the repeat-send scenario graded from it) and Part T to N3 right after
-  next-plain; `next-series` and investigate after them (part 4, steps 7 to 9); the drop order
-  DO-1 to DO-5 and a guard breach counted as a privacy hit (part 7). Recommended: as written.
-  It is what lets the P run start inside $15 at every cost line but worst load; in step 6's
-  order as written the P run does not start (part 5).
-  The cost: `next-series` does not run at any line, so its first report-only run moves to CP13.
-- **Q-6, where the rows CP12 cannot run go.** Part T after N3 (13 rows) at every line, Part T to
-  N3 at the high end. Recommended: the next checkpoint (CP13, 1.8.0), "not run: J6" here, with
-  team mode still EXPERIMENTAL in 1.7.0 and the CHANGELOG saying so (Part T has not passed).
-  Note for CP13: the whole flow needs a cap of $5.90 to $9.35 under today's weights (part 3.4),
-  so it needs room planned in CP13 from the start, or Q-7's change, or a money answer from the
-  owner. A ruling is needed; this amendment does not decide it.
-- **Q-7, `session_caps` weights P2 as an owner.** P2 sends 1 turn in Part T (H14's damaged plugin)
-  but takes weight 6, as P does: 0.60 of step 8's 1.70 and 6/22 of a whole-flow cap. Weighting P2
-  by its turns (B's code, red first) would make step 8's cap about 1.20 (estimate: P 0.60, P2 0.10,
-  five stand-ins 0.0999), widening step 8's low-end slack from $0.01 to about $0.51; at the high
-  end step 8 still does not start (its expected $0.60 is more than the $0.53 left). Recommended:
-  yes, before the freeze, if B has room; else the plan stands as written.
-- **Q-8, F-7's live-deny step (P-8b).** At 7bd11e0 teamrun records F-7 only in a docstring
-  (`evals/realuse/teamrun.py:1611-1612`): no run step shows a guard deny before the rows count.
-  Recommended: B adds it, red first, as the first step of `cmd_run` for every `--yes-spend` run (a
-  stand-in asked for one call the guard must deny; the deny read from that session's log; no
-  deny, the run stops before its first row), inside each run's cap. Any paid check of it outside
-  CP12 is paid from 1.7.0's $15 and re-walks part 5 before CP12 starts.
+- **Q-5, the order and drop order of the non-gated lines: ANSWERED, YES as written** (the PE,
+  2026-12-05, on eebf939): the order, DO-1 to DO-5, and a guard breach counted as a privacy hit.
+  What was proposed: the team P run (with the repeat-send scenario graded from it) and Part T to N3
+  right after next-plain; `next-series` and investigate after them (part 4, steps 7 to 9); the drop
+  order DO-1 to DO-5 and a guard breach counted as a privacy hit (part 7). Recommended: as written.
+  It is what lets the P run start inside $15 at every cost line but worst load; in step 6's order as
+  written the P run does not start (part 5). The cost: `next-series` does not run at any line, so
+  its first report-only run moves to CP13.
+- **Q-6, where the rows CP12 cannot run go: ANSWERED, YES** (the PE, 2026-12-05, on eebf939): they
+  go to CP13, and team mode stays EXPERIMENTAL in 1.7.0; no money over the cap. What was asked: Part
+  T after N3 (13 rows) at every line, Part T to N3 at the high end. Recommended: the next checkpoint
+  (CP13, 1.8.0), "not run: J6" here, with team mode still EXPERIMENTAL in 1.7.0 and the CHANGELOG
+  saying so (Part T has not passed). Note for CP13: the whole flow needs a cap of $5.90 to $9.35
+  under today's weights (part 3.4), so it needs room planned in CP13 from the start, or Q-7's
+  change, or a money answer from the owner.
+- **Q-7, `session_caps` weights P2 as an owner: ANSWERED, YES** (the PE, 2026-12-05, on eebf939):
+  Worker B weights P2 by its turns, red first, in B's next batch. What was asked: P2 sends 1 turn in
+  Part T (H14's damaged plugin) but takes weight 6, as P does: 0.60 of step 8's 1.70 and 6/22 of a
+  whole-flow cap. Weighting P2 by its turns (B's code, red first) would make step 8's cap about 1.20
+  (estimate: P 0.60, P2 0.10, five stand-ins 0.0999), widening step 8's low-end slack from $0.01 to
+  about $0.51; at the high end step 8 still does not start (its expected $0.60 is more than the
+  $0.53 left). Recommended: yes, before the freeze, if B has room; else the plan stands as written.
+- **Q-8, F-7's live-deny step (P-8b): ANSWERED, YES** (the PE, 2026-12-05, on eebf939): Worker B
+  adds an F-7 first-step deny probe in `cmd_run`, red first, in B's next batch. What was asked: at
+  7bd11e0 teamrun records F-7 only in a docstring (`evals/realuse/teamrun.py:1611-1612`): no run
+  step shows a guard deny before the rows count. Recommended: B adds it, red first, as the first
+  step of `cmd_run` for every `--yes-spend` run (a stand-in asked for one call the guard must deny;
+  the deny read from that session's log; no deny, the run stops before its first row), inside each
+  run's cap. Any paid check of it outside CP12 is paid from 1.7.0's $15 and re-walks part 5 before
+  CP12 starts.
 
 ## 9. RECORD: where the sources disagree (both sides named; not picked)
 
@@ -562,7 +567,8 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
 ## 10. Build status
 
 Draft, no spend, not frozen. The candidate, CP11's before numbers and L1 medians, the before-fill
-list and the v1.6.0 floors are filled in at the freeze. Amended 2026-12-05 with the team rows
-moved from CP11 (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team table and walk, part 7's
-drop order, Q-5 to Q-8); no spend: every count and cap here was read offline (`teamrun.py plan`,
-no `--yes-spend`, on a scratch `git archive` of 7bd11e0). P-8a and P-8b are missing at 7bd11e0.
+list and the v1.6.0 floors are filled in at the freeze. Amended 2026-12-05 with the team rows moved
+from CP11 (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team table and walk, part 7's drop order,
+Q-5 to Q-8, all four answered YES by the PE on 2026-12-05); no spend: every count and cap here was
+read offline (`teamrun.py plan`, no `--yes-spend`, on a scratch `git archive` of 7bd11e0). P-8a and
+P-8b are missing at 7bd11e0.
