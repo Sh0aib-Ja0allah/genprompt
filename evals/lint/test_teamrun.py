@@ -1923,7 +1923,7 @@ class Plan(unittest.TestCase):
                 mock.patch.object(subprocess, "run", side_effect=no), \
                 mock.patch.object(run, "team_stage", side_effect=no), \
                 contextlib.redirect_stdout(out):
-            rc = teamrun.main(["run", "--cand", "x"])
+            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00"])   # Q-7a: P1 16 turns
         self.assertEqual(rc, 0)
         self.assertIn("dry:", out.getvalue())
 
@@ -1981,7 +1981,7 @@ class Plan(unittest.TestCase):
                 mock.patch.object(run, "team_stage", side_effect=no), \
                 mock.patch.object(subprocess, "Popen", side_effect=no), \
                 contextlib.redirect_stdout(out):
-            rc = teamrun.main(["run", "--cand", "x", "--yes-spend"])
+            rc = teamrun.main(["run", "--cand", "x", "--cap", "2.00", "--yes-spend"])   # Q-7a: P1 16 turns
         self.assertEqual(rc, 1)
         self.assertIn(f"refused: a live {teamrun.TEAM} session outside this run", out.getvalue())
 
@@ -2015,7 +2015,7 @@ class Plan(unittest.TestCase):
         upto = teamrun.T_FLOW.index(("row", "N3"))
         self.assertEqual(steps, [x for x in teamrun.T_FLOW[:upto] if x[0] != "row"])
         self.assertNotIn(("say", "P", teamrun.H11_WORDS), steps)   # nothing after N3 starts
-        ran, _steps = self.drive("--rows", "T")                    # without --until: the whole flow
+        ran, _steps = self.drive("--rows", "T", "--cap", "2.50")   # the whole flow (Q-7a: P 29 turns)
         self.assertEqual(ran, [x[1] for x in teamrun.T_FLOW if x[0] == "row"])
 
     def test_until_refuses_what_is_not_a_part_t_flow_row_before_any_spend(self):
@@ -2056,16 +2056,19 @@ class Plan(unittest.TestCase):
         part = out.getvalue().split("--max-budget-usd ", 1)[1].split(" · ")[0]
         caps = {sid: float(c) for sid, c in (x.split() for x in part.split(", "))}
         self.assertGreater(caps["P"], caps["P2"])
-        self.assertLess(caps["P2"], 6 * caps["WA"], caps)
+        # Q-7a: a stand-in turn now weighs 0.1, so P2 (2 turns) vs WA no longer reads 6:1; P2 is
+        # still weighed by its turns, well under P (7)
+        self.assertLess(caps["P2"], caps["P"] / 2, caps)
         self.assertLessEqual(round(sum(caps.values()), 6), 1.70)
 
     def test_q7b_each_session_gets_the_floor_and_the_largest_pays_for_it(self):
         # Q-7b (1.7.0): weighed by turns, a one-turn stand-in could get less than one session has
-        # been seen to cost; 2 x the spike's highest ($0.01051), rounded up to the cent
+        # been seen to cost; 2 x the spike's highest ($0.01051), rounded up to the cent. Q-7a: a
+        # stand-in turn weighs 0.1, and P's 4 turns stay under its cap (4 x $0.0609)
         floor = 0.03
         sids = ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"]
-        turns = {"P": 23, "WA": 3}
-        w = {s: max(turns.get(s, 1), 1) for s in sids}
+        turns = {"P": 4, "WA": 3}
+        w = {s: max(turns.get(s, 1), 1) * (1 if s == "P" else 0.1) for s in sids}
         weighed = {s: 0.50 / sum(w.values()) * w[s] for s in sids}
         self.assertLess(min(weighed.values()), floor)          # the case the floor is for
         caps = teamrun.session_caps(0.50, sids, turns)
@@ -2077,7 +2080,8 @@ class Plan(unittest.TestCase):
         self.assertEqual(caps["WA"], int(weighed["WA"] * 10000) / 10000)   # above the floor: as it was
         self.assertAlmostEqual(caps["P"], 0.50 - 6 * floor - caps["WA"], places=4)   # the largest pays
         self.assertEqual(max(caps, key=caps.get), "P")
-        self.assertAlmostEqual(teamrun.session_caps(1.0, sids, turns)["P"], 23 / sum(w.values()), places=3)
+        self.assertAlmostEqual(teamrun.session_caps(2.0, sids, turns)["P"], 2.0 * 4 / sum(w.values()),
+                               places=3)                                 # no share under the floor
 
     def test_q7b_a_total_too_small_for_the_floors_starts_nothing(self):
         n = len(teamrun.flow_sessions(teamrun.flow_of("T", None)))
@@ -2096,6 +2100,35 @@ class Plan(unittest.TestCase):
             self.assertEqual(rc, 1, out.getvalue())
             self.assertIn(f"not run: cap too small for {n} sessions", out.getvalue())
             self.assertNotIn("--max-budget-usd", out.getvalue())
+
+    def test_q7a_received_turns_count_and_an_owner_cap_covers_its_turns(self):
+        # Q-7a (1.7.0): await_from / await_tick turns reach a session too (whole T: P 4 reports,
+        # 2 from WF, 1 tick; WA 2 messages); an owner turn costs $0.0609 (CP11-plan, run 1)
+        turns = teamrun.flow_turns(teamrun.flow_of("T", None))
+        self.assertEqual((turns["P"], turns["WA"]), (23 + 6, 0 + 2))
+        self.assertEqual(teamrun.flow_turns(teamrun.flow_of("T", "N3"))["WA"], 2)
+        caps = teamrun.session_caps(1.0, ["P", "WA"], {"P": 1, "WA": 1})    # a stand-in turn: 0.1
+        self.assertAlmostEqual(caps["P"], 10 * caps["WA"], places=3)
+        for argv in (["plan", "--rows", "T", "--cap", "1.70"],
+                     ["run", "--cand", "x", "--rows", "T", "--cap", "1.70", "--yes-spend"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                rc = teamrun.main(argv)
+            self.assertEqual(rc, 1, out.getvalue())
+            self.assertIn("not run: cap too small: P needs $1.77 for 29 turns", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "2.50"]), 0)
+        part = out.getvalue().split("--max-budget-usd ", 1)[1].split(" · ")[0]
+        caps = {sid: float(c) for sid, c in (x.split() for x in part.split(", "))}
+        self.assertGreaterEqual(caps["P"], 29 * 0.0609)
+        self.assertGreaterEqual(caps["P2"], 2 * 0.0609)
+        self.assertTrue(all(c >= 0.03 for c in caps.values()), caps)
+        self.assertLessEqual(round(sum(caps.values()), 6), 2.50)
 
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.

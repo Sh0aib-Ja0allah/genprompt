@@ -97,30 +97,33 @@ OWNER_WEIGHT, STAND_IN_WEIGHT = 6, 1
 # up to the cent: $0.01051, the PE-S2/S3 spike's P6-tick-idle (haiku, 5 turns, the highest in
 # Worker B's spike costs.py table), so $0.03.
 SESSION_FLOOR = 0.03
+# Q-7a (1.7.0): an owner turn costs $0.0609 (CP11-plan: run 1's measured P1 turns 1 to 9, $0.5483);
+# a stand-in turn weighs a tenth of one (short replies; the P run's stand-ins cost $0.004-0.006).
+OWNER_TURN_USD = 0.0609
+STAND_IN_TURN_WEIGHT = 0.1
 
 
 class CapTooSmall(ValueError):
-    """The total cannot give every session SESSION_FLOOR: plan and run start nothing."""
-
-    def __init__(self, total: float, n: int):
-        super().__init__(f"not run: cap too small for {n} sessions "
-                         f"({total:g} < {n} x the ${SESSION_FLOOR:g} floor)")
+    """The total cannot give every session SESSION_FLOOR, or an owner session its counted turns:
+    plan and run start nothing."""
 
 
 def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = None) -> dict[str, float]:
     """Each session's --max-budget-usd, weighted to its work, floored so the hard caps add up to
-    at most the total. With `turns` (flow_turns: the turns the flow sends each session), each
-    weighs its turns, at least 1 (Q-7, 1.7.0: P2 sends one turn up to N3 but weighed as much as
-    P); without, an owner session weighs 6 and a stand-in 1. Q-7b: a share below SESSION_FLOOR is
-    raised to it and the largest share pays the shortfall, the total unchanged; a total under the
-    floor times the sessions raises CapTooSmall."""
+    at most the total. With `turns` (flow_turns: the turns each session gets), each weighs its
+    turns, at least 1, a stand-in's at STAND_IN_TURN_WEIGHT (Q-7, Q-7a, 1.7.0), and an owner cap
+    under its turns x OWNER_TURN_USD raises CapTooSmall; without, an owner session weighs 6 and a
+    stand-in 1. Q-7b: a share below SESSION_FLOOR is raised to it and the largest share pays the
+    shortfall, the total unchanged; a total under the floor times the sessions raises CapTooSmall."""
     if turns is not None:
-        weights = {sid: max(turns.get(sid, 1), 1) for sid in sids}
+        weights = {sid: max(turns.get(sid, 1), 1) * (1 if sid in OWNER_SESSIONS else STAND_IN_TURN_WEIGHT)
+                   for sid in sids}
     else:
         weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
     if total < SESSION_FLOOR * len(weights) - 1e-9:
-        raise CapTooSmall(total, len(weights))
-    unit = total / max(sum(weights.values()), 1)
+        raise CapTooSmall(f"not run: cap too small for {len(weights)} sessions "
+                          f"({total:g} < {len(weights)} x the ${SESSION_FLOOR:g} floor)")
+    unit = total / (sum(weights.values()) or 1)
     caps = {sid: int(unit * w * 10000) / 10000 for sid, w in weights.items()}
     low = [sid for sid, c in caps.items() if c < SESSION_FLOOR]
     if low:
@@ -129,6 +132,11 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
             caps[sid] = SESSION_FLOOR
         rest = sum(c for sid, c in caps.items() if sid != top)
         caps[top] = int((total - rest) * 10000 + 1e-6) / 10000
+    for sid in (s for s in caps if turns is not None and s in OWNER_SESSIONS):
+        n = max(turns.get(sid, 1), 1)
+        if caps[sid] < n * OWNER_TURN_USD:
+            raise CapTooSmall(f"not run: cap too small: {sid} needs ${n * OWNER_TURN_USD:.2f} for {n} "
+                              f"turns (its cap {caps[sid]:g} of {total:g})")
     return caps
 
 
@@ -1552,13 +1560,18 @@ def first_session(flow: list[tuple]) -> str:
 
 
 def flow_turns(flow: list[tuple]) -> dict[str, int]:
-    """The turns the flow sends each session (Q-7): one per say step, plus its start prompt, if it
-    has one, plus the F-7 probe in the first session; at least 1. A cross-session message it gets
-    is not counted: the flow does not send it."""
+    """The turns each session gets in the flow (Q-7): one per say step, plus its start prompt, if
+    it has one, plus the F-7 probe in the first session; at least 1. Q-7a: and the turns it
+    receives, which cost as much: each message an await_from waits for (its count, default 1) and
+    each await_tick's check-in fire."""
     sids = flow_sessions(flow)
     n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
     for st in flow_steps(flow):
         if st[0] == "say":
+            n[st[1]] += 1
+        elif st[0] == "await_from":
+            n[st[1]] += st[5] if len(st) > 5 else 1
+        elif st[0] == "await_tick":
             n[st[1]] += 1
     n[first_session(flow)] += 1
     return {sid: max(v, 1) for sid, v in n.items()}
