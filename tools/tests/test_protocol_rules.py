@@ -33,13 +33,16 @@ class SliceGateScope(unittest.TestCase):
 
     # CP12 (1.7.0), slice-monorepo: the loaded text never said where a monorepo gate's scope goes,
     # so one run wrote bare `npm test` under a "(in packages/ledger-core)" note and gates-scoped
-    # FAILed while other runs on the same loads PASSed (the PE's ruling, option (a)).
+    # FAILed while other runs on the same loads PASSed (the PE's ruling, option (a)). The Reviewer's
+    # M-1/M-2 on d9b3628: one package in scope only, VERIFICATION named (the block the grader
+    # read), and stacks/workspaces.md's contract and workspace-wide gates left as it names them.
     def test_each_monorepo_gate_command_carries_its_own_scope(self):
-        self.assertIn("<Monorepo: each gate command carries its own scope (`cd <pkg dir> && …` or the "
-                      "manager's filter); a heading, comment or \"(in <pkg>)\" does not scope it.>",
-                      self.gate())
+        self.assertIn("<Monorepo, one package in scope: each gate command line carries its own scope "
+                      "(`cd <pkg dir> && …` or the manager's filter), VERIFICATION included; a heading, "
+                      "comment or \"(in <pkg>)\" does not. A contract or workspace-wide gate stays as "
+                      "stacks/workspaces.md names it.>", self.gate())
 
-    def test_only_slice_loads_the_rule(self):
+    def test_only_slice_at_includes_the_rule(self):
         loaders = [p.stem for p in (ROOT / "commands").glob("*.md")
                    if "archetypes/D-slice.md" in p.read_text(encoding="utf-8")]
         self.assertEqual(loaders, ["slice"])
