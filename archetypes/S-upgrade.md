@@ -64,6 +64,8 @@ STAGE n: remove deprecations and shims. GATE + commit.
 
 [INSERT §4.20 STOP/DEFER with revert: if a stage cannot go green, revert it, log it, stop and report]
 [INSERT §4.19 approval gate after the stage plan, or §4.8 MODE]
+Keep a task list with your task tool: one item per stage, updated at each boundary.
+[INSERT §4.20 parallel gates, if the gates share nothing]
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <n> unchanged at every stage (list any

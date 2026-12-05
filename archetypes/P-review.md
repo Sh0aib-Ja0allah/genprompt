@@ -79,6 +79,8 @@ Start with the files that matter most:
 2. <path>: <…>
 Skip: <bulk>, except <the one check that needs it>.
 
+Read each lens or file group with one read-only subagent each where your tools have them, in
+parallel; verify any finding you keep at its file:line yourself.
 LENSES: <kept lenses, each with the repo-specific thing to check>. Dropped: <lens: reason>.
 Tests: decide whether a key test would fail on revert by READING its assertion. Watch for the
 vacuity shapes this repo has shipped before: <shapes, if any>.

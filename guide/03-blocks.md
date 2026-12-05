@@ -275,6 +275,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 | **Deliverable TOC with an ID scheme** | Planning outputs | `Stable ids (<scheme>). No item may say "improve X" without naming files.` |
 | **Commit-staging manifest** | Commit prompts | `Commit <n>: paths <…> · subject "<…>" · body must record <…> · must NOT include <…>` |
 | **Write it up as method** | A finding generalises | `Record the rule in <methodology doc>. Propose, do not edit, the conventions contract.` |
+| **Parallel gates** | Several slow gates that share no database, port or build output | `Run <gate A> and <gate B> in parallel (background tasks); report each one's own numbers.` |
 | **STANDING RULES** | Long runs that cross context windows | `STANDING RULES (re-read at every part boundary): 1. <rule and its reason> 2. …` |
 | **STEP 0 dependency check** | The prompt needs a prior artifact | `STEP 0: confirm <artifact> exists at <path>. If it does NOT, STOP immediately and report. Do nothing else.` |
 

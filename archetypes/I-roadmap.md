@@ -41,6 +41,7 @@ Read `<backlog doc>` and implement it fully, every item across its workstreams, 
 as reviewable vertical slices, until it is done or genuinely blocked on something only I can provide.
 
 [INSERT §4.8 MODE FOR THIS SESSION]
+Keep a task list with your task tool: one item per part, updated at each boundary.
 [INSERT §4.14 VERIFICATION (literal gates, each labelled (script|contract|derived)), hoisted here
  with environment facts] [INSERT §4.20 tree-integrity guard]
 [INSERT §4.6 source of truth]
@@ -58,6 +59,7 @@ A1 … An, each with defect / decisions / build / traps / gate / commit.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO] [INSERT §4.20 STOP/DEFER with revert]
+[INSERT §4.20 parallel gates, if the gates share nothing]
 [INSERT §4.20 STANDING RULES]
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 DO/DON'T + DEFINITION OF DONE + REPORT starting with the GENPROMPT-REPORT line]

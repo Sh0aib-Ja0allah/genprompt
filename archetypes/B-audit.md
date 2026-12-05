@@ -49,6 +49,8 @@ As you read, keep a running list of everything the docs say is PLANNED, DEFERRED
 
 [INSERT §4.7 skepticism, with a real falsifying artifact from this repo]
 
+Read each depth group with one read-only subagent each where your tools have them, in parallel;
+verify any finding you keep at its file:line yourself.
 STEP 1: <scope> inventory against the docs.
 STEP 2: source-control forensics: `git log --oneline --graph --decorate -50`, `git shortlog -sn -20`.
         Known state to confirm, not assume: <…>.

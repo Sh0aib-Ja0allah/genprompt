@@ -801,6 +801,13 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("A-redesign.md lists §4.13 but its template never INSERTs it", out)
 
+    def test_parallel_gates_row_only_where_named(self):
+        # IMP-16 (1.7.0): the row rides only in the excerpts of the archetypes that name it
+        blocks = ROOT / "guide" / "blocks"
+        for stem in ("I-roadmap", "S-upgrade"):
+            self.assertIn("**Parallel gates**", (blocks / f"{stem}.md").read_text(encoding="utf-8"), stem)
+        self.assertNotIn("**Parallel gates**", (blocks / "D-slice.md").read_text(encoding="utf-8"))
+
     def test_series_block_is_in_no_excerpt(self):
         # IMP-12 (1.7.0): J cites the series block, which is read on demand, never loaded
         self.assertIn("§4.31", (ROOT / "archetypes" / "J-next.md").read_text(encoding="utf-8"))
