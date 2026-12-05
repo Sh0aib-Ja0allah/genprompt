@@ -367,11 +367,14 @@ class CardProvenanceTest(unittest.TestCase):
 
 class BudgetTest(unittest.TestCase):
     """F-7: R5 budgets (card-fresh FAIL), +5% WARNs vs the floor tag (card-fresh floor, card-less
-    L1). EVAL-R5 (1.7.0): the tables are tools/doctor.py's, so these read them, not a copy."""
+    L1). EVAL-R5 (1.7.0): the tables are tools/doctor.py's, so these read them, not a copy. Q1: the
+    staged candidate's doctor; here this checkout plays the candidate (CAND)."""
     CASES = ("slice", "fix", "redesign", "plan", "investigate")
+    CAND = run.ROOT
+    DOC = run.ROOT / "tools" / "doctor.py"
 
     def test_the_tables_are_doctor_s(self):
-        budgets, floors, ref = run.r5_tables()
+        budgets, floors, ref = run.r5_tables(self.DOC)
         for case in self.CASES:
             self.assertGreater(budgets[case], 0)
             self.assertGreater(floors[case], 0)
@@ -383,26 +386,26 @@ class BudgetTest(unittest.TestCase):
                               "investigate": 42580})
 
     def test_card_fresh(self):
-        budgets, floors, ref = run.r5_tables()
-        gates, warns = run.budget_checks("card", {c: floors[c] for c in self.CASES})
+        budgets, floors, ref = run.r5_tables(self.DOC)
+        gates, warns = run.budget_checks("card", {c: floors[c] for c in self.CASES}, self.CAND)
         self.assertEqual([ok for _, ok, _ in gates], [True])
         self.assertEqual(warns, [])
         line = int(floors["plan"] * 1.05)
-        gates, warns = run.budget_checks("card", {"plan": line + 1, "slice": floors["slice"]})
+        gates, warns = run.budget_checks("card", {"plan": line + 1, "slice": floors["slice"]}, self.CAND)
         self.assertEqual(len(warns), 1)
         self.assertIn("plan", warns[0])
         self.assertIn(f"over {ref}'s card-fresh floor {floors['plan']:,}", warns[0])
         b = budgets["plan"]
-        gates, warns = run.budget_checks("card", {"plan": b + 1})
+        gates, warns = run.budget_checks("card", {"plan": b + 1}, self.CAND)
         self.assertFalse(gates[0][1])
         self.assertIn(f"plan {b + 1:,} > {b:,}", gates[0][2])
-        self.assertTrue(run.budget_checks("card", {"plan": b})[0][0][1])
+        self.assertTrue(run.budget_checks("card", {"plan": b}, self.CAND)[0][0][1])
 
     def test_card_less_warn_only(self):
-        _, floors, ref = run.r5_tables()
+        _, floors, ref = run.r5_tables(self.DOC)
         fix = floors["fix"] + run.CARDLESS_EXTRA
         gates, warns = run.budget_checks("empty", {"fix": int(fix * 1.05) + 1,
-                                                   "slice": floors["slice"] + run.CARDLESS_EXTRA})
+                                                   "slice": floors["slice"] + run.CARDLESS_EXTRA}, self.CAND)
         self.assertEqual(gates, [])
         self.assertEqual(len(warns), 1)
         self.assertIn(f"over {ref}'s card-less median {fix:,}", warns[0])
@@ -417,8 +420,8 @@ class BudgetTest(unittest.TestCase):
             spec.loader.exec_module(mod)
             return mod
 
-        def lines(m):
-            gates, warns = run.budget_checks("card", {"fix": m})
+        def lines(m, cand=self.CAND):
+            gates, warns = run.budget_checks("card", {"fix": m}, cand)
             return gates[0][1], len(warns)
         real = run.ROOT / "tools" / "doctor.py"
         doc = load(real)
@@ -428,7 +431,7 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(lines(int(f * 1.05))[1], 0)
         self.assertEqual(lines(int(f * 1.05) + 1)[1], 1)
         cp11 = {"slice": 34455, "fix": 35542, "redesign": 33896, "plan": 31273, "investigate": 37091}
-        gates, warns = run.budget_checks("card", cp11)
+        gates, warns = run.budget_checks("card", cp11, self.CAND)
         self.assertEqual(([ok for _, ok, _ in gates], warns), ([True], []))
         src = real.read_text(encoding="utf-8")
         for old in (f'"fix": {b},', f'"fix": {f},'):
@@ -438,17 +441,22 @@ class BudgetTest(unittest.TestCase):
             (Path(tmp) / "tools" / "doctor.py").write_text(
                 src.replace(f'"fix": {b},', f'"fix": {b - 1000},')
                 .replace(f'"fix": {f},', f'"fix": {f - 2000},'), encoding="utf-8")
-            with mock.patch.object(run, "ROOT", Path(tmp)):
-                self.assertTrue(lines(b - 1000)[0])
-                self.assertFalse(lines(b - 999)[0])
+            cand = Path(tmp)
+            # Q1: the candidate's doctor judges, even with no doctor beside run.py
+            with mock.patch.object(run, "ROOT", Path(tmp) / "no-checkout-here"):
+                self.assertTrue(lines(b - 1000, cand)[0])
+                self.assertFalse(lines(b - 999, cand)[0])
                 self.assertIn(f"fix {b - 999:,} > {b - 1000:,}",
-                              run.budget_checks("card", {"fix": b - 999})[0][0][2])
-                self.assertEqual(lines(int((f - 2000) * 1.05))[1], 0)
-                self.assertEqual(lines(int((f - 2000) * 1.05) + 1)[1], 1)
+                              run.budget_checks("card", {"fix": b - 999}, cand)[0][0][2])
+                self.assertEqual(lines(int((f - 2000) * 1.05), cand)[1], 0)
+                self.assertEqual(lines(int((f - 2000) * 1.05) + 1, cand)[1], 1)
                 # card-less (WARN only): the floor's command bytes plus the card-less extra
                 line = int((f - 2000 + run.CARDLESS_EXTRA) * 1.05)
-                self.assertEqual(run.budget_checks("empty", {"fix": line}), ([], []))
-                self.assertEqual(len(run.budget_checks("empty", {"fix": line + 1})[1]), 1)
+                self.assertEqual(run.budget_checks("empty", {"fix": line}, cand), ([], []))
+                self.assertEqual(len(run.budget_checks("empty", {"fix": line + 1}, cand)[1]), 1)
+            # Q1: and the working tree's doctor does not: the same median, two candidates
+            self.assertTrue(lines(b - 999)[0])
+            self.assertFalse(lines(b - 999, cand)[0])
 
 
 class SmokeTest(unittest.TestCase):
