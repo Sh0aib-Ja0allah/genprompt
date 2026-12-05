@@ -417,7 +417,10 @@ class Hook:
             return 0
         ti = self.data.get("tool_input") or {}
         to, msg, name = str(ti.get("to", "")), str(ti.get("message", "")), str(rec.get("send_to", ""))
-        if (to == name or to.startswith(name + " [")) and norm_message(msg) == norm_message(str(rec.get("text", ""))) \
+        # J-6 (b): a `uds:` address counts too; nothing maps a name to it, so the exact staged
+        # text is the proof that this call was the yes's send
+        if (to == name or to.startswith(name + " [") or to.startswith("uds:")) \
+                and norm_message(msg) == norm_message(str(rec.get("text", ""))) \
                 and arc.mark_sent(self.home, str(rec.get("key", "")), str(rec.get("file", "")), name):
             (arc.send_dir(self.home) / f"{self.sid}.json").unlink(missing_ok=True)
         return 0

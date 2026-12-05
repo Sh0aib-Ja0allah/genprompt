@@ -1092,6 +1092,18 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.sent_field(), self.SEND_TO)
         self.assertFalse(self.send_rec().exists())
 
+    def test_jc1_a_uds_addressed_send_counts_only_with_the_exact_text(self):       # J-6 (b)
+        # nothing maps a name to its uds address, so the staged text is the proof of the send
+        rec = self.staged()
+        self.typed("yes", transcript=self.asked())
+        uds = r"uds:\\.\pipe\LOCAL\cc-msg-0123abcd"
+        self.assertEqual(self.post_send(uds, self.send_text(rec) + "\nP.S.")[:2], (0, ""))
+        self.assertEqual(self.sent_field(), "copy")
+        self.assertTrue(self.send_rec().exists())
+        self.assertEqual(self.post_send(uds, self.send_text(rec).replace("\n", "\r\n"))[:2], (0, ""))
+        self.assertEqual(self.sent_field(), self.SEND_TO)
+        self.assertFalse(self.send_rec().exists())
+
     def test_jc1_a_send_without_a_yes_marks_nothing(self):
         rec = self.staged()
         self.assertEqual(self.post_send(self.SEND_TO, self.send_text(rec))[:2], (0, ""))

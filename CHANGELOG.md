@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py · A yes's send addressed to the session's `uds:` address (the
+  `from` of its messages) was left at `sent=copy`, because nothing maps a name to that address
+  (J-6 b). PostToolUse now also accepts a `uds:` `to` when the message equals the staged text
+  (CRLF and trailing blanks aside); the text is the proof.
 - 2026-12-05 · hooks/gp_hook.py, README.md, SECURITY.md · Before, any exact `yes` after staging
   sent the prompt, even a yes to another question such as "Fix the warnings and re-archive?" (J-5).
   Now the yes counts only when the transcript's last assistant text, from a bounded tail read,
