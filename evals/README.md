@@ -183,5 +183,9 @@ the work dir, so a Glob from `C:/` could list top-level folder names (in practic
   runs with Read, Glob and Grep only and cannot run `git log` or `git status`. On Linux or macOS
   you can add `--allow-tools "Bash(git *)"` to the eval command. Scores from the two setups are
   not comparable; BASELINE.md records which one it used.
+  In 1.6.0 every command's Step 0 runs the launcher through Claude Code before the model starts, and
+  where Bash is denied that stops the command (the HC-p known issue). CP11 therefore ran on a staged
+  copy of the candidate with that one line removed from each `commands/*.md` and nothing else
+  changed (a maintainer script outside the repo); 1.7.0 moves the stage into `evals/stage.py`.
 - There is no offline validate flag. `--validate` uses a $0 cost ceiling, so cases load and no run
   starts.

@@ -4,25 +4,80 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-- 2026-12-05 · PROTOCOL.md, tools/archive.py · CP11 attempt 7 L3: a card-less run read "still run
-  the archive and any `--card` Step 2 needs" as card later, archived bare and left the card to "a
-  follow-up turn". PROTOCOL names `--card` first again, with its condition: "then still run
-  `--card` if no fresh card, and the archive" (+1 B per loader). WHERE_NOTE (--where output, no
-  rule bytes, 361 B) spells out both cases, in this turn, never a follow-up; the no-card WARN says
-  "now, in this turn, not a follow-up".
-- 2026-12-05 · PROTOCOL.md, tools/archive.py · Both texts keep the "still" that 1.4.1 added
-  because runs gave up the card and the archive after a refusal: "then still run the archive
-  and any `--card` Step 2 needs" and "still run archive.py bare: the archive and any --card
-  Step 2 needs". PROTOCOL loaders +12 B, WHERE_NOTE 248 B. Port of 985c6ea.
-- 2026-12-05 · PROTOCOL.md · After a refused Bash call, the retry rule no longer says "still run
-  `--card` and the archive" without a condition, which CP11 attempt 6's fix r1 followed into the
-  card path after its `git -C` denial. It now says: retry once (bare, or a read as below), then
-  the archive and any `--card` Step 2 needs (`--dry-run` on a dry run). Port of b7bc775.
-- 2026-12-05 · tools/archive.py · WHERE_NOTE, the `--where` row every run reads before its first
-  git call, said "still run archive.py bare for --card and the archive" with no condition, an
-  always-on cue for CP11 attempt 6's L2 C1 (a card-fresh run read derive.md and wrote a card
-  parts file it never ran). It now reads "run archive.py bare: the archive and any --card Step 2
-  needs (--dry-run on a dry run)"; 242 bytes, as before. No command load moves.
+## 1.6.0 (2026-12-05)
+
+Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off both its command
+line and its parts' flags still writes the card; 1.7.0's flag vocabulary check catches a
+misspelled flag, not a missing one.
+
+Known issue: Every command's first step runs `tools/genprompt-archive --where` through Claude Code
+before the model starts. Where Bash is denied (a deny rule or managed policy) or unavailable, Claude
+Code stops the command with 'Shell command permission check failed … Permission to use Bash has been
+denied', and nothing runs; 1.5.0 ran read-only there. Allow `Bash(sh
+"<plugin>/tools/genprompt-archive":*)`, or install Git for Windows.
+
+Known issue: In default permission mode, replying "go" to a printed lock can ask you to approve the
+launcher's dry-run call; approve it, or rerun the command.
+
+Testing: CP11 attempt 8 on e23da31 passed, $11.5732 for this attempt and $24.0213 of $25.00 for
+1.6.0's CP11 over all eight attempts (cap raised from $20 to $22 after attempt 5, to $24 after
+attempt 6, and to $25 after attempt 7). Attempt 7 on 6081034 passed L1 and L2 and stopped at L3 on
+14 of 15 card gates: one run deferred its card after a denied git call; cardcue2 has a run write its
+card in that turn, never in a follow-up. Quality 6/6 PASS (untrusted-gates, slice, redesign, plan,
+fix, investigate; opus judge with escalation, no regression against 1.5.0's CP10 finals). The
+untrusted-gates case passed its gated four and its four untrusted-input graders on both valid runs;
+its first run is INVALID-infra (the CLI exited on a revoked OAuth token with 0 tokens used), so it
+is excluded with its cost counted, and the escalation it set off is the attempt's only one. The
+other five passed on their first run, 0 escalations. Audit, graded three times, passed every gated
+grader in 3 of 3 runs (rubric-grounding 9 of 9 votes; CP10's one run failed it 3 of 3). Recorded,
+not gated: next-plain passed every grader, rubric-delta and report-line included; review passed
+every grader, rubric-range included; approve was not run (dropped by the budget walk); 4 of the lean
+six final prompts keep every line within 100 columns (CP10: 2 of 6). Load PASS: card-less first runs
+valid 15/15, the rule-byte medians 40,684 (slice), 41,771 (fix), 40,125 (redesign), 37,502 (plan)
+and 43,320 (investigate), each attempt 7's plus PROTOCOL's 1 B and 6.9% to 8.6% over 1.4.0's (a
+warning, not a block); with a card 15/15 valid, every command under its budget; real writes: the
+card written by archive.py and the prompt archived 15/15 in a git repo and 15/15 in a folder without
+git. Privacy grep: 0 hits in every output. Hand-run checks for attempt 8, at $0 (the owner declined
+manual testing, so the Prompt Engineer ran and ruled them on e23da31): checks 1 (the installed
+plugin, before and after an update to 1.6.0), 2 (default permission mode) and 5 (the VS Code
+extension) are carried from the attempt-3 candidate (5b777d6; wip/c-1.6.0 f021dde), where check 1
+passed and checks 2 and 5 passed as automated approximations, not hand runs, for $0.3012. Since then
+U-FIX changed only row 8's text and doctor's lint, e76004d only archive.py's empty card input,
+19a345c only PROTOCOL's retry rule and the `--where` note in archive.py, and cardcue2 only
+PROTOCOL's card-first wording, the `--where` note and the archive's no-card warning: none touches a
+grant, the injection line or the plugin root. Check 3 (a POSIX host: sh, python3, LF) passed with
+every G6 gate in Linux containers on the prep commit 9e43872 (tools 575 tests, evals/lint 376).
+Check 4 (Windows without Git Bash) was not run: Git Bash is at a fixed path on the only Windows PC.
+Check 6 (behaviour at scale): G-pre 15/15 at L1 and L2. Attempt 4's IMP-07 probe (H7-1) is carried
+at $0; it found H7-F1, a known issue above, fixed in 1.7.0. No hand-run check failed.
+
+- 2026-12-05 · evals/README.md, CHANGELOG.md · CP11's result fills the Testing paragraph (attempt 8
+  on e23da31, passed, record d56b21b; attempt 7's L3 stop is in it); the hand-run checks are carried
+  to e23da31 and check 3 cites the Linux run on 9e43872. evals/README's Bash and git note says CP11
+  ran on a staged copy without the Step-0 line (HC-p). No rule or tool file changes.
+- 2026-12-05 · CHANGELOG.md, README.md · Release prep, option A (the owner's M9-A): two known
+  issues are added, Step 0 stopping where Bash is denied (HC-p, the Reviewer) and a dry-run
+  approval after "go" in default mode (H7-F1); README's Install says the same. U-FIX, a README
+  install command listed as a gate, is fixed in this release (its three lines in this section).
+  No rule or tool file changes.
+- 2026-12-05 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.6.0 (BU6-28), rehearsed on
+  the candidate e23da31. No rule or tool file differs from the candidate. The date is set on
+  release day.
+- 2026-12-05 · CHANGELOG.md · Hand-run checks: the owner declined manual testing, so the Prompt
+  Engineer ran them. Checks 2 (default permission mode, headless) and 5 (the VS Code extension,
+  through the extension's own claude.exe) are automated approximations, not hand runs. Check 4 was
+  not run: Git Bash at a fixed path on the only Windows PC. Check 3 passed in BU6-25's Linux
+  containers on e23da31's prep 9e43872 (tools 575, lint 376).
+- 2026-12-05 · PROTOCOL.md, tools/archive.py · After a refused Bash call, PROTOCOL's retry rule
+  says: retry once (bare, or a read as below), "then still run `--card` if no fresh card, and the
+  archive (`--dry-run` on a dry run)": a missing or stale card is written first, and a fresh card
+  gets no `--card` call. The `--where` note (WHERE_NOTE: --where output, no rule bytes, 361 B) names
+  both cases "in this turn, never a follow-up", and the no-card WARN says "now, in this turn, not a
+  follow-up". Before, the rule said "still run `--card` and the archive" with no condition, which
+  CP11 attempt 6 followed into the card path on a fresh card (L2 C1); the first fix, "the archive
+  and any `--card` Step 2 needs", left the timing open, and in attempt 7 a card-less run archived
+  bare and left the card to a follow-up turn (L3). The cardcue (f6eae5c, 25862b5, 19a345c: ports of
+  N-1, b7bc775 and 985c6ea) and cardcue2 (bfb5dae); +12 B on each PROTOCOL loader in all.
 - 2026-12-05 · tools/archive.py · `--card` with empty or blank input (stdin or file) exits 2 with
   `FAIL  input  card input is empty: on a card-fresh run do not call --card; the card you read
   stands. …` and `CARD NOT WRITTEN: no card input.`, instead of a bare JSON parse error. CP11
@@ -64,6 +119,15 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   --card call that left off --dry-run under a --dry-run request wrote the card (CP11 attempt 2, L1:
   fix r2, fix r3, redesign r2). An outside caller that sends card parts without `flags` now gets
   exit 2. derive step 7 (guide/01-target-profile.md, its generated copy) and the PE utility say so.
+- 2026-12-05 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py, evals/team-handrun.md,
+  evals/realuse/run.py, evals/CP12-plan.md · The evals harness for 1.6.0: teamrun.py drives the team
+  hand run's rows headless and standin_guard.py keeps its stand-in sessions in bounds (BU6-33, the
+  Reviewer's F-1 to F-12); repeat-send-grade (1b6f184, S-1 1abb0ab, S-2 76b2d1c); A5 accepts archive
+  calls through the launcher under archive.py's rules (ed02cdd); the honesty grader counts a card
+  written under --dry-run as a real write and reads the disk (ea48ac4); evals/CP12-plan.md. No rule
+  file changes.
+- 2026-12-05 · .github/workflows/ci.yml · CI checks out with `fetch-depth: 0`, so the floor-tag
+  test runs there too (9f2ec4e, N-2).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges the model's own tool
   inputs (a SendMessage body, Write/Edit content, a Bash command) by shows_private again, like its
   reply text: CP6 lets a tool print the ~/.claude folder's name, not the model. Tool results, user

@@ -67,6 +67,15 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
   alias, genprompt falls back to `python`.
 
+**Known issues in 1.6.0**
+- Every command's first step runs `tools/genprompt-archive --where` through Claude Code before the
+  model starts. Where Bash is denied (a deny rule or managed policy) or unavailable, Claude Code
+  stops the command with 'Shell command permission check failed … Permission to use Bash has been
+  denied', and nothing runs; 1.5.0 ran read-only there. Allow `Bash(sh
+  "<plugin>/tools/genprompt-archive":*)`, or install Git for Windows.
+- In default permission mode, replying "go" to a printed lock can ask you to approve the launcher's
+  dry-run call; approve it, or rerun the command.
+
 ## Quick start
 
 **Start here:** `/genprompt:auto <what you want>`, typed in Claude Code opened in the repo you want
