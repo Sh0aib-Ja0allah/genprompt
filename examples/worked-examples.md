@@ -19,7 +19,7 @@
 | Archetype | D — slice execution (§5.D), with E-style rulings folded in |
 | Target repo | c:\...\<repo>  ·  branch main  ·  scope apps/mobile |
 | Follows | 2026-07-26-approve-...-r1-column-boundary-amendment.md |
-| Worker | Opus 5.5, effort high (advisory; /model) |
+| Worker | strongest model, effort high (§4.21; advisory; /model) |
 ```
 `Follows` / `Amends` / `Depends on` / `Re-issues` is what makes the library a chain rather than a
 pile. Never omit it when one applies.
@@ -188,6 +188,8 @@ DEFINITION OF DONE: lint + typecheck + test green at each checkpoint (baseline 3
 Home surfaces errors per-section without lying about empty state, with a test proving the
 empty-state copy is ABSENT on error. No dependency added, nothing flipped live, locale parity intact.
 
+GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · HEAD: {short sha} ·
+  Prompt: 2026-09-23-slice-home-error-states.md · Gates: {cmd → numbers; …} · Status: done|partial|blocked
 REPORT (do not commit): per checkpoint — what you built, the decisions you had to make that this
 prompt did not cover, and the file list reconciled against `git status`. Plus gate numbers per
 checkpoint, any existing test you touched and why, and confirmation that you stayed on main, added

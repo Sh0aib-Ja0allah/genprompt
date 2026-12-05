@@ -195,6 +195,26 @@ class SplitFlag(unittest.TestCase):
         self.assertEqual(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "seen"}), [])
         self.assertTrue(doc.vocab_problems({"flags": "-", "via": "cwd", "lock": "remembered"}))
 
+    def test_archived_brief_flag_is_legacy_not_unknown(self):
+        # IMP-08 (1.7.0): --brief left every hint, but archived headers carry it forever (Q-6)
+        doc = load_doctor()
+        self.assertIn("--brief", doc.LEGACY_FLAGS)
+        self.assertEqual(doc.vocab_problems({"flags": "--go --brief", "via": "cwd", "lock": "go"}), [])
+
+    def test_brief_not_in_any_command_hint(self):
+        for p in sorted((ROOT / "commands").glob("*.md")):
+            hint = re.search(r"^argument-hint: (.*)$", p.read_text(encoding="utf-8"), re.M)
+            if hint:
+                self.assertNotIn("--brief", hint.group(1), p.name)
+
+    def test_no_model_name_in_generated_files(self):
+        # IMP-20 (1.7.0): tiers by the work (fast, standard, strongest), never a model's name
+        files = [*(ROOT / "commands").glob("*.md"), *(ROOT / "guide" / "blocks").glob("*.md")]
+        for p in files:
+            text = p.read_text(encoding="utf-8")
+            for name in ("Opus", "Sonnet", "Haiku", "Fable"):
+                self.assertNotIn(name, text, (p.name, name))
+
     def test_landed_is_an_optional_header_key_after_lock(self):
         # IMP-09 (1.6.0): the lock's landed: word for the followed prompt, in line 1, after lock
         doc = load_doctor()

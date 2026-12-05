@@ -21,7 +21,7 @@ From `guide/03-blocks.md` (§4.20: named rows only; §4.21: tier Q only).
 | Archetype | <letter(s)>: <name> (§5.<X>)<, with <Y>-style blocks folded in> |
 | Target repo | <abs path> · branch <branch> · scope <scope> |
 | Follows | <prior prompt filename>   (or Amends / Depends on / Re-issues / Reviews) |
-| Worker | <§4.21 Worker cell> (advisory; /model) |
+| Worker | <strongest, or standard for a no-code ruling> model, effort <medium|high|xhigh> (advisory; /model) |
 ```
 
 Include every chain field that applies (archive.py orders the file).
@@ -183,7 +183,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 | **Sequencing with rationale** | One ordering of two changes ships a disclosure or a break | `<A> lands before <B>, because <B> without <A> <exposes/breaks X> for every commit in between.` |
 | **RECORD, DO NOT ACT** | A finding needs a *decision*, not a fix | `RECORD, DO NOT ACT: <finding>. Write it to <doc> with the evidence. Do not change <code/grant> to "fix" it; that needs my ruling.` |
 
-### 4.21 Shape and length budget
+### 4.21 Shape, length and the content floor
 
 - Parts are banner-delimited ALL-CAPS (`PART A…F`, `STEP 1…4`, `CHECKPOINT A…C`) under `═` rules.
 - Order in the block: anchor, role, contract precedence → mode/autonomy → verification (early
@@ -194,14 +194,14 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 - Wrap every block line at 100 characters: prose at a word, a list at its separator, the
   GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces; the worker prints it
   unwrapped). Only a lone unbreakable token (path, URL, command) may run past 100.
-- Length budget: a hard cap in lines inside the block; the archetype names its tier; `--brief` is
-  about 60%. A measured-large scope (a review of over 3 commits or 50 files, a plan or roadmap
+- Length: the cap is a sanity limit, not a target: fill every template slot and §6 row (doctor
+  `floor`). A measured-large scope (a review of over 3 commits or 50 files, a plan or roadmap
   of over 20 items) may use +20%, row 21 naming the measure; any other overrun needs a one-line
   reason in the self-check.
 
-| Tier | Cap | Archetypes | Worker |
-|---|---|---|---|
-| Program | 350 | F, G, I, N, Q, R, S, T | Opus 5.5, effort xhigh |
+| Tier | Cap | Archetypes |
+|---|---|---|
+| Program | 350 | F, G, I, N, Q, R, S, T |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and

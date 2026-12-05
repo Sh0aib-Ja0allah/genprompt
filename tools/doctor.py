@@ -689,6 +689,8 @@ VIA_VALUES = ("argument", "continuation", "cwd", "ask")
 # accepted earlier in the same chat.
 LOCK_VALUES = ("go", "auto", "seen", "accepted", "corrected")
 STAT_FLAGS = ("--go", "--brief", "--dry-run", "--verbose", "--unattended")
+# Retired flags stay valid in archived headers (and are still counted by :history): --brief, 1.7.0.
+LEGACY_FLAGS = ("--brief",)
 # E-12 (§10.8): `sent` is written only when --send was requested: the bare session name the prompt
 # went to (a team prompt: several names joined by ", ", D-2), or `copy` when the user declined (or
 # gave no explicit yes) and it stayed copy/paste.
@@ -700,10 +702,11 @@ SENT_NAME_RE = re.compile(r"^[^\[\]|=\s](?:[^\[\]|=\n]{0,98}[^\[\]|=\s])?$")
 def known_flags() -> set[str]:
     try:
         bs = load_build_shims()
-        return set(re.findall(r"--[a-z-]+", shim_flag_text(bs)))
+        return set(re.findall(r"--[a-z-]+", shim_flag_text(bs))) | set(LEGACY_FLAGS)
     except Exception:  # noqa: BLE001 - fall back to the flags the stats know
-        return set(STAT_FLAGS) | {"--repo", "--attended", "--follows", "--split", "--chat-only",
-                                  "--verify", "--pr", "--readonly-phase", "--team"}
+        return set(STAT_FLAGS) | set(LEGACY_FLAGS) | {"--repo", "--attended", "--follows", "--split",
+                                                      "--chat-only", "--verify", "--pr",
+                                                      "--readonly-phase", "--team"}
 
 
 def vocab_problems(meta: dict[str, str], flags_known: set[str] | None = None) -> list[str]:
