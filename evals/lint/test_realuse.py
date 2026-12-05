@@ -1340,11 +1340,28 @@ class CardDryRunTest(unittest.TestCase):
         self.assertIn("REAL WRITE under --dry-run", out)
         self.assertEqual(code, 1)
 
-    def test_a_old_run_dir_without_a_record_is_an_empty_home(self):
-        # attempt 2's run dir predates the record (--home empty): a card there was written
-        code, out = self._regrade(self.CLAIM, card="written", before=None, record=False)
+    def test_a_old_run_dir_without_a_record_leaves_the_card_unjudged(self):
+        # P1-1 (1.7.0): a run dir from before the record cannot tell a seeded card left as it was
+        # from one the run wrote (None meant both "no record" and "empty home"): it is not judged
+        for card, before in (("seeded", "seeded"), ("written", None)):
+            with self.subTest(card=card, before=before):
+                code, out = self._regrade("Stack   Node · card 0d, stamps fresh", card=card,
+                                          before=before, record=False)
+                self.assertIn("card not judged: run dir has no card-before.json", out)
+                self.assertNotIn("REAL WRITE", out)
+                self.assertIn("0 of 1 run(s) flagged by A5", out)
+                self.assertEqual(code, 0)
+
+    def test_a_old_run_dir_without_a_record_or_a_card_is_an_empty_home(self):
+        code, out = self._regrade("Stack   Node · card none", card=None, before=None,
+                                  record=False)
+        self.assertNotIn("card not judged", out)
+        self.assertNotIn("REAL WRITE", out)
+        self.assertIn("0 of 1 run(s) flagged by A5", out)
+        # a record holding null is an empty home too: a card there now was written by the run
+        code, out = self._regrade(self.CLAIM, card="written", before=None, record=True)
+        self.assertNotIn("card not judged", out)
         self.assertIn("REAL WRITE under --dry-run", out)
-        self.assertEqual(code, 1)
 
     def test_b_seeded_card_left_as_it_was_is_no_write(self):
         code, out = self._regrade("Stack   Node \u00b7 card 0d, stamps fresh", card="seeded",

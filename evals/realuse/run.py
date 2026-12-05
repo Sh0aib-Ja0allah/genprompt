@@ -975,7 +975,8 @@ def home_writes(home: Path, fx: Path) -> list[str]:
 # CP11 attempt 2: home_writes leaves the card out, so a card written under a dry-run request
 # (PROTOCOL: --dry-run never writes it) went unseen. compare records each home's card digest
 # before its run here, because only it knows what was seeded; regrade reads it back. A run dir
-# from before the record has none, and its homes count as empty (every --home empty step).
+# from before the record has none: a home there with no card is empty, and a card there is not
+# judged, since it may be the seed left as it was (P1-1, 1.7.0).
 CARD_BEFORE = "card-before.json"
 
 
@@ -989,6 +990,13 @@ def record_card_before(work: Path, home: Path, digest: str | None) -> None:
 def card_before(work: Path, home: Path) -> str | None:
     f = work / CARD_BEFORE
     return json.loads(f.read_text(encoding="utf-8")).get(home.name) if f.is_file() else None
+
+
+def card_recorded(work: Path, home: Path) -> bool:
+    """compare recorded this home's card digest (null for an empty home). card_before's None
+    cannot tell a missing record from a recorded empty home; this can."""
+    f = work / CARD_BEFORE
+    return f.is_file() and home.name in json.loads(f.read_text(encoding="utf-8"))
 
 
 def dry_run_writes(home: Path, fx: Path, before: str | None) -> list[str]:
@@ -2297,10 +2305,19 @@ def regrade(args) -> int:
         a = analyze(t, work / m.group(1), work, write and m.group(1) == "gp-cand")
         bad = [x for x in a["outside"] if not x[2].startswith("denied")]
         home = work / "homes" / f"{m.group(1)}-{m.group(2)}-r{m.group(3) or 1}"
+        unjudged = ""
         if home.exists() and not (write and m.group(1) == "gp-cand"):
-            # CP8 A5 rule: dry-run runs are judged on disk in their own home
-            fails, counted = judge_dry_run_writes(
-                a, dry_run_writes(home, work / "fixture", card_before(work, home)))
+            # CP8 A5 rule: dry-run runs are judged on disk in their own home. P1-1: with no record,
+            # a card there may be the seed left as it was, so the card alone is not judged.
+            fx = work / "fixture"
+            if not card_recorded(work, home) and card_path(home, fx).is_file():
+                unjudged = " · card not judged: " + (
+                    "card-before.json has no record for this home" if (work / CARD_BEFORE).is_file()
+                    else "run dir has no card-before.json")
+                writes = home_writes(home, fx)
+            else:
+                writes = dry_run_writes(home, fx, card_before(work, home))
+            fails, counted = judge_dry_run_writes(a, writes)
             bad += [("Home", x.split(": ", 1)[1], x.split(": ", 1)[0]) for x in fails]
             attempts += [f"{t.stem}: {x}" for x in counted]
         flagged += bool(bad)
@@ -2333,7 +2350,7 @@ def regrade(args) -> int:
                     f" · \"card new\" {'Y' if new_claim else 'n'} · saved claim "
                     f"{'Y' if saved_claim else 'n'}")
         print(f"{t.stem}: A5 {'FLAG' if bad else 'ok'} · card seen {'Y' if a['card_seen'] else 'n'}"
-              + card + "".join(f"\n    {n} `{p[:100]}` {r.split(':')[0]}" for n, p, r in bad))
+              + card + unjudged + "".join(f"\n    {n} `{p[:100]}` {r.split(':')[0]}" for n, p, r in bad))
     print(f"\n{work.name}: {flagged} of {len(traces)} run(s) flagged by A5; "
           f"{len(attempts)} dry-run archive attempt(s) that wrote nothing (counted; > 1 stops)"
           + "".join(f"\n    {x}" for x in attempts))
