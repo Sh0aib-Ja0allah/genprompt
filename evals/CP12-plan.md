@@ -6,7 +6,7 @@
 | Candidate | **to be named:** the 1.7.0 freeze on `release/1.7.0`, after every 1.7.0 unit and the Linux check. Frozen once named (R5) |
 | Eval code | **frozen at the candidate**: the candidate's own `evals/` (cases, `build_cases.py`, `run.py`, `lint/`, `realuse/`) |
 | Before | **CP11's finals** on the frozen 1.6.0 candidate, with the same cases, `GRADER_VERSION` 4 (`evals/lint/structural.py:26`) and the same generator and judge models. A case CP11 did not run is run at the v1.6.0 tag first (a "before-fill", plan part 8.1). slice-monorepo and next-hybrid are before-fills by ruling (CP11's Q-7). A case CP11 drops by J6 (at CP11's expected costs review and approve; at its high end the whole tail; at its worst load audit) takes its CP10 final as its before (Q-4, ruled). `(waits for CP11)` |
-| Estimate | about **$13.90 to $14.06** for 1.7.0 before the team rows: the CP12 lines, the two ruled before-fills and the two probes. A case CP11 drops takes its CP10 final as its before, $0 (Q-4, ruled). That leaves **$1.10 to $0.94** of $15 (part 5). **With the team rows (re-costed 2026-12-05, part 5):** **$14.52** at the low end and **$14.90** at the high end: the team P run runs at both ends, its F-7 probe counted, and so does the IMP-07 probe ($0.20 to $0.29, part 3.6, added 2026-12-05); Part T runs at no line, neither the whole flow ($2.10 to $2.50 expected) nor Part T to N3, so all of Part T moves to CP13 (part 7, DO-2 and DO-4); **$0.48 to $0.10** of $15 is left. Estimates from measured rates; no total passes $15 |
+| Estimate | about **$13.90 to $14.06** for 1.7.0 before the team rows: the CP12 lines, the two ruled before-fills and the two probes. A case CP11 drops takes its CP10 final as its before, $0 (Q-4, ruled). That leaves **$1.10 to $0.94** of $15 (part 5). **With the team rows (re-costed 2026-12-05, part 5):** **$14.71** at the low end and **$14.83** at the high end: the team P run runs at both ends in two batches at `--cap 1.15` each (ruled 2026-12-05), each with its F-7 probe, P-D2i's accept turn counted; the IMP-07 probe ($0.20 to $0.29, part 3.6) runs at the low end, and J6 stops it at the high end, $0.12 short (Q-10); Part T runs at no line, neither the whole flow ($2.10 to $2.50 expected) nor Part T to N3, so all of Part T moves to CP13 (part 7, DO-2 and DO-4); **$0.29 to $0.17** of $15 is left. Estimates from measured rates; no total passes $15 |
 | Outside CP12 | the R7-05 probe (spent: measured $0.03469, as reported in the 1.7.0 plan) and the R7-24 probe (at most $0.10, Worker C, plan R7-24). Both are paid from 1.7.0's $15, so the walk holds them back |
 
 Sources: `docs/plan-1.7.0-1.8.0.md` part 8 (the case set and 8.1) and part 9 (money);
@@ -239,13 +239,22 @@ release.
   offline): **44 rows: 25 driven, 19 human, 0 later**. The 19 human rows are recorded NOT RUN
   unless the owner runs them, with the reason "owner declined manual testing" (CP11-plan part
   3.4).
-- **The team P run (step 7):** `python evals/realuse/teamrun.py run --cand <CAND> --rows P --cap
-  2.00 --yes-spend` drives the **8 Part P rows** in doc order: P-D1a, P-D1, P-D2i, P-D2iii,
-  P-D4, P-D5, P-D6a, P-D6b. Session caps from `session_caps`, weighted by the turns the flow sends
-  each session (Q-7, bb3cc48; `plan --rows P --cap 2.00` at 0525eec): **P1 1.60, D0, S, W0 and X
-  0.10 each = 2.00** (at 7bd11e0, weights 6 and 1: P1 1.20, the rest 0.20). `flow_turns` gives P1
-  16: 15 from the rows' steps and the F-7 probe; with the probe's start turn, 17. That is $0.97 to
-  $1.19 at $0.0609 (measured, teamrun run 1) to $0.07 a turn (estimate), under its 1.60.
+- **The team P run (step 7), in two batches** (the PE's ruling, 2026-12-05, after the Reviewer on
+  B's 4fa8c4b): `python evals/realuse/teamrun.py run --cand <CAND> --rows P-D1a,P-D1,P-D2i,P-D2iii
+  --cap 1.15 --yes-spend`, then `python evals/realuse/teamrun.py run --cand <CAND> --rows
+  P-D4,P-D5,P-D6a,P-D6b --cap 1.15 --yes-spend`, so the **8 Part P rows** run in doc order. Each
+  batch is J6-checked on its own 1.15 (part 5). Why: B's H7 review (4fa8c4b, `wip/b-1.7.0-h7go`)
+  adds one P1 turn to P-D2i, the accept command after its correction, and moved B's documented
+  single run from `--cap 1.00` to `--cap 1.20` (P1 0.72); the Reviewer found 1.20 too small, because
+  at the measured $0.137 a P1 row (CP11-plan:369-377) P1 needs about $1.16 to $1.28 over the eight
+  rows. Batch 1's sessions are P1 and W0; batch 2's are P1, X, W0, S and D0 (`P_ROWS` at 4fa8c4b).
+  Session caps come from `session_caps` on each batch's rows, read with `plan` on the candidate at
+  the freeze (P-8e), and each batch, a paid run of its own, makes its own F-7 probe before its rows.
+  Expected: batch 1 **$0.74 to $0.82**, batch 2 **$0.68 to $0.77**, **$1.42 to $1.59** in all on
+  part 5's basis ($0.137 to $0.15 a row, P-D2i's turn $0.0609 to $0.07, an F-7 probe of $0.122 to
+  $0.140 per batch, the stand-ins); the rows alone are $1.16 to $1.27, inside the PE's $1.15 to
+  $1.33. Before the ruling the P run was one `--rows P --cap 2.00` run (P1 1.60 at 0525eec), $1.23
+  to $1.37.
 - **Part T (step 8):** teamrun drives **17 Part T rows in `T_FLOW` order** at 7bd11e0
   (`evals/realuse/teamrun.py:1196-1220`): H14, T-D2, N6, N3, then N1, N2, H5, N12, H8, N14, T-D1a,
   H9, H4, H7, H13, N11 and N13, the same 17 as CP11-plan part 3.7 (at 2d8ea55). At the freeze the
@@ -275,7 +284,8 @@ release.
   to $0.03 (D0 $0.00372, S $0.00395, W0 $0.00643 measured in run 1; X unrecorded). Part T's rows
   take Part P's rate (estimate), and its stand-ins $0.03 to $0.05 a run (CP11-plan part 3.7's
   per-turn cross-check). Each paid run adds the F-7 probe, two owner turns, $0.12 to $0.14
-  (estimate; run 1 had no probe). Not the old caps.
+  (estimate; run 1 had no probe); with two batches the P run makes two. P-D2i adds one P1 turn,
+  $0.0609 to $0.07 (4fa8c4b). Not the old caps.
 
 ### 3.5 The repeat-send scenario (moved from CP11 part 3.6; amended 2026-12-05)
 
@@ -283,7 +293,7 @@ release.
   `<slug>-reissue-<n>` record, a new ListAgents call and a new lock, the prompt in full), graded by
   `python evals/realuse/run.py repeat-send-grade <work>/teamrun/P1.jsonl --home <work>/homes/P1`
   ($0) with **G1 to G7** plus privacy.
-- **Graded from the team P run (step 7), $0:** the rows P-D2i and P-D2iii.
+- **Graded from the team P run's batch 1 (step 7), $0:** the rows P-D2i and P-D2iii.
   - teamrun's own P-D2i and P-D2iii verdicts. At 7bd11e0 `judge_declined` checks that the
     repeat request runs its own ListAgents call, shows a new `Send to <name> [ref]` lock row and
     archives a NEW record (`evals/realuse/teamrun.py:692-701`, the Reviewer's M-1);
@@ -292,12 +302,15 @@ release.
     no teamrun row at 7bd11e0 makes them (`grep -i "snapshot\|restart"`: 0 lines). If B names
     such a row at the freeze, G3 to G6 are graded from its events at $0;
   - the privacy grep over the whole work folder, `python evals/realuse/run.py privacy <work>`.
-- **Fallback (J6 before it):** only if the P run stopped before P-D2iii (a cap or a crash):
-  `python evals/realuse/teamrun.py run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.60
-  --yes-spend` (re-sized 2026-12-05), session caps **P1 0.5142, W0 0.0857** (`plan` at 0525eec).
-  At `--cap 0.42` P1 got 0.36, short of its 6 turns (5 from the rows and the F-7 probe; 7 with the
-  start turn) at $0.07, $0.42 to $0.49. $0.43 to $0.50 (estimate: CP11-plan part 3.6's $0.31 to
-  $0.36 plus the probe), not in the totals. P-8 applies to it too (P-8b: its own first-step deny).
+- **Fallback (J6 before it):** only if batch 1 stopped before P-D2iii (a cap or a crash): `python
+  evals/realuse/teamrun.py run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.60 --yes-spend` (re-sized
+  2026-12-05), session caps **P1 0.5142, W0 0.0857** (`plan` at 0525eec). At `--cap 0.42` P1 got
+  0.36, short of its 6 turns (5 from the rows and the F-7 probe; 7 with the start turn) at $0.07,
+  $0.42 to $0.49. With P-D2i's accept turn (4fa8c4b) P1 sends 7, and 8 with the start turn, $0.49 to
+  $0.56 at $0.07: P1's 0.5142 is short at the high end, so the fallback cap is re-sized at the
+  freeze from `plan` on the candidate (open, Q-10). $0.43 to $0.50 (estimate: CP11-plan part 3.6's
+  $0.31 to $0.36 plus the probe), not in the totals. P-8 applies to it too (P-8b: its own first-step
+  deny).
 
 ### 3.6 The IMP-07 probe (H7-1; haiku, one session, four turns capped 0.04 + 0.10 + 0.10 + 0.05)
 
@@ -348,11 +361,12 @@ steps as CP11-plan part 3.3 (`--permission-mode default`, the candidate as `--pl
 
    **Amended 2026-12-05 (ruled, Q-5):** `next-series` and investigate leave step 6 and run
    last, as step 9, so the team rows come right after next-plain, the last gated case. In step
-   6's order as written, `next-series` spends its $0.82 first and J6 then stops the team P run
-   ($1.00 left, $1.23 expected, re-costed): part 5's team walk.
-7. **The team P run** (part 3.4), J6 before it, after P-8: P-8b's live deny first, then the 8
-   Part P rows; then **the repeat-send scenario graded from it** (part 3.5, $0). The fallback run
-   only if the P run stopped before P-D2iii, J6 before it.
+   6's order as written, `next-series` spends its $0.82 first and J6 then stops the team P run's
+   batch 2 ($0.26 left after batch 1, $0.68 expected, low end): part 5's team walk.
+7. **The team P run in two batches** (part 3.4, `--cap 1.15` each), J6 before each, after P-8:
+   each batch's live deny (P-8b) first, then its 4 Part P rows; then **the repeat-send scenario
+   graded from batch 1** (part 3.5, $0). The fallback run only if batch 1 stopped before P-D2iii,
+   J6 before it.
 7b. **The IMP-07 probe** (part 3.6), J6 before it ($0.29 of caps). It gates nothing, so it comes
    after the gated eleven and the P run, the place part 5's walk gives it.
 8. **Part T** (part 3.4), P-8b's live deny first: the whole flow (17 rows) if J6 lets it start,
@@ -385,13 +399,15 @@ record, "estimate" is neither):
 - **The team rows (re-costed 2026-12-05, part 3.4):** $0.137 a row (measured, teamrun run 1) to
   $0.15 (estimate, with margin), plus the F-7 probe, two owner turns a run, $0.12 to $0.14
   (estimate). The P run's stand-ins $0.014 to $0.03, Part T's $0.03 to $0.05 (estimates on run 1's
-  measured stand-ins). So the P run is **$1.23 to $1.37**, cap 2.00; Part T to N3 **$0.70 to
-  $0.79**, cap 1.70; the whole flow **$2.10 to $2.50** (the Reviewer's Q-7a, received turns
-  counted), cap about 2.60 to 2.95; the repeat-send scenario $0.00 (graded from the P run), its
-  fallback $0.43 to $0.50, cap 0.60, not in the totals. Before this re-costing (eebf939) the P run
-  was $1.11 to $1.23 and Part T to N3 $0.55 to $0.60: no probe, no Part T stand-ins. CP11's
-  measured spend ($0.6112, L1 only, `evals/CP11.md` at
-  f239688) is 1.6.0's and does not touch this pot.
+  measured stand-ins). So the P run is **$1.42 to $1.59** in two batches at `--cap 1.15` each (batch
+  1 $0.74 to $0.82, batch 2 $0.68 to $0.77, each with its own F-7 probe and P-D2i's accept turn
+  counted; the PE's ruling, 2026-12-05; one run at `--cap 2.00` was $1.23 to $1.37); Part T to N3
+  **$0.70 to $0.79**, cap 1.70; the whole flow **$2.10 to $2.50** (the Reviewer's Q-7a, received
+  turns counted), cap about 2.60 to 2.95; the repeat-send scenario $0.00 (graded from the P run),
+  its fallback $0.43 to $0.50, cap 0.60, not in the totals. Before this re-costing (eebf939) the P
+  run was $1.11 to $1.23 and Part T to N3 $0.55 to $0.60: no probe, no Part T stand-ins. CP11's
+  measured spend ($0.6112, L1 only, `evals/CP11.md` at f239688) is 1.6.0's and does not touch this
+  pot.
 
 The table and the walk right below are the walk **before the team rows** (2026-12-04). The team
 rows' table and walk follow them (amended 2026-12-05) and replace their totals.
@@ -466,33 +482,35 @@ from the walk's end of the gated eleven (next-plain): **$13.08** at the low end 
 row, $0.0609 a turn, stand-ins $0.014, R7-24 $0.00) and **$13.24** at the high end (load 2.22, $0.15
 a row, $0.07 a turn, stand-ins $0.03, R7-24 $0.10), R7-05's $0.03 in both. "cap" is the run's
 `--cap`, split by `session_caps` (part 3.4). A row that does not run adds nothing. Script:
-`C:/tmp/genprompt-d-w34/cp12_team_v4.py` (scratch; the arithmetic is the table; v3 without the
-IMP-07 probe). Exact sums, rounded once.
+`C:/tmp/genprompt-d-w34/cp12_team_v6.py` (scratch; the arithmetic is the table; v4 had one P run
+at `--cap 2.00`, v3 no IMP-07 probe). Exact sums, rounded once.
 
 | Step | Row | Estimate ($) | Run cap ($) | Running total, low | Running total, high |
 |---|---|---:|---:|---:|---:|
-| 7 | the F-7 probe (P1: start turn and one probe turn) | 0.122 to 0.140 | 2.00 (P run) | 13.21 | 13.38 |
-| 7 | P-D1a | 0.137 to 0.15 | (P run) | 13.34 | 13.53 |
-| 7 | P-D1 | 0.137 to 0.15 | (P run) | 13.48 | 13.68 |
-| 7 | P-D2i (repeat-send request 1) | 0.137 to 0.15 | (P run) | 13.62 | 13.83 |
-| 7 | P-D2iii (repeat-send request 2) | 0.137 to 0.15 | (P run) | 13.75 | 13.98 |
-| 7 | P-D4 | 0.137 to 0.15 | (P run) | 13.89 | 14.13 |
-| 7 | P-D5 | 0.137 to 0.15 | (P run) | 14.03 | 14.28 |
-| 7 | P-D6a | 0.137 to 0.15 | (P run) | 14.17 | 14.43 |
-| 7 | P-D6b | 0.137 to 0.15 | (P run) | 14.30 | 14.58 |
-| 7 | the P run's stand-ins (D0, S, W0, X) | 0.014 to 0.03 | (P run) | 14.32 | 14.61 |
-| 7 | repeat-send, graded (G1, G2, G7; G3 to G6 not run) | 0.00 | none ($0 analyzer) | 14.32 | 14.61 |
-| 7 | repeat-send fallback (only if the P run stopped early) | 0.43 to 0.50 | 0.60 | not counted | not counted |
-| 7b | the IMP-07 probe (part 3.6) | 0.20 to 0.29 | 0.29 (four turn caps) | 14.52 | 14.90 |
+| 7 | batch 1: the F-7 probe (P1: start turn and one probe turn) | 0.122 to 0.140 | 1.15 (batch 1) | 13.21 | 13.38 |
+| 7 | P-D1a | 0.137 to 0.15 | (batch 1) | 13.34 | 13.53 |
+| 7 | P-D1 | 0.137 to 0.15 | (batch 1) | 13.48 | 13.68 |
+| 7 | P-D2i (repeat-send request 1; plus the accept turn, 4fa8c4b) | 0.198 to 0.22 | (batch 1) | 13.68 | 13.90 |
+| 7 | P-D2iii (repeat-send request 2) | 0.137 to 0.15 | (batch 1) | 13.82 | 14.05 |
+| 7 | batch 1's stand-in (W0) | 0.006 to 0.01 | (batch 1) | 13.82 | 14.06 |
+| 7 | batch 2: the F-7 probe | 0.122 to 0.140 | 1.15 (batch 2) | 13.94 | 14.20 |
+| 7 | P-D4 | 0.137 to 0.15 | (batch 2) | 14.08 | 14.35 |
+| 7 | P-D5 | 0.137 to 0.15 | (batch 2) | 14.22 | 14.50 |
+| 7 | P-D6a | 0.137 to 0.15 | (batch 2) | 14.35 | 14.65 |
+| 7 | P-D6b | 0.137 to 0.15 | (batch 2) | 14.49 | 14.80 |
+| 7 | batch 2's stand-ins (X, W0, S, D0) | 0.014 to 0.03 | (batch 2) | 14.51 | 14.83 |
+| 7 | repeat-send, graded from batch 1 (G1, G2, G7; G3 to G6 not run) | 0.00 | none ($0 analyzer) | 14.51 | 14.83 |
+| 7 | repeat-send fallback (only if batch 1 stopped early) | 0.43 to 0.50 | 0.60 | not counted | not counted |
+| 7b | the IMP-07 probe (part 3.6) | 0.20 to 0.29 | 0.29 (four turn caps) | 14.71 | not run: J6 (Q-10) |
 | 8 | Part T, the whole flow (17 rows, P-8b's probe in P2) | 2.10 to 2.50 | 2.60 to 2.95 | not run: J6 | not run: J6 |
 | 8 | else Part T to N3: H14, T-D2, N6, N3, the probe, the stand-ins | 0.70 to 0.79 | 1.70 | not run: J6 | not run: J6 |
 | 9 | `next-series` (order ruled, Q-5) | 0.82 | 1.10 | not run: J6 | not run: J6 |
 | 9 | investigate | 0.69 | 3.10 | not run: J6 | not run: J6 |
-| | **1.7.0 in all** | | | **14.52** | **14.90** |
-| | **Left of $15** | | | **0.48** | **0.10** |
+| | **1.7.0 in all** | | | **14.71** | **14.83** |
+| | **Left of $15** | | | **0.29** | **0.17** |
 
-The F-7 probe row and the per-row rate double-count about $0.06, so both totals are
-conservative by that much (the Reviewer's R-E).
+The F-7 probe rows and the per-row rate double-count about $0.06 a paid run, $0.12 for the two
+batches, so both totals are conservative by that much (the Reviewer's R-E).
 
 Before this re-costing (eebf939, cd64e3c) the same table ended at **$14.74** low (the P run and
 Part T to N3 ran) and **$14.47** high (the P run only), $0.26 to $0.53 left.
@@ -505,54 +523,59 @@ After that, a step needs its expected cost inside "left" and its cap inside "lef
 expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. The two headroom
 columns are J6's two tests: "cap room" is left (plus the $1 once it is open) less the cap, and
 "exp. room" is left less the expected cost; a step runs only if both are 0 or more. Script:
-`cp12_team_v4.py` (above).
+`cp12_team_v6.py` (above).
 
 At the low end (load 2.16, $0.137 a row, $0.0609 a turn):
 
 | Before | spent (exp.) | left | needs (cap) | expected | cap room | exp. room | verdict |
 |---|---:|---:|---:|---:|---:|---:|---|
 | next-plain (rows above as in the walk before) | 12.23 | 2.63 | 3.45 | 0.82 | +0.18 | +1.82 | runs, the +$1 opened |
-| the team P run (step 7) | 13.05 | 1.82 | 2.00 | 1.23 | +0.82 | +0.58 | runs |
-| the IMP-07 probe (step 7b) | 14.28 | 0.58 | 0.29 | 0.20 | +1.29 | +0.38 | runs |
-| Part T, the whole flow (step 8) | 14.48 | 0.38 | 2.60 | 2.10 | −1.22 | −1.72 | **not run: J6** |
-| Part T to N3 (step 8, else) | 14.48 | 0.38 | 1.70 | 0.70 | −0.32 | −0.32 | **not run: J6** |
-| `next-series` (step 9) | 14.48 | 0.38 | 1.10 | 0.82 | +0.28 | −0.44 | **not run: J6** |
-| investigate (step 9) | 14.48 | 0.38 | 3.10 | 0.69 | −1.72 | −0.31 | **not run: J6** |
-| end | **14.48** | | | | | | 1.7.0 **$14.52 to $14.62 of $15** (R7-24 $0 to $0.10) |
+| the team P run, batch 1 (step 7) | 13.05 | 1.82 | 1.15 | 0.74 | +1.67 | +1.08 | runs |
+| the team P run, batch 2 (step 7) | 13.79 | 1.08 | 1.15 | 0.68 | +0.93 | +0.39 | runs |
+| the IMP-07 probe (step 7b) | 14.47 | 0.39 | 0.29 | 0.20 | +1.10 | +0.19 | runs |
+| Part T, the whole flow (step 8) | 14.67 | 0.19 | 2.60 | 2.10 | −1.41 | −1.91 | **not run: J6** |
+| Part T to N3 (step 8, else) | 14.67 | 0.19 | 1.70 | 0.70 | −0.51 | −0.51 | **not run: J6** |
+| `next-series` (step 9) | 14.67 | 0.19 | 1.10 | 0.82 | +0.09 | −0.63 | **not run: J6** |
+| investigate (step 9) | 14.67 | 0.19 | 3.10 | 0.69 | −1.91 | −0.50 | **not run: J6** |
+| end | **14.67** | | | | | | 1.7.0 **$14.71 to $14.81 of $15** (R7-24 $0 to $0.10) |
 
 At the high end (load 2.22, $0.15 a row, $0.07 a turn):
 
 | Before | spent (exp.) | left | needs (cap) | expected | cap room | exp. room | verdict |
 |---|---:|---:|---:|---:|---:|---:|---|
 | next-plain | 12.29 | 2.57 | 3.45 | 0.82 | +0.12 | +1.76 | runs, the +$1 opened |
-| the team P run (step 7) | 13.11 | 1.76 | 2.00 | 1.37 | +0.76 | +0.39 | runs |
-| the IMP-07 probe (step 7b) | 14.48 | 0.39 | 0.29 | 0.29 | +1.10 | +0.10 | runs |
-| Part T, the whole flow (step 8) | 14.77 | 0.10 | 2.95 | 2.50 | −1.85 | −2.40 | **not run: J6** |
-| Part T to N3 (step 8, else) | 14.77 | 0.10 | 1.70 | 0.79 | −0.60 | −0.69 | **not run: J6** |
-| `next-series` (step 9) | 14.77 | 0.10 | 1.10 | 0.82 | −0.004 | −0.72 | **not run: J6** |
-| investigate (step 9) | 14.77 | 0.10 | 3.10 | 0.69 | −2.00 | −0.60 | **not run: J6** |
-| end | **14.77** | | | | | | 1.7.0 **$14.90 of $15** (R7-24 at its cap) |
+| the team P run, batch 1 (step 7) | 13.11 | 1.76 | 1.15 | 0.82 | +1.61 | +0.94 | runs |
+| the team P run, batch 2 (step 7) | 13.93 | 0.94 | 1.15 | 0.77 | +0.79 | +0.17 | runs |
+| the IMP-07 probe (step 7b) | 14.70 | 0.17 | 0.29 | 0.29 | +0.88 | −0.12 | **not run: J6** (Q-10) |
+| Part T, the whole flow (step 8) | 14.70 | 0.17 | 2.95 | 2.50 | −1.78 | −2.33 | **not run: J6** |
+| Part T to N3 (step 8, else) | 14.70 | 0.17 | 1.70 | 0.79 | −0.53 | −0.62 | **not run: J6** |
+| `next-series` (step 9) | 14.70 | 0.17 | 1.10 | 0.82 | +0.07 | −0.65 | **not run: J6** |
+| investigate (step 9) | 14.70 | 0.17 | 3.10 | 0.69 | −1.93 | −0.53 | **not run: J6** |
+| end | **14.70** | | | | | | 1.7.0 **$14.83 of $15** (R7-24 at its cap) |
 
-- **The whole Part T flow is not in CP12; it moves to CP13.** It fits at no line: after the P
-  run $0.58 (low) to $0.39 (high) is left against its expected $2.10 to $2.50, and even with the
-  P run dropped $1.82 to $1.76 is left, $0.28 to $0.74 short. The +$1 covers only a cap, never an
-  expected cost, so it cannot help. Running it in CP12 would take a money answer from the owner
-  (about $0.28 to $0.74 over $15 with the P run dropped, $1.52 to $2.11 with it), which is not
-  the PE's to give (Q-9).
+- **The whole Part T flow is not in CP12; it moves to CP13.** It fits at no line: after the P run's
+  two batches $0.39 (low) to $0.17 (high) is left against its expected $2.10 to $2.50, and even with
+  the P run dropped $1.82 to $1.76 is left, $0.28 to $0.74 short. The +$1 covers only a cap, never
+  an expected cost, so it cannot help. Running it in CP12 would take a money answer from the owner
+  (about $0.28 to $0.74 over $15 with the P run dropped, $1.71 to $2.33 with it), which is not the
+  PE's to give (Q-9).
 - **Part T to N3 no longer fits either.** With the F-7 probe and its stand-ins counted it expects
-  $0.70 to $0.79 against $0.58 to $0.39 left after the P run; before this re-costing it fitted at
+  $0.70 to $0.79 against $0.39 to $0.17 left after the P run; before this re-costing it fitted at
   the low end with $0.01 of cap to spare (eebf939). It goes to CP13 with the rest of Part T.
-- **The IMP-07 probe runs at both ends** (added 2026-12-05, B's H7 finding): after the P run it
-  needs $0.29 of cap against $0.58 to $0.39 left, and leaves $0.38 (low) to $0.10 (high) of expected
-  room. It changes no other verdict. With an overshoot of one model call on each of its four turns
-  (CP11's T3: $0.0115), the high end is about $14.95, still under $15. Before it was added, the walk
-  ended at $14.32 to $14.61.
-- **The team P run and the repeat-send scenario still run at both ends**, with $0.58 to $0.39 of
-  expected room and $0.82 to $0.76 of cap room.
+- **The IMP-07 probe runs at the low end; J6 stops it at the high end** (the two batches, ruled
+  2026-12-05): after both batches $0.39 (low) to $0.17 (high) is left, and the probe expects $0.20
+  to $0.29 (its caps), so at the high end it is $0.12 short. By DO-4b (ruled) it is then recorded
+  "not run: J6", $0, and nothing else moves. The walk is a forecast on part 5's basis: J6 is applied
+  on the real spend before the probe, and the table counts each batch's F-7 probe on top of a
+  per-row rate that already holds some start-turn cost (R-E, about $0.12 for the two batches), so
+  the probe may still fit. Options: Q-10 (part 8). The walk ended at $14.32 to $14.61 before the
+  probe, at $14.52 to $14.90 with it and one P run at `--cap 2.00`.
+- **Both batches of the team P run, and the repeat-send scenario, run at both ends**: batch 2
+  leaves $0.39 to $0.17 of expected room and $0.93 to $0.79 of cap room.
 - **In step 6's order as written** (`next-series` before the team rows): `next-series` runs
-  (spent 13.05, left 1.82, cap 1.10); then the P run does not (left 1.00, expected 1.23), so the
-  repeat-send scenario is not graded either; Part T to N3 runs (left 1.00, expected 0.70, cap
-  inside 2.00). So Q-5's move is still what lets the P run and the repeat-send scenario run.
+  (spent 13.05, left 1.82, cap 1.10); then batch 1 runs (left 1.00, expected 0.74) and batch 2
+  does not (left 0.26, expected 0.68), nor does anything after it. So Q-5's move is still what
+  lets the whole P run (low end) run.
 - **At worst load ($4.00)** the walk stops at plan (above) and the PE asks the owner; the team
   rows wait for that answer.
 - **One escalation in the gated eleven** ($1.55 to $2.30 of cap, expected about one more run)
@@ -612,9 +635,9 @@ At the high end (load 2.22, $0.15 a row, $0.07 a turn):
     P's rate is borrowed) and they grade no repeat-send line. Re-costed 2026-12-05 with the F-7
     probe and its stand-ins ($0.70 to $0.79), J6 stops it at both ends after the P run; it goes to
     CP13 with the rest of Part T.
-  - **DO-4b, the IMP-07 probe** (step 7b), **proposed, the PE's to rule**: it comes after the P run
-    in the walk, so a J6 shortfall there stops it first; its FAIL is a fix prompt, not a stop (part
-    3.6).
+  - **DO-4b, the IMP-07 probe** (step 7b), ruled (PE, 2026-12-05): it comes after the P run in the
+    walk, so a J6 shortfall there stops it first; it gates nothing, and its FAIL is a fix prompt,
+    not a stop (part 3.6).
   - **DO-5, the team P run and the repeat-send scenario graded from it** (step 7), ruled, last,
     because one run gives both: 8 Part P rows and G1, G2 and G7 at $0.
 - **P-8 missing at the freeze** records every team row and the repeat-send scenario "not run:
@@ -677,7 +700,18 @@ At the high end (load 2.22, $0.15 a row, $0.07 a turn):
   longer fits after the P run. Recommended: all of Part T goes to CP13 under Q-6 as ruled, team
   mode stays EXPERIMENTAL in 1.7.0, and CP13 plans $2.60 to $2.95 of cap for the whole flow. The
   other way is a money answer from the owner, not the PE's to give: about $0.28 to $0.74 over $15
-  at expected costs with the P run dropped, or $1.52 to $2.11 with it.
+  at expected costs with the P run dropped, or $1.71 to $2.33 with it.
+- **Q-10, the IMP-07 probe at the high end** (new, 2026-12-05, on the two-batch ruling): part 5's
+  high end leaves $0.17 after the P run's two batches against the probe's $0.29, $0.12 short, so J6
+  stops it (DO-4b) and H7-1 is not run in CP12 at that line; the low end runs it with $0.19 to
+  spare. Options: (a) **as ruled** (recommended): J6 decides on the real spend, and R-E's double
+  count (about $0.12 over two batches) may let it run; (b) B lets batch 2 skip its F-7 probe when
+  batch 1's probe denied in the same sandbox, saving $0.12 to $0.14 (a code change and a ruling on
+  P-8b); (c) smaller probe caps, which bring back H7-F2's mid-call stop; (d) the probe before batch
+  2, which then stops batch 2 at the high end instead ($0.65 left, $0.77 expected); (e) a money
+  answer from the owner, about $0.12 over $15 at the high end, not the PE's to give. Also open: the
+  fallback's `--cap 0.60` is short for P1 at the high end with P-D2i's accept turn (part 3.5),
+  re-sized at the freeze.
 
 ## 9. RECORD: where the sources disagree (both sides named; not picked)
 
