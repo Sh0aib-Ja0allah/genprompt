@@ -701,6 +701,33 @@ class Hooks(unittest.TestCase):
         self.assertFalse(json.loads(there.read_text(encoding="utf-8"))["dry_run"])
         self.assertFalse(here.exists())
 
+    def test_a_repo_path_records_under_its_git_top_key(self):                 # F-1 (Reviewer)
+        # POSIX shlex dropped unquoted backslashes: `C:\Work\Shop_Front` keyed as `c:workshop-front`,
+        # KEY_RE refused it and no record was written. An existing path (from the hook's cwd) now
+        # keys as --where and the card do, by its git top; anything else is a name (card_key).
+        self.make_repo()
+        (self.repo / "src" / "app").mkdir(parents=True)
+        other = self.tmp / "Work" / "Other_Repo"
+        spaced = self.tmp / "Work" / "My Repo"
+        for d in (other, spaced):
+            (d / ".git").mkdir(parents=True)
+        (spaced / "Sub Dir").mkdir()
+        cases = [(f"--repo {other} --dry-run", "other-repo"),               # native path, unquoted
+                 ("--repo . --dry-run", "shop-front"),
+                 ("--repo src/app --dry-run", "shop-front"),                 # a subfolder: its git top
+                 (f'--repo "{spaced / "Sub Dir"}" --dry-run', "my-repo")]   # quoted, with spaces
+        if os.sep == "\\":
+            cases.append((r"--repo src\app --dry-run", "shop-front"))
+        for flags, key in cases:
+            with self.subTest(flags=flags):
+                for f in (self.home / "tmp").glob("*.request.json"):
+                    f.unlink()
+                self.assertEqual(self.typed(f"/genprompt:fix x {flags}")[0], 0)
+                recs = sorted(f.name for f in (self.home / "tmp").glob("*.request.json"))
+                self.assertEqual(recs, [f"{key}.request.json"])
+                rec = self.home / "tmp" / f"{key}.request.json"
+                self.assertTrue(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
+
     def test_the_header_names_this_prompts_command(self):                         # T8 (unit)
         self.make_repo()
         for cmd in ("slice", "auto", "investigate", "approve"):

@@ -301,7 +301,9 @@ nothing from your repo. The command then skips that call. The hook also records 
 --dry-run word (a true/false and a time) in `<home>/tmp/<key>.request.json`, so a card or archive
 call that drops `--dry-run` stays a dry run: a dry record under 15 minutes old applies to any
 later card or archive call for that repo (the `--repo` target, else the folder), from any session.
-A Skill-tool call writes no record. If the hook fails, is off, or takes more than 3 seconds, it
+A `--repo` path keys by its git top folder, as the card does; a `--repo` name that differs from its
+folder name records under a key no card uses, so that target stays unguarded. A Skill-tool call
+writes no record. If the hook fails, is off, or takes more than 3 seconds, it
 adds nothing and Step 0 runs `--where` itself; it never blocks a prompt.
 Another plugin's command with the same name (such as `/other:fix`) starts Python once too, and
 gets nothing attached.

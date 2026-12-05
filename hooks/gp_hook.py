@@ -88,6 +88,22 @@ def request_flags(prompt: str) -> tuple[list[str], list[str]]:
     return words[:start], words[start:]
 
 
+def repo_value(prompt: str, run: list[str]) -> str | None:
+    """The trailing run's `--repo` value as typed. request_flags' POSIX split drops unquoted
+    backslashes (`C:\\Work\\Shop` became `C:WorkShop`, F-1), so the value comes from a non-POSIX
+    split of the same tail, surrounding quotes stripped; None when the two splits disagree."""
+    try:
+        words = shlex.split(prompt.strip(), posix=False)
+    except ValueError:
+        words = prompt.split()
+    tail = words[len(words) - len(run):] if 0 < len(run) <= len(words) else []
+    strip = [w[1:-1] if len(w) > 1 and w[0] == w[-1] and w[0] in "'\"" else w for w in tail]
+    if [w.startswith("--") for w in strip] != [w.startswith("--") for w in run] or "--repo" not in strip:
+        return None
+    i = strip.index("--repo") + 1
+    return (strip[i] or None) if i < len(strip) else None
+
+
 def where_context(prompt: str, cwd: object) -> str | None:
     """Step 0's --where rows for a typed `/<this plugin>:<cmd>` whose command file holds
     HOOK_SENTENCE, under a header naming that command; None otherwise. archive.where_lines runs
@@ -107,13 +123,20 @@ def where_context(prompt: str, cwd: object) -> str | None:
         rows.append(archive.where_lines(Path(str(cwd)) if cwd else None))
         # Unit 4 (1.8.0): the typed request's --dry-run word, which archive.py's card and archive
         # calls honour. Only H7's exact accept (`/<cmd> --go`) is no new request and leaves the
-        # record alone (R-1). A `--repo X` request records X's key, not the cwd's (R-2).
+        # record alone (R-1). A `--repo X` request records X's key, not the cwd's (R-2): an existing
+        # path (from the cwd) by its git top, as --where and the card key it; else X as a name (F-1).
         mark = getattr(archive, "mark_request", None)
         text, run = request_flags(prompt)
+        here = Path(str(cwd)) if cwd else Path.cwd()
         if mark is not None and (text or run != ["--go"]):
-            i = run.index("--repo") + 1 if "--repo" in run else 0
-            key = archive.card_key(run[i]) if 0 < i < len(run) else None
-            mark(Path(str(cwd)) if cwd else None, "--dry-run" in run, key)
+            dry = "--dry-run" in run
+            if "--repo" not in run:
+                mark(here, dry)
+            elif (value := repo_value(prompt, run)) is not None:
+                if (here / value).is_dir():
+                    mark(here / value, dry)
+                else:
+                    mark(here, dry, archive.card_key(value))
 
     t = threading.Thread(target=work, daemon=True)
     t.start()

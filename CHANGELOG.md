@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py · The dry-run record's `--repo` key no longer comes from the POSIX
+  split, which dropped unquoted backslashes (`C:\Work\Shop_Front` keyed as `c:workshop-front`, so
+  KEY_RE refused it and nothing was recorded; `--repo .` too) (F-1). The value is read from a
+  non-POSIX split; an existing path from the cwd keys by its git top, as `--where` and the card
+  do, and anything else keys as a name.
 - 2026-12-05 · tools/archive.py, hooks/gp_hook.py · A `--card` call or an archive call under a
   typed `--dry-run` request that leaves `--dry-run` off its command line and its parts' flags no
   longer writes (the 1.7.0 known issue for the card, and the same gap on the archive).
