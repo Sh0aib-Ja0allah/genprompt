@@ -200,6 +200,24 @@ class CandidateCardLineTest(FixtureCase):
                               capture_output=True, text=True, encoding="utf-8",
                               env={**os.environ, "GENPROMPT_HOME": home.as_posix()})
 
+    def test_card_parts_carry_the_request_flags_and_none_is_refused(self):
+        # 1.6.0 (CP11 a2 L1): the shared builder sends the request's flags; without them the tool
+        # exits 2 and writes nothing, so a missing CLI --dry-run can no longer write a card.
+        self.assertEqual(run.card_parts(self.git_fx)["flags"], "--go")
+        import os
+        home = self.home / "tool-noflags"
+        pf = home / "tmp" / "p.json"
+        pf.parent.mkdir(parents=True, exist_ok=True)
+        parts = run.card_parts(self.git_fx)
+        del parts["flags"]
+        pf.write_text(json.dumps(parts), encoding="utf-8")
+        p = subprocess.run([sys.executable, str(self.ARCHIVE), "--card", str(pf)], cwd=self.git_fx,
+                           capture_output=True, text=True, encoding="utf-8",
+                           env={**os.environ, "GENPROMPT_HOME": home.as_posix()})
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertIsNone(run.card_state_line(p.stdout))
+        self.assertFalse(run.card_path(home, self.git_fx).exists())
+
     def test_dry_run_first_write_repeat_and_reject(self):
         home = self.home / "tool-git"
         fx = self.git_fx

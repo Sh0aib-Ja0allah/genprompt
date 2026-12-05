@@ -63,7 +63,9 @@ opened, read or listed, and its path is never printed, so the generator never pr
 a probe's denial named the absolute home and a run copied it into chat).
 
 --card (card-by-tool, 1.4.1) writes the profile card <home>/generated-prompts/by-repo/<key>.profile.md
-from the parts file's `card` section, in the §2.9 template's layout:
+from the parts file's `card` section, in the §2.9 template's layout. The parts file also carries
+the request's `flags` at its top level, exactly as prompt parts do (`--go --dry-run`, or `-`):
+no `flags` exits 2 and writes nothing, and `--dry-run` there is a dry run (1.6.0, CP11 a2 L1).
   required  repo, path, derived (YYYY-MM-DD), user_level, stamp_files (the manifests and the
             contract, repo-relative)
   optional  key (default: the path's basename, lowercased, `_` and spaces turned into `-`), branch,
@@ -640,7 +642,16 @@ def main(argv: list[str]) -> int:
         except (OSError, ValueError) as exc:
             say(f"FAIL  input  {exc}")
             return EXIT_INPUT
-        if not dry and "--dry-run" in str(p.get("flags") or "").split():
+        # CP11 attempt 2, L1 (1.6.0): card parts carried no `flags`, so a --card call that left off
+        # --dry-run under a --dry-run request wrote the card. Card parts now carry the request's
+        # flags as prompt parts do, and none at all is bad input: refused before the home is touched.
+        flags = p.get("flags")
+        if not isinstance(flags, str) or not flags.strip():
+            say("FAIL  input  card parts need `flags`: the request's flag names, space-separated "
+                "(`--go --dry-run`), or `-`, as in prompt parts")
+            say("CARD NOT WRITTEN: add the request's flags to the parts file and re-run.")
+            return EXIT_INPUT
+        if not dry and "--dry-run" in flags.split():
             say("dry-run signalled in parts: not written")
             dry = True
         return write_card(p, dry)
