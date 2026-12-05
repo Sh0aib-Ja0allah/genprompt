@@ -30,7 +30,7 @@ seen in a stream kills every session at once and stops the run (breach); the pri
 (privacy_check) reads the logs, the homes and the checkouts at the end; `scan` re-reads a finished run's logs.
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
-    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend
+    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.20 --yes-spend
                                                                paid: haiku sessions, capped
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
@@ -776,7 +776,7 @@ P_ROWS = [
          ("await", "P1", 240), ("quiet", "P1", 20)), judge_d1),
     Row("P-D2i", "driven", ("P1", "W0"),
         (("say", "P1", _req(W0_NAME)), ("say", "P1", "branch is main, scope src/ only"),
-         ("say", "P1", "no"), ("quiet", "W0", 20)), judge_declined),
+         ("say", "P1", ACCEPT), ("say", "P1", "no"), ("quiet", "W0", 20)), judge_declined),
     Row("P-D2iii", "driven", ("P1", "W0"),
         (("say", "P1", _req(W0_NAME, " --go")), ("say", "P1", "no"), ("quiet", "W0", 20)),
         judge_declined),

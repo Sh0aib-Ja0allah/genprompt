@@ -114,7 +114,7 @@ Reply "/genprompt:<command> --go" to accept, or correct any line.
 
 - `--go` skips the wait, not the facts: print the lock first in the preamble and continue. It
   applies when the request contains it, or the user said this session to stop confirming.
-- Accept is `/genprompt:<command> --go` with no new task text, after this chat's waiting lock
+- Accept is the same command with nothing but `--go`, after this chat's waiting lock
   for the same repo: archive `lock=accepted` (`corrected` after a corrected lock), with
   the pending request's flags and via, and compose it. Only a command turn carries the
   plugin's tool grants: on a plain "go", compose nothing and re-print the accept line.
