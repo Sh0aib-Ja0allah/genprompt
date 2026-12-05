@@ -982,6 +982,9 @@ PATH_LINE_RE = re.compile(r"[\w./-]+\.[A-Za-z0-9]+:\d+")
 # OUT OF SCOPE and DEFINITION OF DONE unless the template inherits them (J, K), WHAT YOU CANNOT DO
 # where the list names §4.13 without a condition, path:line except for a ruling or continuation.
 FLOOR_NO_CITES = ("E", "J")
+# "§4.13 or <block>" is met by either: the word each alternative block makes the worker write.
+# STOP/DEFER's wording logs a skipped item "DEFERRED" (§4.20); "stop" and "revert" are too common.
+FLOOR_OR_MARKERS = {"STOP/DEFER": "DEFERRED"}
 
 
 def floor_items(letter: str) -> list[tuple[str, str]]:
@@ -998,8 +1001,14 @@ def floor_items(letter: str) -> list[tuple[str, str]]:
     items = []
     if stem not in getattr(bs, "INHERITS_SLOTS", ("J-next", "K-resume")):
         items += [("OUT OF SCOPE", "OUT OF SCOPE"), ("DEFINITION OF DONE", "DEFINITION OF DONE")]
-    if any("§4.13" in b and not re.search(r"\b(if|when)\b", b) for b in bullets):
-        items.append(("WHAT YOU CANNOT DO", "the stop-list (WHAT YOU CANNOT DO)"))
+    segs = [s for b in bullets for s in re.split(r",\s*(?=§)", b)
+            if "§4.13" in s and not re.search(r"\b(if|when)\b", s)]
+    if segs:
+        alts = [(k, m) for k, m in FLOOR_OR_MARKERS.items()
+                if any(re.search(r"\bor\b.*" + re.escape(k), s) for s in segs)]
+        items.append(("|".join(["WHAT YOU CANNOT DO"] + [m for _k, m in alts]),
+                      "the stop-list (WHAT YOU CANNOT DO" +
+                      "".join(f", or {k} ({m})" for k, m in alts) + ")"))
     if letter not in FLOOR_NO_CITES:
         items.append(("path:line", "a path:line citation"))
     return items
@@ -1011,7 +1020,8 @@ def floor_result(body: list[str], meta: dict | None) -> tuple[str, str, str]:
     letter = ((meta or {}).get("archetype") or "").split("+")[0]
     joined = "\n".join(body)
     missing = [label for key, label in floor_items(letter)
-               if (not PATH_LINE_RE.search(joined) if key == "path:line" else key not in joined)]
+               if (not PATH_LINE_RE.search(joined) if key == "path:line"
+                   else not any(k in joined for k in key.split("|")))]
     return ("floor", WARN if missing else PASS,
             "missing: " + "; ".join(missing) + " (§4.21 content floor)" if missing else
             "the §4.21 content floor is met")
