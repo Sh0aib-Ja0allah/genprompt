@@ -39,6 +39,8 @@ READ, in authority order:
 [INSERT §4.7 skepticism]
 [INSERT §4.20 THE CENTRAL PROBLEM TO SOLVE]
 
+Read each dimension with one read-only subagent each where your tools have them, in parallel; verify
+any finding you keep at its file:line yourself.
 Phase 1: audit by dimension (<a: API surface / b: UX / c: performance / d: architecture>).
 Phase 2: <the second repo or second axis, same shape>.
 Phase 3: author ONE doc, `<PROFILE.docnaming: plan doc>`, with this TOC:

@@ -46,6 +46,8 @@ What I already derived (confirm or correct each; do not re-derive blindly):
 - Scripts: <manifest script keys> · CI: <workflow files and their steps | none>
 - Docs: <docs found, with dates>
 
+Read each code root with one read-only subagent each where your tools have them, in parallel;
+verify any finding you keep at its file:line yourself.
 STEP 1: architecture map: entry points, routing, data layer, auth, background jobs, integrations,
         tests (where, what kind, count). Cite path:line.
 STEP 2: hazards: destructive commands, env/secrets handling, generated/vendored trees, inert
