@@ -49,7 +49,8 @@ Writing rule text (every line a worker reads: the fenced templates in `archetype
 3. The weight goes in the reason ("…, because …"), never in the type.
 4. One instruction per sentence; a negative is "do not".
 
-`tools/tests/test_build_shims.py` (`test_worker_text_has_no_shouted_words`) checks rules 1 and 2.
+`test_worker_text_has_no_shouted_words` (in `tools/tests/test_build_shims.py`) is the authority for
+rules 1 and 2: a line it fails is shouting, and a new label in capitals is added to its list.
 
 Where a lesson belongs is mapped in [guide/00-index.md](guide/00-index.md) §12.
 
