@@ -22,7 +22,8 @@ Emits no worker prompt. Read-only.
      (accepted + corrected); go, auto and seen skipped the wait, so they are counted apart)
    - `landed` (each prompt's word for the one it follows): the first-pass rate per archetype, yes ÷
      (yes + partial + no), counting only prompts that have a follow-up
-   - flag use: how many prompts carried `--go`, `--brief`, `--dry-run`, `--verbose`, `--unattended`
+   - flag use: how many prompts carried `--go`, `--dry-run`, `--verbose`, `--unattended` (and the
+     retired `--brief`, which older archives carry)
    - `sent` (only prompts requested with `--send`, §10.8): sent (a session name) vs declined
      (`copy`)
 

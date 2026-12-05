@@ -70,7 +70,7 @@ Confirm which files you read, then resolve the target and ask me what prompt I w
   | Continue | `:next :resume` |
   | Utilities | `:help :history :doctor :profile :learn` |
 
-  Modifiers: `--repo <name|path>`, `--go`, `--attended` / `--unattended`, `--dry-run`, `--brief`,
+  Modifiers: `--repo <name|path>`, `--go`, `--attended` / `--unattended`, `--dry-run`,
   `--follows <file>`.
 - **One-liner:** `Read <genprompt root>/PROTOCOL.md and act as my prompt generator per that file.
   Resolve the target repo first, then ask me what prompt I want.`

@@ -10,6 +10,9 @@ work and ends with a stop-report. Paste that report back into the generator, and
 next prompt. With [team mode](#team-mode-experimental) (EXPERIMENTAL), one generator chat runs
 several worker chats and nobody pastes.
 
+Each command is an *archetype*: a prompt template for one kind of work (build, fix, review, …).
+Its first answer is a *TARGET LOCK*: what genprompt found in your repo, for you to confirm.
+
 ```text
 /genprompt:<command>  →  TARGET LOCK (confirm with "go")  →  one fenced prompt + self-check
         ↑                                                            │ paste into the worker chat
@@ -62,7 +65,7 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
 
 **Requirements**
 - Claude Code with plugin support
-- `git` on PATH. On Windows, Git for Windows, whose Git Bash is what Claude Code's Bash tool uses.
+- `git` on PATH. On Windows, install Git for Windows.
 - Python 3. Every command that writes a prompt runs genprompt's `archive.py` first, and saving
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
   alias, genprompt falls back to `python`.
@@ -96,7 +99,7 @@ Six core commands cover most work:
 | I want to… | Command |
 |---|---|
 | build a feature or one change set | `/genprompt:slice` |
-| fix bugs that are already confirmed | `/genprompt:fix` |
+| fix confirmed bugs, or a red build | `/genprompt:fix` |
 | commit and push finished work | `/genprompt:commit` |
 | rule on findings or change a prompt already sent | `/genprompt:approve` |
 | rebuild one screen, component or module | `/genprompt:redesign` |
@@ -158,7 +161,7 @@ Each command is `/genprompt:<name>`. The "I want to… → use…" picker is in
 [guide/08-grammar.md](guide/08-grammar.md).
 
 **Modifiers** (on any prompt command): `--repo <name|path>`, `--go` (skip the lock wait),
-`--attended` / `--unattended`, `--dry-run` (archive nothing), `--brief`, `--follows <file>`,
+`--attended` / `--unattended`, `--dry-run` (archive nothing), `--follows <file>`,
 `--send <session>` (EXPERIMENTAL: also deliver the prompt to that Claude session; asks you first,
 whatever the permission mode),
 `--verbose` (full self-check table in chat). Per command: `--split <N>` (`:plan`, `:roadmap`:
