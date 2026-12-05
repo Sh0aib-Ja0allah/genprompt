@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py, hooks/gp_hook.py · A `--card` call under a typed `--dry-run`
+  request that leaves `--dry-run` off its command line and its parts' flags no longer writes the
+  card (the 1.7.0 known issue). UserPromptSubmit records the typed where-command's `--dry-run`
+  word in `<home>/tmp/<card key>.request.json`, and `--card` treats a dry-run record under an
+  hour old as `--dry-run`. It prints `dry-run request recorded by the hook: not written`, then
+  `card not written (--dry-run)`. With hooks off, a Skill-tool call or a `--repo` target, nothing
+  is recorded and `--card` works as before.
 - 2026-12-05 · tools/doctor.py · `pipe-to-shell` also WARNs on a line that fetches a remote URL
   (curl, wget, iwr, irm) and cites the README or docs/, with the same exits (a gate label, the
   grader's negation words, a forbidding section) (U2-3, 1.8.0): "⚠ No `curl -fsSL -o setup.sh
