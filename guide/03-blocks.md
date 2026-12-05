@@ -523,8 +523,7 @@ prompt, the series root, instead of a new full prompt each time.
 3. Gates, contract, stop-list and mode are the root's, unchanged. A changed gate is a full prompt.
 4. The root is still open: no closeout after it, and the unit before this one landed (`landed: yes`
    on its commits).
-5. No unit of the run failed twice (§10.9 failure policy): a repeat failure is `:investigate`, not a
-   series.
+5. No unit of the run failed twice: a repeat failure is `:investigate`, not a series.
 
 If one fails, write the full prompt of the emitted archetype, and name the failed point in the lock.
 
