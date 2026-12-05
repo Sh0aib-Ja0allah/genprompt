@@ -8,11 +8,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   typed `--dry-run` request that leaves `--dry-run` off its command line and its parts' flags no
   longer writes (the 1.7.0 known issue for the card, and the same gap on the archive).
   UserPromptSubmit records the typed where-command's `--dry-run` word (read from the trailing
-  flag run only, never the task text; a bare `--go` accept keeps the record) in
-  `<home>/tmp/<card key>.request.json`, and both calls treat a dry-run record under an hour old
-  for their key as `--dry-run`: they print `dry-run request recorded by the hook: not written`,
-  then their dry-run output. With hooks off, a Skill-tool call or a `--repo` target, nothing is
-  recorded and both calls work as before.
+  flag run only, never the task text; only H7's bare `/<cmd> --go` accept keeps the record) in
+  `<home>/tmp/<key>.request.json`, the key of the `--repo` target or else of the cwd. Both calls
+  treat a dry-run record under 15 minutes old for their key as `--dry-run`: they print
+  `dry-run request recorded by the hook: not written`, then their dry-run output. The record is
+  per repo, so within those 15 minutes it applies to any later card or archive call for that
+  repo, from any session. With hooks off, or from a Skill-tool call, no record is written and both
+  calls work as before.
 - 2026-12-05 · evals/realuse/teamrun.py, evals/team-handrun.md · `plan` counts every plain wait
   as one received turn of its session (D3-1, 1.8.0): `flow_turns` skipped them, so batch 2's
   needs line said 6 turns where P1 takes 10 (batch 1: 11, really 12); a stand-in's own wait

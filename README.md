@@ -299,7 +299,10 @@ When you type a command whose Step 0 starts with `--where` (an archetype, `:auto
 prompt: your genprompt home, its local rules, the user-level word, the card path and one note,
 nothing from your repo. The command then skips that call. The hook also records the request's
 --dry-run word (a true/false and a time) in `<home>/tmp/<key>.request.json`, so a card or archive
-call that drops `--dry-run` stays a dry run. If the hook fails, is off, or takes more than 3 seconds, it adds nothing and Step 0 runs `--where` itself; it never blocks a prompt.
+call that drops `--dry-run` stays a dry run: a dry record under 15 minutes old applies to any
+later card or archive call for that repo (the `--repo` target, else the folder), from any session.
+A Skill-tool call writes no record. If the hook fails, is off, or takes more than 3 seconds, it
+adds nothing and Step 0 runs `--where` itself; it never blocks a prompt.
 Another plugin's command with the same name (such as `/other:fix`) starts Python once too, and
 gets nothing attached.
 

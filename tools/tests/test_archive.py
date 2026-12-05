@@ -1220,6 +1220,17 @@ class CardByTool(unittest.TestCase):
         self.assertFalse(stale.exists())
         self.assertTrue(fresh.exists(), "a temp file this young may be another writer's")
 
+    def test_g_the_record_lives_15_minutes(self):                          # R-2 (ii) (Reviewer)
+        self.commit_all()
+        ttl = _load_archive().REQUEST_TTL_S
+        self.assertEqual(ttl, 15 * 60)
+        self.record(True, ttl - 30)
+        code, out = self.run_card(self.section(), flags="--go")
+        self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"], out)
+        self.record(True, ttl + 30)
+        code, out = self.run_card(self.section(), flags="--go")
+        self.assertEqual(self.card_lines(out), ["card new"], out)
+
     def test_e_a_stale_or_non_dry_run_request_record_still_writes(self):
         self.commit_all()
         ttl = _load_archive().REQUEST_TTL_S

@@ -106,11 +106,14 @@ def where_context(prompt: str, cwd: object) -> str | None:
         archive = load("genprompt_archive_for_hook", ROOT / "tools" / "archive.py")
         rows.append(archive.where_lines(Path(str(cwd)) if cwd else None))
         # Unit 4 (1.8.0): the typed request's --dry-run word, which archive.py's card and archive
-        # calls honour. A bare `--go` accept (H7) is no new request: it leaves the record alone.
+        # calls honour. Only H7's exact accept (`/<cmd> --go`) is no new request and leaves the
+        # record alone (R-1). A `--repo X` request records X's key, not the cwd's (R-2).
         mark = getattr(archive, "mark_request", None)
         text, run = request_flags(prompt)
-        if mark is not None and (text or "--dry-run" in run or "--go" not in run):
-            mark(Path(str(cwd)) if cwd else None, "--dry-run" in run)
+        if mark is not None and (text or run != ["--go"]):
+            i = run.index("--repo") + 1 if "--repo" in run else 0
+            key = archive.card_key(run[i]) if 0 < i < len(run) else None
+            mark(Path(str(cwd)) if cwd else None, "--dry-run" in run, key)
 
     t = threading.Thread(target=work, daemon=True)
     t.start()

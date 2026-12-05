@@ -661,7 +661,7 @@ class Hooks(unittest.TestCase):
         self.make_repo()
         rec = self.home / "tmp" / "shop-front.request.json"
         for prompt, dry in (("/genprompt:fix the --dry-run flag is ignored by archive.py", False),
-                            ("/genprompt:fix x --repo shop --dry-run --go", True),
+                            ("/genprompt:fix x --follows a.md --dry-run --go", True),
                             ('/genprompt:fix x --send "genprompt : Worker B" --dry-run', True),
                             ("/genprompt:fix --dry-run", True)):
             with self.subTest(prompt=prompt):
@@ -678,6 +678,28 @@ class Hooks(unittest.TestCase):
         self.assertEqual(rec.read_text(encoding="utf-8"), before)
         self.typed("/genprompt:fix y --go")                                 # a new request does
         self.assertFalse(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
+
+    def test_a_real_request_with_go_overwrites_a_dry_record(self):           # R-1 (Reviewer)
+        # only H7's exact accept form (`/<cmd> --go`, nothing else) keeps the record
+        self.make_repo()
+        rec = self.home / "tmp" / "shop-front.request.json"
+        for prompt in ('/genprompt:next --from "x : Worker A" --go', "/genprompt:plan --split 3 --go",
+                       "/genprompt:fix --go --brief"):
+            with self.subTest(prompt=prompt):
+                self.typed("/genprompt:fix x --dry-run")
+                self.assertTrue(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
+                self.assertEqual(self.typed(prompt)[0], 0)
+                self.assertFalse(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
+
+    def test_a_repo_target_gets_its_own_record(self):                         # R-2 (i) (Reviewer)
+        self.make_repo()
+        here, there = (self.home / "tmp" / f"{k}.request.json" for k in ("shop-front", "other-repo"))
+        self.typed("/genprompt:fix x --repo Other_Repo --dry-run")
+        self.assertTrue(json.loads(there.read_text(encoding="utf-8"))["dry_run"])
+        self.assertFalse(here.exists(), "the cwd's repo is not the target")
+        self.typed("/genprompt:fix y --repo /srv/Other_Repo")              # a real request to X
+        self.assertFalse(json.loads(there.read_text(encoding="utf-8"))["dry_run"])
+        self.assertFalse(here.exists())
 
     def test_the_header_names_this_prompts_command(self):                         # T8 (unit)
         self.make_repo()
