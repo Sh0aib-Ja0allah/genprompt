@@ -552,6 +552,42 @@ def excerpt_section(r: Arch, sec: str, src: str) -> str:
     return "".join(lines)
 
 
+# IMP-15 (1.7.0): a template inserts every block its "Required blocks" list names. A bullet may say
+# "(inline: …)" when the template writes the block out in its own words, and "X or Y" is met by
+# either. Every template also carries a DEFINITION OF DONE and an OUT OF SCOPE slot, except those
+# whose prompt is built from another template (REPORT_INHERITED, and K, which re-issues a slice).
+INHERITS_SLOTS = REPORT_INHERITED + ("K-resume",)
+# R7-10 lands the check for the eight; R7-11 empties this set when the other sixteen land.
+IMP15_PENDING: tuple[str, ...] = (
+    "C-kickoff", "G-greenfield", "H-commit", "I-roadmap", "K-resume", "M-onboard", "N-design", "O-test",
+    "Q-security", "R-perf", "S-upgrade", "T-release", "U-hotfix", "V-cleanup", "W-docs", "X-investigate",
+)
+
+
+def required_list_errors(r: Arch) -> list[str]:
+    if r.stem in IMP15_PENDING:
+        return []
+    text = archetype_text(r)
+    m = re.search(r"^## Required blocks\n(.*?)^## ", text, re.S | re.M)
+    if not m:
+        return [f"archetypes/{r.stem}.md has no Required blocks list"]
+    tpl = text[text.index("## Template"):] if "## Template" in text else ""
+    inserted = set(_INSERT_REF.findall(tpl))
+    errors = []
+    for bullet in re.split(r"\n- ", "\n" + m.group(1).strip()):
+        for alt in re.split(r",\s*(?=§)", bullet):
+            ids = _SEC_REF.findall(alt)
+            if not ids or "(inline" in alt:
+                continue
+            if not inserted & set(ids):
+                errors.append(f"archetypes/{r.stem}.md lists §{ids[0]} but its template never INSERTs it")
+    if r.stem not in INHERITS_SLOTS:
+        for slot in ("DEFINITION OF DONE", "OUT OF SCOPE"):
+            if slot not in tpl:
+                errors.append(f"archetypes/{r.stem}.md: the template has no {slot} slot")
+    return errors
+
+
 def block_excerpt(r: Arch) -> str:
     secs = block_sections()
     ids = [i for i in excerpt_ids(r) if i in secs]
@@ -667,6 +703,8 @@ def excerpt_errors() -> list[str]:
     # WHEN STUCK text must never contain it, or a prompt's report line would be read from it.
     if "GENPROMPT-REPORT" in secs.get(STUCK_BLOCK, ""):
         errors.append(f"guide/03-blocks.md §{STUCK_BLOCK} must not contain GENPROMPT-REPORT")
+    for r in ARCHETYPES:                                    # IMP-15 (1.7.0)
+        errors += required_list_errors(r)
     return errors + checklist_errors()
 
 

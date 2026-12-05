@@ -11,8 +11,9 @@
 
 ## Generator: before emitting
 
-- Scope items are mechanisms, not bullets: a §4.9 defect with `file:line`, the causal chain
-  and the consequence. Ground each one.
+- Scope items are outcomes a user can observe, each with how it is accepted. A slice that closes
+  a defect uses a §4.9 defect instead: `file:line`, the causal chain and the consequence. Ground
+  each one.
 - If this follows a prior slice, put the relationship in the header, and confirm the prior
   instruction landed on the branch.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
@@ -20,9 +21,11 @@
 
 ## Required blocks
 
-- §4.5, §4.6, §4.7, §4.9, §4.10 (including the negative decisions), §4.11, §4.14
+- §4.5, §4.6, §4.7, §4.10 (including the negative decisions), §4.11, §4.14
+- §4.9 when the slice closes a defect
 - §4.12 wherever the majority pattern is the trap
 - §4.13 if anything is blocked
+- §4.22 if the prompt builds on volatile facts
 - §4.8 or §4.19
 
 ## Template
@@ -36,22 +39,25 @@ NOW: <slice id>, which <what it closes>.
 
 [INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
 [INSERT §4.22 verify-at-start, if the prompt builds on volatile facts]
+[INSERT §4.6 source of truth]
+[INSERT §4.7 skepticism: a falsifying artifact from this repo]
 
 ═══════════════════════════════════════════════════════════════════════════════
 <SLICE ID>: <NAME>
 ═══════════════════════════════════════════════════════════════════════════════
-[INSERT §4.9 THE DEFECT: mechanism, chain, consequence]
+BEHAVIOUR WANTED: <what a user can observably do after it>; ACCEPTED WHEN: <the named tests>.
+<A slice that closes a defect: [INSERT §4.9 THE DEFECT: mechanism, chain, consequence] instead.>
 [INSERT §4.10 DECISIONS ALREADY MADE]
-BUILD:
-  1. <exact file>: <exact change>
-  2. <exact file>: <exact change>
+BUILD (outcomes, in order):
+  1. <outcome>: <exact file>: <exact change>
+  2. <outcome>: <exact file>: <exact change>
 [INSERT §4.12 COPY THE RIGHT PATTERN, if a majority pattern is the trap]
 [INSERT §4.11 TRAPS]
 GATE: <literal commands>. All green before you continue. Baseline <n> → expected <n+k>.
 
 <repeat the banner for each checkpoint>
 
-OUT OF SCOPE: do not start these, do not drift into them: <named items, by path, each with "because <reason>">.
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO, if anything is blocked]
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 DO/DON'T + DEFINITION OF DONE + REPORT starting with the GENPROMPT-REPORT line]

@@ -21,9 +21,10 @@
 
 ## Required blocks
 
-- §4.5, §4.6, §4.7, §4.25
-- §4.20 explicit tool allow-list
-- §4.20 reading manifest with depth
+- §4.5 (inline: "Read <PROFILE.contract> FIRST"), §4.6, §4.7, §4.14
+- §4.25 (inline: TOC item 4)
+- §4.20 explicit tool allow-list (inline: the "You may ONLY" paragraph)
+- §4.20 reading manifest with depth (inline: "READ, grouped by depth")
 
 ## Template
 
@@ -44,6 +45,7 @@ READ, grouped by depth:
   SKIM:        <specs, for intent and scope>
   CONTEXT:     <archive/history>
 As you read, keep a running list of everything the docs say is PLANNED, DEFERRED or UNFINISHED.
+[INSERT §4.6 source of truth: the code outranks every doc]
 
 [INSERT §4.7 skepticism, with a real falsifying artifact from this repo]
 
@@ -59,7 +61,9 @@ STEP 4: write the doc, with this TOC:
         6. RANKED BACKLOG: {id, item, area, why it matters, effort S/M/L, source doc, dependencies}
         7. the recommended next slice (ONE pick). Describe it; do NOT build it.
 
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+OUT OF SCOPE: building the recommended slice; <areas not assessed>, each "because <reason>".
+[INSERT §4.14 DEFINITION OF DONE: the doc with all seven sections, nothing else written;
+ report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
 Then: the doc's path; the top of the ranked backlog; what you could not verify, and why;
 questions, each with your recommendation; the next step; and `git status` showing only the doc.
 Do not create commits. Be critical; a comfortable audit is a useless one.

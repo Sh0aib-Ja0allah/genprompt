@@ -18,7 +18,7 @@
 
 ## Required blocks
 
-- §4.5, §4.6, §4.7
+- §4.5, §4.6, §4.7, §4.14 (DEFINITION OF DONE and the report header line)
 - §4.20 THE CENTRAL PROBLEM TO SOLVE
 - §4.20 deliverable TOC with an ID scheme
 
@@ -26,6 +26,7 @@
 
 ```text
 Repo(s): <PROFILE.path> (branch <…>)  [+ the secondary repo, its branch and its own permissions]
+[INSERT §4.5 contract precedence]
 
 Prepare <unit>: planning only. Do not implement code.
 You have full read access. <If write access exists: "You edit nothing before the Phase 4
@@ -54,7 +55,8 @@ Phase 3: author ONE doc, `<PROFILE.docnaming: plan doc>`, with this TOC:
 Gates for later slices (stated here, not run): <PROFILE.gates>
 Constraints: no code changes, no commits.
 OUT OF SCOPE (do not plan or start): <item/ID/path> because <reason> (<file:line>); one per line.
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+[INSERT §4.14 DEFINITION OF DONE: the one doc with the TOC above, no code changed;
+ report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
 Then: the plan doc's path; its items by id; the [DECIDE] list, each with your recommendation;
 what you could not verify; and `git status` showing only the doc.
 Then present the ordered slice plan in chat, and stop.
