@@ -409,31 +409,32 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # include, is what a run pays before reading anything else. The command budgets catch a total
 # that grew too far (ERROR). They replace the old PROTOCOL.md-only size WARN (PROTOCOL_MAX_BYTES,
 # retired in 1.4.1): PROTOCOL's bytes are inside every archetype command's load, so its growth
-# shows here. R7-01 (1.7.0): every budget, prompt-engineer's included, is R5 on its floor below:
+# shows here. R8-01 (1.8.0): every budget, prompt-engineer's included, is R5 on its floor below:
 # floor + 2,000 B, rounded up to 500.
 COMMAND_BUDGETS = {
-    "approve": 34000, "audit": 35000, "auto": 25500, "cleanup": 35000, "commit": 33500,
-    "design": 35500, "docs": 33000, "doctor": 7500, "fix": 38000, "greenfield": 34000,
-    "help": 23500, "history": 21000, "hotfix": 36000, "investigate": 39500, "kickoff": 33500,
-    "learn": 25500, "next": 35000, "onboard": 35500, "perf": 35000, "plan": 33500,
-    "profile": 55000, "prompt-engineer": 42000, "redesign": 36000, "release": 35500,
-    "resume": 32500, "review": 42500, "roadmap": 37000, "security": 38000, "slice": 37000,
-    "test": 36000, "upgrade": 37000,
+    "approve": 35000, "audit": 36000, "auto": 26000, "cleanup": 35500, "commit": 33500,
+    "design": 35500, "docs": 33500, "doctor": 7500, "fix": 38500, "greenfield": 34500,
+    "help": 23500, "history": 21500, "hotfix": 36000, "investigate": 40000, "kickoff": 34000,
+    "learn": 25500, "next": 35500, "onboard": 36500, "perf": 35500, "plan": 34500,
+    "profile": 55500, "prompt-engineer": 42500, "redesign": 37000, "release": 36000,
+    "resume": 33000, "review": 43000, "roadmap": 37500, "security": 38500, "slice": 37500,
+    "test": 36500, "upgrade": 37500,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
-# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R7-01 (1.7.0):
-# measured at v1.6.0, the tagged commit (release/1.6.0 688a0bc),
+# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
+# measured at v1.7.0, the tagged commit (7932e04),
 # with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
-# test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF.
-FLOOR_BASE_REF = "v1.6.0"
+# test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
+# added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
+FLOOR_BASE_REF = "v1.7.0"
 FLOOR_BASE = {
-    "approve": 31995, "audit": 32689, "auto": 23254, "cleanup": 33001, "commit": 31075,
-    "design": 33079, "docs": 30838, "doctor": 5289, "fix": 35629, "greenfield": 31618,
-    "help": 21164, "history": 18909, "hotfix": 33797, "investigate": 37178, "kickoff": 31458,
-    "learn": 23040, "next": 32781, "onboard": 33326, "perf": 32599, "plan": 31360,
-    "profile": 52896, "prompt-engineer": 39999, "redesign": 33983, "release": 33482,
-    "resume": 30240, "review": 40286, "roadmap": 34689, "security": 35707, "slice": 34542,
-    "test": 33940, "upgrade": 34578,
+    "approve": 32546, "audit": 33531, "auto": 23556, "cleanup": 33430, "commit": 31490,
+    "design": 33491, "docs": 31220, "doctor": 5289, "fix": 36244, "greenfield": 32171,
+    "help": 21255, "history": 19349, "hotfix": 33712, "investigate": 37584, "kickoff": 31955,
+    "learn": 23394, "next": 33373, "onboard": 34006, "perf": 33046, "plan": 32013,
+    "profile": 53236, "prompt-engineer": 40213, "redesign": 34696, "release": 33909,
+    "resume": 30708, "review": 40917, "roadmap": 35364, "security": 36190, "slice": 35209,
+    "test": 34381, "upgrade": 35397,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")

@@ -422,6 +422,16 @@ class BudgetTest(unittest.TestCase):
                              "bytes; the extra tracks guide/blocks/derive.md (5,889 B at c964e64) "
                              "+ 252, and CP11's medians are not the tag's medians")
 
+        # v1.7.0 (R8-01, 1.8.0): the v1.7.0 bytes (static_bytes on a git archive of the tag;
+        # doctor's floors once R8-01 re-pins to v1.7.0) + the card-less extra are CP12's L1 medians
+        v170 = floors if ref == "v1.7.0" else {"slice": 35209, "fix": 36244, "redesign": 34696,
+                                               "plan": 32013, "investigate": 37584}
+        self.assertEqual({c: v170[c] + run.CARDLESS_EXTRA["v1.7.0"] for c in self.CASES},
+                         {"slice": 41350, "fix": 42385, "redesign": 40837,
+                          "plan": 38154, "investigate": 43725},
+                         msg="v1.7.0's included bytes moved from the tag's: re-measure "
+                             "CARDLESS_EXTRA['v1.7.0'] as CP12's L1 median minus the tag's bytes")
+
     def test_card_fresh(self):
         budgets, floors, ref = run.r5_tables(self.DOC)
         gates, warns = run.budget_checks("card", {c: floors[c] for c in self.CASES}, self.CAND)

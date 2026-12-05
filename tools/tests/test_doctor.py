@@ -389,12 +389,12 @@ class Suite(unittest.TestCase):
 
     def test_suite_has_no_warning_and_the_protocol_check_is_retired(self):
         # 1.4.1: PROTOCOL_MAX_BYTES and its WARN are retired; the R5 budgets and the +5% growth
-        # WARN against the release floors (re-pinned by R7-01 at the 1.6.0 release commit) govern
+        # WARN against the release floors (re-pinned by R8-01 at the 1.7.0 release commit) govern
         # every command's load, PROTOCOL.md included.
         doc = load_doctor()
         self.assertFalse(hasattr(doc, "PROTOCOL_MAX_BYTES"))
         self.assertFalse(hasattr(doc, "check_protocol_size"))
-        self.assertEqual(doc.FLOOR_BASE_REF, "v1.6.0")
+        self.assertEqual(doc.FLOOR_BASE_REF, "v1.7.0")
         _code, out = run_tool(DOCTOR, "--suite")
         self.assertIn("Summary: 0 ERROR, 0 WARN", out)
 
@@ -432,12 +432,12 @@ class TeamKind(unittest.TestCase):
         budget = self.doc.COMMAND_BUDGETS["prompt-engineer"]
         self.assertLessEqual(load, budget)
         # The R5 formula on the load the row was derived from, pinned like FLOOR_BASE, so later
-        # growth under the budget does not trip it. R7-01 (1.7.0) re-bases every row on its floor
-        # at the 1.6.0 release commit.
-        derived_at = 39999
+        # growth under the budget does not trip it. R8-01 (1.8.0) re-bases every row on its floor
+        # at the 1.7.0 release commit.
+        derived_at = 40213
         self.assertEqual(derived_at, self.doc.FLOOR_BASE["prompt-engineer"])
         self.assertEqual(budget, -(-(derived_at + 2000) // 500) * 500)
-        self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.6.0 floor
+        self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.7.0 floor
 
     def test_team_command_counts_as_emitter(self):
         # The team kind gets the emitters' write boundary and ListAgents even when the caller's
