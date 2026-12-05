@@ -1009,24 +1009,29 @@ class CardByTool(unittest.TestCase):
                     self.assertTrue(out.strip().splitlines()[-1].startswith("CARD NOT WRITTEN"), out)
                     self.assertFalse((self.home / "generated-prompts").exists())
 
-    def test_m1_a_subfolder_of_a_repo_is_refused(self):
-        """Its stamps would come from the parent repo, so a card for it would look fresh while
-        describing another folder."""
+    def test_m1_a_monorepo_sub_root_with_its_own_manifest_writes_its_card(self):
+        """guide/01-target-profile.md: "Resolve to the nearest manifest" and, in a monorepo, "one
+        profile per root". A sub-root inside the work tree is a legitimate card path; its stamp is
+        its own manifest's commit, not the root's."""
         self.commit_all()
-        sub = self.repo / "src"
-        sub.mkdir()
-        (sub / "package.json").write_text("{}\n", encoding="utf-8")
-        code, out = self.run_card(self.section(path=str(sub), repo="src"))
-        self.assertEqual(code, 2, out)
-        self.assertIn("FAIL  card", out)
-        self.assertIn("not its root", out)
-        self.assertTrue(out.strip().splitlines()[-1].startswith("CARD NOT WRITTEN"), out)
-        self.assertEqual(self.card_lines(out), [])
-        self.assertFalse((self.home / "generated-prompts").exists())
+        root_sha = self.git("log", "-1", "--format=%h", "--", "package.json")
+        sub = self.repo / "packages" / "core"
+        sub.mkdir(parents=True)
+        (sub / "package.json").write_text('{"name": "core"}\n', encoding="utf-8")
+        self.git("add", "packages/core/package.json")
+        self.git("commit", "-q", "-m", "core")
+        sub_sha = self.git("log", "-1", "--format=%h", "--", "packages/core/package.json")
+        self.assertNotEqual(sub_sha, root_sha)
+        code, out = self.run_card(self.section(path=str(sub), repo="core",
+                                               stamp_files=["package.json"]))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.card_lines(out), ["card new"])
+        card = self.home / "generated-prompts" / "by-repo" / "core.profile.md"
+        self.assertIn(f"stamp:    package.json@{sub_sha}\n", card.read_text(encoding="utf-8"))
 
     def test_m1_the_repo_root_still_writes_the_card_in_any_slash_style(self):
-        """Positive control for the root check: the root itself, spelt with forward slashes and a
-        trailing slash, is the same folder git names."""
+        """Positive control for the UNC check: a local repo root spelt with forward slashes and a
+        trailing slash is not a UNC path, and its card is written."""
         self.commit_all()
         sha = self.git("log", "-1", "--format=%h", "--", "package.json")
         code, out = self.run_card(self.section(path=self.repo.as_posix() + "/"))
