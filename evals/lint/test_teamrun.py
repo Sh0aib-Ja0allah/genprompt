@@ -379,6 +379,13 @@ class PidAliveZombie(unittest.TestCase):
     def test_a_zombie_is_not_alive(self):
         self.assertEqual(self.alive("4242 (python) Z 1 4242 4242 0 -1"), (True, False))
 
+    def test_a_dead_process_is_not_alive(self):
+        # proc_pid_stat(5): X is dead from Linux 2.6.0 on, x dead in 2.6.33 to 3.13 only; either
+        # read alive for one poll when only Z counted.
+        for state in ("X", "x"):
+            with self.subTest(state=state):
+                self.assertEqual(self.alive(f"4242 (python) {state} 1 4242"), (True, False))
+
     def test_a_running_or_sleeping_process_is_alive(self):
         for state in ("R", "S", "D"):
             with self.subTest(state=state):
