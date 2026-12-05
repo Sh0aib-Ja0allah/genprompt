@@ -169,7 +169,8 @@ Each command is `/genprompt:<name>`. The "I want to… → use…" picker is in
 [guide/08-grammar.md](guide/08-grammar.md).
 
 **Modifiers** (on any prompt command): `--repo <name|path>`, `--go` (skip the lock wait),
-`--attended` / `--unattended`, `--dry-run` (archive nothing), `--follows <file>`,
+`--attended` / `--unattended`, `--dry-run` (archive nothing; the hook still keeps its 15-minute
+request record), `--follows <file>`,
 `--send <session>` (EXPERIMENTAL: also deliver the prompt to that Claude session; asks you first,
 whatever the permission mode),
 `--verbose` (full self-check table in chat). Per command: `--split <N>` (`:plan`, `:roadmap`:
