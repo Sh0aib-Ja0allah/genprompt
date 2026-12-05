@@ -842,6 +842,11 @@ class RunnerWithFake(unittest.TestCase):
                 "--rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35"]
         high_need = (0.81, 0.74)
         handrun = HANDRUN.read_text(encoding="utf-8")
+        # Reviewer N-a: the docstring's `\` continuations survive only in a raw docstring
+        self.assertEqual(teamrun.__doc__.count("--yes-spend \\\n        --rows P-D"), 2)
+        # Reviewer N-b: each paid run makes its own F-7 probe, so two batches cost two more turns
+        self.assertNotIn("real spend is unchanged", handrun)
+        self.assertIn("second batch adds two P1 turns", handrun)
         for text in (teamrun.__doc__, handrun):
             for cmd in cmds:
                 self.assertIn(cmd, text)

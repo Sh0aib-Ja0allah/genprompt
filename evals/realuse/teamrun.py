@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""BU6-33: drive the team hand run's automatable rows (evals/team-handrun.md) with headless
+r"""BU6-33: drive the team hand run's automatable rows (evals/team-handrun.md) with headless
 sessions, so the owner keeps only the rows that need a human.
 
 Shape, from spike S-1 (Claude Code 2.1.332, haiku, measured): a `claude -p` session started with
