@@ -1027,7 +1027,14 @@ class RunnerWithFake(unittest.TestCase):
 
     def test_say_kinds(self):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
-        self.assertEqual(teamrun.turn_kind("go"), ("answer", True))
+        # H7 (1.7.0): the lock's accept is the command again with --go; a plain go only gets
+        # the accept line re-printed, so it neither sends nor declines.
+        self.assertEqual(teamrun.turn_kind("/gp-cand:fix --go"), ("answer", True))
+        self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --go"), ("request", None))
+        self.assertEqual(teamrun.turn_kind("go"), ("answer", None))
+        p1_says = [s[2] for r in teamrun.P_ROWS for s in r.steps if s[:2] == ("say", "P1")]
+        self.assertNotIn("go", p1_says)
+        self.assertIn(teamrun.ACCEPT, p1_says)
         self.assertEqual(teamrun.turn_kind("yes"), ("answer", True))
         self.assertEqual(teamrun.turn_kind("no"), ("answer", False))
         self.assertEqual(teamrun.turn_kind("branch is main, scope src/ only"), ("answer", None))

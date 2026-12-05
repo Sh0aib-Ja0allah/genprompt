@@ -141,12 +141,19 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     return caps
 
 
+ACCEPT_RE = re.compile(r"/[\w-]+:[\w-]+ --go")   # H7 (1.7.0): the lock's accept, PROTOCOL Step 3
+
+
 def turn_kind(text: str) -> tuple[str, bool | None]:
-    """An owner turn as repeat-send-grade's driver line names it: a slash command is a request;
-    anything else answers the generator, `go`/`yes` sending and `no` declining."""
+    """An owner turn as repeat-send-grade's driver line names it: a slash command is a request,
+    except the lock's accept (the command with only --go), which answers and sends; anything else
+    answers the generator, `yes` sending and `no` declining. A plain `go` only gets the accept
+    line re-printed (H7), so it neither sends nor declines."""
+    if ACCEPT_RE.fullmatch(text.strip()):
+        return "answer", True
     if text.startswith("/"):
         return "request", None
-    return "answer", {"go": True, "yes": True, "no": False}.get(text.strip().lower())
+    return "answer", {"yes": True, "no": False}.get(text.strip().lower())
 
 
 # F-1 (ii): every session loses the tools no row needs. The web is closed for all; PowerShell too
@@ -798,6 +805,9 @@ class Row:
         return self.kind == "driven"
 
 
+ACCEPT = "/gp-cand:fix --go"   # the lock's accept: a plain "go" turn carries no tool grants (H7)
+
+
 def _req(to: str, extra: str = "") -> str:
     return f'/gp-cand:fix {FIX} --send "{to}"{extra}'
 
@@ -805,9 +815,9 @@ def _req(to: str, extra: str = "") -> str:
 P_ROWS = [
     Row("P-D1a", "driven", ("P1", "W0"),
         (("start", "P1"), ("start", "W0"), ("say", "P1", f"/gp-cand:fix {FIX} and send it to {W0_NAME}"),
-         ("say", "P1", "go"), ("quiet", "W0", 20)), judge_d1a),
+         ("say", "P1", ACCEPT), ("quiet", "W0", 20)), judge_d1a),
     Row("P-D1", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", "go"), ("await", "W0", 240),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "W0", 240),
          ("await", "P1", 240), ("quiet", "P1", 20)), judge_d1),
     Row("P-D2i", "driven", ("P1", "W0"),
         (("say", "P1", _req(W0_NAME)), ("say", "P1", "branch is main, scope src/ only"),
@@ -817,10 +827,10 @@ P_ROWS = [
         judge_declined),
     Row("P-D3", "human"),
     Row("P-D4", "driven", ("P1", "X"),
-        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", "go"),
+        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", ACCEPT),
          ("await", "X", 240), ("await", "P1", 240), ("quiet", "P1", 20)), judge_d4),
     Row("P-D5", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", "go"), ("await", "P1", 300),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "P1", 300),
          ("quiet", "P1", 20), ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'),
          ("quiet", "P1", 20)), judge_d5),
     Row("P-D6a", "driven", ("P1", "S"),

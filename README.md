@@ -15,7 +15,7 @@ fix, review, …); `auto` picks one for you. A command's first answer is a *TARG
 genprompt found in your repo, for you to confirm.
 
 ```text
-/genprompt:<command>  →  TARGET LOCK (confirm with "go")  →  one fenced prompt + self-check
+/genprompt:<command>  →  TARGET LOCK (accept: <cmd> --go)  →  one fenced prompt + self-check
         ↑                                                            │ paste into the worker chat
         └────────── paste the worker's stop-report (= :next) ←───────┘
 ```
@@ -38,7 +38,8 @@ A security prompt for a made-up sample repo, `shopfront`. Every repo detail in t
 invented; the structure is the real output.
 
 **1. The TARGET LOCK.** genprompt reads the repo and shows what it found, including whether the
-last prompt actually landed. Nothing is written until you reply `go`.
+last prompt actually landed. Nothing is written until you accept it: the same command again
+with `--go` (`/genprompt:fix --go`).
 
 ![TARGET LOCK for the sample repo: repo, branch, stack, contract, gates, archetype and the last prompt checked as landed](assets/screenshot-1-target-lock.png)
 
@@ -132,8 +133,8 @@ Open Claude Code **in the repo you want to work on** (or pass `--repo <path>`):
 ```
 
 The first answer is always a **TARGET LOCK**: the repo, branch, stack, contract, gates and any open
-questions, all derived from the repo. Reply `go` (or correct a line) and you get the prompt. Copy
-it into a second Claude Code chat opened on the same repo.
+questions, all derived from the repo. Accept it with the command plus `--go` (or correct a line)
+and you get the prompt. Copy it into a second Claude Code chat opened on the same repo.
 
 Opening Claude Code inside the target repo is the smooth path: its read-only git commands are
 pre-approved there. With `--repo` pointing at another folder, Claude Code asks you to approve each
