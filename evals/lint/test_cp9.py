@@ -384,6 +384,13 @@ class BudgetTest(unittest.TestCase):
             self.assertEqual({c: floors[c] + run.CARDLESS_EXTRA[ref] for c in self.CASES},
                              {"slice": 39742, "fix": 40525, "redesign": 39183, "plan": 36905,
                               "investigate": 42580})
+        # v1.6.0: the v1.6.0 bytes (static_bytes at c964e64, equal at 83ed8c9; doctor's floors once
+        # R7-01 re-pins to v1.6.0) + the card-less extra are CP11 attempt 4's L1 medians
+        v160 = floors if ref == "v1.6.0" else {"slice": 34455, "fix": 35542, "redesign": 33896,
+                                               "plan": 31273, "investigate": 37091}
+        self.assertEqual({c: v160[c] + run.CARDLESS_EXTRA["v1.6.0"] for c in self.CASES},
+                         {"slice": 40596, "fix": 41683, "redesign": 40037, "plan": 37414,
+                          "investigate": 43232})
 
     def test_card_fresh(self):
         budgets, floors, ref = run.r5_tables(self.DOC)
