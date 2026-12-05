@@ -60,7 +60,7 @@ AUTONOMY: read-only on the source tree. You may write only under <the contract's
 [INSERT §4.15 falsifiability standard]
 
 STEP 1: REPRO. Reproduce it with <literal command or steps>. Record the exact output, observed vs
-  expected. If it does not reproduce, STOP and report what you tried (see WHAT YOU CANNOT DO).
+  expected. If it does not reproduce, stop and report what you tried (see the stop-list below).
 STEP 2: NARROW by <bisect between <good sha> and <bad sha> in a temporary worktree | input
   shrinking | config diff>. Record each step.
 STEP 3: TRACE from <entry point file:line> to the faulty code. Test each hypothesis:

@@ -45,7 +45,7 @@
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
 Task: design <decision>. You write ONE doc: `<PROFILE.docnaming: design doc>`.
-<Spike only: "You may create throwaway code ONLY under `<the contract's ignored scratch path |
+<Spike only: "You may create throwaway code only under `<the contract's ignored scratch path |
 {scratch dir}>`. It is never imported by production code and never committed unless I say so.">
 No production code changes. No dependency changes. <git posture: commit only the doc | no commits>.
 The contract's mandated tools (<e.g. logging>) are allowed.

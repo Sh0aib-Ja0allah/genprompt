@@ -33,7 +33,7 @@ Include every chain field that applies (archive.py orders the file).
 ### 4.2 Grounding notes (above the block; never sent to the worker)
 
 ```text
-**Grounded by:** read-only pass over <what you read>. Findings that reshaped the prompt:
+Grounded by: read-only pass over <what you read>. Findings that reshaped the prompt:
 - <fact> (<file:line>). <why it changes the instruction>
 - <worker claim> is verified by artifact (<what you read>) | reported, not confirmed
 ```
@@ -48,7 +48,7 @@ If a claim has no line here, it does not belong in the prompt. User-level is
 1. <literal restatement>
 
 ## Interpretations locked in (stated to you, overridable)
-**<decision>.** <why the literal words imply it, and what the other reading would destroy>
+<decision>. <why the literal words imply it, and what the other reading would destroy>
 ```
 
 It shows a reinterpretation before pasting, because silently turning "disable X" into
@@ -70,7 +70,7 @@ A numeric baseline is what lets the next prompt *require movement*, or require *
 Repo: <PROFILE.path>  (branch `<PROFILE.branch>`<; monorepo: <IN root> IN scope,
   <siblings> OUT, because <reason>; do not touch them>)
 
-Read `<PROFILE.contract>` FIRST. It is the binding conventions contract. Where this prompt and it
+Read `<PROFILE.contract>` first. It is the binding conventions contract. Where this prompt and it
 disagree, follow the contract and tell me.<If the prompt deliberately deviates from a contract rule:
 "This prompt deviates from <rule> in one way: <how>. That deviation is authorised for this task only.">
 ```
@@ -94,8 +94,8 @@ At least one annotation must be an exclusion or a staleness warning (§2.6).
 
 ```text
 CURRENT-STATE SKEPTICISM
-- Do NOT assume any doc is still true. <the concrete drift you found>.
-- Do NOT assume prior work is correct because it builds, lints or has a passing test:
+- Do not assume any doc is still true. <the concrete drift you found>.
+- Do not assume prior work is correct because it builds, lints or has a passing test:
   `<test or file>` <passes/claims> <X> while <Y is actually broken> (<file:line>).
   Treat green tests as a claim to verify, not as evidence.
 - <Any register of ✅ marks>: hold each item to its ORIGINAL definition, not to the tick.
@@ -109,7 +109,7 @@ MODE FOR THIS SESSION
 - Git: <the contract's branching rule, quoted or pointed to>. <commit cadence>. <push: yes, per
   <unit> | no>.
 - Report at each boundary, then CONTINUE without waiting.
-- Stop and ask ONLY for something in WHAT YOU CANNOT DO or WHEN STUCK, or something that
+- Stop and ask only for something in WHAT YOU CANNOT DO or WHEN STUCK, or something that
   contradicts this prompt or the contract.
 ```
 
@@ -131,7 +131,7 @@ point.
 ```text
 DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:
 - <AREA>: <decision>, because <reason> (<source: doc:line or ruling>).
-- <AREA>: do NOT <tempting alternative>, because <mechanism> (<file:line>).
+- <AREA>: do not <tempting alternative>, because <mechanism> (<file:line>).
 ```
 
 Include the negative decisions, and give every decision a one-clause reason ("…, because
@@ -214,7 +214,7 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 ### 4.15 Falsifiability standard
 
 ```text
-- Reproduce with a failing test FIRST, then fix, then keep the test.
+- Reproduce with a failing test first, then fix, then keep the test.
 - Prove the fix is load-bearing in a throwaway worktree (`git worktree add --detach {tmp} HEAD`):
   restore only the fix's source files from `{base}`, run the new test, confirm exactly the right
   cases go red, then remove the worktree. Never stash: in a shared tree it takes others' work.
@@ -247,8 +247,8 @@ claim. Quote the governing spec line with `path:line`, then do the arithmetic in
 ### 4.18 The doc is wrong: follow the code
 
 ```text
-⚠️ <DOC> IS WRONG ABOUT <AREA>. Follow the CODE:
-- <doc> says <X>. <X> DOES NOT EXIST / is not what the code does. The real <thing> is <Y> (<file:line>).
+⚠️ <DOC> IS WRONG ABOUT <AREA>. FOLLOW THE CODE:
+- <doc> says <X>. <X> does not exist / is not what the code does. The real <thing> is <Y> (<file:line>).
 ```
 
 ### 4.19 Approval gate (attended mode only)
@@ -328,7 +328,7 @@ Prepare everything up to the action, show me the exact command and what it will 
 ### 4.24 Measurement protocol (perf, tests, coverage)
 
 ```text
-MEASURE FIRST. Before changing anything, record the baseline with the exact command and environment:
+MEASURE FIRST: before changing anything, record the baseline with the exact command and environment:
 | Metric | Command | Baseline | After | Delta |
 No optimisation or claim without a before/after row. Run each measurement <n> times and report the
 median. Name the machine and build mode.
@@ -376,13 +376,13 @@ OCCUPIED TREE. Another session is working in this repository right now (<evidenc
 out of scope: do not touch it, stage it, stash it or review it.
 - Read COMMITTED content by SHA, never the working tree, for any file under review:
   `git show {sha}:{path}`, `git grep -n {pattern} {sha} -- {path}`, `git diff {base} {head} -- {path}`.
-- Run gates ONLY if the tree is clean and HEAD is <sha>. Otherwise write "not run: <reason>".
+- Run gates only if the tree is clean and HEAD is <sha>. Otherwise write "not run: <reason>".
   Never run a suite that shares <test database> with the live session.
 - Write no new file into the repo while it is occupied. Report in chat (or in the doc path I name
   outside the repo).
 - Drift in docs that the live session's plan owns is RECORD, not FIX-NOW.
 - In any hand-off, flag items that touch a file the live session has dirty.
-- The final `git status` may differ from the start ONLY in the live session's paths; list any other
+- The final `git status` may differ from the start only in the live session's paths; list any other
   difference.
 ```
 

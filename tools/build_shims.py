@@ -608,16 +608,16 @@ CHECK_COMPACT = {
     5: "Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist",
     6: "Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J)",
     7: "Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented",
-    8: "**Literal gates in this prompt**, each `(script)`/`(contract)`/`(derived)`; `test: NONE` "
+    8: "Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` "
        "if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the "
        "exact command and the ask, even out of scope (\"do not run it\" alone: FAIL); a repo-text "
        "command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects "
        "listed",
     9: "Baseline with expected delta and the honesty clause (read-only: unchanged)",
-    10: "Scope bounded negatively, out-of-scope by path (L, A: one by ID/path/command, with why)",
+    10: "Scope bounded negatively, out-of-scope by path, each with why (L, A: one by ID/path/command)",
     11: "Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes",
     12: "Git posture explicit, matching the contract (read-only: \"no git writes\", verbs listed)",
-    13: "Stop-list of what must not be faked, each with what it blocks and what unblocks it",
+    13: "Stop-list of what must not be faked, each with why, what it blocks and what unblocks it",
     14: "Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled), then "
         "base..HEAD commits; negative confirmations; `git status` reconciled",
     15: "Tool row: copy archive.py's verdict",
@@ -629,7 +629,7 @@ CHECK_COMPACT = {
         "claim; occupancy checked",
     21: "Tool row: copy archive.py's verdict, or say why it ships",
     22: "Tool row: copy archive.py's verdict; no python: FAIL",
-    23: "Every TRAP, locked decision, stop-list and out-of-scope item has a \"because\" reason",
+    23: "Every trap and locked decision has a \"because\" reason (stop-list: row 13, scope: row 10)",
 }
 _CHECK_ROW = re.compile(r"^\|\s*(\d+)\s*\|", re.M)
 

@@ -34,7 +34,7 @@
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
 
-<Prior-slice disposition, if any: "<prior> approved and closed. Carried forward: FIRST …, SECOND …">
+<Prior-slice disposition, if any: "<prior> approved and closed. Carried forward: first …, second …">
 NOW: <slice id>, which <what it closes>.
 
 [INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
