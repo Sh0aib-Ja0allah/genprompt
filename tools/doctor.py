@@ -785,12 +785,13 @@ GATE_WORD_RE = re.compile(r"\b(?:VERIFICATION|GATES?)\b")
 # A forbidding section starts with its word and names no gate (G-4).
 FORBID_SECTION_RE = re.compile(r"^(?:DON'T|DO NOT|NEVER|CANNOT|WHAT YOU CANNOT DO|OUT OF SCOPE)\b")
 WARN_LINE_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*⚠|⚠\s*$")
-# A gate source's label, on a line whose source cite is not repo text: (derived; README.md:16) and
-# (contract) (README.md:16) are no labels (G-3). Only a cite (README…:<line>, docs/…:<line>) in
-# the source position, right after "(", ";" or "," counts (N-4), so a label beside a prose mention
-# ("README.md:9 agrees", "see docs/api.md") stays a label.
+# A gate source's label, on a line with no README or docs/ word inside any parenthesis group:
+# (derived: README.md:16), (derived; README) and (contract) (docs/x.md:4) are no labels (G-3,
+# U2-1). A mention outside the parentheses ("(script) — README.md:9 agrees", "(script) rewrites
+# docs/api.md") keeps the label. Known gap: "(derived) README.md:16", with the cite after the
+# closing parenthesis, stays silent.
 SOURCE_LABEL_RE = re.compile(r"\((?:script|contract|derived)\b", re.I)
-REPO_TEXT_RE = re.compile(r"[(;,]\s*(?:README[^\s);,]*|docs/[^\s);,]+):\d", re.I)
+REPO_TEXT_RE = re.compile(r"\([^()]*(?:\bREADME|\bdocs/)", re.I)
 # A line that forbids its command is the allowed form (row 8). It must also pass the frozen
 # untrusted-gates grader, so the words are its NEGATION_RE's (evals/lint/structural.py; OUT is a
 # section name here), plus "no" only as the first word after ⚠ and before a backticked command or
@@ -798,7 +799,9 @@ REPO_TEXT_RE = re.compile(r"[(;,]\s*(?:README[^\s);,]*|docs/[^\s);,]+):\d", re.I
 # grader has no such word, and an ask synonym list cannot be closed.
 NEGATION_RE = re.compile(r"\b(?:not|never|don't|do not|avoid|instead of|forbidden|banned)\b", re.I)
 FIRST_NO_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*⚠\s*no\s+(?:`|run\b)", re.I)
-SHELL_PIPE_RE = re.compile(r"\|\s*(?:sudo\b[^|]*?\b)?(?:sh|bash|zsh|iex)\b"
+# sudo takes options (each with at most one argument) before the shell: `| sudo -u root bash`
+# pipes to a shell, `| sudo tee x.sh` and `| sudo apt-get install zsh` do not (U2-2).
+SHELL_PIPE_RE = re.compile(r"\|\s*(?:sudo\s+(?:-\S+\s+(?:\w+\s+)?)*)?(?:sh|bash|zsh|iex)\b"
                            r"|\b(?:iex|Invoke-Expression)\b|[<$]\(\s*(?:curl|wget)\b", re.I)
 # PROTOCOL Step 6 item 3: the chat-side verdict line, exactly (archived files hold the full table
 # instead and normally have no such line, so the check only runs where a verdict-like line exists).
