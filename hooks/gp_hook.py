@@ -1,9 +1,10 @@
-"""genprompt team-mode hook handler. argv: the event (UserPromptSubmit, PreToolUse, SessionStart).
+"""genprompt hook handler. argv: the event (UserPromptSubmit, PreToolUse, SessionStart).
 
 stdin: the hook input JSON, read as UTF-8 bytes (a piped stdin on Windows decodes as cp1252
 otherwise, and every prompt holding a non-ASCII character would then fail the guard).
 Reached only from hooks/run.sh, which has already exited for any unregistered session except on
-the typed team command. Standard library only.
+the typed team command or a typed command whose Step 0 takes --where's rows (HC-p: those rows
+go back as additionalContext). Standard library only.
 
 Files, under the genprompt home (doctor.genprompt_home()):
   teams/_registry/<session id>.json   this hook's registration: v, session_id, nonce,
@@ -23,9 +24,15 @@ import re
 import secrets
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# HC-p (1.7.0): a command whose Step 0 holds this sentence (tools/build_shims.py writes it; pinned
+# by test) gets --where's rows from UserPromptSubmit, so its Step 0 needs no `!` injection.
+HOOK_SENTENCE = "If `--where` rows from genprompt's hook are attached to THIS turn"
+TYPED_CMD = re.compile(r"^/([A-Za-z0-9._-]+):([a-z][a-z-]*)(?:\s|$)")
+WHERE_WAIT_S = 3                # the hook's own limit is 10 s (hooks.json); a slow home costs this
 TEAM_FLAG = re.compile(r'--team\s+(?:"([^"]+)"|(\S+))')
 DRY_RUN = re.compile(r"(?:^|\s)--dry-run(?:\s|$)")
 LINE1 = re.compile(r"^genprompt prompt (\S+\.md) for (\S+) \(paste-equivalent\)$")
@@ -52,6 +59,33 @@ def load(name: str, path: Path):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def where_context(prompt: str, cwd: object) -> str | None:
+    """Step 0's --where rows for a typed `/<this plugin>:<cmd>` whose command file holds
+    HOOK_SENTENCE, under a header naming that command; None otherwise. archive.where_lines runs
+    in a daemon thread: past WHERE_WAIT_S nothing is attached and Step 0 runs --where itself."""
+    m = TYPED_CMD.match(prompt.strip())
+    if not m or m[1] != plugin_name():
+        return None
+    try:
+        if HOOK_SENTENCE not in (ROOT / "commands" / f"{m[2]}.md").read_text(encoding="utf-8"):
+            return None
+    except OSError:
+        return None
+    rows: list[list[str]] = []
+
+    def work() -> None:
+        archive = load("genprompt_archive_for_hook", ROOT / "tools" / "archive.py")
+        rows.append(archive.where_lines(Path(str(cwd)) if cwd else None))
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(WHERE_WAIT_S)
+    if not rows:
+        return None
+    return (f"genprompt Step 0 --where rows for THIS prompt (/{m[1]}:{m[2]}), from the plugin's hook:\n"
+            + "\n".join(rows[0]))
 
 
 def now() -> dt.datetime:
@@ -168,21 +202,23 @@ class Hook:
         prompt = str(self.data.get("prompt", ""))
         if prompt.lstrip().startswith("<"):           # a turn nobody typed: never act on it
             return 0
+        where = where_context(prompt, self.data.get("cwd"))
+        hso = {"additionalContext": where} if where else {}
         if team_cmd().match(prompt.strip()):
-            if DRY_RUN.search(prompt):                # a dry run registers and renames nothing
-                return 0
-            return self.register(prompt.strip())
-        reg = self.registration()
-        if not reg or reg.get("broken"):
-            return 0
-        _f, g, _bad = self.guard_file(reg)
-        title = (g or {}).get("pe_name")
-        # Only while the session has no title, so a title the owner typed is never overwritten.
-        if title and not (g or {}).get("stopped") and self.data.get("session_title") is None:
-            out({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "sessionTitle": title}})
+            if not DRY_RUN.search(prompt):            # a dry run registers and renames nothing
+                return self.register(prompt.strip(), where)
+        else:
+            reg = self.registration()
+            g = self.guard_file(reg)[1] if reg and not reg.get("broken") else None
+            title = (g or {}).get("pe_name")
+            # Only while the session has no title, so a title the owner typed is never overwritten.
+            if title and not (g or {}).get("stopped") and self.data.get("session_title") is None:
+                hso["sessionTitle"] = title
+        if hso:
+            out({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", **hso}})
         return 0
 
-    def register(self, prompt: str) -> int:
+    def register(self, prompt: str, where: str | None = None) -> int:
         reg = {"v": 1, "session_id": self.sid, "nonce": secrets.token_hex(6),
                "registered_at": stamp(now()), "mode": self.data.get("permission_mode") or "unknown",
                "cwd": str(self.data.get("cwd", ""))}
@@ -191,6 +227,8 @@ class Hook:
                "additionalContext": f"genprompt team guard: active for this session; "
                                     f"nonce={reg['nonce']} (give it to team.py init, or to handover "
                                     f"--resume if init refuses)."}
+        if where:
+            hso["additionalContext"] += "\n\n" + where
         m = TEAM_FLAG.search(prompt)
         if m and self.data.get("session_title") is None:
             hso["sessionTitle"] = f"{m.group(1) or m.group(2)} : Prompt Engineer"
@@ -312,6 +350,10 @@ class Hook:
 
 def main(argv: list[str]) -> int:
     ev = argv[1] if len(argv) > 1 else ""
+    # run.sh starts Python with -E, so PYTHONIOENCODING cannot set this: UTF-8 on every OS
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(reconfigure):
+        reconfigure(encoding="utf-8")
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     doctor = load("genprompt_doctor_for_hook", ROOT / "tools" / "doctor.py")
     team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
