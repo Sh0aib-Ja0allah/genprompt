@@ -2086,27 +2086,33 @@ class Plan(unittest.TestCase):
         self.assertLess(caps["P2"], caps["P"] / 2, caps)
         self.assertLessEqual(round(sum(caps.values()), 6), 1.70)
 
-    def test_q7b_each_session_gets_the_floor_and_the_largest_pays_for_it(self):
+    def test_q7b_each_session_gets_the_floor_first_and_the_rest_by_weight(self):
         # Q-7b (1.7.0): weighed by turns, a one-turn stand-in could get less than one session has
         # been seen to cost; 2 x the spike's highest ($0.01051), rounded up to the cent. Q-7a: a
-        # stand-in turn weighs 0.1, and P's 4 turns stay under its cap (4 x $0.0609)
+        # stand-in turn weighs 0.1, and P's 4 turns stay under its cap. Q7b-1: the floor comes
+        # first and the rest goes by weight; the largest paying the shortfall alone went negative.
         floor = 0.03
+        five = ["A", "B", "C", "D", "E"]
+        five_turns = {"A": 10, "B": 10, "C": 1, "D": 1, "E": 1}
+        caps = teamrun.session_caps(0.15, five, five_turns)    # was A -0.0051, sum 0.1501
+        self.assertEqual(caps, dict.fromkeys(five, floor))
+        caps = teamrun.session_caps(0.50, five, five_turns)    # two large shares, and ties
+        self.assertEqual(caps, {"A": 0.1821, "B": 0.1821, "C": 0.0452, "D": 0.0452, "E": 0.0452})
+        self.assertLessEqual(round(sum(caps.values()), 6), 0.50)
+        self.assertEqual(teamrun.session_caps(0.40, ["P"], {"P": 4}), {"P": 0.40})     # n = 1
+        self.assertEqual(teamrun.session_caps(1.0, ["W0"]), {"W0": 1.0})
         sids = ["P", "I", "O", "PL", "WA", "WB", "DA", "X2"]
         turns = {"P": 4, "WA": 3}
         w = {s: max(turns.get(s, 1), 1) * (1 if s == "P" else 0.1) for s in sids}
-        weighed = {s: 0.50 / sum(w.values()) * w[s] for s in sids}
-        self.assertLess(min(weighed.values()), floor)          # the case the floor is for
-        caps = teamrun.session_caps(0.50, sids, turns)
+        self.assertLess(min(0.60 / sum(w.values()) * x for x in w.values()), floor)  # the floor's case
+        caps = teamrun.session_caps(0.60, sids, turns)
         self.assertEqual(set(caps), set(sids))
         for s, c in caps.items():
             with self.subTest(sid=s):
                 self.assertGreaterEqual(c, floor)
-        self.assertLessEqual(round(sum(caps.values()), 6), 0.50)
-        self.assertEqual(caps["WA"], int(weighed["WA"] * 10000) / 10000)   # above the floor: as it was
-        self.assertAlmostEqual(caps["P"], 0.50 - 6 * floor - caps["WA"], places=4)   # the largest pays
+                self.assertAlmostEqual(c, floor + (0.60 - 8 * floor) * w[s] / sum(w.values()), delta=1e-4)
+        self.assertLessEqual(round(sum(caps.values()), 6), 0.60)
         self.assertEqual(max(caps, key=caps.get), "P")
-        self.assertAlmostEqual(teamrun.session_caps(2.0, sids, turns)["P"], 2.0 * 4 / sum(w.values()),
-                               places=3)                                 # no share under the floor
 
     def test_q7b_a_total_too_small_for_the_floors_starts_nothing(self):
         n = len(teamrun.flow_sessions(teamrun.flow_of("T", None)))
@@ -2133,7 +2139,7 @@ class Plan(unittest.TestCase):
         self.assertEqual((turns["P"], turns["WA"]), (23 + 6, 0 + 2))
         self.assertEqual(teamrun.flow_turns(teamrun.flow_of("T", "N3"))["WA"], 2)
         caps = teamrun.session_caps(1.0, ["P", "WA"], {"P": 1, "WA": 1})    # a stand-in turn: 0.1
-        self.assertAlmostEqual(caps["P"], 10 * caps["WA"], places=3)
+        self.assertAlmostEqual(caps["P"] - 0.03, 10 * (caps["WA"] - 0.03), places=3)   # past the floor
         for argv in (["plan", "--rows", "T", "--cap", "1.70"],
                      ["run", "--cand", "x", "--rows", "T", "--cap", "1.70", "--yes-spend"]):
             out = io.StringIO()

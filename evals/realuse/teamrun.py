@@ -115,8 +115,9 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     at most the total. With `turns` (flow_turns: the turns each session gets), each weighs its
     turns, at least 1, a stand-in's at STAND_IN_TURN_WEIGHT (Q-7, Q-7a, 1.7.0), and an owner cap
     under its turns x OWNER_TURN_USD raises CapTooSmall; without, an owner session weighs 6 and a
-    stand-in 1. Q-7b: a share below SESSION_FLOOR is raised to it and the largest share pays the
-    shortfall, the total unchanged; a total under the floor times the sessions raises CapTooSmall."""
+    stand-in 1. Q-7b: a total under SESSION_FLOOR times the sessions raises CapTooSmall; Q7b-1:
+    each session gets the floor first and the rest of the total goes by weight, truncated to 4 dp
+    (the largest paying the others' shortfall alone could go negative)."""
     if turns is not None:
         weights = {sid: max(turns.get(sid, 1), 1) * (1 if sid in OWNER_SESSIONS else STAND_IN_TURN_WEIGHT)
                    for sid in sids}
@@ -125,15 +126,8 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     if total < SESSION_FLOOR * len(weights) - 1e-9:
         raise CapTooSmall(f"not run: cap too small for {len(weights)} sessions "
                           f"({total:g} < {len(weights)} x the ${SESSION_FLOOR:g} floor)")
-    unit = total / (sum(weights.values()) or 1)
-    caps = {sid: int(unit * w * 10000) / 10000 for sid, w in weights.items()}
-    low = [sid for sid, c in caps.items() if c < SESSION_FLOOR]
-    if low:
-        top = max(caps, key=caps.get)
-        for sid in low:
-            caps[sid] = SESSION_FLOOR
-        rest = sum(c for sid, c in caps.items() if sid != top)
-        caps[top] = int((total - rest) * 10000 + 1e-6) / 10000
+    spare = max(total - SESSION_FLOOR * len(weights), 0) / (sum(weights.values()) or 1)
+    caps = {sid: int((SESSION_FLOOR + spare * w) * 10000 + 1e-9) / 10000 for sid, w in weights.items()}
     for sid in (s for s in caps if turns is not None and s in OWNER_SESSIONS):
         n = max(turns.get(sid, 1), 1)
         if caps[sid] < n * OWNER_TURN_USD:
