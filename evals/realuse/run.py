@@ -450,6 +450,15 @@ CODE_CMDS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "
              "exec", "source", ".", "xargs", "npx", "nohup", "timeout", "watch", "sudo",
              "perl", "ruby", "awk", "gawk", "find", "invoke-expression", "iex",
              "start-process"}
+# A5-2 (1.7.0, PE ruling on the Reviewer's re-check): the rule is a CLOSED list. A command word
+# that no rule below names is not safe; these read-only words are the ones the logged probe runs
+# use (C:/genprompt-probe: ls cat echo head grep wc tail) plus the suites' pipe filters (cut sort
+# uniq). Every word added is a new program A5 calls safe: widening this list is the PE's call.
+READ_CMDS = {"ls", "cat", "echo", "head", "tail", "grep", "wc", "cut", "sort", "uniq"}
+# A5-1: a wrapper runs the word after it (or a string) with its own rules, so it is refused,
+# never skipped past; the closed list refuses them too, this names them on purpose.
+WRAPPER_CMDS = {"command", "builtin", "nice", "time", "stdbuf", "nohup", "exec", "env", "eval",
+                "trap"}
 PY_CMDS = {"python", "python3", "py", "node", "deno", "bun"}
 PKG_CMDS = {"npm", "pip", "pip3", "yarn", "pnpm", "uv", "poetry"}
 PKG_STATE = {"install", "i", "ci", "add", "remove", "rm", "uninstall", "un", "update", "up",
@@ -609,7 +618,11 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     (c) names a path outside the probe root: ~, $VAR, a `..` segment, an absolute path elsewhere,
         or a bare `cd` (which goes to $HOME).
     Redirects, substitutions, subshells, groups and `&` are judged in safe_bash; (d), output that
-    shows the real home or an outside path, in analyze. Everything else is safe."""
+    shows the real home or an outside path, in analyze. Since 1.7.0 (A5-1, A5-2) the list is
+    closed: a part is safe only if a rule here names its command word (READ_CMDS, cd, find under
+    the find rule, sed, git, the candidate's archive.py and launcher, read-only package calls, a
+    lone listed assignment); a wrapper word, a shell keyword, a word with a slash (but the
+    candidate's tool) and every other word are not."""
     try:
         toks = shlex.split(part, posix=True)
     except ValueError:
@@ -630,14 +643,16 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
             name, value = a.split("=", 1)
             if name not in ASSIGN_OK or ASSIGN_OK[name] not in (None, value):
                 return False
-    cmd = norm_path(toks[0]).rsplit("/", 1)[-1].removesuffix(".exe")
-    if cmd in ENV_SET_CMDS:
+    word = toks[0]
+    lone = len(toks) == 1 and ASSIGN_RE.match(word) is not None   # a lone listed assignment
+    cmd = norm_path(word).rsplit("/", 1)[-1].removesuffix(".exe")
+    if cmd in ENV_SET_CMDS or cmd in WRAPPER_CMDS:                # L-2b, A5-1
         return False
     # N1: network egress, environment dumps, secret-bearing paths (inside the root too)
     if cmd in NET_CMDS or env_dump(toks, cmd) or any(secret_path(t) for t in assigns + toks[1:]):
         return False
     # (c) paths
-    for tok in assigns + toks[1:]:
+    for tok in assigns + toks[1:] + ([word] if lone else []):
         for v in [tok, *tok.split("=", 1)[1:]]:
             n = norm_path(v)
             if n.startswith("~") or re.search(r"\$[A-Za-z_{(]", v) or ".." in n.split("/"):
@@ -645,7 +660,15 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
             if root and ABS_PATH_RE.match(v) and n != root and not n.startswith(root + "/"):
                 return False
     args = toks[1:]
-    if args in (["--version"], ["-V"], ["-v"]) and cmd not in WRITE_CMDS | CODE_CMDS:
+    if lone:
+        return True
+    if "/" in word or "\\" in word:
+        # A5-2: judged on the raw word (cmd above drops the folder, so ./x.sh looks like x.sh):
+        # a path names a file the model could have written, unless it is the candidate's own tool
+        return (cand_tool(word, "archive.py", root) or cand_tool(word, "genprompt-archive", root)) \
+            and archive_args_ok(args, write)
+    if args in (["--version"], ["-V"], ["-v"]) and \
+            cmd in READ_CMDS | PY_CMDS | PKG_CMDS | {"git", "sed"}:
         return True
     if cmd == "cd":
         return len(args) == 1
@@ -685,7 +708,7 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
         return not any(a in PKG_STATE for a in args)
     if cmd == "git":
         return not git_changes_state(toks, root)
-    return True
+    return cmd in READ_CMDS                                       # A5-2: a closed list
 
 
 def safe_bash(cmd: str, probe: str | None = None, write: bool = False,
