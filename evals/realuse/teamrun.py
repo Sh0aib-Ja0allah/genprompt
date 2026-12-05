@@ -43,7 +43,7 @@ other session loads the same --settings file, but no turn shows its hook firing 
                                                                counting the reports P1 receives:
                                                                0.73-0.84 for 12 turns, then
                                                                0.61-0.70 for 10), and P1
-                                                               gets 0.9622, then 1.1838 (`plan`
+                                                               gets 0.9545, then 1.1728 (`plan`
                                                                shows each split: the $0.03
                                                                floor, then the rest by turns)
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
@@ -1617,8 +1617,9 @@ def flow_turns(flow: list[tuple]) -> dict[str, int]:
     """The turns each session gets in the flow (Q-7): one per say step, plus its start prompt, if
     it has one, plus the F-7 probe in the first session; at least 1. Q-7a: and the turns it
     receives, which cost as much: each message an await_from waits for (its count, default 1) and
-    each await_tick's check-in fire. D3-1 (1.8.0): and each plain await in an owner session (a P
-    row's worker report reaching P1), one received turn each; batch 2's P1 had 6, really 10."""
+    each await_tick's check-in fire. D3-1 (1.8.0): and each plain await, one received turn each,
+    in every session (a P row's worker report reaching P1, a stand-in's own wait): batch 2's P1
+    had 6, really 10."""
     sids = flow_sessions(flow)
     n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
     for st in flow_steps(flow):
@@ -1628,7 +1629,7 @@ def flow_turns(flow: list[tuple]) -> dict[str, int]:
             n[st[1]] += st[5] if len(st) > 5 else 1
         elif st[0] == "await_tick":
             n[st[1]] += 1
-        elif st[0] == "await" and st[1] in OWNER_SESSIONS:
+        elif st[0] == "await":
             n[st[1]] += 1
     n[first_session(flow)] += 1
     return {sid: max(v, 1) for sid, v in n.items()}

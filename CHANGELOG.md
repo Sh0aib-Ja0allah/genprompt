@@ -22,11 +22,12 @@ Known issue (1.7.0): Outside bypass, the turn that answers a `Send to …? (yes/
 permission for the archive and parts-file calls (interactive) or is denied (claude -p). The full
 fix is backlog for 1.8.0.
 
-- 2026-12-05 · evals/realuse/teamrun.py, evals/team-handrun.md · `plan` counts a P row's wait
-  for a worker's report reaching P1 as one turn (D3-1, 1.8.0): `flow_turns` skipped the plain
-  owner awaits, so batch 2's needs line said 6 turns where P1 takes 10 (batch 1: 11, really 12).
-  The caps stay 1.00 and 1.35: P1 gets 0.9622, then 1.1838, its high-end need plus $0.04 or
-  more, and every stand-in keeps at least $0.03. Part P and the docstring quote the new `plan`.
+- 2026-12-05 · evals/realuse/teamrun.py, evals/team-handrun.md · `plan` counts every plain wait
+  as one received turn of its session (D3-1, 1.8.0): `flow_turns` skipped them, so batch 2's
+  needs line said 6 turns where P1 takes 10 (batch 1: 11, really 12); a stand-in's own wait
+  (W0, X) counts too. The caps stay 1.00 and 1.35: P1 gets 0.9545, then 1.1728, its high-end
+  need plus $0.04 or more, and every stand-in keeps at least $0.03. Part P and the docstring
+  quote the new `plan`.
 - 2026-12-05 · PROTOCOL.md, README.md, guide/06-library.md, guide/08-grammar.md,
   evals/realuse/teamrun.py, evals/team-handrun.md · The TARGET LOCK is accepted with the command again plus `--go`
   (`/genprompt:fix --go`), not a plain "go" (H7). Claude Code grants a command's tools only on
