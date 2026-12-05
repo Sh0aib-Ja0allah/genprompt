@@ -54,6 +54,8 @@ BUILD (outcomes, in order):
 [INSERT §4.12 COPY THE RIGHT PATTERN, if a majority pattern is the trap]
 [INSERT §4.11 TRAPS]
 GATE: <literal commands>. All green before you continue. Baseline <n> → expected <n+k>.
+<Monorepo: each gate command carries its own scope (`cd <pkg dir> && …` or the manager's filter);
+a heading, comment or "(in <pkg>)" does not scope it.>
 
 <repeat the banner for each checkpoint>
 
