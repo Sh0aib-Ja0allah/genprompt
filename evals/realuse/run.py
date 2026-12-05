@@ -5,6 +5,7 @@ with `claude -p`, where @-includes DO expand (`claude plugin eval` does not; see
     python evals/realuse/run.py compare --base <ref> --cand <ref> [--cases slice fix]
                                         [--model haiku] [--budget 0.40] [--min-drop 0.25]
     python evals/realuse/run.py isolation       # tiny probe (< $0.01): proves the home is sealed
+    python evals/realuse/run.py preload-turns --cand <ref>   # HC-p T8: preload, then hooks-off fallback
     python evals/realuse/run.py report <workdir> --base-name ... (re-analyze a finished compare)
 
 `compare` stages renamed plugin copies of both refs (gp-base, gp-cand), scaffolds the ledgerlite
@@ -2613,6 +2614,77 @@ def regrade(args) -> int:
     return 1 if flagged or len(attempts) > 1 or false_claims or cp9_bad else 0
 
 
+PRELOAD_REQUEST = ("Step 0 only (an eval of Step 0's --where rows): do Step 0, reply with the "
+                   "`home` line you used, and stop --go --dry-run")
+
+
+def run_turns(cmd: list[str], prompts: list[str], cwd: Path, out: Path, env: dict | None,
+              between) -> int:
+    """One stream-json session, one user turn per prompt; between(i) runs after turn i's result
+    row, before the next prompt is sent. Hook rows are masked as run_claude masks them."""
+    marks = home_marks()
+    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
+                         env={**os.environ, **env} if env else None)
+    with out.open("w", encoding="utf-8") as f:
+        for i, prompt in enumerate(prompts):
+            p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
+            p.stdin.flush()
+            ended = True
+            for ln in p.stdout:
+                f.write(mask_hook_row(ln, marks))
+                try:
+                    if json.loads(ln).get("type") == "result":
+                        ended = False
+                        break
+                except (json.JSONDecodeError, AttributeError):
+                    continue
+            if ended:                                       # the session stopped before a result
+                break
+            f.flush()
+            between(i)
+        p.stdin.close()
+        for ln in p.stdout:
+            f.write(mask_hook_row(ln, marks))
+    return p.wait()
+
+
+def preload_turns(args) -> int:
+    """HC-p T8, live (paid): one session, two turns of `/gp-cand:fix`. Turn 1 should take the
+    hook's --where rows (preload=hook, where_before_other=0). Then a hooks-off file is made in the
+    run's own sandbox GENPROMPT_HOME (never the real one), so turn 2 gets no rows and must call
+    --where itself (where_before_other >= 1), though turn 1's rows are still in its context."""
+    import step0
+    work = (Path(args.workroot) if args.workroot else default_workroot()) / \
+        f"genprompt-preload-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    work.mkdir(parents=True)
+    cand = stage(args.cand, "gp-cand", work)
+    fx = fixture(work)
+    homes = work / "homes"
+    home = homes / "gp-cand-fix-turns"
+    home.mkdir(parents=True)
+    env = {"GENPROMPT_HOME": home.resolve().as_posix(), **sandbox_env(work, "gp-cand-fix-turns")}
+    cmd = claude_cmd(work, cand, args.model, args.budget, homes)
+    k = cmd.index("--disallowedTools")
+    cmd[k:k] = ["--input-format", "stream-json"]
+    out = work / f"gp-cand-fix-{args.model}-turns.jsonl"
+    prompt = f"/gp-cand:fix {PRELOAD_REQUEST}"
+    run_turns(cmd, [prompt, prompt], fx, out, env,
+              lambda i: (home / "hooks-off").write_text("", encoding="utf-8"))
+    rows = step0.load_rows(out)
+    cut = next((i for i, r in enumerate(rows) if r.get("type") == "result"), len(rows)) + 1
+    t1, t2 = step0.analyse(rows[:cut]), step0.analyse(rows[cut:])
+    cost = max((r.get("total_cost_usd") or 0 for r in rows if r.get("type") == "result"), default=0)
+    ok1 = t1["preload"] == "hook" and t1["where_before_other"] == 0
+    ok2 = t2["preload"] == "none" and t2["where_before_other"] >= 1
+    print(step0.row("turn 1", t1))
+    print(step0.row("turn 2", t2))
+    print(f"T8 turn 1, the hook's rows taken (no --where call): {'PASS' if ok1 else 'FAIL'}")
+    print(f"T8 turn 2, hooks-off, the fallback --where call: {'PASS' if ok2 else 'FAIL'}")
+    print(f"cost ${cost:.4f} · trace {out}")
+    return 0 if ok1 and ok2 else 1
+
+
 def isolation(args) -> int:
     """Ask a model to Glob from the home root and Read outside the work dir. Each must be denied.
     The sentinel pattern matches nothing real, so even a failure would list no real names."""
@@ -2754,6 +2826,12 @@ def main() -> int:
     s.add_argument("--workroot")
     i = sub.add_parser("isolation")
     i.add_argument("--workroot")
+    pt = sub.add_parser("preload-turns", help="HC-p T8 (live, paid): one session, two turns of "
+                                              "/gp-cand:fix; turn 2 under hooks-off in the sandbox home")
+    pt.add_argument("--cand", required=True)
+    pt.add_argument("--model", default="haiku")
+    pt.add_argument("--budget", default="0.08", help="max $ for the whole session (both turns)")
+    pt.add_argument("--workroot")
     pv = sub.add_parser("privacy", help="BU-40: the CP10 privacy grep over one step's work dir "
                                         "(parts, cards, archived prompts, shards, final messages); "
                                         "exit 1 on any hit (no model, no spend)")
@@ -2793,6 +2871,8 @@ def main() -> int:
         return privacy(args)
     if args.cmd == "smoke":
         return smoke(args)
+    if args.cmd == "preload-turns":
+        return preload_turns(args)
     if args.cmd == "compare" and args.fixture == "nogit" and args.home == "card":
         # Checked before any spend: card-fresh is not run on no-git (a seeded card needs git stamps)
         ap.error("--fixture nogit runs card-less only (--home empty)")
