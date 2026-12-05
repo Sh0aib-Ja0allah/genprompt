@@ -302,6 +302,7 @@ class AutoExplainTest(unittest.TestCase):
                 mock.patch.object(er, "EVALS", Path(tmp)), \
                 mock.patch.object(er.subprocess, "run", return_value=mock.Mock(returncode=0)), \
                 mock.patch.object(er, "run_once", return_value=([row()], agg)), \
+                mock.patch.object(er.stage, "stage", return_value=(Path(tmp) / "staged", 0)), \
                 mock.patch.object(er, "auto_explain") as ax, \
                 mock.patch.object(er, "claude", return_value="claude"), \
                 mock.patch.object(er.sys, "argv", ["run.py", *argv]):
@@ -334,6 +335,7 @@ class AutoExplainTest(unittest.TestCase):
                 mock.patch.object(er, "EVALS", Path(tmp)), \
                 mock.patch.object(er.subprocess, "run", return_value=mock.Mock(returncode=0)), \
                 mock.patch.object(er, "run_once", return_value=([row()], self.AGG)), \
+                mock.patch.object(er.stage, "stage", return_value=(Path(tmp) / "staged", 0)), \
                 mock.patch.object(er, "auto_explain", side_effect=RuntimeError("boom")), \
                 mock.patch.object(er, "claude", return_value="claude"), \
                 mock.patch.object(er.sys, "argv", ["run.py", "--case", "fix"]):

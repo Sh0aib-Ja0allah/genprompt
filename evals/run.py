@@ -10,6 +10,8 @@
 Results go to evals/results/<timestamp>/ (gitignored): aggregate.json from the eval CLI, and
 structural.json + summary.txt from this script (not .md: doctor scans every .md in the repo, and a run quotes temp paths), plus each run's trace and final message. The eval's
 temp dirs are kept only long enough to read them, then removed.
+A run hands the eval a staged copy of the plugin's HEAD (evals/stage.py, HC-e): plugin eval on
+Windows refuses any shell grant, so the Step-0 injection token is removed first.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ sys.path.insert(0, str(EVALS))
 sys.path.insert(0, str(EVALS / "lint"))
 
 import build_cases  # noqa: E402
+import stage  # noqa: E402
 import structural  # noqa: E402
 
 # The lint archive-valid calls, pinned to this tree so a run against another branch (CP4) is
@@ -491,6 +494,13 @@ def main() -> int:
     out = EVALS / "results" / stamp
     out.mkdir(parents=True, exist_ok=True)
     tag = run_tag(args)
+    staged = None
+    if not args.validate:       # HC-e: --validate loads the cases and runs no command
+        staged = tempfile.TemporaryDirectory(prefix="gp-stage-", ignore_cleanup_errors=True)
+        src = PLUGIN
+        PLUGIN, n = stage.stage(PLUGIN, Path(staged.name) / "plugin")
+        print(f"stage: {src} HEAD without the Step-0 injection token ({n} command file(s))",
+              flush=True)
     cmd = eval_cmd(args, out, tag)
     print("$ " + " ".join(cmd[1:]), flush=True)
     if args.validate:
@@ -505,6 +515,7 @@ def main() -> int:
         return 1 if bad else 0
     rows, agg = run_once(cmd, out, args)
     if rows is None:
+        staged.cleanup()
         return 1
     if args.escalate:
         rows = escalate(args, out, tag, rows, agg)
@@ -517,6 +528,8 @@ def main() -> int:
             print(f"auto-explain: explain unavailable ({type(e).__name__}: {e}); "
                   f"verdicts unchanged")
     print(f"results: {out}")
+    if staged is not None:
+        staged.cleanup()
     return 0
 
 
