@@ -225,7 +225,7 @@ class ArchiveWriter(unittest.TestCase):
         self.assertTrue(self.file.exists())
 
     def test_doctor_stats_count_via_lock_and_flags(self):
-        runs = [("s10-a", "--go --brief", "argument", "go"),
+        runs = [("s10-a", "--go --brief", "argument", "go"),          # an archived pre-1.7.0 header
                 ("s11-b", "-", "cwd", "accepted"),
                 ("s12-c", "--verbose", "continuation", "corrected"),
                 ("s13-d", "--unattended", "cwd", "accepted")]
@@ -240,7 +240,7 @@ class ArchiveWriter(unittest.TestCase):
         self.assertIn("Measured (flags/via/lock in the header): 4 file(s); 1 older file(s) predate the fields", out)
         self.assertIn("via:   argument 1, continuation 1, cwd 2", out)
         self.assertIn("lock:  go 1, accepted 2, corrected 1; correction rate 33% of 3 confirmed locks", out)
-        self.assertIn("flags: --go 1/4, --brief 1/4, --dry-run 0/4, --verbose 1/4, --unattended 1/4", out)
+        self.assertIn("flags: --go 1/4, --dry-run 0/4, --verbose 1/4, --unattended 1/4, --brief 1/4", out)
         self.assertNotIn("WARN", out.split("Summary:")[0])         # old headers are never flagged
 
     def test_auto_go_is_counted_apart_from_confirmed_locks(self):
@@ -469,7 +469,7 @@ class DryRunGuard(unittest.TestCase):
         return run_tool(ARCHIVE_PY, *flags, str(self.src), home=self.home)
 
     def test_flags_dry_run_without_the_cli_flag_writes_nothing(self):
-        for flags in ("--dry-run", "--go --dry-run --brief"):
+        for flags in ("--dry-run", "--go --dry-run --verbose"):
             with self.subTest(flags=flags):
                 code, out = self.run_archive(parts(flags=flags))
                 self.assertEqual(code, 0, out)
@@ -502,7 +502,7 @@ class DryRunGuard(unittest.TestCase):
 
     def test_parts_without_dry_run_still_write(self):
         # protects real users and CP8 L3's --write runs
-        for i, flags in enumerate(("-", "--go --brief", "--dry-runner")):
+        for i, flags in enumerate(("-", "--go --verbose", "--dry-runner")):
             with self.subTest(flags=flags):
                 self.home = Path(self._tmp.name) / f"gp-home{i}"
                 self.file = self.home / "generated-prompts" / "lint-demo" / "2026-10-07-slice-s02-lint-pass.md"

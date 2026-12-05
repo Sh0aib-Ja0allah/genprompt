@@ -100,7 +100,7 @@ class PassingFile(Base):
         self.assertStatus(BASE.replace("lock=accepted", "lock=auto", 1), "header-vocab", "PASS")
 
     def test_full_vocabulary_passes(self):
-        text = BASE.replace("flags=- | via=cwd | lock=accepted", "flags=--go --brief | via=argument | lock=go", 1)
+        text = BASE.replace("flags=- | via=cwd | lock=accepted", "flags=--go --verbose | via=argument | lock=go", 1)
         self.assertStatus(text, "header-vocab", "PASS")
 
     def test_22_row_self_check_table_passes(self):
