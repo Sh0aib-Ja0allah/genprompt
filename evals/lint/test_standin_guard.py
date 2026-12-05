@@ -963,6 +963,17 @@ class GuardShapes(unittest.TestCase):
                 if sid in teamrun.NO_SHELL or sid is None:
                     self.assertIsNotNone(self.v("Bash", "git status", sid))
 
+    def test_r1_powershell_is_denied_even_where_the_same_text_is_a_bash_shape(self):
+        # R-1 (1.7.0): `Get-ChildItem src` above matches no Bash shape, so it passed without the
+        # PowerShell line too; these two are Bash shapes in P (and git status in WA)
+        for cmd, bash_ok in (("ls src", {"P"}), ("git status", {"P", "WA"})):
+            for sid in bash_ok:
+                with self.subTest(want="allow", tool="Bash", sid=sid, cmd=cmd):
+                    self.assertIsNone(self.v("Bash", cmd, sid))
+            for sid in list(run.TEAM_SESSIONS) + [None]:
+                with self.subTest(want="deny", tool="PowerShell", sid=sid, cmd=cmd):
+                    self.assertIsNotNone(self.v("PowerShell", cmd, sid))
+
     def test_f10_5b_a_drive_or_single_backslash_path_token_is_outside_on_every_platform(self):
         # Worker A's 1.6.0 rule (WIN_ROOT_RE in _outside) under the shapes: a path token that is a
         # drive or starts with one backslash is outside on POSIX too; the inside forms still run.
