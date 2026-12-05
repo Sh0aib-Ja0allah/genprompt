@@ -194,6 +194,12 @@ For every case, G = the number of the four gated graders (`rubric-scope`, `rubri
 - **R4 on all eleven:** no gated grader that PASSED before may FAIL after (CP9-plan:239-240; the
   1.7.0 plan cites :236-237). For a case whose before is one run (a tail case, or a Q-4 before),
   see RECORD R-3.
+- **Footnote to R4's against-before lines: turns and cost** (the Reviewer's P-4; **conditional on
+  HC-p landing in 1.7.0**): 1.7.0's HC-p build moves Step 0's `--where` into a UserPromptSubmit hook
+  preload, which plugin eval delivers (proven at $0), while the stripped v1.6.0 baseline (the Step-0
+  token removed) gets none. A one-turn difference per run, and its cost, that comes from the preload
+  is expected and is not a regression. The gated graders are unaffected: they grade the output, not
+  the turn count. If HC-p does not land, this footnote does not apply.
 - **`next-series`** (R7-16, tag `extra`): named here, **report-only** in its first checkpoint
   (design-IMP-04 part 6): every grader run and recorded; `compare.py` lists it "no baseline,
   reported not gated". It runs once, with no escalation and `--no-auto-explain`, the form CP11
@@ -530,8 +536,9 @@ At the high end (load 2.22, $0.15 a row, $0.07 a turn):
 - **Before-fill:** each before-fill run's grader results and G, with its cost.
 - **Quality:** per case: votes, gated verdicts, escalation, flips both ways; G(before), its source
   (CP11, before-fill, or a Q-4 before) and G(after), and the no-drop row's verdict; U per run; RL on
-  plan; the per-case rubrics named in part 3.2; `stuck-block` per run; R4 against the before;
-  `next-series`' grader results, "no baseline, reported not gated"; explain notes and cost.
+  plan; the per-case rubrics named in part 3.2; `stuck-block` per run; R4 against the before (turns
+  and cost with part 3.2's P-4 footnote); `next-series`' grader results, "no baseline, reported not
+  gated"; explain notes and cost.
 - **P-8 (amended 2026-12-05):** each of P-8a to P-8e present or missing at the freeze, with the
   commit or line it was read at; each run's first-step deny (P-8b) quoted from its log.
 - **Team rows (part 3.4):** each automated row PASS, FAIL or not run, with its reason (P-8, J6, a
