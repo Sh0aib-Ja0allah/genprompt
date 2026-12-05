@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1218,6 +1219,11 @@ class GuardUNC(unittest.TestCase):
     denied as written. The stub records such calls and never makes them, even on the old code."""
     UNC = ["\\\\attacker.example\\share\\x", "//attacker.example/share/x", "\\\\?\\C:\\Windows\\x",
            "\\\\.\\pipe\\x", "\\/attacker.example/share", "/\\attacker.example\\share"]
+    # H-2b: the NT object prefix \??\ (either slash) reaches \Device\Mup like \\server does
+    NT = ["\\??\\UNC\\attacker.example\\share\\x", "\\??\\C:\\Windows\\x", "/??/UNC/attacker.example/share/x",
+          "\\??/UNC/attacker.example/share", "/??\\UNC\\attacker.example\\share"]
+    # what the stub never lets resolve: two leading slashes, or the NT prefix
+    NET_RE = re.compile(r"^(?:[\\/]{2}|[\\/]\?\?[\\/])")
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -1230,7 +1236,7 @@ class GuardUNC(unittest.TestCase):
         def stub(p, *a, **k):
             s = os.fspath(p)
             self.calls.append(s)
-            if len(s) > 1 and s[0] in "\\/" and s[1] in "\\/":
+            if self.NET_RE.match(s):
                 self.unc_calls.append(s)
                 return s                    # never resolved: no network touch
             return real(p, *a, **k)
@@ -1242,7 +1248,7 @@ class GuardUNC(unittest.TestCase):
 
                 def final(p, *a):
                     s = os.fspath(p)
-                    if len(s) > 1 and s[0] in "\\/" and s[1] in "\\/":
+                    if self.NET_RE.match(s):
                         self.unc_calls.append(f"_getfinalpathname({s})")
                         raise OSError("blocked by the test")
                     return real_final(p, *a)
@@ -1275,6 +1281,25 @@ class GuardUNC(unittest.TestCase):
                 self.unc_calls.clear()
                 self.assertIsNotNone(self.v("Bash", {"command": cmd}))
                 self.assertEqual(self.unc_calls, [], "resolved before the deny")
+
+    def test_c_h2b_an_nt_prefix_path_is_denied_before_anything_resolves_it(self):
+        for nt in self.NT:
+            cases = [("Read", {"file_path": nt}), ("Write", {"file_path": nt, "content": "x"}),
+                     ("Edit", {"file_path": nt, "old_string": "a", "new_string": "b"}),
+                     ("Glob", {"path": nt, "pattern": "*"}), ("Grep", {"path": nt, "pattern": "x"})]
+            for tool, inp in cases:
+                with self.subTest(tool=tool, inp=inp):
+                    self.unc_calls.clear()
+                    self.assertIsNotNone(self.v(tool, inp))
+                    self.assertEqual(self.unc_calls, [], "resolved before the deny")
+        for cmd in ("ls '\\??\\UNC\\attacker.example\\share'", "ls /??/UNC/attacker.example/share",
+                    "head -n 5 '\\??\\C:\\Windows\\x'"):
+            with self.subTest(tool="Bash", cmd=cmd):
+                self.unc_calls.clear()
+                self.assertIsNotNone(self.v("Bash", {"command": cmd}))
+                self.assertEqual(self.unc_calls, [], "resolved before the deny")
+        # a Glob wildcard `?` is not the prefix: an inside pattern still runs
+        self.assertIsNone(self.v("Glob", {"pattern": "src/?.js"}))
 
     def test_b_a_normal_path_still_resolves_as_before(self):
         inside = (self.cwd / "src" / "cli.js").as_posix()

@@ -124,7 +124,9 @@ WIN_ROOT_RE = re.compile(r"^(?:[A-Za-z]:|\\(?!\\))")
 # H-2 (1.7.0): two leading slashes of either kind (\\server\share, //server/share, \\?\, \\.\) name
 # a network or device path. _norm's realpath (on Windows nt._getfinalpathname) opens it, so the
 # guard itself touched SMB (an NTLM leak) while deciding to deny: such a path is denied as written.
-UNC_RE = re.compile(r"^[\\/]{2}")
+# H-2b: so is the NT object prefix \??\ (either slash; \??\UNC\host\share is \\host\share). Only
+# the prefix, not any `?`: a Glob or Grep pattern's `?` wildcard reaches here as a path's text.
+UNC_RE = re.compile(r"^(?:[\\/]{2}|[\\/]\?\?[\\/])")
 
 
 def _norm(path: str) -> str:
