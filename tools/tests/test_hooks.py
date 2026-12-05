@@ -688,14 +688,26 @@ class Hooks(unittest.TestCase):
         rc, out, err = self.typed("/genprompt:fix x", GENPROMPT_HOME=bad)
         rows = self.where_out(bad)
         self.assertEqual((rc, self.context(out) if out else ""), (0, self.where_header("fix") + rows if rows else ""))
-        # a where_lines that hangs is cut at 3 s; the hook's own limit is 10 s
-        slow = self.full_copy("slow-plugin", "import time\n\n\ndef where_lines(cwd=None):\n"
-                                             "    time.sleep(30)\n    return ['home x']\n")
+        # a where_lines that hangs is cut at WHERE_WAIT_S (3 s). The cut is timed inside the hook's
+        # process, from the stub's start to the interpreter's exit (an atexit mark), so a loaded
+        # machine's slow shell and interpreter start do not count: the whole run once took 9.26 s
+        # under parallel G6 runs (1.7.0). The whole run need only stay inside the hook's own 10 s.
+        wait = load("gp_hook_wait", HOOKS / "gp_hook.py").WHERE_WAIT_S
+        marks = self.tmp / "slow-marks.txt"
+        slow = self.full_copy("slow-plugin", (
+            "import atexit\nimport time\n\nMARKS = " + repr(marks.as_posix()) + "\n\n\n"
+            "def mark(tag):\n    with open(MARKS, 'a', encoding='utf-8') as f:\n"
+            "        f.write(f'{tag} {time.time()}\\n')\n\n\n"
+            "def where_lines(cwd=None):\n    mark('start')\n    atexit.register(mark, 'exit')\n"
+            "    time.sleep(30)\n    return ['home x']\n"))
         t0 = time.monotonic()
         rc, out, err = self.typed("/genprompt:fix x", CLAUDE_PLUGIN_ROOT=slow.as_posix())
         elapsed = time.monotonic() - t0
         self.assertEqual((rc, out), (0, ""), err)
-        self.assertLess(elapsed, 9, elapsed)
+        at = dict(ln.split() for ln in marks.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(sorted(at), ["exit", "start"], at)
+        self.assertLess(float(at["exit"]) - float(at["start"]), wait + 1, at)
+        self.assertLess(elapsed, 10, elapsed)
 
     def test_a_registered_pe_gets_title_and_rows_in_one_json(self):            # T5
         self.make_repo()
