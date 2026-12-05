@@ -1,8 +1,9 @@
 #!/bin/sh
-# genprompt team-mode hooks: one wrapper for every event (argv: the event name).
+# genprompt hooks: one wrapper for every event (argv: the event name).
 # The plugin's hooks run in every session that loads it, so this exits first thing, before any
 # interpreter starts, unless this session is a registered Prompt Engineer, the line typed is the
-# team command, or the event is a send while any registration exists. Such a send fails closed:
+# team command or a command whose Step 0 takes --where's rows (HC-p), or the event is a send
+# while any registration exists. Such a send fails closed:
 # no working Python, or a crash in the handler, blocks it (exit 2) instead of letting it through.
 #   GENPROMPT_HOOKS=off, or a file named hooks-off in the genprompt home, switches them off.
 #   GENPROMPT_HOOK_PYTHON names the interpreters to try, in order (default by OS).
@@ -35,6 +36,25 @@ if [ -n "$H2" ] && { [ "$H2" = "$H1" ] || [ "$H1" -ef "$H2" ]; } 2>/dev/null; th
 [ -z "$H2" ] && [ -z "$UNSURE" ] && [ -e "$H1/hooks-off" ] && exit 0
 IN=$(cat)
 
+# HC-p (1.7.0): a typed `/<plugin>:<cmd>` for a command whose Step 0 takes --where's rows goes on to
+# Python, which checks the plugin's name and the command, then attaches the rows. A bare `/fix`
+# names no plugin and may be another plugin's, so it gets none (Step 0 falls back to --where).
+WHERE=""
+if [ "$EV" = UserPromptSubmit ]; then
+  case "$IN" in
+    *'"prompt":"/'*) CMD=${IN#*\"prompt\":\"/};;
+    *'"prompt": "/'*) CMD=${IN#*\"prompt\": \"/};;
+    *) CMD="";;
+  esac
+  CMD=${CMD%%[!A-Za-z0-9._:-]*}
+  case "$CMD" in *:*) CMD=${CMD#*:};; *) CMD="";; esac
+  # BEGIN GENERATED: tools/build_shims.py (the commands whose Step 0 takes the hook's rows)
+  case "$CMD" in
+    redesign|audit|kickoff|slice|approve|plan|greenfield|commit|roadmap|next|resume|fix|onboard|design|test|review|security|perf|upgrade|release|hotfix|cleanup|docs|investigate|auto|prompt-engineer) WHERE=1;;
+  esac
+  # END GENERATED
+fi
+
 ME=""
 ANY=""
 for H in "$H1" ${H2:+"$H2"}; do
@@ -59,15 +79,27 @@ if [ -z "$ME" ]; then
   case "$EV:$IN" in
     UserPromptSubmit:*'"prompt":"/'*':prompt-engineer'*) ;;
     UserPromptSubmit:*'"prompt": "/'*':prompt-engineer'*) ;;
+    UserPromptSubmit:*) [ -n "$WHERE" ] || exit 0;;
     PreToolUse:*) [ -n "$ANY" ] || exit 0;;
     *) exit 0;;
   esac
 fi
 
 case "${OS:-}" in Windows_NT) CANDS="python py python3";; *) CANDS="python3 python";; esac
+# One interpreter start (HC-p): each candidate runs the handler itself, and only "not found" (127,
+# or 9009 from cmd) or the Windows Store alias (49) moves on, so no probe start comes first. Only
+# that candidate's stdout is passed on. -B: no __pycache__ in the plugin; -E -s: no PYTHON*
+# variables and no user site reach the handler.
 PY=""
+OUT=""
+rc=0
 for p in ${GENPROMPT_HOOK_PYTHON:-$CANDS}; do
-  if "$p" -c "" >/dev/null 2>&1; then PY=$p; break; fi
+  command -v "$p" >/dev/null 2>&1 || continue
+  OUT=$(printf '%s' "$IN" | "$p" -B -E -s "$CLAUDE_PLUGIN_ROOT/hooks/gp_hook.py" "$EV")
+  rc=$?
+  case "$rc" in 127|9009|49) continue;; esac
+  PY=$p
+  break
 done
 if [ -z "$PY" ]; then
   if [ -n "$ME" ] && [ "$EV" = PreToolUse ]; then
@@ -83,12 +115,14 @@ if [ -z "$PY" ]; then
   exit 0
 fi
 
-printf '%s' "$IN" | "$PY" "$CLAUDE_PLUGIN_ROOT/hooks/gp_hook.py" "$EV"
-rc=$?
+printf '%s' "$OUT"
 # A crashed check blocks on any registration, as the no-Python branch does: ME is a raw-text
 # match and can miss a registered session whose id is spelled differently.
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && { [ -n "$ME" ] || [ -n "$ANY" ]; } && [ "$EV" = PreToolUse ]; then
   echo "genprompt's send guard could not run (exit $rc); a genprompt team is registered on this machine, so this send is blocked: tell the user." >&2
   exit 2
 fi
+# A prompt is never blocked or flagged by this hook: a crash or a timeout only loses the preload,
+# and Step 0 then runs --where itself (HC-p D3).
+[ "$EV" = UserPromptSubmit ] && exit 0
 exit "$rc"

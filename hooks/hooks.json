@@ -1,5 +1,5 @@
 {
-  "description": "genprompt team mode: registration and rename, the send guard, and the rules restored after a compaction, in a session where the owner typed /genprompt:prompt-engineer. Every other session exits at once.",
+  "description": "genprompt hooks: Step 0's --where rows for a typed genprompt command, and team mode (registration and rename, the send guard, and the rules restored after a compaction) in a session where the owner typed /genprompt:prompt-engineer. Every other prompt exits at once, before any interpreter starts.",
   "hooks": {
     "UserPromptSubmit": [
       { "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" UserPromptSubmit", "timeout": 10 } ] }
