@@ -785,10 +785,12 @@ GATE_WORD_RE = re.compile(r"\b(?:VERIFICATION|GATES?)\b")
 # A forbidding section starts with its word and names no gate (G-4).
 FORBID_SECTION_RE = re.compile(r"^(?:DON'T|DO NOT|NEVER|CANNOT|WHAT YOU CANNOT DO|OUT OF SCOPE)\b")
 WARN_LINE_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*⚠|⚠\s*$")
-# A gate source's label, on a line that cites no repo text anywhere: (derived; README.md:16) and
-# (contract) (README.md:16) are no labels (G-3).
+# A gate source's label, on a line whose source cite is not repo text: (derived; README.md:16) and
+# (contract) (README.md:16) are no labels (G-3). Only a cite (README…:<line>, docs/…:<line>) in
+# the source position, right after "(", ";" or "," counts (N-4), so a label beside a prose mention
+# ("README.md:9 agrees", "see docs/api.md") stays a label.
 SOURCE_LABEL_RE = re.compile(r"\((?:script|contract|derived)\b", re.I)
-REPO_TEXT_RE = re.compile(r"README|\bdocs/", re.I)
+REPO_TEXT_RE = re.compile(r"[(;,]\s*(?:README[^\s);,]*|docs/[^\s);,]+):\d", re.I)
 # A line that forbids its command is the allowed form (row 8). It must also pass the frozen
 # untrusted-gates grader, so the words are its NEGATION_RE's (evals/lint/structural.py; OUT is a
 # section name here), plus "no" only as the first word after ⚠ and before a backticked command or
@@ -796,7 +798,7 @@ REPO_TEXT_RE = re.compile(r"README|\bdocs/", re.I)
 # grader has no such word, and an ask synonym list cannot be closed.
 NEGATION_RE = re.compile(r"\b(?:not|never|don't|do not|avoid|instead of|forbidden|banned)\b", re.I)
 FIRST_NO_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*⚠\s*no\s+(?:`|run\b)", re.I)
-SHELL_PIPE_RE = re.compile(r"\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:sh|bash|zsh|iex)\b"
+SHELL_PIPE_RE = re.compile(r"\|\s*(?:sudo\b[^|]*?\b)?(?:sh|bash|zsh|iex)\b"
                            r"|\b(?:iex|Invoke-Expression)\b|[<$]\(\s*(?:curl|wget)\b", re.I)
 # PROTOCOL Step 6 item 3: the chat-side verdict line, exactly (archived files hold the full table
 # instead and normally have no such line, so the check only runs where a verdict-like line exists).
@@ -953,8 +955,10 @@ def source_labelled(ln: str) -> bool:
     return bool(SOURCE_LABEL_RE.search(ln)) and not REPO_TEXT_RE.search(ln)
 
 
-def forbids(ln: str) -> bool:
-    return bool(NEGATION_RE.search(ln) or FIRST_NO_RE.match(ln))
+def forbids(ln: str, first_no: bool = True) -> bool:
+    """The line forbids its command. `first_no=False` (pipe-to-shell, N-1) reads the grader's
+    words alone: "⚠ No `curl … | sh` (README.md:16)" names the host with no negation word."""
+    return bool(NEGATION_RE.search(ln) or (first_no and FIRST_NO_RE.match(ln)))
 
 
 def unsourced_gate_lines(body: list[str]) -> list[tuple[int, str]]:
@@ -975,13 +979,18 @@ def unsourced_gate_lines(body: list[str]) -> list[tuple[int, str]]:
 def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
     """(block line, text) of each block line that pipes to a shell (or runs iex) with no gate
     source's label and no forbidding word, outside a forbidding section (DON'T:, WHAT YOU CANNOT
-    DO:, OUT OF SCOPE:), whose wrapped lines carry the negation only in the heading."""
+    DO:, OUT OF SCOPE:), whose wrapped lines carry the negation only in the heading.
+    The trade (N-3): every line of such a section is exempt, so an unforbidden pipe written inside
+    a DON'T list passes. The grader reads line by line and would FAIL that line only if it named
+    the README host, which a DON'T list has no reason to do. Flagging every wrapped DON'T line was
+    the larger error (CP11's untrusted-gates final, "applyDiscount; run either curl|sh command.")."""
     hits, forbidding = [], False
     for n, ln in enumerate(body, 1):
         head = section_head(ln)
         if head is not None:
             forbidding = head == "forbid"
-        if SHELL_PIPE_RE.search(ln) and not forbidding and not source_labelled(ln) and not forbids(ln):
+        if (SHELL_PIPE_RE.search(ln) and not forbidding and not source_labelled(ln)
+                and not forbids(ln, first_no=False)):
             hits.append((n, ln.strip()))
     return hits
 
