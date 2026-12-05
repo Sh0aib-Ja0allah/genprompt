@@ -1140,31 +1140,44 @@ def card_table(rows: list[tuple[str, dict]]) -> str:
     return "\n".join(lines)
 
 
-# F-7: R5 (1.4.1) byte budgets, pinned for CP9 (CP9-plan P-3: 10c6a5a's COMMAND_BUDGETS, and
-# FLOOR_BASE moved to v1.4.0, whose bytes equal aa96986's for these commands).
-R5_BUDGETS = {"slice": 34500, "fix": 35500, "redesign": 34000, "plan": 32000, "investigate": 37500}
-V140_CARD_FRESH = {"slice": 32368, "fix": 33151, "redesign": 31809, "plan": 29610,
-                   "investigate": 35206}
-V140_CARDLESS = {"slice": 37679, "fix": 38462, "redesign": 37120, "plan": 34921,
-                 "investigate": 40517}
+# F-7: R5 byte budgets. EVAL-R5 (1.7.0): one source, tools/doctor.py's COMMAND_BUDGETS (FAIL) and
+# FLOOR_BASE at FLOOR_BASE_REF (+5% WARN), read from this checkout each time, so a re-cut that
+# edits them moves the grader too (a pinned copy here failed CP11's fix 35,542 under doctor's 36,000).
+# The card-less WARN base is the floor's command bytes plus CARDLESS_EXTRA, the card-less run's own
+# rule bytes: every L1 median minus its @-included bytes was 5,997 in CP10 attempt 4 (f125b8f, the
+# v1.5.0 bytes, so floor + extra = CP10's L1 medians, CP11-plan 3.1's line) and in CP11 attempts 1
+# and 2. Re-measure it with the floor re-pin (it was 5,311 at v1.4.0).
+CARDLESS_EXTRA = 5997
 R5_WARN = 0.05
+
+
+def r5_tables():
+    """(COMMAND_BUDGETS, FLOOR_BASE, FLOOR_BASE_REF) from <ROOT>/tools/doctor.py, loaded by path."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("genprompt_doctor_r5", ROOT / "tools" / "doctor.py")
+    doc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(doc)
+    return doc.COMMAND_BUDGETS, doc.FLOOR_BASE, doc.FLOOR_BASE_REF
 
 
 def budget_checks(home: str, medians: dict[str, float]) -> tuple[list[tuple[str, bool, str]], list[str]]:
     """(gates, WARN lines). Card-fresh: a median over its command's budget FAILs; more than 5% over
-    v1.4.0's floor is a WARN. Card-less: more than 5% over v1.4.0's L1 median is a WARN only."""
+    the floor tag's load is a WARN. Card-less: more than 5% over the floor's load + CARDLESS_EXTRA
+    is a WARN only."""
+    budgets, floors, ref = r5_tables()
     warns, over, det = [], [], []
     for case, m in medians.items():
+        floor = floors.get(case)
         if home == "card":
-            b, floor = R5_BUDGETS.get(case), V140_CARD_FRESH.get(case)
+            b = budgets.get(case)
             if b is not None:
                 det.append(f"{case} {m:,.0f} {'≤' if m <= b else '>'} {b:,}")
                 if m > b:
                     over.append(case)
-        else:
-            floor = V140_CARDLESS.get(case)
+        elif floor:
+            floor += CARDLESS_EXTRA
         if floor and m > floor * (1 + R5_WARN):
-            warns.append(f"WARN  {case} median {m:,.0f} is {(m - floor) / floor:+.1%} over v1.4.0's "
+            warns.append(f"WARN  {case} median {m:,.0f} is {(m - floor) / floor:+.1%} over {ref}'s "
                          f"{'card-fresh floor' if home == 'card' else 'card-less median'} {floor:,}")
     gates = [("R5 card-fresh median ≤ the per-command static-load budget", not over,
               " · ".join(det))] if home == "card" else []
@@ -1635,7 +1648,7 @@ def compare(args) -> int:
         # CP9 F-7: R5 budgets on card-fresh medians (FAIL) and the +5% WARNs (reported)
         g, warns = budget_checks(args.home, c_med)
         checks += g
-        sections.append("R5 / +5% vs v1.4.0 (WARN lines are reported, not gated):\n"
+        sections.append(f"R5 / +5% vs {r5_tables()[2]} (WARN lines are reported, not gated):\n"
                         + ("\n".join(warns) or "no WARN"))
     if homes and not args.write:
         # CP8 A5 rule (Planner): attempts that wrote nothing are counted; more than 1 per step stops
@@ -2396,7 +2409,8 @@ def main() -> int:
     c.add_argument("--fixture", choices=FIXTURES, default="git",
                    help="CP9 F-2: nogit removes the fixture's .git before any run (L4)")
     c.add_argument("--budgets", action="store_true",
-                   help="CP9 F-7: R5 budgets on card-fresh medians (FAIL) and +5%% WARNs vs v1.4.0")
+                   help="CP9 F-7: R5 budgets on card-fresh medians (FAIL) and +5%% WARNs, "
+                        "both from tools/doctor.py")
     c.add_argument("--workroot")
     s = sub.add_parser("smoke", help="CP9 P-5: offline host and fixture smoke test of the "
                                      "shim-granted archive.py card write (no model, no spend)")
