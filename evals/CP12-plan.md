@@ -199,7 +199,14 @@ For every case, G = the number of the four gated graders (`rubric-scope`, `rubri
   reported not gated". It runs once, with no escalation and `--no-auto-explain`, the form CP11
   ruled for report-only cases (RECORD R-4). From CP13 its gated graders follow R4.
 - **investigate** (changed by R7-11): walked last, only if J6 lets it start (part 5).
-- **Privacy on quality outputs:** CP8's narrow exemption (CP9-plan:258-259).
+- **The stage (HC-e):** the lean six and audit run through HC-e's stage (`evals/stage.py`, B's
+  `wip/b-1.7.0-evalstage` f58672e): `evals/run.py` hands `claude plugin eval` a `git archive` of the
+  candidate's HEAD with the Step-0 injection token removed, and refuses any residual `!` span. It is
+  the in-tree successor to CP11's operator stage (ruling R-CP11-A4-RESUME). The injection path
+  itself is covered by the real-use probe (L1 to L4), which grants the launcher and does not stage.
+- **Privacy on quality outputs:** CP8's narrow exemption (CP9-plan:258-259):
+  `…/AppData/Local/Temp/claude-eval-*` and `…/AppData/Local/Temp/gp-stage-*/plugin` (HC-e's staged
+  plugin root, which the eval names as the plugin under test).
 
 ### 3.3 What fails the release (plan part 8.1)
 
