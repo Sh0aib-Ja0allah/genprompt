@@ -27,6 +27,17 @@ def _sh_path(p: Path | str) -> str:
     return str(p).replace("\\", "/")
 
 
+def _where_note() -> str:
+    """archive.py's WHERE_NOTE, read from its source: the no-Python launcher cannot import it, so
+    this is what keeps the launcher's copy from drifting (H-F2)."""
+    import ast
+    tree = ast.parse(ARCHIVE.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "WHERE_NOTE" for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError("archive.py defines no WHERE_NOTE")
+
+
 def _write_script(folder: Path, name: str, body: str) -> None:
     f = folder / name
     f.write_bytes(("#!/bin/sh\n" + body + "\n").encode("utf-8"))
@@ -89,8 +100,10 @@ class Launcher(unittest.TestCase):
             self.stand_in(name, works=False)
         where = self.launch("--where")
         self.assertEqual(where.returncode, 0, where.stderr)
+        # H-F2 (1.7.0): the git note follows line 1, as archive.py's --where ends with it.
         self.assertEqual(where.stdout.splitlines(),
-                         ["home (unavailable: no working Python 3 found; tried python3, python, py)"])
+                         ["home (unavailable: no working Python 3 found; tried python3, python, py)",
+                          _where_note()])
         other = self.launch("--dry-run", "parts.json")
         self.assertEqual(other.returncode, 127)
         self.assertEqual(other.stdout, "")
@@ -98,6 +111,17 @@ class Launcher(unittest.TestCase):
                          ["genprompt: no working Python 3 found (tried python3, python, py)"])
         # `--where` with anything after it is not Step 0's call, so it fails like any other call.
         self.assertEqual(self.launch("--where", "x").returncode, 127)
+
+    def test_no_python_note_is_archive_py_where_note_byte_for_byte(self):
+        """H-F2: the launcher holds its own copy of the note; both --where outputs end with it."""
+        for name in ("python3", "python", "py"):
+            self.stand_in(name, works=False)
+        no_py = self.launch("--where").stdout.splitlines()
+        code, out = self.direct("--where")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(no_py[-1], out.splitlines()[-1])
+        self.assertEqual(no_py[-1], _where_note())
+        self.assertIn(_where_note().encode("utf-8"), LAUNCHER.read_bytes())
 
     def test_where_output_equals_archive_py_where(self):
         self.stand_in("python3", works=True)

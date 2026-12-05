@@ -17,8 +17,11 @@ done
 # No Python 3. `--where` alone must never fail: it is Step 0's injected command, and a failing
 # injection aborts the whole command before the model can fall back (design-IMP-05-06: I2, I3).
 # So it prints a `home` line that names the problem and exits 0; every other call fails clearly.
+# H-F2 (1.7.0): then archive.py's WHERE_NOTE, copied word for word (no Python to import it from;
+# tools/tests/test_launcher.py compares the two), because a run with no home line still uses git.
 if [ "$#" -eq 1 ] && [ "$1" = "--where" ]; then
   echo "home (unavailable: no working Python 3 found; tried python3, python, py)"
+  printf '%s\n' 'note a refused Bash call refuses only that command, not Bash: still run archive.py bare for --card and the archive (--dry-run on a dry run); git is one verb per call, never git -C'
   exit 0
 fi
 echo "genprompt: no working Python 3 found (tried python3, python, py)" >&2

@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/genprompt-archive · with no working Python 3, `--where` prints archive.py's
+  `note ...` line (git is one verb per call, never `git -C`) after its `home (unavailable: ...)`
+  line, still exiting 0: a run with no home line still uses git, and in the PE's hand-run check 2
+  the model then ran `git -C` once, an approval prompt in default mode (H-F2). The launcher holds
+  its own copy of the note; tools/tests/test_launcher.py compares it with archive.py's WHERE_NOTE.
 - 2026-12-05 · tools/archive.py · `--card` refuses (exit 2, `CARD NOT WRITTEN`) a card `path`
   that is a UNC or device path (`//`, `\\`, `\\?\`, `\\.\`), by its spelling alone and before any
   file or git call, because even the folder check would reach the network; and a path inside a git
