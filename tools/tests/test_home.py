@@ -39,9 +39,10 @@ DOC = load(TOOLS / "doctor.py", "doctor_home_test")
 # call. The line checks below drop it the way test_archive drops USER_LEVEL_ROW, so they compare
 # the first four lines unchanged; test_where_ends_with_the_refused_call_cue pins it.
 WHERE_NOTE = ('note "Permission to use Bash has been denied" refuses only that command, '
-              'not Bash: never stop or call Bash unavailable; still run archive.py bare: the '
-              'archive and any --card Step 2 needs (--dry-run on a dry run); one git verb per call, '
-              'never git -C')
+              'not Bash: never stop or call Bash unavailable; still run archive.py bare, in this '
+              'turn, never a follow-up: card missing or stale -> read derive.md and run --card first '
+              '(no git needed); card fresh -> no --card; then the archive (--dry-run on a dry run); '
+              'one git verb per call, never git -C')
 WHERE_NOTE_ROW = re.compile("^" + re.escape(WHERE_NOTE) + r"\r?\n", re.M)
 
 
@@ -310,12 +311,22 @@ class ToolsHonourTheOverride(unittest.TestCase):
         # --card and the archive" kept sending card-fresh runs to --card (CP11-a5). Same words as
         # PROTOCOL's retry rule, "still" kept (b7-1), and no longer than the 1.6.0 row's 242 bytes
         # plus that word: it is per-run context.
+        # CP11 attempt 7 L3 (1.6.0): "the archive and any --card Step 2 needs" left the timing open;
+        # a card-less run archived bare and put the card off to a follow-up turn. The row now names
+        # both cases and this turn. It is --where output, not a rule file (0 rule bytes), so it may
+        # run longer than PROTOCOL's clause (Reviewer: about 360 B).
         arc = load(TOOLS / "archive.py", "archive_where_cue_test")
         self.assertEqual(arc.WHERE_NOTE, WHERE_NOTE)
-        self.assertIn("still run archive.py bare: the archive and any --card Step 2 needs "
-                      "(--dry-run on a dry run)", arc.WHERE_NOTE)
-        self.assertNotIn("for --card and the archive", arc.WHERE_NOTE)
-        self.assertLessEqual(len(arc.WHERE_NOTE.encode("utf-8")), 242 + len("still "))
+        note = arc.WHERE_NOTE
+        self.assertIn('note "Permission to use Bash has been denied" refuses only that command', note)
+        self.assertIn("never stop or call Bash unavailable", note)
+        self.assertIn("still run archive.py bare, in this turn, never a follow-up", note)
+        self.assertIn("card missing or stale -> read derive.md and run --card first", note)
+        self.assertIn("card fresh -> no --card", note)
+        self.assertIn("then the archive (--dry-run on a dry run)", note)
+        self.assertNotIn("any --card Step 2 needs", note)
+        self.assertNotIn("for --card and the archive", note)
+        self.assertLessEqual(len(note.encode("utf-8")), 380)
 
     def test_where_takes_no_other_argument(self):
         code, out = run_tool(TOOLS / "archive.py", "--where", str(self.src), home=self.tmp / "h")

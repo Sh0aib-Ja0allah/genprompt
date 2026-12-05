@@ -423,19 +423,20 @@ COMMAND_BUDGETS = {
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R7-01 (1.7.0):
 # measured at release/1.6.0 6081034 (v1.6.0 is tagged there or on a later commit with the same
-# loads), static_bytes on a `git archive` of it (BU-01b's method); the budgets stay R7-01's R5 on
+# loads), static_bytes on a `git archive` of it (BU-01b's method), then +1 B on the 29 PROTOCOL
+# loaders for 1.6.0's cardcue2 (bfb5dae, CP11 attempt 7 L3); the budgets stay R7-01's R5 on
 # the 688a0bc floors (+11 B since; cleanup's R5 would now be 35,500), and R8-01 re-bases them at
 # v1.7.0. test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF.
 FLOOR_BASE_REF = "v1.6.0"
 FLOOR_BASE = {
-    "approve": 31995, "audit": 32689, "auto": 23254, "cleanup": 33001, "commit": 31075,
-    "design": 33079, "docs": 30838, "doctor": 5289, "fix": 35629, "greenfield": 31618,
-    "help": 21164, "history": 18909, "hotfix": 33797, "investigate": 37178, "kickoff": 31458,
-    "learn": 23040, "next": 32781, "onboard": 33326, "perf": 32599, "plan": 31360,
-    "profile": 52896, "prompt-engineer": 39999, "redesign": 33983, "release": 33482,
-    "resume": 30240, "review": 40286, "roadmap": 34689, "security": 35707, "slice": 34542,
-    "test": 33940, "upgrade": 34578,
+    "approve": 31996, "audit": 32690, "auto": 23255, "cleanup": 33002, "commit": 31076,
+    "design": 33080, "docs": 30839, "doctor": 5289, "fix": 35630, "greenfield": 31619,
+    "help": 21164, "history": 18910, "hotfix": 33798, "investigate": 37179, "kickoff": 31459,
+    "learn": 23041, "next": 32782, "onboard": 33327, "perf": 32600, "plan": 31361,
+    "profile": 52897, "prompt-engineer": 40000, "redesign": 33984, "release": 33483,
+    "resume": 30241, "review": 40287, "roadmap": 34690, "security": 35708, "slice": 34543,
+    "test": 33941, "upgrade": 34579,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
