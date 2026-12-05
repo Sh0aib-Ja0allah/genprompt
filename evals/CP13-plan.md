@@ -141,7 +141,7 @@ investigate runs last, only if money is left.
   variant `empty`, `rubric-brief`). Each is **report-only** in CP13 (design-IMP-04 D1): one run, no
   escalation, `--no-auto-explain`, every grader run and recorded, `compare.py` lists it "no
   baseline, reported not gated". A FAIL is recorded, not gating; from the next checkpoint their
-  gated graders follow R4. Per-run cap: `--max-cost-usd 1.10`, `next-series`' form (Q-1).
+  gated graders follow R4. Per-run cap: `--max-cost-usd 1.10`, `next-series`' form (Q-1, ruled).
   `gates-exist` on `empty` returns SKIPPED, "no manifest given"; whether a SKIPPED gated grader
   counts as PASS in the majority is read in `evals/run.py` at the freeze (design-IMP-21 part 6).
 - **Their three negative controls** (`*-bad`, haiku, cap **$0.25 each**, design-IMP-04 D3): each
@@ -178,7 +178,8 @@ list: `next-series`, the new cases, their controls, investigate's role, and Part
 - **Cost:** **$2.10 to $2.50** expected (CP12-plan part 3.4, the Reviewer's Q-7a, received turns
   counted; the per-session cross-check $1.93 to $2.47 agrees), cap **2.60**, the smallest cap
   `plan` admits at b9e0235 (P-8e). P needs $1.77 to $2.03 for 29 turns at $0.0609 to $0.07 a turn
-  against its 2.0536, a margin of $0.02 at the high end (Q-3). The F-7 probe and the per-row rate
+  against its 2.0536, a margin of $0.02 at the high end (Q-3, ruled: keep 2.60, re-read it at the
+  freeze, fall back to 2.95 if the reading needs it). The F-7 probe and the per-row rate
   double-count about $0.06 (the Reviewer's R-E), so the expected cost is conservative by that much.
 - **It gates nothing in the release** (part 3.3). A FAIL is recorded and becomes a fix prompt; it
   does not stop CP13. A guard breach (teamrun's "STOPPED at once", every session killed) is a
@@ -191,7 +192,7 @@ list: `next-series`, the new cases, their controls, investigate's role, and Part
 - **PASS** only if, in that one run: P-8b's live deny is in P2's log before the first row; each of
   the 17 driven rows PASSES as `evals/team-handrun.md` says; no guard breach; the privacy grep over
   `<work>` is 0; and every session stays inside its cap. The human rows recorded NOT RUN do not
-  count either way (Q-2).
+  count either way (Q-2, ruled: the owner will not hand-test).
 - **Anything else is not a PASS:** a FAIL, a row not run (P-8, F-7, J6, a cap or a crash), or a
   breach. Team mode then stays EXPERIMENTAL in 1.8.0, BU8-16 does not land, and the CHANGELOG
   says so.
@@ -232,7 +233,7 @@ record, "estimate" is neither). CP12.md's measured finals replace lines 1 and 2 
 | 2 | The eleven cases, first runs (gated) | 9.11 | CP9's table | 9 measured (CP10), 2 estimates (CP12-plan part 5) |
 | 3 | Part T, the whole flow (17 rows) | 2.10 to 2.50 | 2.60 | reported (CP12-plan part 3.4); cap read at b9e0235 (P-8e) |
 | 4 | `next-series`, its first report-only run | 0.82 | 1.10 | estimate (as next-plain, CP10) |
-| 5 | The three new cases, one run each, report-only | 2.55 | 3 × 1.10 | estimate (about $0.85 each, plan part 9; design-IMP-21 part 6); cap Q-1 |
+| 5 | The three new cases, one run each, report-only | 2.55 | 3 × 1.10 | estimate (about $0.85 each, plan part 9; design-IMP-21 part 6); cap Q-1, ruled |
 | 6 | Their three negative controls on haiku | 0.75 | 3 × 0.25 | caps counted as cost (plan part 9) |
 | 7 | Before: CP12's finals | 0.00 | | ruled (plan part 8.2) |
 | | **Sum, every line** | **17.49 to 17.95** | | |
@@ -241,7 +242,8 @@ record, "estimate" is neither). CP12.md's measured finals replace lines 1 and 2 
 
 Not in any sum (build plan part 6.1): the IMP-07 probe ($0.20 to $0.29) only if CP12 records it
 "not run: J6" and the PE carries it; the team P run ($1.42 to $1.59, two batches) only if JC-1's
-fix changes the P rows (BU8-07; Q-4); a fix's re-run.
+fix changed the P rows, which it does not (Q-4, moot: JC-1 ruled the hook-preload way); a
+fix's re-run.
 
 **The J6 rule** (CP12-plan part 5): before each step, "left" (of $18) must cover the step's cap
 sum ("cap room" 0 or more) and its expected cost ("exp. room" 0 or more). If only its cap stops a
@@ -335,7 +337,7 @@ At the high end (load 2.22, Part T 2.50):
 - A privacy hit, or a guard breach in Part T, stops before the next spend.
 - A J6 shortfall before one of the eleven stops before the case, and the PE asks the owner, except
   where the +$1 covers a step that only its cap stops.
-- **The drop order for what gates nothing (proposed, the PE's to rule: Q-5).** After the eleven,
+- **The drop order for what gates nothing (Q-5, ruled (PE, 2026-12-05)).** After the eleven,
   each line below moves out in this order, first to last, recorded "not run: J6", $0:
   - **DO-1, investigate** (J6 stops it in every walk of part 5);
   - **DO-2, the three controls**, last control first;
@@ -353,23 +355,28 @@ At the high end (load 2.22, Part T 2.50):
 
 ## 8. Open items for the PE
 
-- **Q-1, the new cases' per-run cap.** design-IMP-21 part 6 gives an estimate ($0.85) but no run
-  cap. Recommended: `--max-cost-usd 1.10 --no-auto-explain`, no `--escalate`, `next-series`' form
-  for a report-only first run (CP12-plan part 3.2); part 5 walks it.
-- **Q-2, the human Part T rows and EXPERIMENTAL.** 18 of Part T's 35 rows are human (`teamrun.py
-  plan` at b9e0235: 44 rows, 25 driven, 19 human, P-D3 the one in Part P). Recommended: part 3.5's
-  PASS counts the 17 driven rows; the human rows NOT RUN are listed in the report and the CHANGELOG,
-  and do not block. The other way: team mode leaves EXPERIMENTAL only after the owner runs them.
-- **Q-3, P's margin at `--cap 2.60`.** P's cap 2.0536 against a need of 1.77 to 2.03 leaves $0.02 at
-  the high end. Recommended: keep 2.60 (the plan's cap, the smallest `plan` admits) and re-read it
-  at the freeze (P-8e); if P's share there is short of its need, raise the cap to 2.95 (P 2.3698 at
-  b9e0235): +$0.35 of cap, which the walk covers at both ends (cap room +4.07 or more before
-  Part T).
-- **Q-4, JC-1's fix and the P run.** If BU8-07 changes how teamrun's P rows type the yes/no answer,
-  the team P run ($1.42 to $1.59, two batches) would need a CP13 run, which no line of part 5 holds
-  (build plan BU8-07). Recommended: decide with BU8-07's design; with it, CP13 does not fit $18 with
-  the new cases (about $0.9 to $1.5 over), so it is the owner's.
-- **Q-5, the drop order (part 7).** Recommended: as written, DO-1 to DO-5.
+Every item below is **ruled (PE, 2026-12-05)**, each the recommended option, on 8bbccd3.
+
+- **Q-1, the new cases' per-run cap: ruled (PE, 2026-12-05).** `--max-cost-usd 1.10
+  --no-auto-explain`, no `--escalate`, report-only: `next-series`' form for a report-only first run
+  (CP12-plan part 3.2). Asked because design-IMP-21 part 6 gives an estimate ($0.85) but no run
+  cap; part 5 walks it.
+- **Q-2, the human Part T rows and EXPERIMENTAL: ruled (PE, 2026-12-05).** Part T PASS = P-8b's
+  deny, all 17 driven rows PASS, no breach, privacy 0 and every session inside its cap (part 3.5).
+  The 18 human Part T rows recorded NOT RUN do not block; they are listed in the report and the
+  CHANGELOG. The owner has said he will not hand-test. (18 of Part T's 35 rows are human:
+  `teamrun.py plan` at b9e0235, 44 rows, 25 driven, 19 human, P-D3 the one in Part P.) Not taken:
+  team mode leaving EXPERIMENTAL only after the owner runs them.
+- **Q-3, P's margin at `--cap 2.60`: ruled (PE, 2026-12-05).** Keep 2.60 (the smallest cap `plan`
+  admits), re-read it at the freeze (P-8e), and fall back to `--cap 2.95` (P 2.3698 at b9e0235) if
+  the freeze reading needs it: +$0.35 of cap, which the walk covers at both ends (cap room +4.07
+  or more before Part T). Asked because P's cap 2.0536 against a need of 1.77 to 2.03 leaves $0.02
+  at the high end.
+- **Q-4, JC-1's fix and the P run: moot (PE, 2026-12-05).** JC-1 is ruled the hook-preload way, so
+  the typed yes/no answer and teamrun's P rows stay unchanged, and CP13 has no P re-run. (It was
+  asked because a fix that changed the P rows would have needed the team P run, $1.42 to $1.59, in
+  CP13, which no line of part 5 holds.)
+- **Q-5, the drop order (part 7): ruled (PE, 2026-12-05).** As written, DO-1 to DO-5.
 
 ## 9. RECORD: where the sources disagree (both sides named; not picked)
 
