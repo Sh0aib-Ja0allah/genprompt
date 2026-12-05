@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · guide/06-library.md · §10.8 item 4 now says the send question (either form) is the
+  turn's last line, with nothing after it, because the hook's yes check reads only that line
+  (J5-a): a sentence after the question made a real yes fail closed. §10.8 is read on demand, so
+  no command's static load moves.
 - 2026-12-05 · hooks/gp_hook.py · The yes check matched the send question anywhere in the last
   assistant text, so narration, an echoed block, a lock row or "I will NOT ask Send to X" before
   another yes/no question still sent on yes (J5-a). Now the text's last non-empty line (`*` and

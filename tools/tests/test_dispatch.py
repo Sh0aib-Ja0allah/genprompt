@@ -175,6 +175,9 @@ class DispatchText(unittest.TestCase):
             "   prompt, or a notice says it was refused or expired",
             # JC-1 (1.8.0): archive before asking; on a plain yes, send the hook's text
             'Every time you ask: first finish Step 6 on this turn, archived with `"sent": "copy"`',
+            # J5-a (1.8.0): the hook's yes check reads only the turn's last line
+            "The question (either form) is the turn's last line, with nothing\n"
+            "     after it: the hook sends only on a `yes` to that line.",
             "hook attaches the message under `genprompt send:`: send exactly that text, and make no other\n"
             "   call",
             "project <key> (name match; worker re-checks)",

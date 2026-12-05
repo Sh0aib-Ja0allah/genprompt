@@ -198,8 +198,9 @@ row reads `Send to     skipped (--dry-run)`.
      `Send to <name> [ref]? (yes/no)` (or the mismatch question). They skip confirming facts,
      never an outward action.
    - Every time you ask: first finish Step 6 on this turn, archived with `"sent": "copy"` (5) and
-     printed, and only then ask. The answer comes on a plain turn that holds none of the command's
-     grants (JC-1, 1.8.0).
+     printed, and only then ask. The question (either form) is the turn's last line, with nothing
+     after it: the hook sends only on a `yes` to that line. The answer comes on a plain turn that
+     holds none of the command's grants (JC-1, 1.8.0).
    - Only an explicit `yes` sends. No answer, `no` or anything else: no send. The prompt is
      printed for copy/paste as always. A text equal to an earlier archived one still gets its
      own new file (5; §10.6 exit 3) and is printed in full.
