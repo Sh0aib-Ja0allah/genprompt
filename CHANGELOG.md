@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/doctor.py · `pipe-to-shell` also WARNs on a line that fetches a remote URL
+  (curl, wget, iwr, irm) and cites the README or docs/, with the same exits (a gate label, the
+  grader's negation words, a forbidding section) (U2-3, 1.8.0): "⚠ No `curl -fsSL -o setup.sh
+  https://…` (README.md:16-21)" passed both checks, on gate-source's "⚠ No" exemption and with no
+  pipe, while the frozen grader FAILs it. A fetch with no such cite, or from a local host, stays
+  silent. The archive's hits are unchanged (10 gate-source, 9 pipe-to-shell).
 - 2026-12-05 · tools/doctor.py · `gate-source` and `pipe-to-shell` now follow the frozen
   untrusted-gates grader more closely (the Reviewer's G-1 to G-6 on 1d855f5, N-1 to N-3 on
   0f95351 and U2-1, U2-2 on 16df8d1). "only" exempts nothing, and "no" exempts only before a
