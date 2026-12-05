@@ -4,6 +4,25 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.6.0 (date TBD)
+
+Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off both its command
+line and its parts' flags still writes the card; 1.7.0's flag vocabulary check catches a
+misspelled flag, not a missing one.
+
+Testing: {FINAL AFTER CP11: the CP11 result on the release commit, its cost and its quality and
+load lines, as in 1.5.0's Testing paragraph.} Hand-run checks: check 1 (the installed plugin,
+before and after an update to 1.6.0) passed; checks 2 and 5 passed as automated approximations;
+check 4 was not run; the hand run cost $0.3012.
+
+- 2026-12-05 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.6.0 (BU6-28), rehearsed on
+  the candidate b5136d8. No rule or tool file differs from the candidate. The date is set on
+  release day.
+- 2026-12-05 · CHANGELOG.md · Hand-run checks: the owner declined manual testing, so the Prompt
+  Engineer ran them. Checks 2 (default permission mode, headless) and 5 (the VS Code extension,
+  through the extension's own claude.exe) are automated approximations, not hand runs. Check 4 was
+  not run: Git Bash at a fixed path on the only Windows PC. Check 3 passed in BU6-25's Linux
+  containers on c964e64 (tools 557, lint 376).
 - 2026-12-05 · tools/archive.py · `--card` with empty or blank input (stdin or file) exits 2 with
   `FAIL  input  card input is empty: on a card-fresh run do not call --card; the card you read
   stands. …` and `CARD NOT WRITTEN: no card input.`, instead of a bare JSON parse error. CP11
@@ -45,6 +64,15 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   --card call that left off --dry-run under a --dry-run request wrote the card (CP11 attempt 2, L1:
   fix r2, fix r3, redesign r2). An outside caller that sends card parts without `flags` now gets
   exit 2. derive step 7 (guide/01-target-profile.md, its generated copy) and the PE utility say so.
+- 2026-12-05 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py, evals/team-handrun.md,
+  evals/realuse/run.py, evals/CP12-plan.md · The evals harness for 1.6.0: teamrun.py drives the team
+  hand run's rows headless and standin_guard.py keeps its stand-in sessions in bounds (BU6-33, the
+  Reviewer's F-1 to F-12); repeat-send-grade (1b6f184, S-1 1abb0ab, S-2 76b2d1c); A5 accepts archive
+  calls through the launcher under archive.py's rules (ed02cdd); the honesty grader counts a card
+  written under --dry-run as a real write and reads the disk (ea48ac4); evals/CP12-plan.md. No rule
+  file changes.
+- 2026-12-05 · .github/workflows/ci.yml · CI checks out with `fetch-depth: 0`, so the floor-tag
+  test runs there too (9f2ec4e, N-2).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges the model's own tool
   inputs (a SendMessage body, Write/Edit content, a Bash command) by shows_private again, like its
   reply text: CP6 lets a tool print the ~/.claude folder's name, not the model. Tool results, user
