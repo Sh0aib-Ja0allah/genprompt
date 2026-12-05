@@ -410,25 +410,29 @@ class BudgetTest(unittest.TestCase):
             self.assertEqual({c: floors[c] + run.CARDLESS_EXTRA[ref] for c in self.CASES},
                              {"slice": 39742, "fix": 40525, "redesign": 39183, "plan": 36905,
                               "investigate": 42580})
-        # v1.6.0: the v1.6.0 bytes (static_bytes at c964e64, equal at 83ed8c9; doctor's floors once
-        # R7-01 re-pins to v1.6.0) + the card-less extra are CP11 attempt 4's L1 medians
-        v160 = floors if ref == "v1.6.0" else {"slice": 34542, "fix": 35629, "redesign": 33983,
-                                               "plan": 31360, "investigate": 37178}
+        # v1.6.0: the v1.6.0 bytes (static_bytes at 6081034; doctor's floors once R7-01 re-pins to
+        # v1.6.0) + the card-less extra are CP11 attempt 7's L1 medians, each +1 B since: 1.6.0's
+        # cardcue2 (bfb5dae, CP11 attempt 7 L3) adds 1 B to every PROTOCOL loader, and the extra
+        # stays 6,141 (Reviewer)
+        v160 = floors if ref == "v1.6.0" else {"slice": 34543, "fix": 35630, "redesign": 33984,
+                                               "plan": 31361, "investigate": 37179}
         self.assertEqual({c: v160[c] + run.CARDLESS_EXTRA["v1.6.0"] for c in self.CASES},
-                         {"slice": 40683, "fix": 41770, "redesign": 40124, "plan": 37501,
-                          "investigate": 43319},
-                         msg="v1.6.0's included bytes moved from c964e64's: re-measure "
+                         {"slice": 40684, "fix": 41771, "redesign": 40125, "plan": 37502,
+                          "investigate": 43320},
+                         msg="v1.6.0's included bytes moved from 6081034's + cardcue2's 1 B: re-measure "
                              "CARDLESS_EXTRA['v1.6.0'] as the CP11-style L1 median minus the tag's "
-                             "bytes; the extra tracks guide/blocks/derive.md (5,889 B at c964e64) "
+                             "bytes; the extra tracks guide/blocks/derive.md (5,889 B at 6081034) "
                              "+ 252, and CP11's medians are not the tag's medians")
 
         # v1.7.0 (R8-01, 1.8.0): the v1.7.0 bytes (static_bytes on a git archive of the tag;
         # doctor's floors once R8-01 re-pins to v1.7.0) + the card-less extra are CP12's L1 medians
-        v170 = floors if ref == "v1.7.0" else {"slice": 35209, "fix": 36244, "redesign": 34696,
-                                               "plan": 32013, "investigate": 37584}
+        # The sums are CP12's L1 medians (f164b39) + 1 B: the tag carries cardcue2 (d127769, +1 B in
+        # PROTOCOL), so its bytes and the medians move together and the extra stays 6,141.
+        v170 = floors if ref == "v1.7.0" else {"slice": 35210, "fix": 36245, "redesign": 34697,
+                                               "plan": 32014, "investigate": 37585}
         self.assertEqual({c: v170[c] + run.CARDLESS_EXTRA["v1.7.0"] for c in self.CASES},
-                         {"slice": 41350, "fix": 42385, "redesign": 40837,
-                          "plan": 38154, "investigate": 43725},
+                         {"slice": 41351, "fix": 42386, "redesign": 40838,
+                          "plan": 38155, "investigate": 43726},
                          msg="v1.7.0's included bytes moved from the tag's: re-measure "
                              "CARDLESS_EXTRA['v1.7.0'] as CP12's L1 median minus the tag's bytes")
 

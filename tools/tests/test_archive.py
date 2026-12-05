@@ -391,8 +391,10 @@ class CardWarn(unittest.TestCase):
 
     # CP9 L4 (1.4.1): two no-git runs saw the first wording, judged the card to need git stamps
     # and skipped it; the line now says the card is due now and needs no git.
-    WARN = ("WARN  card     no profile card for lint-demo: derive it and run archive.py --card now; "
-            "no git is needed (PROTOCOL Step 2)")
+    # CP11 attempt 7 L3 (1.6.0): a card-less run saw this line as its last tool output and still put
+    # the card off to "a follow-up turn"; the line now says in this turn, not a follow-up.
+    WARN = ("WARN  card     no profile card for lint-demo: derive it and run archive.py --card now, "
+            "in this turn, not a follow-up; no git is needed (PROTOCOL Step 2)")
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -416,6 +418,7 @@ class CardWarn(unittest.TestCase):
         code, out = self.run_archive(parts(flags="--go"))
         self.assertEqual(code, 0, out)
         self.assertEqual(out.count(self.WARN), 1, out)
+        self.assertIn("--card now, in this turn, not a follow-up", out)
         self.assertIn("ARCHIVED", out)
         self.assertFalse(self.card.exists(), "the WARN writes no card")
 

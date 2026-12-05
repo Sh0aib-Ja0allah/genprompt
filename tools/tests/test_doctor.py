@@ -434,7 +434,7 @@ class TeamKind(unittest.TestCase):
         # The R5 formula on the load the row was derived from, pinned like FLOOR_BASE, so later
         # growth under the budget does not trip it. R8-01 (1.8.0) re-bases every row on its floor
         # at the 1.7.0 release commit.
-        derived_at = 40213
+        derived_at = 40214
         self.assertEqual(derived_at, self.doc.FLOOR_BASE["prompt-engineer"])
         self.assertEqual(budget, -(-(derived_at + 2000) // 500) * 500)
         self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.7.0 floor

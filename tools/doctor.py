@@ -427,19 +427,19 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
-# measured at v1.7.0, the tagged commit (7932e04),
+# measured at v1.7.0, the tagged commit (98c099a),
 # with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
 FLOOR_BASE_REF = "v1.7.0"
 FLOOR_BASE = {
-    "approve": 32546, "audit": 33531, "auto": 23556, "cleanup": 33430, "commit": 31490,
-    "design": 33491, "docs": 31220, "doctor": 5289, "fix": 36244, "greenfield": 32171,
-    "help": 21255, "history": 19349, "hotfix": 33712, "investigate": 37584, "kickoff": 31955,
-    "learn": 23394, "next": 33373, "onboard": 34006, "perf": 33046, "plan": 32013,
-    "profile": 53236, "prompt-engineer": 40213, "redesign": 34696, "release": 33909,
-    "resume": 30708, "review": 40917, "roadmap": 35364, "security": 36190, "slice": 35209,
-    "test": 34381, "upgrade": 35397,
+    "approve": 32547, "audit": 33532, "auto": 23557, "cleanup": 33431, "commit": 31491,
+    "design": 33492, "docs": 31221, "doctor": 5289, "fix": 36245, "greenfield": 32172,
+    "help": 21255, "history": 19350, "hotfix": 33713, "investigate": 37585, "kickoff": 31956,
+    "learn": 23395, "next": 33374, "onboard": 34007, "perf": 33047, "plan": 32014,
+    "profile": 53237, "prompt-engineer": 40214, "redesign": 34697, "release": 33910,
+    "resume": 30709, "review": 40918, "roadmap": 35365, "security": 36191, "slice": 35210,
+    "test": 34382, "upgrade": 35398,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
