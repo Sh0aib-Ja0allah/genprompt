@@ -145,7 +145,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 
 | Tier | Cap | Archetypes |
 |---|---|---|
-| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y |
+| Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y, Z |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and

@@ -351,7 +351,7 @@ class Budgets(unittest.TestCase):
         self.assertEqual(set(self.doc.COMMAND_BUDGETS), names)
         # A command added after FLOOR_BASE_REF has no floor until the next tag (BU-07, assumed):
         # only its budget guards it until then. At v1.5.0 every shipped command has one (BU6-10).
-        added_after_floor: set[str] = {"feedback"}
+        added_after_floor: set[str] = {"feedback", "sync"}
         self.assertEqual(set(self.doc.FLOOR_BASE), names - added_after_floor)
 
     def test_the_floors_are_the_loads_at_the_floor_tag(self):

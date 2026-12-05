@@ -396,7 +396,7 @@ class TwoLetterLabels(unittest.TestCase):
         # R8-04..06: each new template inserts the §4.14 report line, so its output is
         # graded; a J+<new> output carries the new template's line.
         text = ReportLineTest.out("REPORT: say what you did.")
-        for letters in ("Y", "J+Y"):
+        for letters in ("Y", "Z", "J+Z"):
             self.assertNotEqual(s.check_report_line(text, letters=letters), [], letters)
 
 
