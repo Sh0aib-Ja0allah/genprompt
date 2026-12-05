@@ -66,6 +66,8 @@ a probe's denial named the absolute home and a run copied it into chat).
 from the parts file's `card` section, in the §2.9 template's layout. The parts file also carries
 the request's `flags` at its top level, exactly as prompt parts do (`--go --dry-run`, or `-`):
 no `flags` exits 2 and writes nothing, and `--dry-run` there is a dry run (1.6.0, CP11 a2 L1).
+A flag token outside Step 6's flag names (`--DRY-RUN`, `--go,--dry-run`) exits 2 and writes
+nothing too (1.7.0, P1-4); prompt parts keep the lint's header-vocab WARN.
   required  repo, path, derived (YYYY-MM-DD), user_level, stamp_files (the manifests and the
             contract, repo-relative)
   optional  key (default: the path's basename, lowercased, `_` and spaces turned into `-`), branch,
@@ -656,6 +658,16 @@ def main(argv: list[str]) -> int:
             say("FAIL  input  card parts need `flags`: the request's flag names, space-separated "
                 "(`--go --dry-run`), or `-`, as in prompt parts")
             say("CARD NOT WRITTEN: add the request's flags to the parts file and re-run.")
+            return EXIT_INPUT
+        # P1-4 (1.7.0): a misspelt --dry-run (`--DRY-RUN`, `--go,--dry-run`) is not --dry-run, so
+        # the card was written. Card flags hold Step 6's flag names (the lint's header-vocab list)
+        # or `-` alone; anything else is bad input. Prompt parts keep the lint's WARN (§10).
+        unknown = [] if flags.split() == ["-"] else \
+            [t for t in flags.split() if t not in doctor.known_flags()]
+        if unknown:
+            say(f"FAIL  input  card parts' `flags`: unknown flag {' '.join(unknown)}; record the "
+                "request's flag names, space-separated, or `-`")
+            say("CARD NOT WRITTEN: fix the flags in the parts file and re-run.")
             return EXIT_INPUT
         if not dry and "--dry-run" in flags.split():
             say("dry-run signalled in parts: not written")
