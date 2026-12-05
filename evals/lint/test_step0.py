@@ -115,6 +115,21 @@ class Step0Test(unittest.TestCase):
                          [f"gp-fix-haiku-r{i}.jsonl" for i in range(3)])
         self.assertTrue(all("where_before_other=1" in r and "card_first=yes" in r for r in rows))
 
+    def test_probe_card_record_is_not_a_run(self):
+        # CP11 attempt 3: compare writes card-before.json (home -> card digest) into the work dir,
+        # and the folder scan read it as a stream with no rows, so a complete step exited 2.
+        (self.tmp / "gp-cand-fix-haiku-r1.jsonl").write_text(
+            lines(tool("Bash", command=WHERE), result(3)), encoding="utf-8")
+        (self.tmp / "card-before.json").write_text(
+            json.dumps({"gp-cand-fix-r1": None, "gp-cand-plan-r1": "ab12"}, indent=1) + "\n",
+            encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = step0.main([str(self.tmp)], MARKS)
+        self.assertEqual(code, 0)
+        self.assertEqual([r.split("  ")[0] for r in out.getvalue().splitlines()],
+                         ["gp-cand-fix-haiku-r1.jsonl"])
+
 
 if __name__ == "__main__":
     unittest.main()
