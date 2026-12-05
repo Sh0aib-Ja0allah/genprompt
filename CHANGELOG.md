@@ -8,6 +8,15 @@ Known issue (1.7.0): Outside bypass, the turn that answers a `Send to …? (yes/
 permission for the archive and parts-file calls (interactive) or is denied (claude -p). The full
 fix is backlog for 1.8.0.
 
+- 2026-12-05 · PROTOCOL.md, tools/archive.py · CP11 attempt 7 L3: a card-less run read "still run
+  the archive and any `--card` Step 2 needs" as card later, archived bare and left the card to "a
+  follow-up turn". PROTOCOL names `--card` first again, with its condition: "then still run
+  `--card` if no fresh card, and the archive" (+1 B per loader). WHERE_NOTE (--where output, no
+  rule bytes, 361 B) spells out both cases, in this turn, never a follow-up; the no-card WARN says
+  "now, in this turn, not a follow-up". Port of 1.6.0's bfb5dae: the no-Python launcher's copy
+  of WHERE_NOTE follows word for word, and FLOOR_BASE (the v1.6.0 floors) moves +1 B on the same
+  29 commands, so the floor-tag test holds once v1.6.0 is tagged on the new commit; test_cp9's
+  five v1.6.0 sums move +1 with it, and CARDLESS_EXTRA stays 6,141.
 - 2026-12-05 · tools/doctor.py · R7-01: the floors are the loads at the tag v1.6.0 (`FLOOR_BASE_REF
   = "v1.6.0"`), and every R5 budget, prompt-engineer's included, is its floor plus 2,000 B rounded
   up to 500, so each command keeps the same room over its 1.6.0 load.
