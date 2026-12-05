@@ -643,6 +643,20 @@ class Hooks(unittest.TestCase):
                 self.assertIn("shop-front.profile.md (absent)", ctx)
         self.assertFalse(self.reg_dir.exists())
 
+    def test_a_typed_where_command_records_the_requests_dry_run_word(self):    # unit 4 (1.8.0)
+        # archive.py --card reads this record, so a card call that drops --dry-run stays dry.
+        self.make_repo()
+        rec = self.home / "tmp" / "shop-front.request.json"
+        for prompt, dry in (("/genprompt:fix x --dry-run", True), ("/genprompt:fix x", False)):
+            with self.subTest(prompt=prompt):
+                rc, out, err = self.typed(prompt)
+                self.assertEqual(rc, 0, err)
+                self.assertEqual(json.loads(rec.read_text(encoding="utf-8"))["dry_run"], dry)
+        rec.unlink()
+        for prompt in ("/genprompt:help --dry-run", "fix x --dry-run"):     # not a where-command
+            self.typed(prompt)
+        self.assertFalse(rec.exists())
+
     def test_the_header_names_this_prompts_command(self):                         # T8 (unit)
         self.make_repo()
         for cmd in ("slice", "auto", "investigate", "approve"):

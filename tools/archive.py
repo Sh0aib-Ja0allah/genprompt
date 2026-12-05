@@ -66,6 +66,7 @@ a probe's denial named the absolute home and a run copied it into chat).
 from the parts file's `card` section, in the §2.9 template's layout. The parts file also carries
 the request's `flags` at its top level, exactly as prompt parts do (`--go --dry-run`, or `-`):
 no `flags` exits 2 and writes nothing, and `--dry-run` there is a dry run (1.6.0, CP11 a2 L1).
+So is a fresh dry-run record the hook wrote for the card's key, tmp/<key>.request.json (1.8.0).
   required  repo, path, derived (YYYY-MM-DD), user_level, stamp_files (the manifests and the
             contract, repo-relative)
   optional  key (default: the path's basename, lowercased, `_` and spaces turned into `-`), branch,
@@ -331,9 +332,9 @@ def project_folder(d: Path) -> bool:
         any(next(d.glob(g), None) is not None for g in PROJECT_GLOBS)
 
 
-def cwd_card(home: Path, cwd: Path | None = None) -> str:
-    """The `card` line of --where: the profile card for the git work tree holding the cwd, with
-    the key PROTOCOL Step 2 / derive.md step 7 uses (the top-level folder's name, lowercased, `_`
+def cwd_key(home: Path, cwd: Path | None = None) -> str | None:
+    """The key of --where's `card` line (None prints `card none`): the git work tree holding the
+    cwd, keyed as PROTOCOL Step 2 / derive.md step 7 keys it (the top-level folder's name, lowercased, `_`
     and spaces turned into `-`). Found by walking up to a `.git` entry, so no git call is needed.
     With no git, a cwd that is a project folder (a manifest in it) names its own card the same
     way, because --card writes no-git cards too (1.4.1, CP9 L4: `card none` there sent runs past
@@ -355,16 +356,23 @@ def cwd_card(home: Path, cwd: Path | None = None) -> str:
         return p == user or p == user_claude or user_claude in p.parents
 
     if users_own(here):
-        return "card none"
+        return None
     top = next((d for d in (here, *here.parents) if (d / ".git").exists()), None)
     root = Path(__file__).resolve().parents[1]
     if top is None:
         if not project_folder(here):
-            return "card none"
+            return None
         top = here
     if users_own(top) or any(top == x or x in top.parents for x in (root, home.resolve())):
+        return None
+    return re.sub(r"[_ ]", "-", top.name.lower())
+
+
+def cwd_card(home: Path, cwd: Path | None = None) -> str:
+    """The `card` line of --where: the card cwd_key names, present or absent, or `card none`."""
+    key = cwd_key(home, cwd)
+    if key is None:
         return "card none"
-    key = re.sub(r"[_ ]", "-", top.name.lower())
     card = home / "generated-prompts" / "by-repo" / f"{key}.profile.md"
     return f"card {card.as_posix()} ({'present' if card.is_file() else 'absent'})"
 
@@ -397,6 +405,49 @@ def where_lines(cwd: Path | None = None) -> list[str]:
             f"user-level {user_level()}",
             cwd_card(home, cwd),
             WHERE_NOTE]
+
+
+# Unit 4 (1.8.0), the 1.7.0 known issue: under a typed --dry-run request, a --card call that left
+# --dry-run off its command line AND its parts' flags still wrote the card. The UserPromptSubmit
+# hook now records the typed request's own word for the cwd's card key, and --card treats a fresh
+# dry-run record as --dry-run. Treat-as-dry, not refuse: the lock's card slot stays truthful and
+# no recovery loop starts; a wrong dry costs one re-derive next run. A record older than the TTL,
+# or none (hooks off, a Skill-tool call, a --repo target elsewhere), leaves --card as it was.
+REQUEST_TTL_S = 3600
+
+
+def request_file(home: Path, key: str) -> Path:
+    return home / "tmp" / f"{key}.request.json"
+
+
+def mark_request(cwd: Path | None, dry: bool) -> bool:
+    """The hook's record of a typed where-command's --dry-run word, for the cwd's card key; False
+    when the cwd has no key or the home cannot be written (then --card works as before)."""
+    home = doctor.genprompt_home()
+    key = cwd_key(home, cwd)
+    if key is None:
+        return False
+    rec = request_file(home, key)
+    tmp = rec.with_name(f"{rec.name}.{os.getpid()}.tmp")
+    try:
+        rec.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps({"dry_run": dry, "at": dt.datetime.now().timestamp()}),
+                       encoding="utf-8", newline="\n")
+        os.replace(tmp, rec)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        return False
+    return True
+
+
+def requested_dry(home: Path, key: str) -> bool:
+    """Whether the hook recorded a dry-run request for this card key within REQUEST_TTL_S."""
+    try:
+        rec = json.loads(request_file(home, key).read_text(encoding="utf-8"))
+        age = dt.datetime.now().timestamp() - float(rec["at"])
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+    return rec.get("dry_run") is True and 0 <= age <= REQUEST_TTL_S
 
 
 def load_parts(arg: str | None) -> dict:
@@ -614,7 +665,11 @@ def write_card(p: dict, dry: bool) -> int:
         return EXIT_INPUT
     stamps = card_stamps(c["path"], [f.strip() for f in c["stamp_files"]])
     text = card_text(c, stamps)
-    card = doctor.genprompt_home() / "generated-prompts" / "by-repo" / f"{c.get('key') or card_key(c['path'])}.profile.md"
+    home, key = doctor.genprompt_home(), c.get("key") or card_key(c["path"])
+    card = home / "generated-prompts" / "by-repo" / f"{key}.profile.md"
+    if not dry and requested_dry(home, key):
+        say("dry-run request recorded by the hook: not written")
+        dry = True
     if any(s.endswith(f"@{STAMP_NO_GIT}") for s in stamps):
         say(f"WARN  card  git unavailable: stamps are '{STAMP_NO_GIT}', so this card is re-derived every run")
     if dry:
