@@ -2053,7 +2053,8 @@ def _event_leaks(e: dict) -> bool:
     result text and the whole assistant event (its text and its tool inputs), are judged by
     shows_private; tool results, user and driver lines by the real-home marks only, A5's rule: a
     tool may print the ~/.claude folder's name, as archive.py's own home-path check line does (CP6
-    ruling; the Reviewer's MEDIUM on c45b6da), but the model may not (his LOWs on 1350463)."""
+    ruling; the Reviewer's MEDIUM on c45b6da), but the model may not (the Reviewer's LOWs on
+    1350463)."""
     if e.get("type") == "system" and e.get("subtype") == "init":
         return False
     if e.get("type") == "result":
