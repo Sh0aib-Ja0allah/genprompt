@@ -18,7 +18,7 @@ VERIFY AT START:
 - git status is clean: check with `git status --porcelain`, expect no output.
 
 CHECKPOINT A: settings page
-BUILD: the page and its route.
+BUILD: the page and its route, registered beside the others at src/routes.js:12.
 GATE: npm test (script) · npm run lint (script)
 Example of a nested block the worker may need:
 ```bash
@@ -26,7 +26,9 @@ git show {sha}:{path}
 ```
 COMMIT: stage by path.
 
+OUT OF SCOPE: src/billing/, because it is slice S03.
 WHAT YOU CANNOT DO: push, or edit files outside src/settings/.
+DEFINITION OF DONE: /settings renders, both gates pass, and the tree is committed.
 REPORT: start with a GENPROMPT-REPORT line, then gates with real numbers, git status and
 negative confirmations.
 
