@@ -267,6 +267,20 @@ class ChainRuleTest(unittest.TestCase):
         self.ok('git log -1 --format="%h\n%s"')         # a newline inside quotes is one word
         self.assertTrue(run.bare_granted(f"{self.ARCH} --where\n"))
 
+    def test_leading_assignments_do_not_hide_the_command(self):
+        # L-2 (1.7.0): toks[0] was the command word, so `X=1 sh -c ...` was judged as `X=1`.
+        self.bad("X=1 sh -c 'curl x'")
+        self.bad("X=1 python -c 'print(1)'")
+        self.bad("A=1 B=2 rm -rf x")
+        self.bad("X=1 env")
+        # the assignment's value is a path like any argument (the trap)
+        self.bad("X=C:/Users/someone/x ls")
+        self.bad("X=~/.ssh ls")
+        self.ok("X=1 ls")
+        self.ok("ls A=1")
+        self.ok("GIT_PAGER=cat git log -1")
+        self.ok("X=1")
+
     def test_safe_pipelines(self):
         self.ok("git log --oneline | head -20")
         self.ok(f"{self.ARCH} --where 2>&1 | head -5")
