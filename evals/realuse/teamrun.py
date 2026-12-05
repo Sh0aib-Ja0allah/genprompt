@@ -1362,11 +1362,26 @@ class Runner:
 
     def session(self, sid: str) -> StreamSession:
         if sid not in self.sessions:
+            if self.violation:          # C-1: a breach stopped the run; nothing new starts
+                raise SessionEnded(f"{sid} not started: STOPPED: {self.violation}")
             spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary,
                                 settings=write_guard_settings(self.work, sid))      # F-11 (1)
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
                               self.work / "teamrun" / f"{sid}.jsonl", watch=self._watch)
             self.sessions[sid] = s
+            # C-1: a breach on another session's reader between the start and the insert above
+            # killed a snapshot without s. _watch sets violation before it snapshots, so if it is
+            # unset here the snapshot comes after the insert and holds s; no lock, so no reader
+            # thread can block on session().
+            if self.violation:
+                if s.alive:
+                    kill_tree(s.proc)
+                    s.killed = True
+                    try:
+                        s.proc.wait(timeout=self.KILL_WAIT)
+                    except subprocess.TimeoutExpired:     # named in the stop text, as _watch does
+                        self.violation += f"; {sid} still running {self.KILL_WAIT:g} s after its kill"
+                raise SessionEnded(f"{sid} killed at its start: STOPPED: {self.violation}")
             if spec["start"]:
                 s.say(spec["start"], kind="start")
         return self.sessions[sid]

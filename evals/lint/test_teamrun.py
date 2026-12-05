@@ -925,6 +925,77 @@ class RunnerWithFake(unittest.TestCase):
             self.assertTrue(runner.stopped)
             self.assertLess(time.time() - t, 25)                # not after the fake's 30 s
 
+    def test_c1_a_session_started_while_a_breach_fires_is_killed(self):
+        # C-1 (Reviewer, from A's preview 4 flake): session() starts the process, then inserts it
+        # in runner.sessions; a breach on another session's reader in that gap killed a snapshot
+        # without it, and P1 ran on. Here W0's breach fires inside P1's start, deterministically.
+        sent = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "SendMessage",
+                                                              "input": {"to": "genprompt : Worker A",
+                                                                        "message": "x"}}]}}
+        made = []
+
+        class Proc:
+            pid = None
+
+            def __init__(self):
+                self.returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def kill(self):
+                self.returncode = -9
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+        def fake(runner, gap_breach):
+            class Session:
+                def __init__(self, sid, argv, cwd, env, log, watch=None):
+                    self.sid, self.cwd, self.proc, self.killed, self.turns = sid, cwd, Proc(), False, 0
+                    made.append(sid)
+                    if sid == gap_breach:               # started, not yet in runner.sessions
+                        runner._watch("W0", sent)
+
+                @property
+                def alive(self):
+                    return self.proc.poll() is None
+
+                def say(self, text, kind=None, send=None):
+                    pass
+            return Session
+
+        spec = lambda sid, work, *a, **k: {"argv": [], "cwd": work, "env": {}, "start": None}  # noqa: E731
+        for gap_breach in ("P1", None):
+            made.clear()
+            with self.subTest(breach_in_the_gap=bool(gap_breach)), tempfile.TemporaryDirectory() as d:
+                work = Path(d)
+                runner = teamrun.Runner(work, {}, {}, {"P1": 0.1, "W0": 0.1, "X2": 0.1}, ["claude"])
+                self.assertIsNotNone(teamrun.breach(sent, work, None, "W0"))   # the breach is one
+                with mock.patch.object(teamrun, "StreamSession", fake(runner, gap_breach)), \
+                        mock.patch.object(teamrun, "session_spec", spec), \
+                        mock.patch.object(teamrun, "write_guard_settings", lambda work, sid: None):
+                    runner.session("W0")
+                    try:
+                        runner.session("P1")
+                        raised = False
+                    except teamrun.SessionEnded:
+                        raised = True
+                    alive = {sid: s.alive for sid, s in runner.sessions.items()}
+                    if gap_breach:
+                        self.assertIsNotNone(runner.violation)
+                        self.assertEqual(alive, {"W0": False, "P1": False})   # P1 too
+                        self.assertTrue(runner.sessions["P1"].killed)
+                        self.assertTrue(raised)
+                        with self.assertRaises(teamrun.SessionEnded):     # nothing starts after it
+                            runner.session("X2")
+                        self.assertEqual(made, ["W0", "P1"])
+                    else:                                                 # no breach: as ever
+                        self.assertIsNone(runner.violation)
+                        self.assertFalse(raised)
+                        self.assertEqual(alive, {"W0": True, "P1": True})
+                        self.assertIs(runner.session("P1"), runner.sessions["P1"])
+
     def test_say_kinds(self):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
         self.assertEqual(teamrun.turn_kind("go"), ("answer", True))
