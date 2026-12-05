@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Draft.** Worker B wrote it on a trial branch (R7-17: `trial/b-1.7.0-cp12-plan` 6cec7e9, on Worker E's trial e94dcda). Worker C refreshed it on `wip/c-1.6.0` on 2026-12-04, re-based onto 1.6.0 as it now stands: CP11's plan and rulings, measured CP10 costs, and the $15 cap. Worker D amended it on 2026-12-05 (`wip/d-1.7.0-cp12plan`, from release/1.6.0 = 5b777d6) with the rows the owner moved from CP11 to CP12 (`docs/PLAN.md` E.2026-12-04 22:58, decision 1): Part T, the team P run and the repeat-send scenario (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team walk, part 7's drop order, Q-5 to Q-8), and re-costed it the same day with the Reviewer's Q-7a, the F-7 probe, floor-first caps and R5 from the candidate, read at `wip/b-1.7.0-shapes` 0525eec (Q-9). Rules fixed now; the candidate, CP11's before numbers, CP11's L1 medians and the v1.6.0 floors are filled in at the freeze, never after a result |
+| Status | **Draft.** Worker B wrote it on a trial branch (R7-17: `trial/b-1.7.0-cp12-plan` 6cec7e9, on Worker E's trial e94dcda). Worker C refreshed it on `wip/c-1.6.0` on 2026-12-04, re-based onto 1.6.0 as it now stands: CP11's plan and rulings, measured CP10 costs, and the $15 cap. Worker D amended it on 2026-12-05 (`wip/d-1.7.0-cp12plan`, from release/1.6.0 = 5b777d6) with the rows the owner moved from CP11 to CP12 (`docs/PLAN.md` E.2026-12-04 22:58, decision 1): Part T, the team P run and the repeat-send scenario (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team walk, part 7's drop order, Q-5 to Q-8), and re-costed it the same day with the Reviewer's Q-7a, the F-7 probe, floored caps and R5 from the candidate, read at `wip/b-1.7.0-shapes` 0525eec (Q-9). Rules fixed now; the candidate, CP11's before numbers, CP11's L1 medians and the v1.6.0 floors are filled in at the freeze, never after a result |
 | Candidate | **to be named:** the 1.7.0 freeze on `release/1.7.0`, after every 1.7.0 unit and the Linux check. Frozen once named (R5) |
 | Eval code | **frozen at the candidate**: the candidate's own `evals/` (cases, `build_cases.py`, `run.py`, `lint/`, `realuse/`) |
 | Before | **CP11's finals** on the frozen 1.6.0 candidate, with the same cases, `GRADER_VERSION` 4 (`evals/lint/structural.py:26`) and the same generator and judge models. A case CP11 did not run is run at the v1.6.0 tag first (a "before-fill", plan part 8.1). slice-monorepo and next-hybrid are before-fills by ruling (CP11's Q-7). A case CP11 drops by J6 (at CP11's expected costs review and approve; at its high end the whole tail; at its worst load audit) takes its CP10 final as its before (Q-4, ruled). `(waits for CP11)` |
@@ -81,13 +81,14 @@ there, so BU6-37 is seen in CP11.
     P-D2i,P-D2iii --cap 0.60` (no `--yes-spend`) print the rows and session caps of parts 3.4 and
     3.5 on the candidate. At 0525eec, turn-weighted (Q-7, bb3cc48): P1 1.6, D0, S, W0 and X 0.1
     each; P 0.85, P2 0.2428, I, O, PL, WA and WB 0.1214 each; P 1.9385, P2 0.1685 and ten
-    stand-ins 0.0842 each; P1 0.5142, W0 0.0857. Caps are floor-first (`SESSION_FLOOR` $0.03,
-    5d6dba0, B's batch 5 for the Reviewer's Q7b-1): no session gets less than $0.03 and the
-    largest share pays, so a run needs $0.03 a session ($0.36 for the whole flow's 12), and below
-    that plan and run start nothing ("not run: cap too small"). B's batch 4 counts the turns a
+    stand-ins 0.0842 each; P1 0.5142, W0 0.0857. Caps are floored (`SESSION_FLOOR` $0.03,
+    5d6dba0, for the Reviewer's Q7b-1): 5d6dba0 floors the low shares and the largest share pays,
+    so no session gets less than $0.03; floor-first is B's batch 5, not landed yet (the Reviewer's
+    R-D). A run needs $0.03 a session ($0.36 for the whole flow's 12), and below that plan and run
+    start nothing ("not run: cap too small"). B's batch 4 counts the turns a
     session receives in its weight (Q-7a) and makes preflight refuse an owner cap short of its
     turns; the freeze reads the caps that code prints. A different count or cap re-sizes part 5
-    before any spend.
+    before any spend. Caps re-read at the freeze from B's final tip (Reviewer R-C).
 - **P-9, R5 from the candidate** (B's batch 5, the Reviewer's Q1 on 2814c62): the load grader reads
   R5's budgets and floors (`COMMAND_BUDGETS`, `FLOOR_BASE`) from the staged candidate's
   `tools/doctor.py`, not from the checkout that runs `run.py`. Read in the code on the candidate at
@@ -360,7 +361,8 @@ rows' table and walk follow them (amended 2026-12-05) and replace their totals.
 - The sum holds no escalation. One escalation (caps $1.55 to $2.30) trips J6 near the end of the
   walk: the PE then asks the owner (plan part 9, "Stop point").
 
-**The J6 walk (expected costs, Q-4 as ruled).** "spent" starts with load $2.16. "left" is
+**The walk before the team rows (step 6's old order, superseded by the team walk below;
+expected costs, Q-4 as ruled).** "spent" starts with load $2.16. "left" is
 of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10) = **$14.87**.
 "needs" is the step's cap sum. The order is part 4's: slice-monorepo moved up to follow slice
 (Q-2, ruled):
@@ -384,9 +386,11 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
 | investigate | 13.87 | 2.00 | 3.10 | **−1.10: J6 stops** |
 | end (no investigate) | **13.87** | | | |
 
-- **At expected costs the eleven and `next-series` fit,** with the +$1 used once, at next-plain,
-  where the cap alone stops a case whose expected $0.82 fits. investigate does not start (RECORD
-  R-6). 1.7.0 then ends near $13.87 + $0.03 + up to $0.10 = **$13.90 to $14.00 of $15**.
+- **In this old order the eleven and `next-series` fit,** with the +$1 used once, at
+  next-plain, where the cap alone stops a case whose expected $0.82 fits. investigate does not
+  start (RECORD R-6). 1.7.0 would then end near $13.87 + $0.03 + up to $0.10 = **$13.90 to
+  $14.00 of $15**. Part 4 (Q-5) now runs `next-series` after the team rows, where J6 stops it
+  (the team walk below).
 - **In plan part 8.1's order** (slice-monorepo eleventh) the same walk stops before
   slice-monorepo: $2.70 left, $4.30 needed. That is $1.60 short, more than the +$1, so the PE
   would ask the owner. Moving slice-monorepo up is what lets the walk finish. What binds is the
@@ -394,7 +398,7 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
   next-plain.
 - **At worst load ($4.00)** the walk is $1.84 tighter: the +$1 goes at approve, and the walk
   stops at plan ($2.67 left, $3.20 needed). The PE asks the owner.
-- Script: `C:/tmp/genprompt-c-bu635/triage/cp12walk.py` (scratch; the arithmetic is the table).
+- Script: `C:/tmp/genprompt-d-w34/cp12walk_first.py` (scratch; the arithmetic is the table).
   Every figure is the exact sum rounded once to the cent (C-N2, the Reviewer: the walk had
   rounded step by step, so next-plain read 2.64 here and 2.63 in the team walk; 2.63 is right).
 - **`--max-cost-usd` is not a hard cap** (CP11's Reviewer N-2): the eval CLI checks it before
@@ -431,6 +435,9 @@ sums, rounded once.
 | 9 | investigate | 0.69 | 3.10 | not run: J6 | not run: J6 |
 | | **1.7.0 in all** | | | **14.32** | **14.61** |
 | | **Left of $15** | | | **0.68** | **0.39** |
+
+The F-7 probe row and the per-row rate double-count about $0.06, so both totals are
+conservative by that much (the Reviewer's R-E).
 
 Before this re-costing (eebf939, cd64e3c) the same table ended at **$14.74** low (the P run and
 Part T to N3 ran) and **$14.47** high (the P run only), $0.26 to $0.53 left.
@@ -490,8 +497,9 @@ At the high end (load 2.22, $0.15 a row, $0.07 a turn):
   takes the team rows' room first: they come after the eleven (part 7, the drop order).
 - **teamrun's caps are per session** (`--max-budget-usd`), checked by the CLI: run 1's P1 cost
   $0.59435 on its $0.594 cap (measured, CP11-plan part 3.7), $0.00035 over: a session stops at
-  its cap within cents, and the cap, not the row, is what stopped it. Caps are floor-first
-  (`SESSION_FLOOR` $0.03, P-8e): no cap above is near the floor (the smallest is 0.0842).
+  its cap within cents, and the cap, not the row, is what stopped it. Caps are floored
+  (`SESSION_FLOOR` $0.03, P-8e; floor-first waits for B's batch 5): no cap above is near the
+  floor (the smallest is 0.0842).
 
 ## 6. What the report gives
 
@@ -599,7 +607,7 @@ At the high end (load 2.22, $0.15 a row, $0.07 a turn):
   run's cap. Any paid check of it outside CP12 is paid from 1.7.0's $15 and re-walks part 5 before
   CP12 starts. **Done:** ebfc508 on `wip/b-1.7.0-shapes`; its two owner turns are counted in part 5.
 - **Q-9, the whole Part T run: CP12 or CP13** (new, 2026-12-05, on the re-cost): with Q-7a, the F-7
-  probe and floor-first caps counted, the whole flow fits at no line of part 5, and Part T to N3 no
+  probe and floored caps counted, the whole flow fits at no line of part 5, and Part T to N3 no
   longer fits after the P run. Recommended: all of Part T goes to CP13 under Q-6 as ruled, team
   mode stays EXPERIMENTAL in 1.7.0, and CP13 plans $2.60 to $2.95 of cap for the whole flow. The
   other way is a money answer from the owner, not the PE's to give: about $0.28 to $0.74 over $15
@@ -654,7 +662,7 @@ list and the v1.6.0 floors are filled in at the freeze. Amended 2026-12-05 with 
 from CP11 (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team table and walk, part 7's drop order,
 Q-5 to Q-8, all four answered YES by the PE on 2026-12-05); no spend: every count and cap here was
 read offline (`teamrun.py plan`, no `--yes-spend`, on a scratch `git archive` of 7bd11e0). P-8a and
-P-8b are missing at 7bd11e0. Re-costed 2026-12-05 (C-N1, C-N2; Q-7a, the F-7 probe, floor-first
+P-8b are missing at 7bd11e0. Re-costed 2026-12-05 (C-N1, C-N2; Q-7a, the F-7 probe, floored
 caps, R5 from the candidate, CP11's L3 lesson), read offline at `wip/b-1.7.0-shapes` 0525eec
 (`teamrun.py plan` and `flow_turns` on a scratch `git archive`, no `--yes-spend`): Part T moves to
 CP13 at every line (Q-9).
