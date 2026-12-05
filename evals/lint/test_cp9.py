@@ -381,7 +381,7 @@ class BudgetTest(unittest.TestCase):
         self.assertRegex(ref, r"^v\d+\.\d+\.\d+$")
         if ref == "v1.5.0":
             # the floor's bytes + the card-less extra are CP10's L1 medians (CP11-plan 3.1's line)
-            self.assertEqual({c: floors[c] + run.CARDLESS_EXTRA for c in self.CASES},
+            self.assertEqual({c: floors[c] + run.CARDLESS_EXTRA[ref] for c in self.CASES},
                              {"slice": 39742, "fix": 40525, "redesign": 39183, "plan": 36905,
                               "investigate": 42580})
 
@@ -403,9 +403,9 @@ class BudgetTest(unittest.TestCase):
 
     def test_card_less_warn_only(self):
         _, floors, ref = run.r5_tables(self.DOC)
-        fix = floors["fix"] + run.CARDLESS_EXTRA
+        fix = floors["fix"] + run.CARDLESS_EXTRA[ref]
         gates, warns = run.budget_checks("empty", {"fix": int(fix * 1.05) + 1,
-                                                   "slice": floors["slice"] + run.CARDLESS_EXTRA}, self.CAND)
+                                                   "slice": floors["slice"] + run.CARDLESS_EXTRA[ref]}, self.CAND)
         self.assertEqual(gates, [])
         self.assertEqual(len(warns), 1)
         self.assertIn(f"over {ref}'s card-less median {fix:,}", warns[0])
@@ -451,13 +451,32 @@ class BudgetTest(unittest.TestCase):
                 self.assertEqual(lines(int((f - 2000) * 1.05), cand)[1], 0)
                 self.assertEqual(lines(int((f - 2000) * 1.05) + 1, cand)[1], 1)
                 # card-less (WARN only): the floor's command bytes plus the card-less extra
-                line = int((f - 2000 + run.CARDLESS_EXTRA) * 1.05)
+                line = int((f - 2000 + run.CARDLESS_EXTRA[doc.FLOOR_BASE_REF]) * 1.05)
                 self.assertEqual(run.budget_checks("empty", {"fix": line}, cand), ([], []))
                 self.assertEqual(len(run.budget_checks("empty", {"fix": line + 1}, cand)[1]), 1)
             # Q1: and the working tree's doctor does not: the same median, two candidates
             self.assertTrue(lines(b - 999)[0])
             self.assertFalse(lines(b - 999, cand)[0])
 
+
+    def test_q2_the_card_less_extra_is_keyed_to_the_floor_tag(self):
+        # Q2 (1.7.0): 5,997 B was measured at v1.5.0; a re-pinned floor tag with no measured extra
+        # skips the card-less WARN and says so, instead of adding v1.5.0's extra to it
+        ref = run.r5_tables(self.DOC)[2]
+        self.assertIn(ref, run.CARDLESS_EXTRA)
+        src = self.DOC.read_text(encoding="utf-8")
+        old = f'FLOOR_BASE_REF = "{ref}"'
+        self.assertEqual(src.count(old), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "tools").mkdir()
+            (Path(tmp) / "tools" / "doctor.py").write_text(src.replace(old, 'FLOOR_BASE_REF = "v9.9.9"'),
+                                                           encoding="utf-8")
+            self.assertEqual(run.budget_checks("empty", {"fix": 10 ** 6}, Path(tmp)),
+                             ([], ["card-less WARN skipped: re-measure CARDLESS_EXTRA for v9.9.9"]))
+            gates, warns = run.budget_checks("card", {"fix": 10 ** 6}, Path(tmp))   # card-fresh: as before
+            self.assertFalse(gates[0][1])
+            self.assertEqual(len(warns), 1)
+            self.assertIn("over v9.9.9's card-fresh floor", warns[0])
 
 class SmokeTest(unittest.TestCase):
     """P-5: offline, no model. On this tree (card-by-tool merged) both fixtures pass."""
