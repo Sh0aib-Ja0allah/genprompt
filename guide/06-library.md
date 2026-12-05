@@ -194,18 +194,27 @@ row reads `Send to     skipped (--dry-run)`.
      lock, ask `Send to <name> [ref]? (yes/no)` and wait.
    - Project differs or is unknown: ask
      `Send the <repo key> prompt to <name>, whose project is <key | unknown>? (yes/no)` and wait.
-   - Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway, before composing, with
+   - Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway with
      `Send to <name> [ref]? (yes/no)` (or the mismatch question). They skip confirming facts,
      never an outward action.
+   - Every time you ask: first finish Step 6 on this turn, archived with `"sent": "copy"` (5) and
+     printed, and only then ask. The answer comes on a plain turn that holds none of the command's
+     grants (JC-1, 1.8.0).
    - Only an explicit `yes` sends. No answer, `no` or anything else: no send. The prompt is
      printed for copy/paste as always. A text equal to an earlier archived one still gets its
      own new file (5; §10.6 exit 3) and is printed in full.
 5. **Archive.** `sent` means "handed to SendMessage". The parts file gets `"sent": "<name>"` (the
-   bare session name, no `[ref]`) after a yes, or `"sent": "copy"` otherwise; without `--send`, no
-   `sent` field. `flags` records `--send` without the name.
-6. **Send**, after archive.py has written the file and Step 6 has printed. Read the archived file
-   and send its fenced prompt **verbatim**, never re-typed (a re-typed copy drops fences). One
-   SendMessage to the exact name, with `[ref]` only if names collide; the message is exactly:
+   bare session name, no `[ref]`) when the accept command was the yes, or `"sent": "copy"`
+   otherwise; without `--send`, no `sent` field. `flags` records `--send` without the name. Before
+   a question, also give `send_request` (the nonce in the hook's `genprompt send request:` line),
+   `send_to` (the bare name) and `send_from` (this session's name): archive.py stages the send,
+   and after a `yes` and the send, the hook rewrites `sent=copy` to the name itself.
+6. **Send**, after archive.py has written the file and Step 6 has printed. On a plain `yes`, the
+   hook attaches the message under `genprompt send:`: send exactly that text, and make no other
+   call. With no text attached (the hooks off, or archive.py printed `not staged`), Read the
+   archived file and send its fenced prompt **verbatim**, never re-typed (a re-typed copy drops
+   fences). One SendMessage to the exact name, with `[ref]` only if names collide; the message is
+   exactly:
    ````text
    genprompt prompt <archive file name> for <repo key> (paste-equivalent)
    First run `git rev-parse --show-toplevel`. If it is not <abs repo path> (same directory; slash
@@ -223,9 +232,11 @@ row reads `Send to     skipped (--dry-run)`.
 8. **Report the result** in one line: `Sent to <name> [ref]: in its inbox. A session in another
    permission mode holds it for its user's approval, so the worker may not have started.` Relay a
    `[Cross-session delivery notice]` as it comes; never resend on your own. If the send didn't
-   happen or was turned away, set `"sent": "copy"` in the parts file and re-run archive.py with
-   `--replace`: the harness refused the call, the user denied its permission prompt, or a notice
-   says it was refused or expired. The printed prompt is the fallback. The result line is this
+   happen or was turned away, `sent` must say `copy`: a staged send already does (the hook marks
+   the name only after SendMessage ran). Otherwise set `"sent": "copy"` in the parts file and re-run
+   archive.py with `--replace`: the harness refused the call, the user denied its permission
+   prompt, or a notice says it was refused or expired. That re-run, on a later plain turn, may ask
+   permission. The printed prompt is the fallback. The result line is this
    chat's record of the target's name and `[ref]` for item 10.
 9. A headless generator (`claude -p`) exits after its turn and can't receive the report: paste it
    into `/genprompt:next` instead.

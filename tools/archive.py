@@ -738,6 +738,91 @@ def write_card(p: dict, dry: bool) -> int:
     return EXIT_OK
 
 
+# JC-1 (1.8.0): a plain `yes` to `Send to …? (yes/no)` holds no grant, so the command turn that
+# asks archives first (sent=copy) and stages the session's record, which the UserPromptSubmit hook
+# created on the `--send` request (hooks/gp_hook.py); the hook then attaches the exact message to
+# the yes and, after a real SendMessage, mark_sent rewrites sent=copy (docs/design-JC-1-send-turn.md).
+SEND_TTL_S = 2 * 3600
+
+
+def send_dir(home: Path) -> Path:
+    return home / "tmp" / "send"
+
+
+def write_json_atomic(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(data))
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def read_send(home: Path, sid: str) -> dict | None:
+    """This session's send record, or None. A stale or unreadable one is deleted when read."""
+    path = send_dir(home) / f"{sid}.json"
+    try:
+        rec = json.loads(path.read_text(encoding="utf-8"))
+        fresh = time.time() - float(rec["at"]) <= SEND_TTL_S
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError, KeyError):
+        rec, fresh = None, False
+    if not fresh or not isinstance(rec, dict) or rec.get("session_id") != sid:
+        path.unlink(missing_ok=True)
+        return None
+    return rec
+
+
+def stage_send(home: Path, p: dict, file: str) -> str:
+    """The archive's line for a `send_request` in the parts: the session record with this nonce
+    gets the archived file and the names (sent=copy), or is dropped (a yes on the accept command
+    already set sent=<name>, and the generator sends on that turn itself)."""
+    nonce, name = str(p.get("send_request")), str(p.get("send_to") or "")
+    for path in sorted(send_dir(home).glob("*.json")):
+        try:
+            rec = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue                                  # not this request's record
+        if not isinstance(rec, dict) or rec.get("nonce") != nonce:
+            continue
+        if p.get("sent") != doctor.SENT_COPY:
+            path.unlink(missing_ok=True)
+            return f"SEND      record dropped: sent={p.get('sent')} was set on the accept command"
+        if rec.get("file") or not doctor.SENT_NAME_RE.match(name) \
+                or not doctor.SENT_NAME_RE.match(str(p.get("send_from") or "")) \
+                or time.time() - float(rec.get("at", 0)) > SEND_TTL_S:
+            break
+        rec.update(file=file, key=p["key"], repo_path=p.get("path") or "", send_to=name,
+                   send_from=p["send_from"], staged_at=time.time())
+        write_json_atomic(path, rec)
+        return f"SEND      staged for {name}: on a plain `yes` the hook attaches the message"
+    return ("WARN  send     not staged (no fresh, unstaged hook record for this send_request, or "
+            "send_to/send_from is not a bare session name): on a yes, Read the archived file and send it")
+
+
+def mark_sent(home: Path, key: str, file: str, name: str) -> bool:
+    """sent=copy -> sent=<name> in an archived file's line-1 header, after a real send; nothing
+    else in the file changes. False when the file, its header or a name does not fit."""
+    if not KEY_RE.match(key) or "/" in file or "\\" in file or not doctor.SENT_NAME_RE.match(name):
+        return False
+    path = home / "generated-prompts" / key / file
+    try:
+        first, sep, rest = path.read_text(encoding="utf-8").partition("\n")
+    except OSError:
+        return False
+    new, n = re.subn(r"(?<= \| )sent=copy(?= \| | -->)", lambda _m: f"sent={name}", first)
+    if n != 1 or not first.startswith("<!-- genprompt v3: "):
+        return False
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(new + sep + rest, encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+    return True
+
+
 def main(argv: list[str]) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure):
@@ -928,6 +1013,8 @@ def main(argv: list[str]) -> int:
         return EXIT_ERRORS
     say(f"ARCHIVED  {where}" + (f"  ({warns} warning(s))" if warns else ""))
     say(f"ROW       {shard.name} ({how}): {row}")
+    if target is not None and p.get("send_request"):
+        say(stage_send(doctor.genprompt_home(), p, target.name))
     say_tool_rows(verdicts, notes)
     src = Path(rest[0]) if rest and rest[0] != "-" else None
     pruned = prune_tmp(doctor.genprompt_home(), src)

@@ -1251,6 +1251,78 @@ class CardByTool(unittest.TestCase):
         self.assertFalse(self.card.exists())
 
 
+class SendStaging(unittest.TestCase):
+    """JC-1 (1.8.0): the command turn that asks `Send to …? (yes/no)` archives with sent=copy and a
+    send_request; archive.py stages the hook's record for it, and mark_sent later rewrites only the
+    `sent=` field after a real send (docs/design-JC-1-send-turn.md)."""
+
+    TO, FROM = "genprompt : Worker B", "genprompt : Generator"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name) / "gp-home"
+        self.src = Path(self._tmp.name) / "parts.json"
+        self.file = self.home / "generated-prompts" / "lint-demo" / "2026-10-07-slice-s02-lint-pass.md"
+        self.rec = self.home / "tmp" / "send" / "s-x.json"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def hook_record(self, nonce: str = "abc123def456", age_s: float = 0) -> None:
+        self.rec.parent.mkdir(parents=True, exist_ok=True)
+        self.rec.write_text(json.dumps({"v": 1, "session_id": "s-x", "nonce": nonce,
+                                        "at": time.time() - age_s}), encoding="utf-8")
+
+    def run_archive(self, **over) -> tuple[int, str]:
+        p = parts(flags="--go --send", sent="copy", send_request="abc123def456", send_to=self.TO,
+                  send_from=self.FROM)
+        p.update(over)
+        self.src.write_text(json.dumps(p), encoding="utf-8")
+        return run_tool(ARCHIVE_PY, str(self.src), home=self.home)
+
+    def test_a_send_request_stages_the_hooks_record(self):
+        self.hook_record()
+        code, out = self.run_archive()
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"SEND      staged for {self.TO}", out)
+        rec = json.loads(self.rec.read_text(encoding="utf-8"))
+        self.assertEqual((rec["file"], rec["key"], rec["repo_path"], rec["send_to"], rec["send_from"]),
+                         (self.file.name, "lint-demo", "/srv/repos/lint-demo", self.TO, self.FROM))
+        self.assertIn(" | sent=copy -->", self.file.read_text(encoding="utf-8").splitlines()[0])
+
+    def test_no_fresh_record_warns_and_still_archives(self):
+        for n, setup in enumerate((lambda: None, lambda: self.hook_record(nonce="other0000000"),
+                                   lambda: self.hook_record(age_s=3 * 3600))):
+            with self.subTest(n=n):
+                setup()
+                code, out = self.run_archive(slug=f"s0{n}-send")
+                self.assertEqual(code, 0, out)
+                self.assertIn("ARCHIVED  ", out)
+                self.assertIn("WARN  send     not staged", out)
+                self.rec.unlink(missing_ok=True)
+
+    def test_a_yes_on_the_accept_command_drops_the_record(self):
+        self.hook_record()
+        code, out = self.run_archive(sent=self.TO)
+        self.assertEqual(code, 0, out)
+        self.assertIn("SEND      record dropped", out)
+        self.assertFalse(self.rec.exists())
+
+    def test_mark_sent_rewrites_only_the_sent_field(self):
+        self.hook_record()
+        self.run_archive()
+        before = self.file.read_text(encoding="utf-8")
+        arc = _load_archive()
+        self.assertFalse(arc.mark_sent(self.home, "lint-demo", self.file.name, "bad [ref]"))
+        self.assertFalse(arc.mark_sent(self.home, "lint-demo", "../x.md", self.TO))
+        self.assertTrue(arc.mark_sent(self.home, "lint-demo", self.file.name, self.TO))
+        after = self.file.read_text(encoding="utf-8")
+        self.assertEqual(after, before.replace(" | sent=copy -->", f" | sent={self.TO} -->", 1))
+        self.assertFalse(arc.mark_sent(self.home, "lint-demo", self.file.name, self.TO), "once only")
+        code, dout = run_tool(DOCTOR, "--archive", home=self.home)
+        self.assertNotIn("sent=", "\n".join(error_lines(dout)), dout)
+
+
 class WhereLines(unittest.TestCase):
     """HC-p (1.7.0): the hook's preload and `--where` print the same five rows from one function,
     `where_lines(cwd)`, so a preloaded run reads exactly what its fallback call would print."""

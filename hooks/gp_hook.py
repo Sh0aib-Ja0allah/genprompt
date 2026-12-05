@@ -28,6 +28,7 @@ import shlex
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -117,10 +118,8 @@ def repo_target(here: Path, value: str, card_key) -> tuple[Path, str | None]:
     return here, card_key(value)
 
 
-def where_context(prompt: str, cwd: object) -> str | None:
-    """Step 0's --where rows for a typed `/<this plugin>:<cmd>` whose command file holds
-    HOOK_SENTENCE, under a header naming that command; None otherwise. archive.where_lines runs
-    in a daemon thread: past WHERE_WAIT_S nothing is attached and Step 0 runs --where itself."""
+def typed_where_cmd(prompt: str) -> str | None:
+    """The command of a typed `/<this plugin>:<cmd>` whose command file holds HOOK_SENTENCE."""
     m = TYPED_CMD.match(prompt.strip())
     if not m or m[1] != plugin_name():
         return None
@@ -128,6 +127,16 @@ def where_context(prompt: str, cwd: object) -> str | None:
         if HOOK_SENTENCE not in (ROOT / "commands" / f"{m[2]}.md").read_text(encoding="utf-8"):
             return None
     except OSError:
+        return None
+    return m[2]
+
+
+def where_context(prompt: str, cwd: object) -> str | None:
+    """Step 0's --where rows for a typed where-command (typed_where_cmd), under a header naming
+    that command; None otherwise. archive.where_lines runs in a daemon thread: past WHERE_WAIT_S
+    nothing is attached and Step 0 runs --where itself."""
+    cmd = typed_where_cmd(prompt)
+    if cmd is None:
         return None
     rows: list[list[str]] = []
 
@@ -159,7 +168,7 @@ def where_context(prompt: str, cwd: object) -> str | None:
     t.join(WHERE_WAIT_S)
     if not rows:
         return None
-    return (f"genprompt Step 0 --where rows for THIS prompt (/{m[1]}:{m[2]}), from the plugin's hook:\n"
+    return (f"genprompt Step 0 --where rows for THIS prompt (/{plugin_name()}:{cmd}), from the plugin's hook:\n"
             + "\n".join(rows[0]))
 
 
@@ -277,7 +286,9 @@ class Hook:
         prompt = str(self.data.get("prompt", ""))
         if prompt.lstrip().startswith("<"):           # a turn nobody typed: never act on it
             return 0
+        send = self.send_turn(prompt)
         where = where_context(prompt, self.data.get("cwd"))
+        where = "\n\n".join(x for x in (send, where) if x) or None
         hso = {"additionalContext": where} if where else {}
         if team_cmd().match(prompt.strip()):
             if not DRY_RUN.search(prompt):            # a dry run registers and renames nothing
@@ -291,6 +302,71 @@ class Hook:
                 hso["sessionTitle"] = title
         if hso:
             out({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", **hso}})
+        return 0
+
+    # --- JC-1 (1.8.0): the plain `yes` to `Send to …? (yes/no)` -------------------------------
+    def send_turn(self, prompt: str) -> str | None:
+        """The send record's turn (docs/design-JC-1-send-turn.md, J-1 to J-3). A typed where-command
+        with `--send` in its flag run starts a record and gets its nonce; an unstaged record lives
+        through plain turns and its nonce comes back on each typed where-command. A staged record
+        (archive.py stage_send) is used up by the next typed turn: an exact `yes` gets the message
+        to send, anything else a not-yes line. After a yes the record waits for post_tool_use."""
+        path = self.home / "tmp" / "send" / f"{self.sid}.json"     # archive.send_dir
+        if not path.exists() and "--send" not in prompt:
+            return None
+        arc = load("genprompt_archive_for_send", ROOT / "tools" / "archive.py")
+        rec = arc.read_send(self.home, self.sid)
+        said: list[str] = []
+        if rec is not None and (rec.get("file") or rec.get("yes_at")):
+            if not rec.get("yes_at"):
+                text = self.send_text(rec) if prompt.strip().casefold() == "yes" else None
+                if text is not None:
+                    arc.write_json_atomic(path, {**rec, "yes_at": time.time(), "text": text})
+                    return (f"genprompt send: the owner said yes to `Send to {rec['send_to']}?`. Make one "
+                            f'SendMessage to "{rec["send_to"]}" with exactly the text below, then print '
+                            f"guide/06-library.md §10.8 item 8's result line:\n{text}")
+                said.append(f"genprompt send: the answer to `Send to {rec.get('send_to')}?` was not yes, "
+                            "so nothing is sent; the archived prompt stays copy/paste (sent=copy).")
+            path.unlink(missing_ok=True)
+            rec = None
+        if typed_where_cmd(prompt) is not None:
+            if "--send" in request_flags(prompt)[1]:
+                rec = {"v": 1, "session_id": self.sid, "nonce": secrets.token_hex(6), "at": time.time()}
+                arc.write_json_atomic(path, rec)
+            if rec is not None:
+                said.append(f"genprompt send request: {rec['nonce']} (the parts file's `send_request`, "
+                            "with `send_to` and `send_from`, when it asks Send to …? after archiving)")
+        return "\n".join(said) or None
+
+    def send_text(self, rec: dict) -> str | None:
+        """§10.8 item 6's message for a staged record: team.carrier() plus the archived block."""
+        key, file = str(rec.get("key", "")), str(rec.get("file", ""))
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", key) or "/" in file or "\\" in file:
+            return None
+        try:
+            block = self.team.fenced_block((self.home / "generated-prompts" / key / file).read_text(encoding="utf-8"))
+        except OSError:
+            return None
+        if block is None:
+            return None
+        return self.team.carrier(file, key, str(rec.get("repo_path", "")), str(rec.get("send_from", ""))) + block
+
+    def post_tool_use(self) -> int:
+        """PostToolUse[SendMessage]: after the yes's send really ran, sent=copy becomes the name.
+        A denied or failed send fires no PostToolUse, so the archive keeps sent=copy (item 8)."""
+        if self.data.get("tool_name") != "SendMessage":
+            return 0
+        if not (self.home / "tmp" / "send" / f"{self.sid}.json").exists():
+            return 0
+        arc = load("genprompt_archive_for_send", ROOT / "tools" / "archive.py")
+        rec = arc.read_send(self.home, self.sid)
+        if not rec or not rec.get("yes_at"):
+            return 0
+        ti = self.data.get("tool_input") or {}
+        to, msg, name = str(ti.get("to", "")), str(ti.get("message", "")), str(rec.get("send_to", ""))
+        if (to == name or to.startswith(name + " [")) and msg.rstrip("\n") == str(rec.get("text", "")).rstrip("\n") \
+                and arc.mark_sent(self.home, str(rec.get("key", "")), str(rec.get("file", "")), name):
+            (arc.send_dir(self.home) / f"{self.sid}.json").unlink(missing_ok=True)
         return 0
 
     def register(self, prompt: str, where: str | None = None) -> int:
@@ -439,7 +515,7 @@ def main(argv: list[str]) -> int:
         return 0
     hook = Hook(team, home, data)
     return {"UserPromptSubmit": hook.user_prompt, "PreToolUse": hook.pre_tool_use,
-            "SessionStart": hook.session_start}.get(ev, lambda: 0)()
+            "PostToolUse": hook.post_tool_use, "SessionStart": hook.session_start}.get(ev, lambda: 0)()
 
 
 if __name__ == "__main__":
