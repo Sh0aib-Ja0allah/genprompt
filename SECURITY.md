@@ -4,7 +4,7 @@ genprompt is designed to be **read-only on your repos**. Its commands pre-approv
 read-only git and listing commands, its own launcher (`tools/genprompt-archive`, granted by its full
 path under the plugin root), and writes under `~/.genprompt/`. It sends no data off your machine.
 
-- Team mode (EXPERIMENTAL, `/genprompt:prompt-engineer`) is the part you opt into. It messages
+- Team mode (`/genprompt:prompt-engineer`) is the part you opt into. It messages
   other Claude Code sessions, and only sessions on the roster you confirmed with one yes; at the
   roll call it takes only this machine's sessions. A plugin hook, the send guard, enforces that
   yes. It refuses any message that is not an archived prompt, any session not on the roster under
