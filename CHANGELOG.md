@@ -10,11 +10,25 @@ Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off
 line and its parts' flags still writes the card; 1.7.0's flag vocabulary check catches a
 misspelled flag, not a missing one.
 
+Known issue: Every command's first step runs `tools/genprompt-archive --where` through Claude Code
+before the model starts. Where Bash is denied (a deny rule or managed policy) or unavailable, Claude
+Code stops the command with 'Shell command permission check failed … Permission to use Bash has been
+denied', and nothing runs; 1.5.0 ran read-only there. Allow `Bash(sh
+"<plugin>/tools/genprompt-archive":*)`, or install Git for Windows.
+
+Known issue: In default permission mode, replying "go" to a printed lock can ask you to approve the
+launcher's dry-run call; approve it, or rerun the command.
+
 Testing: {FINAL AFTER CP11: the CP11 result on the release commit, its cost and its quality and
 load lines, as in 1.5.0's Testing paragraph.} Hand-run checks: check 1 (the installed plugin,
 before and after an update to 1.6.0) passed; checks 2 and 5 passed as automated approximations;
 check 4 was not run; the hand run cost $0.3012.
 
+- 2026-12-05 · CHANGELOG.md, README.md · Release prep, option A (the owner's M9-A): two known
+  issues are added, Step 0 stopping where Bash is denied (HC-p, the Reviewer) and a dry-run
+  approval after "go" in default mode (H7-F1); README's Install says the same. U-FIX, a README
+  install command listed as a gate, is fixed in this release (its three lines in this section).
+  No rule or tool file changes.
 - 2026-12-05 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.6.0 (BU6-28), rehearsed on
   the candidate b5136d8. No rule or tool file differs from the candidate. The date is set on
   release day.
