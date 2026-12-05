@@ -188,9 +188,10 @@ row reads `Send to     skipped (--dry-run)`.
    Send to     <name> [ref] · <mode> · <idle|busy> · ⚠ project <key | unknown>, not <repo key>
    ```
 4. **The yes.**
-   - Project matches and the user replies `go` to a lock that shows the `Send to` row: that is the
-     yes for this one send. A correction is not a yes: after any corrected lock, ask
-     `Send to <name> [ref]? (yes/no)` and wait.
+   - Project matches and the user sends the lock's accept command (PROTOCOL Step 3; its `--go`
+     is not the `--go` below) to a lock that shows the `Send to` row: that is the yes for this
+     one send. A correction is not a yes: after the accept command for a corrected
+     lock, ask `Send to <name> [ref]? (yes/no)` and wait.
    - Project differs or is unknown: ask
      `Send the <repo key> prompt to <name>, whose project is <key | unknown>? (yes/no)` and wait.
    - Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway, before composing, with

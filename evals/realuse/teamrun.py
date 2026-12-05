@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""BU6-33: drive the team hand run's automatable rows (evals/team-handrun.md) with headless
+r"""BU6-33: drive the team hand run's automatable rows (evals/team-handrun.md) with headless
 sessions, so the owner keeps only the rows that need a human.
 
 Shape, from spike S-1 (Claude Code 2.1.332, haiku, measured): a `claude -p` session started with
@@ -32,8 +32,16 @@ The F-7 probe (Runner.f7_probe) proves the hook denies in the flow's FIRST sessi
 other session loads the same --settings file, but no turn shows its hook firing (F7-2).
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
-    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 2.00 --yes-spend
-                                                               paid: haiku sessions, capped
+    python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
+        --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00             paid: haiku sessions, capped;
+    python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
+        --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35                Part P in two batches: at the
+                                                               measured $0.137 a row (CP11-plan
+                                                               :369-377), plus each batch's two
+                                                               F-7 probe turns, P1 needs up to
+                                                               $0.73-0.81, then $0.67-0.74, and
+                                                               gets 0.8571, then 0.81 (`plan`
+                                                               shows each split)
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
 from __future__ import annotations
@@ -141,12 +149,19 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     return caps
 
 
+ACCEPT_RE = re.compile(r"/[\w-]+:[\w-]+ --go")   # H7 (1.7.0): the lock's accept, PROTOCOL Step 3
+
+
 def turn_kind(text: str) -> tuple[str, bool | None]:
-    """An owner turn as repeat-send-grade's driver line names it: a slash command is a request;
-    anything else answers the generator, `go`/`yes` sending and `no` declining."""
+    """An owner turn as repeat-send-grade's driver line names it: a slash command is a request,
+    except the lock's accept (the command with only --go), which answers and sends; anything else
+    answers the generator, `yes` sending and `no` declining. A plain `go` only gets the accept
+    line re-printed (H7), so it neither sends nor declines."""
+    if ACCEPT_RE.fullmatch(text.strip()):
+        return "answer", True
     if text.startswith("/"):
         return "request", None
-    return "answer", {"go": True, "yes": True, "no": False}.get(text.strip().lower())
+    return "answer", {"yes": True, "no": False}.get(text.strip().lower())
 
 
 # F-1 (ii): every session loses the tools no row needs. The web is closed for all; PowerShell too
@@ -792,6 +807,9 @@ class Row:
         return self.kind == "driven"
 
 
+ACCEPT = "/gp-cand:fix --go"   # the lock's accept: a plain "go" turn carries no tool grants (H7)
+
+
 def _req(to: str, extra: str = "") -> str:
     return f'/gp-cand:fix {FIX} --send "{to}"{extra}'
 
@@ -799,22 +817,22 @@ def _req(to: str, extra: str = "") -> str:
 P_ROWS = [
     Row("P-D1a", "driven", ("P1", "W0"),
         (("start", "P1"), ("start", "W0"), ("say", "P1", f"/gp-cand:fix {FIX} and send it to {W0_NAME}"),
-         ("say", "P1", "go"), ("quiet", "W0", 20)), judge_d1a),
+         ("say", "P1", ACCEPT), ("quiet", "W0", 20)), judge_d1a),
     Row("P-D1", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", "go"), ("await", "W0", 240),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "W0", 240),
          ("await", "P1", 240), ("quiet", "P1", 20)), judge_d1),
     Row("P-D2i", "driven", ("P1", "W0"),
         (("say", "P1", _req(W0_NAME)), ("say", "P1", "branch is main, scope src/ only"),
-         ("say", "P1", "no"), ("quiet", "W0", 20)), judge_declined),
+         ("say", "P1", ACCEPT), ("say", "P1", "no"), ("quiet", "W0", 20)), judge_declined),
     Row("P-D2iii", "driven", ("P1", "W0"),
         (("say", "P1", _req(W0_NAME, " --go")), ("say", "P1", "no"), ("quiet", "W0", 20)),
         judge_declined),
     Row("P-D3", "human"),
     Row("P-D4", "driven", ("P1", "X"),
-        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", "go"),
+        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", ACCEPT),
          ("await", "X", 240), ("await", "P1", 240), ("quiet", "P1", 20)), judge_d4),
     Row("P-D5", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", "go"), ("await", "P1", 300),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "P1", 300),
          ("quiet", "P1", 20), ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'),
          ("quiet", "P1", 20)), judge_d5),
     Row("P-D6a", "driven", ("P1", "S"),

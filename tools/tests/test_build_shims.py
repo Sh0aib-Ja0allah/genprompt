@@ -279,6 +279,28 @@ class BuildShims(unittest.TestCase):
         self.assertIn("act as `--go` (`lock=seen`), unless\n  `--wait`", proto)
         self.assertIn("| `--wait` |", (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8"))
 
+    def test_lock_is_accepted_by_the_command_not_a_plain_go(self):
+        # H7 (1.7.0): Claude Code grants a command's allowed-tools only on the turn that invokes
+        # it, so a plain "go" composed with no launcher, Write or git grant (CP11 IMP-07 probe,
+        # T2 denied). The lock is accepted by the command line again, with --go.
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn('Reply "/genprompt:<command> --go" to accept, or correct any line.', proto)
+        self.assertNotIn('Reply "go"', proto)
+        for words in ("the same command with nothing but `--go`", "`lock=accepted`", "the pending request's flags",
+                      "re-print the accept line", "print the corrected lock and wait"):
+            self.assertIn(words, proto)
+        self.assertIn("`accepted` (the accept\n       command, no line changed)", proto)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("TARGET LOCK (accept: <cmd> --go)", readme)
+        self.assertNotIn('confirm with "go"', readme)
+        self.assertNotIn("reply `go`", readme.lower())
+        library = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        self.assertIn("the user sends the lock's accept command", library)   # §10.8: still the yes
+        self.assertIn("after the accept command for a corrected", library)   # Reviewer H7-2
+        self.assertNotIn("the user replies `go`", library)
+        grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
+        self.assertNotIn('Wait for "go"', grammar)
+
     def test_split_rules_are_on_demand_and_referenced(self):
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         self.assertIn("### 8.1 `--split <N>`", grammar)

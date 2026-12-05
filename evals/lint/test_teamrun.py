@@ -998,10 +998,66 @@ class RunnerWithFake(unittest.TestCase):
 
     def test_say_kinds(self):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --send y"), ("request", None))
-        self.assertEqual(teamrun.turn_kind("go"), ("answer", True))
+        # H7 (1.7.0): the lock's accept is the command again with --go; a plain go only gets
+        # the accept line re-printed, so it neither sends nor declines.
+        self.assertEqual(teamrun.turn_kind("/gp-cand:fix --go"), ("answer", True))
+        self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --go"), ("request", None))
+        self.assertEqual(teamrun.turn_kind("go"), ("answer", None))
         self.assertEqual(teamrun.turn_kind("yes"), ("answer", True))
         self.assertEqual(teamrun.turn_kind("no"), ("answer", False))
         self.assertEqual(teamrun.turn_kind("branch is main, scope src/ only"), ("answer", None))
+        p1_says = [s[2] for r in teamrun.P_ROWS for s in r.steps if s[:2] == ("say", "P1")]
+        self.assertNotIn("go", p1_says)
+        self.assertIn(teamrun.ACCEPT, p1_says)
+
+    def test_part_p_runs_in_two_batches(self):
+        # Reviewer B2 (1.7.0): at the measured $0.137 a P1 row one --rows P run outgrows P1's cap,
+        # so Part P runs as two batches. Together they are Part P's driven rows, each once, and a
+        # row's needs sit in its own batch (P-D6b stands on P-D5). Each cap leaves P1 above its
+        # batch's high-end need, F-7 probe turns included (session_caps weights each batch's own
+        # sessions), and the hand-run doc quotes `plan`'s line for each, so a weight or cap change
+        # shows here.
+        cmds = ["--rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00",
+                "--rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35"]
+        high_need = (0.81, 0.74)
+        handrun = HANDRUN.read_text(encoding="utf-8")
+        # Reviewer N-a: the docstring's `\` continuations survive only in a raw docstring
+        self.assertEqual(teamrun.__doc__.count("--yes-spend \\\n        --rows P-D"), 2)
+        # Reviewer N-b: each paid run makes its own F-7 probe, so two batches cost two more turns
+        self.assertNotIn("real spend is unchanged", handrun)
+        self.assertIn("second batch adds two P1 turns", handrun)
+        for text in (teamrun.__doc__, handrun):
+            for cmd in cmds:
+                self.assertIn(cmd, text)
+            self.assertNotIn("--rows P --cap", text)
+        batches = [c.split()[1].split(",") for c in cmds]
+        p1 = []
+        for c, b in zip(cmds, batches):
+            cap = float(c.split()[-1])
+            self.assertIn(teamrun.flow_line(teamrun.flow_of(",".join(b)), cap), handrun)
+            p1.append(teamrun.session_caps(cap, teamrun.flow_sessions(teamrun.flow_of(",".join(b))))["P1"])
+        for cap, need in zip(p1, high_need):
+            self.assertGreater(cap, need)
+        driven = [r.id for r in teamrun.P_ROWS if r.driven]
+        self.assertEqual(sorted(sum(batches, [])), sorted(driven))
+        rows = {r.id: r for r in teamrun.P_ROWS}
+        for b in batches:
+            self.assertEqual([x[1] for x in teamrun.flow_of(",".join(b))], b)
+            for rid in b:
+                self.assertTrue(set(rows[rid].needs) <= set(b), rid)
+
+    def test_a_p_row_correction_is_followed_by_the_accept(self):
+        # Reviewer H7-1: a correction only re-prints the lock (PROTOCOL Step 3), so a row that
+        # answers the next question without the accept command composes and archives nothing.
+        for r in teamrun.P_ROWS:
+            says = [s[2] for s in r.steps if s[:2] == ("say", "P1")]
+            for i, text in enumerate(says):
+                if teamrun.turn_kind(text) == ("answer", None):
+                    with self.subTest(row=r.id, correction=text):
+                        self.assertEqual(says[i + 1:i + 2], [teamrun.ACCEPT])
+        d2i = next(r for r in teamrun.P_ROWS if r.id == "P-D2i")
+        self.assertEqual([s[2] for s in d2i.steps if s[:2] == ("say", "P1")][1:],
+                         ["branch is main, scope src/ only", teamrun.ACCEPT, "no"])
 
 
 class StreamReading(unittest.TestCase):

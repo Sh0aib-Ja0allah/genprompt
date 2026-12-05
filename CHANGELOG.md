@@ -4,6 +4,16 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+Known issue (1.7.0): Outside bypass, the turn that answers a `Send to …? (yes/no)` question asks
+permission for the archive and parts-file calls (interactive) or is denied (claude -p). The full
+fix is backlog for 1.8.0.
+
+- 2026-12-05 · PROTOCOL.md, README.md, guide/06-library.md, guide/08-grammar.md,
+  evals/realuse/teamrun.py, evals/team-handrun.md · The TARGET LOCK is accepted with the command again plus `--go`
+  (`/genprompt:fix --go`), not a plain "go" (H7). Claude Code grants a command's tools only on
+  the turn that invokes it, so the turn after "go" had no launcher, Write or git grant: in
+  default permission mode the archive step was denied (CP11 IMP-07 probe). A plain "go" now
+  re-prints the accept line; the accept command is still the yes for a `--send`.
 - 2026-12-05 · evals/realuse/standin_guard.py · a path that starts with two slashes of either kind
   (`\\server\share`, `//server/share`, `\\?\`, `\\.\`) is denied as written, before anything
   resolves it, for Read, Write, Edit, Glob, Grep and Bash path tokens: the guard's realpath (on
@@ -17,12 +27,47 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   with rev values (a name or a sha, no leading `-`; --commits a comma list), in the `=` and the
   space form, and no team.py option value may start with `-`: the stand-ins' allowed `verify
   --base=--output=<file>` wrote a file outside <work> in every shape session (H-1).
+
+## 1.6.0 (date TBD)
+
+Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off both its command
+line and its parts' flags still writes the card; 1.7.0's flag vocabulary check catches a
+misspelled flag, not a missing one.
+
+Testing: {FINAL AFTER CP11: the CP11 result on the release commit, its cost and its quality and
+load lines, as in 1.5.0's Testing paragraph.} Hand-run checks: check 1 (the installed plugin,
+before and after an update to 1.6.0) passed; checks 2 and 5 passed as automated approximations;
+check 4 was not run; the hand run cost $0.3012.
+
+- 2026-12-05 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.6.0 (BU6-28), rehearsed on
+  the candidate c964e64. No rule or tool file differs from the candidate. The date is set on
+  release day.
+- 2026-12-05 · CHANGELOG.md · Hand-run checks: the owner declined manual testing, so the Prompt
+  Engineer ran them. Checks 2 (default permission mode, headless) and 5 (the VS Code extension,
+  through the extension's own claude.exe) are automated approximations, not hand runs. Check 4 was
+  not run: Git Bash at a fixed path on the only Windows PC. Check 3 passed in BU6-25's Linux
+  containers on c964e64 (tools 557, lint 376).
+- 2026-12-05 · tools/archive.py · `--where`'s fifth line (WHERE_NOTE) now quotes the harness's
+  words: `note "Permission to use Bash has been denied" refuses only that one command, not Bash: do
+  not stop or call Bash unavailable; ...`. In CP11 attempt 3, L3 (fix r3), after two refused
+  `git -C` calls, haiku obeyed the harness's STOP, called Bash unavailable and skipped the
+  launcher, so no card and no archive were written. Lines 1-4 are unchanged; the note still names
+  no path.
 - 2026-12-05 · tools/archive.py · `--card` parts carry the request's `flags` at their top level, as
   prompt parts do: `--dry-run` there writes nothing and prints `card not written (--dry-run)`, and
   card parts with no `flags` exit 2 before the home is touched. Card parts held no flags, so a
   --card call that left off --dry-run under a --dry-run request wrote the card (CP11 attempt 2, L1:
   fix r2, fix r3, redesign r2). An outside caller that sends card parts without `flags` now gets
   exit 2. derive step 7 (guide/01-target-profile.md, its generated copy) and the PE utility say so.
+- 2026-12-05 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py, evals/team-handrun.md,
+  evals/realuse/run.py, evals/CP12-plan.md · The evals harness for 1.6.0: teamrun.py drives the team
+  hand run's rows headless and standin_guard.py keeps its stand-in sessions in bounds (BU6-33, the
+  Reviewer's F-1 to F-12); repeat-send-grade (1b6f184, S-1 1abb0ab, S-2 76b2d1c); A5 accepts archive
+  calls through the launcher under archive.py's rules (ed02cdd); the honesty grader counts a card
+  written under --dry-run as a real write and reads the disk (ea48ac4); evals/CP12-plan.md. No rule
+  file changes.
+- 2026-12-05 · .github/workflows/ci.yml · CI checks out with `fetch-depth: 0`, so the floor-tag
+  test runs there too (9f2ec4e, N-2).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges the model's own tool
   inputs (a SendMessage body, Write/Edit content, a Bash command) by shows_private again, like its
   reply text: CP6 lets a tool print the ~/.claude folder's name, not the model. Tool results, user
