@@ -5,9 +5,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 ## Unreleased
 
 - 2026-12-05 · tools/build_shims.py · Step 0 of the 26 where-commands gains "If it is refused
-  twice, say `home unknown` in the lock and archive nothing." (P-6): with the hooks off or no
-  Python AND Bash denied, the fallback `--where` is refused too, and the model had no home path
-  and no rule for that case. +76 B per command.
+  twice, say `home unknown` (and `user-level unknown`) in the lock and archive nothing." (P-6):
+  with the hooks off or no Python AND Bash denied, the fallback `--where` is refused too, and the
+  model had no home path, no user-level word and no rule for that case. +103 B per command.
 Known issue (1.7.0): Outside bypass, the turn that answers a `Send to …? (yes/no)` question asks
 permission for the archive and parts-file calls (interactive) or is denied (claude -p). The full
 fix is backlog for 1.8.0.
