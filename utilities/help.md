@@ -10,7 +10,7 @@ With no argument, print compactly:
 4. the utilities and modifiers from `guide/08-grammar.md`
 5. the common lifecycles line
 
-Mark `--send <session>` and `:next --from <session>` EXPERIMENTAL,
+Mark `--send <session>`, `:next --from <session>` and `/genprompt:prompt-engineer` EXPERIMENTAL,
 and never recommend them as the default path. Show `:prompt-engineer` once, with the utilities: one
 chat runs the worker chats you open and name, in bypass permission mode only.
 

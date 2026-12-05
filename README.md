@@ -7,7 +7,7 @@ A Claude Code plugin that writes prompts for Claude Code.
 You work with two chats. A **generator** chat runs genprompt: it reads your repo (read-only) and
 writes one grounded, ready-to-paste prompt. A **worker** chat, open on the same repo, does the
 work and ends with a stop-report. Paste that report back into the generator, and it writes the
-next prompt. With [team mode](#team-mode), one generator chat runs
+next prompt. With [team mode](#team-mode-experimental) (EXPERIMENTAL), one generator chat runs
 several worker chats and nobody pastes.
 
 27 of the commands are *archetypes* (A–X, Y, Z and AA): each is a prompt template for one kind of
@@ -104,7 +104,7 @@ Occasional, when the job calls for them:
 | find out why a bug happens | `/genprompt:investigate` |
 | deal with something broken in production now | `/genprompt:hotfix` |
 | plan work before any code | `/genprompt:plan` |
-| run several worker chats from one chat | `/genprompt:prompt-engineer` |
+| run several worker chats from one chat (EXPERIMENTAL) | `/genprompt:prompt-engineer` |
 | not sure | `/genprompt:help <your goal>` (it ends with the `:auto` line to run) |
 
 A typical loop on a new repo: `:onboard` → `:slice` → `:next` → `:review` → `:commit`.
@@ -147,7 +147,7 @@ way.
 | Ship | `:commit` · `:release` · `:feedback` · `:sync` |
 | Continue | `:next` (`--from <session>`: EXPERIMENTAL) · `:resume` |
 | Any | `:auto` (picks the archetype from your request) |
-| Team | `:prompt-engineer` (one chat runs your worker chats) |
+| Team | `:prompt-engineer` (EXPERIMENTAL: one chat runs your worker chats) |
 | Utilities | `:help` · `:history` · `:doctor` · `:profile` · `:learn` |
 
 Each command is `/genprompt:<name>`. The "I want to… → use…" picker is in
@@ -168,7 +168,7 @@ checks are part of the team-mode checklist, `evals/team-handrun.md`.
 ## Where your files go
 
 genprompt never writes into your repos. (In team mode, Claude Code's own scheduler adds a lock file
-and an ignore block in the working folder; see [Team mode](#team-mode).) Everything
+and an ignore block in the working folder; see [Team mode](#team-mode-experimental).) Everything
 genprompt saves goes to one folder in your home directory:
 
 ```text
@@ -206,7 +206,7 @@ It checks whether the suite already covers the rule, shows you the exact text it
 and your rules win over the suite's where they conflict. If the rule would help everyone,
 `:learn` also prints a ready-to-paste issue for this repository.
 
-## Team mode
+## Team mode (EXPERIMENTAL)
 
 Optional: skip this section if you use one chat at a time. Nothing below changes that loop.
 
@@ -397,6 +397,7 @@ genprompt team "<team>": prompts from "<team> : Prompt Engineer" on this machine
 
 It ends when the team stops: remove it then, or keep it for the next team with the same name.
 
+Team mode is EXPERIMENTAL: the command, its files and its flags may change in later versions.
 Plain genprompt (the two-chat loop) is unchanged by team mode.
 
 ## Guarantees
