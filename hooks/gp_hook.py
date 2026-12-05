@@ -1,10 +1,11 @@
-"""genprompt hook handler. argv: the event (UserPromptSubmit, PreToolUse, SessionStart).
+"""genprompt hook handler. argv: the event (UserPromptSubmit, PreToolUse, PostToolUse,
+SessionStart).
 
 stdin: the hook input JSON, read as UTF-8 bytes (a piped stdin on Windows decodes as cp1252
 otherwise, and every prompt holding a non-ASCII character would then fail the guard).
 Reached only from hooks/run.sh, which has already exited for any unregistered session except on
 the typed team command or a typed command whose Step 0 takes --where's rows (HC-p: those rows
-go back as additionalContext). Standard library only.
+go back as additionalContext), or a session with a send record (JC-1). Standard library only.
 
 Files, under the genprompt home (doctor.genprompt_home()):
   teams/_registry/<session id>.json   this hook's registration: v, session_id, nonce,
@@ -13,6 +14,8 @@ Files, under the genprompt home (doctor.genprompt_home()):
   teams/<slug>@<key>/STOP, teams/STOP the owner's stop files; read here, never written
   tmp/<card key>.request.json         a typed where-command's --dry-run word, for archive.py --card
                                       (archive.mark_request; 1.8.0)
+  tmp/send/<session id>.json          the --send turn's record: nonce, then the staged file and
+                                      names, then the yes (archive.read_send; JC-1, 1.8.0)
 The carrier, the guard reader, the stop files, the address form and the registration life come
 from tools/team.py, so each has one definition.
 """
