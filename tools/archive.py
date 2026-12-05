@@ -393,6 +393,19 @@ def user_level(user_home: Path | None = None) -> str:
     return "present" if stat.S_ISREG(st.st_mode) else "unreadable"
 
 
+def where_lines(cwd: Path | None = None) -> list[str]:
+    """--where's five rows for `cwd` (default the process's): home, local-rules, user-level, card
+    and WHERE_NOTE. One function, so the UserPromptSubmit hook's preload (HC-p, 1.7.0) and the
+    fallback `--where` call print the same text."""
+    home = doctor.genprompt_home()
+    rules = home / "local-rules.md"
+    return [f"home {home.as_posix()}",
+            f"local-rules {rules.as_posix()} ({'present' if rules.is_file() else 'absent'})",
+            f"user-level {user_level()}",
+            cwd_card(home, cwd),
+            WHERE_NOTE]
+
+
 def load_parts(arg: str | None) -> dict:
     raw = sys.stdin.read() if arg in (None, "-") else Path(arg).read_text(encoding="utf-8-sig")
     data = json.loads(raw)
@@ -656,13 +669,8 @@ def main(argv: list[str]) -> int:
         if argv != ["--where"]:
             say(USAGE)
             return EXIT_INPUT
-        home = doctor.genprompt_home()
-        rules = home / "local-rules.md"
-        say(f"home {home.as_posix()}")
-        say(f"local-rules {rules.as_posix()} ({'present' if rules.is_file() else 'absent'})")
-        say(f"user-level {user_level()}")
-        say(cwd_card(home))
-        say(WHERE_NOTE)
+        for row in where_lines():
+            say(row)
         return EXIT_OK
     dry, replace, card = "--dry-run" in argv, "--replace" in argv, "--card" in argv
     rest = [a for a in argv if a not in ("--dry-run", "--replace", "--card")]
