@@ -427,13 +427,13 @@ COMMAND_BUDGETS = {
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF.
 FLOOR_BASE_REF = "v1.6.0"
 FLOOR_BASE = {
-    "approve": 31984, "audit": 32678, "auto": 23243, "cleanup": 32990, "commit": 31064,
-    "design": 33068, "docs": 30827, "doctor": 5289, "fix": 35618, "greenfield": 31607,
-    "help": 21164, "history": 18898, "hotfix": 33786, "investigate": 37167, "kickoff": 31447,
-    "learn": 23029, "next": 32770, "onboard": 33315, "perf": 32588, "plan": 31349,
-    "profile": 52885, "prompt-engineer": 39988, "redesign": 33972, "release": 33471,
-    "resume": 30229, "review": 40275, "roadmap": 34678, "security": 35696, "slice": 34531,
-    "test": 33929, "upgrade": 34567,
+    "approve": 31995, "audit": 32689, "auto": 23254, "cleanup": 33001, "commit": 31075,
+    "design": 33079, "docs": 30838, "doctor": 5289, "fix": 35629, "greenfield": 31618,
+    "help": 21164, "history": 18909, "hotfix": 33797, "investigate": 37178, "kickoff": 31458,
+    "learn": 23040, "next": 32781, "onboard": 33326, "perf": 32599, "plan": 31360,
+    "profile": 52896, "prompt-engineer": 39999, "redesign": 33983, "release": 33482,
+    "resume": 30240, "review": 40286, "roadmap": 34689, "security": 35707, "slice": 34542,
+    "test": 33940, "upgrade": 34578,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
