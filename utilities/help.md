@@ -11,8 +11,8 @@ With no argument, print compactly:
 5. the common lifecycles line
 
 Mark `--send <session>`, `:next --from <session>` and `/genprompt:prompt-engineer` EXPERIMENTAL,
-never the default path. Show `:prompt-engineer` once, with the utilities: one chat runs the worker
-chats you open and name, in bypass permission mode only.
+and never recommend them as the default path. Show `:prompt-engineer` once, with the utilities: one
+chat runs the worker chats you open and name, in bypass permission mode only.
 
 With a goal (`/genprompt:help move from Drizzle to Supabase`):
 1. match it against the picker; recommend one command (or an honest hybrid), with a one-line reason
