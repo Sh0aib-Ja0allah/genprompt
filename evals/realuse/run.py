@@ -1149,7 +1149,7 @@ def card_table(rows: list[tuple[str, dict]]) -> str:
 # v1.5.0 bytes, so floor + extra = CP10's L1 medians, CP11-plan 3.1's line) and in CP11 attempts 1
 # and 2. Q2: keyed to the floor tag it was measured at; a tag with no entry skips the card-less WARN
 # and says so (re-measure it with the floor re-pin: it was 5,311 at v1.4.0).
-CARDLESS_EXTRA = {"v1.5.0": 5997}
+CARDLESS_EXTRA = {"v1.5.0": 5997, "v1.6.0": 6141}
 R5_WARN = 0.05
 
 
