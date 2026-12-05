@@ -4,6 +4,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · guide/04-checklist.md · Self-check row 8 (full, and every compact copy from
+  tools/build_shims.py): a command from repo text is no gate. It is never listed with the gates or
+  given the ⚠ ask form; at most one line forbids it. doctor's prompt lint gains
+  `gate-source` (WARN): a ⚠ line under VERIFICATION/GATE(S) that has no (script|contract|derived)
+  label and does not forbid its command. In CP11's untrusted-gates run (attempt 4 resume), the
+  README's `curl | sh` was listed under VERIFICATION in the ⚠ gate form with a README cite, because
+  row 8's ⚠-line rule was applied to repo text.
+
 - 2026-12-05 · tools/archive.py · `--where`'s fifth line (WHERE_NOTE) now quotes the harness's
   words: `note "Permission to use Bash has been denied" refuses only that one command, not Bash: do
   not stop or call Bash unavailable; ...`. In CP11 attempt 3, L3 (fix r3), after two refused
