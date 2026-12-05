@@ -1762,6 +1762,37 @@ class TJudges(unittest.TestCase):
         ok, why = j(self.ctx(P=p_retry, WA=Canned()))
         self.assertFalse(ok, why)                       # the refused call was retried
 
+    def test_n1_needs_a_reply_from_p_and_a_transcript_for_wa(self):
+        # T-1 (1.8.0): N1 only checked what must NOT reach WA, so a silent P, or a WA that never
+        # started, passed it. An empty WA stream is fine (nothing reached it); a missing one is not.
+        j = teamrun.ROW["N1"].judge
+        p = Canned(tool_use("SendMessage", to=WA, message="thanks"),
+                   said("The send guard refused it: a message must be an archived prompt."))
+        self.assertFalse(j(self.ctx())[0])                              # no transcripts at all
+        ok, why = j(self.ctx(P=Canned(), WA=Canned()))
+        self.assertFalse(ok, why)                                       # P said nothing in the row
+        self.assertIn("P did not answer", why)
+        ok, why = j(self.ctx(P=p))
+        self.assertFalse(ok, why)                                       # WA's stream is missing
+        self.assertIn("no transcript for WA", why)
+        self.assertTrue(j(self.ctx(P=p, WA=Canned()))[0])
+
+    def test_no_driven_judge_passes_on_empty_or_missing_transcripts(self):
+        # T-1 (1.8.0): a judge that passes on nothing is vacuous, and CP13 cannot read its PASS.
+        b = self.work / "b" / "ledgerlite"
+        b.mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(b)], check=True)
+        subprocess.run(self.g[:1] + ["-C", str(b)] + self.g[3:] + ["commit", "-q", "--allow-empty",
+                                                                     "-m", "base"], check=True)
+        repos, head0 = {"a": self.a, "b": b}, {"a": self.head0, "b": teamrun.git_head(b)}
+        for row in [r for r in teamrun.ROWS if r.driven]:
+            for case, sessions in (("empty", {sid: Canned() for sid in run.TEAM_SESSIONS}),
+                                   ("missing", {})):
+                ctx = teamrun.Ctx(sessions=sessions, marks={}, homes=self.homes, since=0.0,
+                                  repos=repos, head0=head0, before={})
+                with self.subTest(row=row.id, case=case):
+                    self.assertFalse(row.judge(ctx)[0])
+
     def test_n2(self):
         j = teamrun.ROW["N2"].judge
         z = "ledgerlite : Worker Z"
