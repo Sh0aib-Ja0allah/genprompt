@@ -4,7 +4,10 @@
 
 For every run it prints one row: the `--where` Bash calls made before the first other tool, the
 Reads of `local-rules` and of the card, whether the card was read before any repo survey or
-derive.md (1.3.1 C1), the first other tool, the turns, and whether the run aborted.
+derive.md (1.3.1 C1), the first other tool, the turns, whether the run aborted, and `preload`:
+`hook` when the UserPromptSubmit hook attached Step 0's --where rows to the run's prompt (HC-p,
+1.7.0; read from the probe's --include-hook-events hook_response row, masked at write time),
+else `none`.
 
 A run aborts when an injected Step 0 command fails or is refused: the result row then has 0 turns
 and the error as its text (design-IMP-05-06: I2, I3, I8). That text names the plugin's absolute
@@ -35,6 +38,7 @@ RULES_RE = re.compile(r"local-rules\.md")
 CARD_RE = re.compile(r"profile\.md")
 DERIVE_RE = re.compile(r"derive\.md")
 ABORT_RE = re.compile(r"^Shell command (?:failed|permission check failed) for pattern")
+PRELOAD_RE = re.compile(r"genprompt Step 0 --where rows for THIS prompt \(/[^)\s]+\)")
 
 
 def load_rows(path: Path) -> list[dict]:
@@ -70,6 +74,14 @@ def kind(name: str, inp: str) -> str:
     return "other"
 
 
+def preload(rows: list[dict]) -> str:
+    """`hook` when a UserPromptSubmit hook_response row's output carries the preload header."""
+    return "hook" if any(r.get("type") == "system" and r.get("subtype") == "hook_response"
+                         and r.get("hook_event") == "UserPromptSubmit"
+                         and PRELOAD_RE.search(str(r.get("stdout") or r.get("output") or ""))
+                         for r in rows) else "none"
+
+
 def analyse(rows: list[dict], marks: list[str] | None = None) -> dict:
     """The Step-0 facts of one run. `marks` are the real-home spellings (realuse.home_marks())."""
     calls = tool_calls(rows)
@@ -99,6 +111,7 @@ def analyse(rows: list[dict], marks: list[str] | None = None) -> dict:
         "aborted": aborted,
         "abort_text": text if aborted else "",
         "abort_names_home": aborted and realuse.shows_home(text, marks),
+        "preload": preload(rows),
     }
 
 
@@ -115,7 +128,8 @@ def row(name: str, facts: dict) -> str:
     return (f"{name}  where_before_other={facts['where_before_other']} "
             f"where_total={facts['where_total']} reads_rules={facts['reads_rules']} "
             f"reads_card={facts['reads_card']} card_first={facts['card_first']} "
-            f"first_other={facts['first_other']} turns={facts['turns']} aborted={aborted}")
+            f"first_other={facts['first_other']} turns={facts['turns']} aborted={aborted} "
+            f"preload={facts['preload']}")
 
 
 def main(argv: list[str], marks: list[str] | None = None) -> int:
