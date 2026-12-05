@@ -456,11 +456,14 @@ def _team_args(a, paths, soft):
         if t.quote is None and t.text in TEAM_ACTIONS:
             take_path = take_soft = False
             continue
-        name = t.prefix.split("=", 1)[0] if t.prefix.startswith("--") else ""
+        # H-3: the name and `=` are read from the whole text, as the shell hands them to argparse;
+        # either one inside a quote (--repo"=X", "--repo=X") is denied, so the parts never differ
+        name = t.text.split("=", 1)[0] if t.text.startswith("--") else ""
         if name:
-            if name not in TEAM_OPTS:
+            eq = "=" in t.text
+            if name not in TEAM_OPTS or not t.prefix.startswith(name + ("=" if eq else "")):
                 return False
-            if "=" in t.prefix:
+            if eq:
                 value = t.text.split("=", 1)[1]
                 if value.startswith("-") or (name in TEAM_REV_OPTS and not _rev_ok(name, value)):
                     return False
@@ -468,9 +471,9 @@ def _team_args(a, paths, soft):
                     paths.append(t)
                 if name in TEAM_TEXT_OPTS and t.quote == "'":
                     texts.append(t)
-            take_rev = name if name in TEAM_REV_OPTS and "=" not in t.prefix else ""
-            take_path = name in TEAM_PATH_OPTS and "=" not in t.prefix
-            take_soft = name in TEAM_TEXT_OPTS and "=" not in t.prefix
+            take_rev = name if name in TEAM_REV_OPTS and not eq else ""
+            take_path = name in TEAM_PATH_OPTS and not eq
+            take_soft = name in TEAM_TEXT_OPTS and not eq
             continue
         if t.text.startswith("-"):  # H-1: a value never starts with `-` ("--output=x" quoted, -x)
             return False
@@ -608,7 +611,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
         if t.quote and set(t.inner) & bad:
             return "Bash: a quoted argument holds a shell character"
     for t in paths:
-        value = t.text.split("=", 1)[1] if t.prefix.startswith("--") and "=" in t.prefix else t.text
+        value = t.text.split("=", 1)[1] if t.text.startswith("--") and "=" in t.text else t.text   # H-3
         why = _outside(value, work, cwd)
         if why:
             return f"Bash names a path {why}"

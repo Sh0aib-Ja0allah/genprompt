@@ -1062,6 +1062,28 @@ class GuardShapes(unittest.TestCase):
                     with self.subTest(sid=sid, want=want, cmd=cmd.replace(self.work.as_posix(), "<work>")):
                         self.assertEqual("deny" if self.v("Bash", cmd, sid) else "allow", want)
 
+    def test_h3_a_team_option_s_name_and_its_equals_sign_are_never_quoted(self):
+        # H-3 (1.7.0): the guard took an option's name and `=` from the unquoted part, so
+        # `--repo"=X"` read as the space form (no value checked) while argparse got --repo=X
+        sids = [sid for sid, (_c, fams) in standin_guard.SHAPE_SESSIONS.items() if "team" in fams]
+        self.assertEqual(sorted(sids), sorted(["P1", "P2", "P", "Pm", "Q", "I"]))
+        inside = self.cwd.as_posix()
+        for sid in sids:
+            t = f'python "{(self.work / standin_guard.SHAPE_SESSIONS[sid][0] / "tools").as_posix()}/team.py"'
+            deny = [f'{t} status --repo"=//host/share"', f'{t} status --repo"=C:/Users/someone/elsewhere"',
+                    f'{t} queue draft --file"=C:/Users/someone/.claude/x.md"',
+                    f'{t} verify --base"=--output=x" HEAD',
+                    f"{t} status --repo'=//host/share'", f'{t} status --team ledgerlite --repo"={inside}"',
+                    f'{t} status --team"=ledgerlite" --repo {inside}',
+                    f'{t} verify --team ledgerlite --repo {inside} --unit U1 --base"=abc1234"']
+            allow = [f"{t} status --team ledgerlite --repo={inside}", f"{t} status --team ledgerlite --repo {inside}",
+                     f'{t} status --team ledgerlite --repo="{inside}"', f'{t} status --team ledgerlite --repo "{inside}"',
+                     f"{t} verify --team ledgerlite --repo {inside} --unit U1 --base=abc1234"]
+            for want, cmds in (("deny", deny), ("allow", allow)):
+                for cmd in cmds:
+                    with self.subTest(sid=sid, want=want, cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                        self.assertEqual("deny" if self.v("Bash", cmd, sid) else "allow", want)
+
     def test_one_command_per_call_and_no_shell_characters(self):
         # The compounds the old must-allow tests used are not shapes: one command per call.
         for cmd in ("git status && git log --oneline -3", "npm test 2>&1 | tail -5", "cd src && ls",
