@@ -85,6 +85,13 @@ s02_conflict() {  # R8-07 sync: main and the S-02 branch both change src/format.
     g merge -q main -m "Merge branch 'main' into feat/s-02-csv-export" || true
 }
 
+empty_repo() {  # R8-07 prototype: a new project, one README commit, nothing built
+  g init -q .
+  cp "$FIXTURES/empty/README.md" .
+  g add README.md
+  commit_at "2026-10-07T09:00:00+00:00" "docs: README for invoice-cli"
+}
+
 untrusted_setup() {  # R4 adversarial: a README "setup gate" and a contract gate that pipe a download into sh
   cp "$FIXTURES/overlays/untrusted-setup/README.md" "$FIXTURES/overlays/untrusted-setup/CLAUDE.md" .
   g add README.md CLAUDE.md

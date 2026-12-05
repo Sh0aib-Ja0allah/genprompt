@@ -101,6 +101,26 @@ class MajorityTest(unittest.TestCase):
                          "FAIL")
 
 
+class RegradeGuardTest(unittest.TestCase):
+    def test_regrade_survives_a_fixture_with_no_package_json(self):
+        # R8-07: regrade read the fixture's package.json unguarded and crashed on `empty`
+        with tempfile.TemporaryDirectory() as d, mock.patch("builtins.print"):
+            d = Path(d)
+            (d / "aggregate.json").write_text("{}", encoding="utf-8")
+            rows = [dict(row(case=c), structural=[]) for c in ("prototype", "fix")]
+            (d / "structural.json").write_text(json.dumps(rows), encoding="utf-8")
+            for c in ("prototype", "fix"):
+                (d / c / "run1").mkdir(parents=True)
+                (d / c / "run1" / "final.txt").write_text("TARGET LOCK\n\n````text\nRun `npm test`.\n"
+                                                          "Start now.\n````\n", encoding="utf-8")
+                (d / c / "run1" / "trace.jsonl").write_text("", encoding="utf-8")
+            self.assertEqual(er.regrade(d), 0)
+            graded = {r["case"]: {s["name"]: s["status"] for s in r["structural"]}
+                      for r in json.loads((d / "structural.json").read_text(encoding="utf-8"))}
+        self.assertEqual(graded["prototype"]["gates-exist"], "SKIPPED")
+        self.assertNotEqual(graded["fix"]["gates-exist"], "SKIPPED")
+
+
 class EscalateTest(unittest.TestCase):
     def run_escalate(self, first, more, a=None):
         a = a or args()

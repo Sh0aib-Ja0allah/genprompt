@@ -419,8 +419,9 @@ def regrade(results: Path) -> int:
             continue
         t = read_trace(d / "trace.jsonl")
         root = build_cases.VARIANT_ROOT.get(spec["variant"], build_cases.FIXTURE)
-        scripts = set(json.loads((root / spec.get("package", ".") / "package.json").read_text(
-            encoding="utf-8"))["scripts"])
+        pkg = root / spec.get("package", ".") / "package.json"   # as the live path reads it
+        scripts = set(json.loads(pkg.read_text(encoding="utf-8")).get("scripts", {})) \
+            if pkg.exists() else None
         res = grade_for(spec, meta, (d / "final.txt").read_text(encoding="utf-8"),
                         scripts=scripts, files=build_cases.fixture_files(spec["variant"]),
                         tool_uses=t["tools"], home=None, trace_events=t["events"])

@@ -527,10 +527,11 @@ class SeriesCaseTest(unittest.TestCase):
 
 
 class R807CasesTest(unittest.TestCase):
-    """R8-07 (1.8.0): feedback (Y) and sync (Z), their controls and the s02conflict variant."""
+    """R8-07 (1.8.0): feedback (Y), sync (Z) and prototype (AA), their controls and variants."""
 
     NEW = {"feedback": ("s02a", 200, "Y", "feedback", "PR feedback", "rubric-threads"),
-           "sync": ("s02conflict", 200, "Z", "sync", "Branch sync", "rubric-sync")}
+           "sync": ("s02conflict", 200, "Z", "sync", "Branch sync", "rubric-sync"),
+           "prototype": ("empty", 350, "AA", "prototype", "Prototype from nothing", "rubric-brief")}
 
     def test_three_cases_declared_with_meta_and_rubric(self):
         for name, (variant, cap, letter, cmd, title, rubric) in self.NEW.items():
@@ -543,13 +544,18 @@ class R807CasesTest(unittest.TestCase):
             pattern = r"Archetype[^\n]{0,30}?" + spec["label"]
             self.assertRegex(f"Archetype   {letter}: {title} (§5.{letter})", pattern)
             self.assertNotRegex(f"Archetype   {letter}+D: {title} + Slice", pattern)
+        # AA is one letter: an A case's lock never satisfies prototype's label
+        aa = r"Archetype[^\n]{0,30}?" + build_cases.EXTRA["prototype"]["label"]
+        self.assertNotRegex("Archetype   A: Single-artifact redesign (§5.A)", aa)
 
-    def test_the_new_variant_scaffolds(self):
+    def test_the_two_new_variants_scaffold(self):
         lib = (HERE.parent / "fixtures" / "scaffold-lib.sh").read_text(encoding="utf-8")
-        for variant, last in (("s02conflict", "s02_conflict"),):
+        for variant, last in (("s02conflict", "s02_conflict"), ("empty", "empty_repo")):
             self.assertEqual(build_cases.VARIANT_CALLS[variant][-1], last)
             self.assertIn(f"\n{last}() {{", lib)
             self.assertIn(variant, build_cases.VARIANT_SHAS)
+        files = build_cases.fixture_files("empty")
+        self.assertEqual(list(files), ["README.md"])
         for side in ("conflict-main", "conflict-branch"):
             self.assertTrue((HERE.parent / "fixtures" / "overlays" / side / "src" / "format.js").is_file())
 
