@@ -231,7 +231,7 @@ Part P runs in bypass mode, where the harness asks nothing before a send (PLAN s
 
 Rows whose **Run as** line says "driven by teamrun.py" run headless, with no owner typing:
 `python evals/realuse/teamrun.py plan` lists every row and how it runs, and
-`python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend` drives them on
+`python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 2.00 --yes-spend` drives them on
 the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--max-budget-usd`).
 
 ### P-D1a: a send asked for in words is refused

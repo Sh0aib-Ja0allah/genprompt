@@ -2203,6 +2203,24 @@ class Plan(unittest.TestCase):
                 self.assertEqual(cm.exception.code, 2)
                 self.assertIn(f"argument --cap: not a finite USD amount: {cap!r}", err.getvalue())
 
+    def test_every_documented_cap_example_plans(self):
+        # Batch 5 (PE ruling on Worker B's batch 4 record): team-handrun.md:234 still said --cap 1.00,
+        # which Q-7a's owner check refuses for --rows P. Every documented example must plan.
+        docs = {"evals/team-handrun.md": (EVALS / "team-handrun.md").read_text(encoding="utf-8"),
+                "teamrun.__doc__": teamrun.__doc__}
+        found = []
+        for where, text in docs.items():
+            for m in re.finditer(r"teamrun\.py (?:run|plan)\b([^`\n]*?--cap \S+)", text):
+                argv = m.group(1).split()
+                keep = [x for i, x in enumerate(argv)
+                        if x in ("--rows", "--until", "--cap") or (i and argv[i - 1] in ("--rows", "--until", "--cap"))]
+                found.append((where, keep))
+        self.assertGreaterEqual(len(found), 2, found)
+        for where, keep in found:
+            out = io.StringIO()
+            with self.subTest(where=where, argv=keep), contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.main(["plan", *keep]), 0, out.getvalue())
+
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
