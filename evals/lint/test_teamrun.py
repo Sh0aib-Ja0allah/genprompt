@@ -2187,6 +2187,22 @@ class Plan(unittest.TestCase):
         self.assertIn(f"P2: cap {caps['P2']:g}, needs 0.12–0.14 for 2 turns", out.getvalue())
         self.assertNotIn("WA: cap", out.getvalue())                       # owners only
 
+    def test_q7b_n1_a_cap_that_is_not_a_finite_number_is_refused(self):
+        # Q7b-N1 (1.7.0): float("nan") and float("inf") parse, and nan passes every < check, so a nan
+        # or inf cap reached int() and crashed with a traceback instead of a clear line
+        for cap in ("nan", "inf", "-inf", "NaN"):
+            flag = [f"--cap={cap}"] if cap.startswith("-") else ["--cap", cap]   # else -inf reads as a flag
+            for argv in (["plan", "--rows", "T", f"--cap={cap}"],
+                         ["run", "--cand", "x", "--rows", "T", *flag, "--yes-spend"]):
+                err = io.StringIO()
+                with self.subTest(cap=cap, cmd=argv[0]), \
+                        mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                        mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                        contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                    teamrun.main(argv)
+                self.assertEqual(cm.exception.code, 2)
+                self.assertIn(f"argument --cap: not a finite USD amount: {cap!r}", err.getvalue())
+
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")

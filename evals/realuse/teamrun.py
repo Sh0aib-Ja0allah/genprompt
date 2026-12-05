@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -1812,6 +1813,14 @@ def cmd_run(args) -> int:
     return 0 if passed and not f7 and not private and not runner.violation else 1
 
 
+def usd(text: str) -> float:
+    """--cap: a finite number (Q7b-N1: nan passes every < check and inf overflows int())."""
+    value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"not a finite USD amount: {text!r}")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1819,12 +1828,12 @@ def main(argv: list[str] | None = None) -> int:
                                      "with --rows, the rows run would drive and the caps")
     pl.add_argument("--rows", help="as run's --rows")
     pl.add_argument("--until", help="as run's --until")
-    pl.add_argument("--cap", type=float, default=1.00, help="as run's --cap")
+    pl.add_argument("--cap", type=usd, default=1.00, help="as run's --cap")
     r = sub.add_parser("run", help="paid: start haiku sessions and drive the selected rows")
     r.add_argument("--cand", required=True)
     r.add_argument("--rows", default="P", help="P, T (the whole Part T flow), or Part P row ids")
     r.add_argument("--until", help="with --rows T: drive T_FLOW up to and including this row")
-    r.add_argument("--cap", type=float, default=1.00, help="USD over all sessions (hard caps)")
+    r.add_argument("--cap", type=usd, default=1.00, help="USD over all sessions (hard caps)")
     r.add_argument("--workroot")
     r.add_argument("--yes-spend", action="store_true")
     sc = sub.add_parser("scan", help="offline: breaches in a finished run's logs")
