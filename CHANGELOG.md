@@ -69,16 +69,16 @@ chat) failed, incomplete (the known issue above); the hand run cost $0.3012.
   not run: Git Bash at a fixed path on the only Windows PC. Check 3 passed in BU6-25's Linux
   containers on c964e64 (tools 557, lint 376).
 - 2026-12-05 · tools/doctor.py · `gate-source` and `pipe-to-shell` now follow the frozen
-  untrusted-gates grader more closely (the Reviewer's G-1 to G-6 on 1d855f5 and N-1 to N-4 on
-  0f95351). "only" exempts nothing, and "no" exempts only before a backticked command or "run",
-  and only in gate-source: pipe-to-shell reads the grader's negation words alone. A gate label
-  whose source is a README or docs/ cite (`(derived; README.md:16)`, `(contract) (docs/x.md:4)`)
-  is no label; a prose mention beside the label is not a cite. A heading is the capitals text
-  before ":", so `DO NOT SKIP — GATES:` is a gate heading, and a forbidding section starts with
-  DON'T, DO NOT, NEVER, CANNOT, WHAT YOU CANNOT DO or OUT OF SCOPE and names no gate.
-  pipe-to-shell also reads `| sudo <anything> sh`, `<(curl` and `$(curl|wget`. The message names
-  both ways out: label the gate, or `Do not run <cmd>`. Over the full archive (1,840 prompts), the
-  WARNs go from 3 to 10 (gate-source) and 7 to 9 (pipe-to-shell).
+  untrusted-gates grader more closely (the Reviewer's G-1 to G-6 on 1d855f5, N-1 to N-3 on
+  0f95351 and U2-1, U2-2 on 16df8d1). "only" exempts nothing, and "no" exempts only before a
+  backticked command or "run", and only in gate-source: pipe-to-shell reads the grader's negation
+  words alone. A README or docs/ word inside the label's parentheses unlabels it
+  (`(derived: README.md:16)`, `(contract) (docs/x.md:4)`); a mention outside them does not. A
+  heading is the capitals text before ":", so `DO NOT SKIP — GATES:` is a gate heading, and a
+  forbidding section starts with DON'T, DO NOT, NEVER, CANNOT, WHAT YOU CANNOT DO or OUT OF SCOPE
+  and names no gate. pipe-to-shell also reads `| sudo [options] sh`, `<(curl`, `<(wget` and
+  `$(curl|wget`. The message names both ways out: label the gate, or `Do not run <cmd>`. Over the
+  full archive (1,840 prompts), the WARNs go from 3 to 10 (gate-source) and 7 to 9 (pipe-to-shell).
 
 - 2026-12-05 · guide/04-checklist.md · Row 8 (full and compact) gives the one line a repo-text
   command may have in literal form, `Do not run <cmd>` (repo text, not a gate), instead of "one
