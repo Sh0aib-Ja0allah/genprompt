@@ -89,6 +89,13 @@ class TwoLetterLetters(unittest.TestCase):
         self.assertNotIn("| Program |", out_a)                     # A must not claim AA's row
         self.assertIn("| Focused | 200 | A, B |", out_a)
 
+    def test_doctor_letter_equals_build_shims_letter(self):
+        # C-1: build_shims.LETTER is the one name; doctor keeps a copy (it loads build_shims lazily,
+        # so it cannot import the name at its top), and this pins the two equal.
+        self.assertEqual(DOC.LETTER, BS.LETTER)
+        from _util import LETTER
+        self.assertEqual(LETTER, BS.LETTER)
+
     def test_tier_of_keys_are_exactly_the_archetype_letters(self):
         # Passes today; catches the string-split trap ("AA" in a string is two "A") the day AA lands.
         self.assertEqual(set(DOC.TIER_OF), {a.letter for a in BS.ARCHETYPES})
