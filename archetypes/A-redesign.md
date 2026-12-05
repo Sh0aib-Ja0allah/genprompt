@@ -27,7 +27,8 @@
 
 ## Required blocks
 
-- §4.5, §4.6 (short), §4.7 (a falsifying artifact about this file), §4.13, §4.14
+- §4.5 (inline: the "Read <PROFILE.contract> first" lines), §4.6 (short), §4.7 (a falsifying
+  artifact about this file), §4.13, §4.14
 - §4.19 or §4.8
 
 ## Template
@@ -36,6 +37,8 @@
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 Read <PROFILE.contract> first. It is the binding conventions contract, and for this artifact it
 requires: <the contract's relevant rules, e.g. design-system components, tokens, typing, RTL>.
+[INSERT §4.6 source of truth, short: the contract, then this file's callers and tests]
+[INSERT §4.7 skepticism: a falsifying artifact about this file]
 
 Act as a <PROFILE.role>. Rebuild `<target file>` (<screen|dialog|component|module|controller>)
 to a senior standard.
@@ -63,9 +66,10 @@ OUT OF SCOPE: do not start these, do not drift into them:
 Constraints: <PROFILE.contract> wins over this prompt. No new packages, no new env vars.
 <git posture>. Out of bounds: <PROFILE.forbidden>.
 
+[INSERT §4.13 WHAT YOU CANNOT DO: <a behaviour change without my yes; a new package>]
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14: literal gates, each labelled (script|contract|derived); baseline unchanged or up;
- REPORT starting with the GENPROMPT-REPORT line]
+ DEFINITION OF DONE; REPORT starting with the GENPROMPT-REPORT line]
 Summarise: UI/UX (or API) improvements, structural improvements, logic changes, the key decisions,
 and what you deliberately left alone and why.
 <terminal imperative>

@@ -104,6 +104,8 @@ status, rev-parse, ls-files, grep); run the gates above under their condition; u
 tools>; and <write `<review doc path>` | report in chat only>. Do not edit, stage, stash, commit, branch,
 create a worktree, push, or start a server.
 
+OUT OF SCOPE: any fix (a `:fix` prompt consumes this register); <paths outside the range>, each
+"because <reason>".
 [INSERT §4.13 WHAT YOU CANNOT DO: e.g. confirm mutation claims (needs edits → a :test prompt); checks that
  need a running server; gates while the tree is occupied]
 
@@ -111,7 +113,8 @@ VERDICT: ship / fix first (list the ids) / rethink (why).
 HAND-OFF: the FIX-NOW ids, ordered, each with file:line, ready for a `:fix` prompt. Flag any that touch
 a file with uncommitted changes.
 
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+[INSERT §4.14 DEFINITION OF DONE: the register, FALSE POSITIVES, verdict and hand-off, nothing
+ edited; report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
 REPORT: the range (SHAs); the files read in full, as diff only, or skipped, with reasons; the lenses
 applied and dropped; the register and FALSE POSITIVES; the gate numbers or "not run" and why; every
 numeric claim in the messages, labelled verified by artifact / reported, not confirmed / contradicted

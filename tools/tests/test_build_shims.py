@@ -788,6 +788,19 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("L-fix.md: a code-writing template has no [INSERT §4.30 WHEN STUCK]", out)
 
+    def test_every_listed_block_is_inserted(self):
+        # IMP-15 (1.7.0): each template inserts every block its Required blocks list names (or the
+        # bullet says "inline"), and carries DEFINITION OF DONE and OUT OF SCOPE slots
+        bs = load_build_shims()
+        self.assertEqual([e for r in bs.ARCHETYPES for e in bs.required_list_errors(r)], [])
+        arch = self.copy / "archetypes" / "A-redesign.md"
+        text = arch.read_text(encoding="utf-8")
+        line = next(ln for ln in text.splitlines(True) if ln.startswith("[INSERT §4.13"))
+        arch.write_text(text.replace(line, ""), encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("A-redesign.md lists §4.13 but its template never INSERTs it", out)
+
     def test_no_when_stuck_text_holds_genprompt_report(self):
         # IMP-14 T1: check_report_line reads the first block line holding the string, so a WHEN
         # STUCK text that held it would hide the real report line (design-IMP-13-14 §3).

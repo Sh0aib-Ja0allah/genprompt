@@ -47,6 +47,8 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 <N> confirmed defects. Fix them in the order below. <Sequencing rationale, if order matters.>
 [INSERT §4.8 MODE or §4.19 gate]
 [INSERT §4.15 falsifiability standard]
+[INSERT §4.6 source of truth: the code outranks the report that found these]
+[INSERT §4.7 skepticism: a reported defect already fixed or misreported]
 
 ═══════════════════════════════════════════════════════════════════════════════
 DEFECT 1: <one-line title>   [<severity>]
@@ -63,10 +65,11 @@ TRAPS: <what will break a naive fix>, because <mechanism> (<file:line>)
 
 FALSE POSITIVES / DO NOT FIX: <each re-checked non-defect, with the evidence>. A false positive
 retired with evidence is worth as much as a defect fixed.
-SCOPE: fix only the defects above. Do not start these, do not drift into them:
+OUT OF SCOPE: fix only the defects above. Do not start these, do not drift into them:
 - <roadmap item / slice ID / path / command>, because <a later slice | another owner |
   a product decision>
 [INSERT §4.20 RECORD, DO NOT ACT, for decisions]
+[INSERT §4.13 WHAT YOU CANNOT DO, if anything is blocked]
 
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14: literal gates, each labelled (script|contract|derived); DEFINITION OF DONE;
