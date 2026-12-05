@@ -749,7 +749,8 @@ class Hooks(unittest.TestCase):
             arc = load("archive_f1b_test", ROOT / "tools" / "archive.py")
         here = self.tmp / "cwd"
         here.mkdir()
-        for value in (r"\\server\share\Shop_Front", "//server/share/Shop_Front", r"\??\UNC\server\Shop_Front"):
+        for value in (r"\\server\share\Shop_Front", "//server/share/Shop_Front", r"\??\UNC\server\Shop_Front",
+                      r"\/server/share/Shop_Front", r"/\server\share\Shop_Front"):   # F1b-a: mixed
             with self.subTest(value=value):
                 with mock.patch.object(Path, "is_dir", side_effect=AssertionError("statted")) as spy:
                     self.assertEqual(gp.repo_target(here, value, arc.card_key), (here, "shop-front"))

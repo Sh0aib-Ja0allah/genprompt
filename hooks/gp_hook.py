@@ -104,14 +104,15 @@ def repo_value(prompt: str, run: list[str]) -> str | None:
     return (strip[i] or None) if i < len(strip) else None
 
 
-NETWORK_PREFIXES = ("\\\\", "//", "\\??\\")      # UNC and device paths: never statted (F1-b)
+NETWORK_PREFIXES = ("\\\\", "\\??\\")      # UNC and device paths, `/` read as `\`: never statted (F1-b)
 
 
 def repo_target(here: Path, value: str, card_key) -> tuple[Path, str | None]:
     """(the folder, the key) a `--repo` value records under: an existing folder from the cwd keys by
     its git top (key None: mark_request asks cwd_key); anything else is a name. A UNC or device
-    value is a name before any stat, so the hook never touches the network (D-M1b, H-2)."""
-    if not value.startswith(NETWORK_PREFIXES) and (here / value).is_dir():
+    value is a name before any stat, so the hook never touches the network (D-M1b, H-2). Slashes
+    are read as backslashes first, as pathlib reads `\\/server` and `/\\server` (F1b-a)."""
+    if not value.replace("/", "\\").startswith(NETWORK_PREFIXES) and (here / value).is_dir():
         return here / value, None
     return here, card_key(value)
 

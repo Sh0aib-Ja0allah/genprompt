@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py, SECURITY.md · `\/server/share/…` and `/\server\share\…` passed
+  F1-b's prefix check and reached is_dir, which pathlib reads as `\\server\share` (an SMB touch)
+  (F1b-a). The value's slashes are now read as backslashes before the check. SECURITY names what
+  no prefix rule catches: a mapped network drive letter or a junction to a UNC path.
 - 2026-12-05 · hooks/gp_hook.py · Two edges of the `--repo` record. F1-a: a real request whose
   `--repo` value cannot be read now writes dry=False for the cwd, so a stale dry record cannot
   outlive it (a dry one still writes nothing). F1-b: a UNC or device value (`\\`, `//`, `\??\`) is

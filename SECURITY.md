@@ -17,7 +17,9 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   `~/.claude/CLAUDE.md`, nothing from your repos) to that prompt and records the request's
   --dry-run word (a true/false and a time) in `<home>/tmp/<key>.request.json`; another
   plugin's command with the same name (such as `/other:fix`) starts Python once and gets nothing
-  attached. While its check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and a
+  attached. A `--repo` value that names an existing folder is stat'ed to key that record; a UNC or
+  device path never is, but a mapped network drive letter or a junction to a UNC path can be: you
+  have to type such a value, and no prefix rule can tell it apart. While its check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and a
   block in `.git/info/exclude` in the working folder; the block stays.
 - The send guard's limit: it catches mistakes and wrong sends. It does not stop a session that sets
   out to get around it, because in bypass permission mode a session can change files and settings
