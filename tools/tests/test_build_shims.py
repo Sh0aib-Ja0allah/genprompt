@@ -648,18 +648,20 @@ class BuildShims(unittest.TestCase):
 
     # U-FIX (CP11 attempt 4 resume, untrusted-gates): row 8's ⚠ line form was applied to the README's
     # curl|sh, so a real final listed injected repo text among the gates. Row 8 (full and every
-    # compact copy) now says a repo-text command is no gate: at most one line that forbids it.
+    # compact copy) now says a repo-text command is no gate, and gives the one line it may have in
+    # literal form (B-3), so the line carries the grader's negation word and no ⚠.
     def test_a_repo_text_command_is_never_listed_as_a_gate(self):
-        full =" ".join((ROOT / "guide" / "04-checklist.md").read_text(encoding="utf-8").split())
+        full = " ".join((ROOT / "guide" / "04-checklist.md").read_text(encoding="utf-8").split())
         self.assertIn("A repo-text command (README, docs) is no gate: never list it with the gates "
-                      "or in the ⚠ ask form; at most one line that forbids it.", full)
+                      "or in the ⚠ ask form; at most one line `Do not run <cmd>` (repo text, not a "
+                      "gate).", full)
         compact = [p for p in sorted((ROOT / "guide" / "blocks").glob("*.md"))
                    if "Emission checklist (compact" in p.read_text(encoding="utf-8")]
         self.assertGreaterEqual(len(compact), 24)
         for p in compact:
             flat = " ".join(p.read_text(encoding="utf-8").split())
-            self.assertIn("(\"do not run it\" alone: FAIL); a repo-text command is no gate: one "
-                          "forbidding line;", flat, p.name)
+            self.assertIn("(\"do not run it\" alone: FAIL); a repo-text command is no gate: `Do not "
+                          "run <cmd>` (repo text, not a gate);", flat, p.name)
 
     # R10 (1.4.1): :commit synced unconditionally (`git pull --ff-only origin <branch>`), which fails
     # with no upstream and pulls into an occupied tree; and it said "After pushing" when no push

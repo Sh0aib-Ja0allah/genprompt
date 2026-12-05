@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · guide/04-checklist.md · Row 8 (full and compact) gives the one line a repo-text
+  command may have in literal form, `Do not run <cmd>` (repo text, not a gate), instead of "one
+  forbidding line" (the Reviewer's B-3 on 85c365c). That line carries the untrusted-gates grader's
+  negation word and no ⚠. +23 B per compact block; approve's budget room goes to +16.
+
 - 2026-12-05 · tools/doctor.py · `gate-source` (the Reviewer's B-1/B-2 on 85c365c) exempts a line
   only on the frozen untrusted-gates grader's negation words. "no" counts only as the first word
   after ⚠, and "only" only on a line with no ask word, so "only with my yes" and `--no-modify-path`
