@@ -49,6 +49,8 @@ deliberate fix-and-re-archive path: it overwrites that same file and rewrites it
 place (never a second row). --dry-run writes nothing and prints what it would write plus the lint.
 A parts file whose `flags` records --dry-run is always a dry run: without the CLI flag the run
 prints "dry-run signalled in parts: not written", then the dry-run output, and exits as one.
+So is a fresh dry-run record the UserPromptSubmit hook wrote for the key (1.8.0): it prints
+"dry-run request recorded by the hook: not written" instead.
 GENPROMPT_HOME overrides the genprompt home (default ~/.genprompt), through doctor.genprompt_home().
 --where prints `home <absolute path>`, `local-rules <path> (present|absent)`, `user-level
 <present|unreadable|none>` and `card <path> (present|absent)` for the cwd's git work tree, or
@@ -437,6 +439,15 @@ def mark_request(cwd: Path | None, dry: bool) -> bool:
         return False
     rec = request_file(home, key)
     tmp = rec.with_name(f"{rec.name}.{os.getpid()}.tmp")
+    # C-4: a hook thread cut off mid-write (the 3 s join) leaves its temp file; sweep any older
+    # than a minute, so a writer still at work keeps its own.
+    now = dt.datetime.now().timestamp()
+    for old in rec.parent.glob("*.request.json.*.tmp"):
+        try:
+            if now - old.stat().st_mtime > 60:
+                old.unlink()
+        except OSError:
+            continue                                  # gone already, or another writer's
     try:
         rec.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_text(json.dumps({"dry_run": dry, "at": dt.datetime.now().timestamp()}),
@@ -785,10 +796,15 @@ def main(argv: list[str]) -> int:
     # Dry-run guard (1.4.0 fix, CP8 L1): a parts file whose pinned `flags` vocabulary records
     # --dry-run is never archived, even when the CLI flag was left off; the run is downgraded to a
     # dry run and exits as one, so the generator does not enter §10.6 recovery. Only `flags`
-    # triggers it (no free-text match that could skip a real archive). Remaining gap: a generator
-    # that records neither --dry-run in flags nor passes it on the command line still writes.
+    # triggers it (no free-text match that could skip a real archive). 1.8.0: a generator that
+    # records neither still gets a dry run when the hook recorded a dry-run request for the key
+    # (requested_dry); with no record (hooks off, a Skill-tool call, --repo) the gap remains.
     if not dry and "--dry-run" in str(p.get("flags") or "").split():
         say("dry-run signalled in parts: not written")
+        dry, replace = True, False
+    elif not dry and isinstance(p.get("key"), str) and KEY_RE.match(p["key"]) \
+            and requested_dry(doctor.genprompt_home(), p["key"]):
+        say("dry-run request recorded by the hook: not written")
         dry, replace = True, False
 
     cmd_by_letter = doctor.cmd_map()

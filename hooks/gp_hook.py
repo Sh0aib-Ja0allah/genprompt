@@ -24,6 +24,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import sys
 import tempfile
 import threading
@@ -37,6 +38,8 @@ TYPED_CMD = re.compile(r"^/([A-Za-z0-9._-]+):([a-z][a-z-]*)(?:\s|$)")
 WHERE_WAIT_S = 3                # the hook's own limit is 10 s (hooks.json); a slow home costs this
 TEAM_FLAG = re.compile(r'--team\s+(?:"([^"]+)"|(\S+))')
 DRY_RUN = re.compile(r"(?:^|\s)--dry-run(?:\s|$)")
+# guide/08-grammar.md's flags that take a value (the next word)
+VALUE_FLAGS = ("--repo", "--follows", "--send", "--split", "--from", "--team")
 LINE1 = re.compile(r"^genprompt prompt (\S+\.md) for (\S+) \(paste-equivalent\)$")
 
 
@@ -63,6 +66,28 @@ def load(name: str, path: Path):
     return mod
 
 
+def request_flags(prompt: str) -> tuple[list[str], list[str]]:
+    """(the task words, the trailing flag run) of a typed `/<plugin>:<cmd> …` line. Only the run
+    counts as flags (C-2), so `--dry-run` quoted in the task text sets nothing. VALUE_FLAGS take
+    the next word; a run must hold nothing else."""
+    try:
+        words = shlex.split(prompt.strip())[1:]
+    except ValueError:                                # an unbalanced quote: plain words
+        words = prompt.split()[1:]
+
+    def flags_only(rest: list[str]) -> bool:
+        i = 0
+        while i < len(rest):
+            if not rest[i].startswith("--"):
+                return False
+            i += 2 if rest[i] in VALUE_FLAGS else 1
+        return i == len(rest)
+
+    start = next((i for i, w in enumerate(words) if w.startswith("--") and flags_only(words[i:])),
+                 len(words))
+    return words[:start], words[start:]
+
+
 def where_context(prompt: str, cwd: object) -> str | None:
     """Step 0's --where rows for a typed `/<this plugin>:<cmd>` whose command file holds
     HOOK_SENTENCE, under a header naming that command; None otherwise. archive.where_lines runs
@@ -80,10 +105,12 @@ def where_context(prompt: str, cwd: object) -> str | None:
     def work() -> None:
         archive = load("genprompt_archive_for_hook", ROOT / "tools" / "archive.py")
         rows.append(archive.where_lines(Path(str(cwd)) if cwd else None))
-        # Unit 4 (1.8.0): the typed request's --dry-run word, which archive.py --card honours
+        # Unit 4 (1.8.0): the typed request's --dry-run word, which archive.py's card and archive
+        # calls honour. A bare `--go` accept (H7) is no new request: it leaves the record alone.
         mark = getattr(archive, "mark_request", None)
-        if mark is not None:
-            mark(Path(str(cwd)) if cwd else None, bool(DRY_RUN.search(prompt)))
+        text, run = request_flags(prompt)
+        if mark is not None and (text or "--dry-run" in run or "--go" not in run):
+            mark(Path(str(cwd)) if cwd else None, "--dry-run" in run)
 
     t = threading.Thread(target=work, daemon=True)
     t.start()

@@ -495,6 +495,30 @@ class DryRunGuard(unittest.TestCase):
         self.assertEqual(guarded[1], self.LINE + "\n" + plain[1])
         self.assertFalse(self.home.exists())
 
+    # Unit 4 widened (1.8.0, PE ruling): the hook's dry-run record for the repo's key guards the
+    # archive too, when the call and the parts' flags both leave --dry-run off.
+    def record(self, dry: bool) -> None:
+        repo = Path(self._tmp.name) / "lint-demo"
+        (repo / ".git").mkdir(parents=True, exist_ok=True)
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}):
+            self.assertTrue(_load_archive().mark_request(repo, dry))
+
+    def test_a_fresh_dry_run_request_record_writes_nothing(self):
+        self.record(True)
+        code, out = self.run_archive(parts(flags="--go"))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.splitlines()[0], "dry-run request recorded by the hook: not written")
+        self.assertIn("DRY RUN: nothing written.", out)
+        self.assertNotIn("ARCHIVED", out)
+        self.assertFalse((self.home / "generated-prompts").exists())
+
+    def test_a_non_dry_run_request_record_still_archives(self):
+        self.record(False)
+        code, out = self.run_archive(parts(flags="--go"))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("not written", out)
+        self.assertTrue(self.file.is_file(), out)
+
     def test_cli_dry_run_is_the_normal_dry_run(self):
         code, out = self.run_archive(parts(flags="--dry-run"), "--dry-run")
         self.assertEqual(code, 0, out)
@@ -1182,6 +1206,19 @@ class CardByTool(unittest.TestCase):
         self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"])
         self.assertFalse(self.card.exists())
         self.assertFalse((self.home / "generated-prompts").exists())
+
+    def test_f_mark_request_sweeps_stale_temp_files(self):                 # C-4 (Reviewer)
+        # a hook thread cut off mid-write leaves its temp file; the next record clears it
+        rec = self.record(False)
+        stale = rec.with_name(f"{rec.name}.111.tmp")
+        fresh = rec.with_name(f"{rec.name}.222.tmp")
+        for f in (stale, fresh):
+            f.write_text("{", encoding="utf-8")
+        old = time.time() - 3600
+        os.utime(stale, (old, old))
+        self.record(True)
+        self.assertFalse(stale.exists())
+        self.assertTrue(fresh.exists(), "a temp file this young may be another writer's")
 
     def test_e_a_stale_or_non_dry_run_request_record_still_writes(self):
         self.commit_all()

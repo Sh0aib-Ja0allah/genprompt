@@ -14,7 +14,8 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   planned prompt; it cannot approve anything. Its hooks run in every session and exit at once
   outside a team, except on a typed command whose Step 0 starts with `--where`: then one Python
   start attaches `--where`'s lines (paths in your genprompt home and one word about
-  `~/.claude/CLAUDE.md`, nothing from your repos) to that prompt and writes nothing; another
+  `~/.claude/CLAUDE.md`, nothing from your repos) to that prompt and records the request's
+  --dry-run word (a true/false and a time) in `<home>/tmp/<key>.request.json`; another
   plugin's command with the same name (such as `/other:fix`) starts Python once and gets nothing
   attached. While its check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and a
   block in `.git/info/exclude` in the working folder; the block stays.
