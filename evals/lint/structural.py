@@ -390,7 +390,7 @@ def check_report_line(text: str, letters: str = "") -> list[Result]:
 # BU6-14 (1.6.0, IMP-13/14): the code-writing archetypes carry §4.30 WHEN STUCK and the report
 # body names the commits since the base. Report-only in CP11, and not part of grade() until
 # BU6-13's texts land (today's samples predate the block). J+D outputs count through their D.
-CODE_LETTERS = set("ACDGIKLOQRSUV")
+CODE_LETTERS = {"A", "C", "D", "G", "I", "K", "L", "O", "Q", "R", "S", "U", "V"}   # whole letters (R8-03)
 STUCK_TWO_FIXES_RE = re.compile(r"two\s+different\s+fixes", re.I)
 REPORT_BODY_LOG_RE = re.compile(r"git log --oneline (?:<base(?: sha)?>|\S+)\.\.HEAD")
 
@@ -400,7 +400,7 @@ def check_stuck_block(text: str, letters: str = "") -> list[Result]:
     (N = 2) and never names GENPROMPT-REPORT (that string would make report-line judge the wrong
     line, design T1), and the report body asks for `git log --oneline <base>..HEAD`. Only for
     outputs whose letters include a code-writing archetype; [] otherwise."""
-    if not CODE_LETTERS & set(re.findall(r"[A-Z]", letters)):
+    if not CODE_LETTERS & set(letters.split("+")):
         return []
     block, _ = prompt_block(text)
     if block is None:
