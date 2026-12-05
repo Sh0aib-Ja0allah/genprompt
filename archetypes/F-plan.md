@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Use when** | Produce a plan or roadmap doc, with no code |
-| **Not when** | The design of one decision → `:design`. Executing an existing plan → `:roadmap` |
+| **Not when** | The design of one decision → `:design`. Executing an existing plan → `:roadmap`. What is done or broken is not known yet → `:audit` first |
 | **Autonomy** | N/A: read-only until the plan doc is written. An execution phase, if any, sits behind an approval gate |
 | **Baseline delta** | N/A: gates for later slices are stated, not run |
 | **Length tier** | Program (350) |
@@ -29,8 +29,8 @@ Repo(s): <PROFILE.path> (branch <…>)  [+ the secondary repo, its branch and it
 [INSERT §4.5 contract precedence]
 
 Prepare <unit>: planning only. Do not implement code.
-You have full read access. <If write access exists: "You edit nothing before the Phase 4
-approval gate; Phases 1–3 are audit and planning only.">
+You have full read access. <If write access exists: "You edit nothing: Phases 1–3 are
+audit and planning, and building is a later prompt.">
 
 WHAT THIS REPO IS: <inventory from real counts: N controllers, N models, N routes, N screens, N tests>
 

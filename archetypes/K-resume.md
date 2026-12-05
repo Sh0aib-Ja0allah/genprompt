@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Use when** | The worker lost context mid-slice (compaction, crash, a new chat) and must re-anchor |
-| **Not when** | The worker finished and reported → `:next` |
+| **Not when** | The worker finished and reported → `:next`. WIP from no running prompt, its state unclear → `:kickoff` |
 | **Autonomy** | That of the slice being resumed. Restate it |
 | **Baseline delta** | That of the slice being resumed. Restate the numbers |
 | **Length tier** | Focused (200) |

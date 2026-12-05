@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Use when** | Starting a unit whose partial, uncommitted WIP is already in the tree, and whose state is unclear |
-| **Not when** | The WIP is clearly a slice or a fix → `:slice` / `:fix`, with a WIP-disposition paragraph. That is usually the better fit. The repo itself is unfamiliar, or has no conventions contract → `:onboard` first, because a WIP audit needs the contract and gates to judge each file against |
+| **Not when** | A worker lost context mid-way and its prompt is archived → `:resume`. The WIP is clearly a slice or a fix → `:slice` / `:fix`, with a WIP-disposition paragraph. That is usually the better fit. The repo itself is unfamiliar, or has no conventions contract → `:onboard` first, because a WIP audit needs the contract and gates to judge each file against |
 | **Autonomy** | Phases 1–2 are read-only, plus one gap-audit doc. The §4.19 approval gate comes before any code |
 | **Baseline delta** | N/A until implementation starts |
 | **Length tier** | Focused (200) |
@@ -45,7 +45,8 @@ Phase 2: audit the codebase AND the working tree. Write `<PROFILE.docnaming: gap
          a WIP disposition per file (keep / revise / partially discard), each with a reason.
 Phase 3: present the concrete slice plan in chat.
 [INSERT §4.19 approval gate]
-Phase 4: implement slice by slice, with checkpoints.  Phase 5: update the docs and the report.
+Phase 4: per slice of the approved plan: its files, the gate below green, then the next slice.
+Phase 5: update the docs the slices changed, then report.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]

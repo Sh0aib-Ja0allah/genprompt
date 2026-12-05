@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Use when** | Remove dead code or a retired feature, park a feature behind a flag, restore a red build to green, tighten or change CI gates, or refactor with no behaviour change |
-| **Not when** | The behaviour should change → `:slice` or `:fix`. Dependency majors → `:upgrade` |
+| **Use when** | Remove dead code or a retired feature, park a feature behind a flag, tighten or change CI gates, or refactor with no behaviour change |
+| **Not when** | The behaviour should change → `:slice` or `:fix`. A red build or failing gate → `:fix` (cause known) or `:investigate`. One screen or module rebuilt, layout included → `:redesign`. Dependency majors → `:upgrade` |
 | **Autonomy** | Code-writing: §4.8 MODE or §4.19 gate. Deletions are listed before they happen |
 | **Baseline delta** | Unchanged (the same tests pass). It goes down only for tests of the removed code, listed one by one |
 | **Length tier** | Focused (200) |
@@ -14,8 +14,6 @@
 - Prove "dead" before prescribing a deletion. Find every reference with Grep (routes, config,
   jobs/schedules, templates, dynamic string references, reflection/container bindings, tests,
   docs). A feature that is *inert by design* (§2.8) is not dead: it needs a ruling.
-- Restore-green: read the failing gate's output if the report includes it. The goal is the
-  root cause of the red, not a skip or a loosened threshold.
 - CI gate changes: make any loosening explicit and justified. Tightening needs the tree to pass
   first.
 - Refactor: name the invariant (public API, rendered output, response shapes) and how to prove
@@ -35,8 +33,8 @@
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
 [INSERT §4.7 skepticism: "unused" holds only after a search for dynamic references]
-Task: <remove <feature/dead code> | park <feature> behind <flag> | restore <gate> to green | refactor <area>
-without behaviour change>.
+Task: <remove <feature/dead code> | park <feature> behind <flag> | refactor <area> without
+behaviour change>.
 
 [INSERT §4.8 MODE or §4.19 gate]
 INVARIANT: <what must be identical before and after: routes, responses, rendered output, public API>.

@@ -14,7 +14,7 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 | I want to… | Use | # | Autonomy | Length tier |
 |---|---|---|---|---|
 | build one vertical slice | `:slice` | D | MODE or gate | Slice |
-| fix a list of confirmed defects | `:fix` | L | MODE or gate | Focused |
+| fix confirmed defects, or a red build | `:fix` | L | MODE or gate | Focused |
 | commit and push finished work (optionally verify first) | `:commit` | H | commit-only | Focused |
 | rule on findings, lock decisions, amend a running prompt | `:approve` | E | inherits | Delta |
 | rebuild one screen, component or module | `:redesign` | A | gate (or MODE) | Focused |
@@ -38,7 +38,7 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 | threat-model and harden security | `:security` | Q | read-only → gate → fixes | Program |
 | make something faster or lighter, measured | `:perf` | R | measure → gate → change | Program |
 | upgrade a framework or dependencies, or migrate an ORM, platform or data | `:upgrade` | S | staged, gate | Program |
-| remove dead code, restore green, refactor with no behaviour change | `:cleanup` | V | MODE or gate | Focused |
+| remove dead code, refactor with no behaviour change | `:cleanup` | V | MODE or gate | Focused |
 | write or repair docs, runbooks, guides | `:docs` | W | docs only | Focused |
 | cut a release, deploy, hand over | `:release` | T | approval per action | Program |
 | re-anchor a worker that lost its context | `:resume` | K | the resumed slice's | Focused |

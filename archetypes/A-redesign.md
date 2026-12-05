@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Use when** | One screen, dialog, component, module or controller needs a senior-level rebuild |
-| **Not when** | Several files share the problem → `:slice`. A behaviour defect with a repro → `:fix` |
+| **Not when** | Several files share the problem → `:slice`. A behaviour defect with a repro → `:fix`. Behaviour and layout both stay, only the structure moves → `:cleanup` |
 | **Autonomy** | Code-writing: an approval gate by default (show the plan first), a MODE block if `--unattended` |
 | **Baseline delta** | Tests unchanged or up. No existing test may be weakened |
 | **Length tier** | Focused (200) |
@@ -53,8 +53,9 @@ WHAT IS WRONG WITH IT TODAY (grounded):
    flags, messages, exit codes) exactly as it is>
 3. Refactor: structure, naming, state handling, separation of concerns. Extract sub-parts only
    where it earns its keep.
-4. Preserve the artifact's observable behaviour exactly: outputs, errors, exit codes and public
-   exports. If a change seems worth making, propose it in the plan and wait for my yes; do not make it.
+4. Preserve the behaviour: <UI: what a user can do and the data shown; the layout may change>
+   <non-UI: outputs, errors, exit codes and public exports, exactly>. If a change seems worth
+   making, propose it in the plan and wait for my yes; do not make it.
 5. Remove weak patterns and needless complexity. Do not over-engineer.
 6. Touch nothing outside this file and the pieces you extract from it.
 
