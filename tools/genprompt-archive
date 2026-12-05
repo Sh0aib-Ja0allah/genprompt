@@ -14,8 +14,8 @@ for py in python3 python py; do
     exec "$py" "$here/archive.py" "$@"
   fi
 done
-# No Python 3. `--where` alone must never fail: it is Step 0's injected command, and a failing
-# injection aborts the whole command before the model can fall back (design-IMP-05-06: I2, I3).
+# No Python 3. `--where` alone must never fail: it is Step 0's fallback call when the hook
+# attached no rows (1.6.0 injected it, and a failing injection aborted the command: I2, I3).
 # So it prints a `home` line that names the problem and exits 0; every other call fails clearly.
 # H-F2 (1.7.0): then archive.py's WHERE_NOTE, copied word for word (no Python to import it from;
 # tools/tests/test_launcher.py compares the two), because a run with no home line still uses git.
