@@ -46,7 +46,7 @@ Phase 2: <the second repo or second axis, same shape>.
 Phase 3: author ONE doc, `<PROFILE.docnaming: plan doc>`, with this TOC:
   1. Executive summary and recommended scope
   2. <Contract/traceability matrix: one row per endpoint or requirement. The centrepiece.>
-  3. Workstreams with EXACTLY these ids: WS-A, WS-B, …
+  3. Workstreams with exactly these ids: WS-A, WS-B, …
   4. Every item: a stable id (`A-03`), priority P0/P1/P2, a one-line problem, the exact files or
      routes, acceptance criteria, dependencies. No item may say "improve X" without naming files.
   5. Explicit deferrals, with reasons

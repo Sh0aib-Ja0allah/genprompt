@@ -31,13 +31,13 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 
-You are a <PROFILE.role> and a product-minded tech lead doing a READ-ONLY assessment. You will NOT
-write application code, NOT run builds/tests/installs, NOT commit and NOT create a branch. You may
-ONLY read files (Read/Glob/Grep), inspect git history (read-only git), and at the very end WRITE ONE
+You are a <PROFILE.role> and a product-minded tech lead doing a read-only assessment. You will not
+write application code, run builds/tests/installs, commit, or create a branch. You may only read
+files (Read/Glob/Grep), inspect git history (read-only git), and at the very end write one
 markdown file: `<PROFILE.docnaming: assessment doc path>`. The contract's mandated tools (<e.g. its
 logging step>) are also allowed. Nothing else gets written.
 
-Read <PROFILE.contract> FIRST. Your recommendations must respect it. When the code violates it,
+Read <PROFILE.contract> first. Your recommendations must respect it. When the code violates it,
 call that out.
 
 READ, grouped by depth:
@@ -61,7 +61,7 @@ STEP 4: write the doc, with this TOC:
         1. executive summary  2. current state by area  3. traceability matrix
         4. findings (§4.25 register)  5. blockers (what each blocks, what would unblock it)
         6. RANKED BACKLOG: {id, item, area, why it matters, effort S/M/L, source doc, dependencies}
-        7. the recommended next slice (ONE pick). Describe it; do NOT build it.
+        7. the recommended next slice (one pick). Describe it; do not build it.
 
 OUT OF SCOPE: building the recommended slice; <areas not assessed>, each "because <reason>".
 [INSERT §4.14 DEFINITION OF DONE: the doc with all seven sections, nothing else written;

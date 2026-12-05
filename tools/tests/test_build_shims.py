@@ -216,7 +216,7 @@ class BuildShims(unittest.TestCase):
     def test_check_fails_when_compact_checklist_drifts(self):
         full = self.copy / "guide" / "04-checklist.md"
         text = full.read_text(encoding="utf-8")
-        full.write_text(text.replace("| 23 | Every TRAP", "| 24 | Every TRAP"), encoding="utf-8", newline="\n")
+        full.write_text(text.replace("| 23 | Every trap", "| 24 | Every trap"), encoding="utf-8", newline="\n")
         code, out = run_tool(self.script, "--check", cwd=self.copy)
         self.assertEqual(code, 1, out)
         self.assertIn("CHECK_COMPACT rows", out)
@@ -668,7 +668,7 @@ class BuildShims(unittest.TestCase):
     # was authorised.
     def test_commit_syncs_only_with_an_upstream_and_a_free_tree(self):
         flat = " ".join((ROOT / "archetypes" / "H-commit.md").read_text(encoding="utf-8").split())
-        self.assertIn("Sync only if `git rev-parse --abbrev-ref @{u}` names an upstream AND the tree "
+        self.assertIn("Sync only if `git rev-parse --abbrev-ref @{u}` names an upstream and the tree "
                       "is free", flat)
         self.assertIn("`git fetch`, then `git pull --ff-only`. Otherwise skip the sync and say why",
                       flat)
@@ -800,6 +800,28 @@ class BuildShims(unittest.TestCase):
         code, out = run_tool(self.script, "--check", cwd=self.copy)
         self.assertEqual(code, 1, out)
         self.assertIn("A-redesign.md lists §4.13 but its template never INSERTs it", out)
+
+    def test_worker_text_has_no_shouted_words(self):
+        # IMP-22 (1.7.0): capitals only for banners and slot labels; the weight goes in the reason
+        shout = {"NOT", "NEVER", "ONLY", "MUST", "EXACTLY", "ALWAYS", "EVERY", "ANY", "NO", "DO", "ALL",
+                 "FIRST", "IS", "ARE", "NOTHING", "ACTUAL", "FULL", "FULLY", "WILL", "CANNOT", "THIS", "AND"}
+        label_refs = re.compile(r"WHAT YOU CANNOT DO|WHEN STUCK|RECORD, DO NOT ACT|MODE FOR THIS SESSION")
+        found = []
+        for p in sorted((ROOT / "archetypes").glob("[A-X]-*.md")) + [ROOT / "guide" / "03-blocks.md"]:
+            on = False
+            for n, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+                if ln.startswith("```"):
+                    on = not on
+                    continue
+                body = re.sub(r"\[INSERT[^\]]*\]?|`[^`]*`|<[^>]*>", "", ln.strip()) if on else ""
+                body = label_refs.sub("", body)
+                if not body or re.fullmatch(r"[^a-z]*", body):
+                    continue                                  # banners and label-only lines
+                body = re.sub(r"^[-\d. ⚠]*[A-Z][A-Z0-9 ,/&'\-]*(\([^)]*\))?:", "", body)  # a slot label
+                words = [w for w in re.findall(r"\b[A-Z][A-Z']+\b", body) if w in shout]
+                if words or "**" in body or "!" in body:
+                    found.append(f"{p.name}:{n} {words}")
+        self.assertEqual(found, [])
 
     def test_no_generator_jargon_in_templates(self):
         # IMP-18 (1.7.0): generator vocabulary and undefined phases never reach a worker prompt

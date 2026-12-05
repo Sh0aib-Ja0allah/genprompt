@@ -42,8 +42,9 @@
 ```text
 <One-line disposition: "Three corrections accepted, one ruling amended, one decision. Then continue.">
 
-<AMENDMENT ONLY, first and unmissable:
-STOP AND INSERT THIS BEFORE PART <X>. <what changed, and why the running plan is now wrong.>>
+<Amendment only, first and unmissable:
+STOP AND INSERT THIS BEFORE PART <X>.
+<what changed, and why the running plan is now wrong.>>
 
 [INSERT §4.4 Situation: the worker's numbers, labelled verified-by-artifact or reported]
 

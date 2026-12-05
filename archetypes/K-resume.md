@@ -35,13 +35,13 @@ Repo: <PROFILE.path> (branch <PROFILE.branch>)
 Continue <unit>. You are RESUMING AFTER A CONTEXT COMPACTION, mid-<slice>.
 State as I read it: <N> files modified, <M> untracked; last commit <sha> "<subject>"; <diff --stat summary>.
 
-STEP 0: re-anchor before writing any code. Do NOT trust the compacted summary alone.
+STEP 0: re-anchor before writing any code. Do not trust the compacted summary alone.
 Re-read, in order, and reconstruct exactly where you stopped:
 1. `<the authoritative resume-state doc>`   <- done / remaining / decisions per slice
 2. `<the work list>`                         <- deliverables and definition of done
 3. `<the audit / traceability doc>`
-Then state, before doing anything else: what is DONE, what is IN PROGRESS and how far, what is NOT
-STARTED, and any file you find in an inconsistent state. Reconcile that against the state above.
+Then state, before doing anything else: what is done, what is in progress and how far, what is not
+started, and any file you find in an inconsistent state. Reconcile that against the state above.
 
 LOCKED DECISIONS still in force (they must survive compaction):
 - <decision>: <the reason it was made>

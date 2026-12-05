@@ -50,7 +50,7 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: a guide's claim holds here only once this repo's build proves it]
 Task: <upgrade X from <v> to <v> | migrate <A> to <B>>. Current versions, from the lockfile: <…>.
-Official guides to read FIRST (fetch them yourself; do not rely on memory): <upgrade guide URLs/names>.
+Official guides to read first (fetch them yourself; do not rely on memory): <upgrade guide URLs/names>.
 
 [INSERT §4.10 DECISIONS ALREADY MADE: target versions; what is NOT upgraded now; lockfile policy]
 [INSERT §4.11 TRAPS: known breaking areas in THIS repo: <file:line uses of APIs that change>]

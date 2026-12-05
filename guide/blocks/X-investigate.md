@@ -29,7 +29,7 @@ Include every chain field that applies (archive.py orders the file).
 ### 4.2 Grounding notes (above the block; never sent to the worker)
 
 ```text
-**Grounded by:** read-only pass over <what you read>. Findings that reshaped the prompt:
+Grounded by: read-only pass over <what you read>. Findings that reshaped the prompt:
 - <fact> (<file:line>). <why it changes the instruction>
 - <worker claim> is verified by artifact (<what you read>) | reported, not confirmed
 ```
@@ -44,7 +44,7 @@ If a claim has no line here, it does not belong in the prompt. User-level is
 1. <literal restatement>
 
 ## Interpretations locked in (stated to you, overridable)
-**<decision>.** <why the literal words imply it, and what the other reading would destroy>
+<decision>. <why the literal words imply it, and what the other reading would destroy>
 ```
 
 It shows a reinterpretation before pasting, because silently turning "disable X" into
@@ -56,7 +56,7 @@ It shows a reinterpretation before pasting, because silently turning "disable X"
 Repo: <PROFILE.path>  (branch `<PROFILE.branch>`<; monorepo: <IN root> IN scope,
   <siblings> OUT, because <reason>; do not touch them>)
 
-Read `<PROFILE.contract>` FIRST. It is the binding conventions contract. Where this prompt and it
+Read `<PROFILE.contract>` first. It is the binding conventions contract. Where this prompt and it
 disagree, follow the contract and tell me.<If the prompt deliberately deviates from a contract rule:
 "This prompt deviates from <rule> in one way: <how>. That deviation is authorised for this task only.">
 ```
@@ -80,8 +80,8 @@ At least one annotation must be an exclusion or a staleness warning (§2.6).
 
 ```text
 CURRENT-STATE SKEPTICISM
-- Do NOT assume any doc is still true. <the concrete drift you found>.
-- Do NOT assume prior work is correct because it builds, lints or has a passing test:
+- Do not assume any doc is still true. <the concrete drift you found>.
+- Do not assume prior work is correct because it builds, lints or has a passing test:
   `<test or file>` <passes/claims> <X> while <Y is actually broken> (<file:line>).
   Treat green tests as a claim to verify, not as evidence.
 - <Any register of ✅ marks>: hold each item to its ORIGINAL definition, not to the tick.
@@ -153,7 +153,7 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 ### 4.15 Falsifiability standard
 
 ```text
-- Reproduce with a failing test FIRST, then fix, then keep the test.
+- Reproduce with a failing test first, then fix, then keep the test.
 - Prove the fix is load-bearing in a throwaway worktree (`git worktree add --detach {tmp} HEAD`):
   restore only the fix's source files from `{base}`, run the new test, confirm exactly the right
   cases go red, then remove the worktree. Never stash: in a shared tree it takes others' work.
@@ -232,12 +232,12 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 5 | Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist |
 | 6 | Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J) |
 | 7 | Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented |
-| 8 | **Literal gates in this prompt**, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); a repo-text command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects listed |
+| 8 | Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); a repo-text command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects listed |
 | 9 | Baseline with expected delta and the honesty clause (read-only: unchanged) |
-| 10 | Scope bounded negatively, out-of-scope by path (L, A: one by ID/path/command, with why) |
+| 10 | Scope bounded negatively, out-of-scope by path, each with why (L, A: one by ID/path/command) |
 | 11 | Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes |
 | 12 | Git posture explicit, matching the contract (read-only: "no git writes", verbs listed) |
-| 13 | Stop-list of what must not be faked, each with what it blocks and what unblocks it |
+| 13 | Stop-list of what must not be faked, each with why, what it blocks and what unblocks it |
 | 14 | Report spec starts with the §4.14 `GENPROMPT-REPORT` line (`Prompt:` filled), then base..HEAD commits; negative confirmations; `git status` reconciled |
 | 15 | Tool row: copy archive.py's verdict |
 | 16 | Tool row: copy archive.py's verdict |
@@ -247,4 +247,4 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 20 | No leaked example specifics; volatile facts in §4.22; no attribution or finality claim; occupancy checked |
 | 21 | Tool row: copy archive.py's verdict, or say why it ships |
 | 22 | Tool row: copy archive.py's verdict; no python: FAIL |
-| 23 | Every TRAP, locked decision, stop-list and out-of-scope item has a "because" reason |
+| 23 | Every trap and locked decision has a "because" reason (stop-list: row 13, scope: row 10) |

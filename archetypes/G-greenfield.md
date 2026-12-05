@@ -34,7 +34,7 @@
 Repo: <PROFILE.path>
 [INSERT §4.5 contract precedence]
 [INSERT §4.6 source of truth]
-Reference repo to study (READ-ONLY): <reference abs path> (<reference stack>)
+Reference repo to study (read-only): <reference abs path> (<reference stack>)
 [INSERT §4.20 THE CENTRAL PROBLEM TO SOLVE, if the target has one]
 
 Study the reference deeply, compare it to our docs, define the target architecture and rules, then
@@ -46,9 +46,10 @@ Phase 1: extract rules. Study the reference's <stack-appropriate list: e.g. rout
   theming, naming | or: modules, controllers, policies, jobs, migrations, API resources>.
   Write `<docs path per §2.7: reference analysis rules>`: overview, structure, inventory, shared
   patterns, OUR rules, Do/Avoid, and a per-unit checklist.
-Phase 2: write `<docs path per §2.7: target blueprint>`, defining the FULL target: architecture,
+Phase 2: write `<docs path per §2.7: target blueprint>`, defining the full target: architecture,
   folder layout, route/screen/module map, reusable parts, auth flow, patterns, implementation order,
-  risks. **List the ACTUAL pages/components/modules. Never "create the needed pages".**
+  risks. List the actual pages, components or modules, never "create the needed pages", because a
+  generic list gets a generic build.
 Phase 3: present the concrete file/folder plan.
 [INSERT §4.19 approval gate]
 Phase 4: implement in logical slices, then write `<docs path per §2.7: implementation report>`.

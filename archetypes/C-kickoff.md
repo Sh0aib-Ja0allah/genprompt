@@ -30,7 +30,7 @@ Task: start <unit> using the usual flow: audit → concrete plan → slice by sl
 
 Current state (read by me: <N> modified, <M> untracked; <git diff --stat summary>):
 - Prior work is committed. <unit> is partially in progress in the working tree.
-- Do NOT assume the WIP is correct, complete or aligned with the source docs.
+- Do not assume the WIP is correct, complete or aligned with the source docs: check each file.
 
 [INSERT §4.5 contract precedence] [INSERT §4.6 source of truth] [INSERT §4.7 skepticism]
 
@@ -41,7 +41,7 @@ WORKING-TREE RULES
 
 Phase 1: restate the exact scope from the docs (requirements, entities/routes/screens, dependencies
          and whether they exist, explicit deferrals).
-Phase 2: audit the codebase AND the working tree. Write `<PROFILE.docnaming: gap audit>`, including
+Phase 2: audit the codebase and the working tree. Write `<PROFILE.docnaming: gap audit>`, including
          a WIP disposition per file (keep / revise / partially discard), each with a reason.
 Phase 3: present the concrete slice plan in chat.
 [INSERT §4.19 approval gate]

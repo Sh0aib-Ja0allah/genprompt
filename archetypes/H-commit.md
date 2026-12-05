@@ -34,7 +34,7 @@
 ## Template
 
 ```text
-<--verify only: "FIRST a READ-ONLY verification pass, THEN commit. Commit nothing until the
+<--verify only: "First a read-only verification pass, then commit. Commit nothing until the
 pass is clean and you have reported it.">
 
 Repo: <PROFILE.path> · branch <PROFILE.branch> · <push to origin | do not push>
@@ -45,11 +45,11 @@ this task only.>>
 Scope: <what to include>. Exclude: <what not to include>.
 
 BEFORE COMMITTING
-1. Sync only if `git rev-parse --abbrev-ref @{u}` names an upstream AND the tree is free (no
+1. Sync only if `git rev-parse --abbrev-ref @{u}` names an upstream and the tree is free (no
    other session is working in it): `git fetch`, then `git pull --ff-only`. Otherwise skip the
    sync and say why (no upstream, or the tree is occupied).
 2. Inspect `git status --porcelain -uall` and the full diff of staged and unstaged changes.
-3. <Monorepo:> `git status --porcelain -uall -- . ":(exclude)<in-scope path>"` MUST print nothing.
+3. <Monorepo:> `git status --porcelain -uall -- . ":(exclude)<in-scope path>"` must print nothing.
    If it does, stop and tell me what else is dirty.
 4. Read the recent commit messages, so the new ones match the repo's style.
 5. Run the gates and report the actual numbers: <literal PROFILE.gates>. Never commit red.
@@ -57,7 +57,7 @@ BEFORE COMMITTING
 6. Tell me briefly which files you will include and exclude.
 
 THEN
-- Stage by EXPLICIT PATH. Do NOT use `git add -A` or `git add .`.
+- Stage by explicit path. Do not use `git add -A` or `git add .`.
 - Commit manifest:
   Commit 1: paths <…> · subject "<…>" · body must record <…, especially any breaking contract change>
   <Commit 2: …>
@@ -66,7 +66,7 @@ THEN
 
 CONSTRAINTS
 - Do not change git config. No force push. Do not amend any prior commit.
-- Do not commit secrets or local-only files. `.env` is excluded; `.env.example` IS in scope.
+- Do not commit secrets or local-only files. `.env` is excluded; `.env.example` is in scope.
 - Do not commit probe/scratch files: <named>.
 - Leave unrelated dirty files untouched.
 - If a pre-commit hook fails and it is clearly related to these changes, fix it and make a NEW commit.
