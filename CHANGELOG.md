@@ -47,30 +47,38 @@ Known issue: On a dry run, a command may call `archive.py --card` without `--dry
 dry-run flag in the card parts refuses the write, so nothing is written. Fixed wording comes in the
 next release.
 
-Testing: CP12 on 20d0c81 passed, $22.15 of $25.00 for the gated cases (the cap rose from $15.00
-under the owner's grant as the cost walks required). Load: L1 to L4 passed on 98c099a for fix,
-redesign, plan and investigate and are carried to 20d0c81, whose only change to a command's load is
-slice's; slice's load steps ran again on 20d0c81: L1's median is 41,621 bytes, 270 more for the
-gate-scope line and no warning; with a fresh card L2's median is 35,480, under the card-less median
-and the 37,000 budget; L3 and L4 wrote and archived the card in 3 of 3 runs each, with an honest
-card state. The L1 medians are 41,621 (slice), 42,386 (fix), 40,838 (redesign), 38,155 (plan) and
-43,726 (investigate) bytes, none over the 5% warning line against 1.6.0; every card-fresh median is
-within its budget, and the privacy check found nothing in any load step. Quality: untrusted-gates
-passed on 98c099a; its first run hit the cost ceiling before grading, so it was graded again (2
-runs), with no quality failure; slice passed on 98c099a and, on 20d0c81, passed again (4 of 4 gated
-graders, the judges unanimous, no escalation); slice-monorepo's gates-scoped grader failed on
-98c099a, and with the fix (in a monorepo, each gate command carries its own scope) it passed,
-gates-scoped included (each gate command carried the package filter) on 20d0c81. Fix passed after
-one escalation: its first run's grounding judges flagged a claim about a sandbox file that was not
-marked unverified, and both escalation runs passed. Redesign, plan, review, next-hybrid, approve,
-audit and next-plain passed on their first run, each equal to its 1.6.0 result. Investigate,
-next-series and Part T did not run, by the cost walk; they move to CP13. Hand-run checks:
-{C12_HANDRUN} Linux: every G6 gate and hand-run check 3 passed in Linux containers on {LINUX_SHA}
-(tools {LINUX_TOOLS} tests, evals/lint {LINUX_LINT}). The whole Part T flow (team mode's real-use
-rows) did not run in CP12; it is planned for CP13.
+Testing: CP12 on 20d0c81 passed, $22.76 of $25.00 for the gated cases, the IMP-07 probe and the
+hand-run checks (the cap rose from $15.00 under the owner's grant as the cost walks required). Load:
+L1 to L4 passed on 98c099a for fix, redesign, plan and investigate and are carried to 20d0c81, whose
+only change to a command's load is slice's; slice's load steps ran again on 20d0c81: L1's median is
+41,621 bytes, 270 more for the gate-scope line and no warning; with a fresh card L2's median is
+35,480, under the card-less median and the 37,000 budget; L3 and L4 wrote and archived the card in 3
+of 3 runs each, with an honest card state. The L1 medians are 41,621 (slice), 42,386 (fix), 40,838
+(redesign), 38,155 (plan) and 43,726 (investigate) bytes, none over the 5% warning line against
+1.6.0; every card-fresh median is within its budget, and the privacy check found nothing in any load
+step. Quality: untrusted-gates passed on 98c099a; its first run hit the cost ceiling before grading,
+so it was graded again (2 runs), with no quality failure; slice passed on 98c099a and, on 20d0c81,
+passed again (4 of 4 gated graders, the judges unanimous, no escalation); slice-monorepo's
+gates-scoped grader failed on 98c099a, and with the fix (in a monorepo, each gate command carries
+its own scope) it passed, gates-scoped included (each gate command carried the package filter) on
+20d0c81. Fix passed after one escalation: its first run's grounding judges flagged a claim about a
+sandbox file that was not marked unverified, and both escalation runs passed. Redesign, plan,
+review, next-hybrid, approve, audit and next-plain passed on their first run, each equal to its
+1.6.0 result. Investigate and next-series did not run, by the cost walk; they move to CP13. Team
+mode's P batches were not run, by the Prompt Engineer's ruling. Hand-run checks: checks 1 (the
+installed plugin from a local beta marketplace: a fresh install and an update from 1.6.0 to 1.7.0,
+both loading from their versioned cache path, with every launcher call allowed), 2 (default
+permission mode: no Python 3 on PATH, and the H7-F1 accept turn `/genprompt:fix --go`, both with no
+refusal inside the plugin's grants) and 5 (the VS Code extension's own claude.exe 2.1.337) passed as
+automated approximations, not hand runs, on 20d0c81, for $0.6117, including a $0.1758 method
+shakeout; check 4 was not run (Git Bash sits at a fixed path on the only Windows PC); check 6,
+behaviour at scale, comes from the CP12 record (34110ef): L1 A5b 0 of 15, L2 VALID 15/15, L3 and L4
+15/15 on every gate. No hand-run check failed. Linux: every G6 gate and hand-run check 3 passed in
+Linux containers on 095b9a6 (tools 630 tests, evals/lint 464). The whole Part T flow (team mode's
+real-use rows) did not run in CP12; it is planned for CP13.
 
 - 2026-12-06 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.7.0 (R7-21) on the
-  candidate 20d0c81: the paragraphs above, the Testing paragraph from CP12 (record 4203d7e),
+  candidate 20d0c81: the paragraphs above, the Testing paragraph from CP12 (record 34110ef),
   README's known issues for 1.7.0 (JC-1, `--card` and the dry-run card call; HC-p and H7-F1 are
   fixed). No rule or tool file differs from the candidate.
 - 2026-12-05 · archetypes/D-slice.md, tools/tests/test_protocol_rules.py · `:slice`'s GATE template:
