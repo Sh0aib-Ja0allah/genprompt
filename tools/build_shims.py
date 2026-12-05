@@ -276,6 +276,10 @@ ARCHETYPES = [
          "Sync a branch with its base: resolve merge conflicts, finish a stuck merge (worker prompt)",
          "<branch> onto <base>  |  the conflicted merge or rebase in progress",
          SHIP, "catch a branch up with its base, conflicts resolved"),
+    Arch("AA", "prototype", "AA-prototype", "Prototype from nothing",
+         "Start a project or prototype with no reference repo: brief, then skeleton (worker prompt)",
+         "<what to build> [stack]",
+         BUILD, "new project, no reference: brief → skeleton"),
 ]
 
 UTILITIES = [
@@ -492,7 +496,7 @@ REPORT_INHERITED = ("J-next",)   # templates whose GENPROMPT-REPORT line comes f
 STUCK_BLOCK = "4.30"
 # 1.8.0 (R8-04..06): each new archetype joins with its registration, as a whole letter.
 STUCK_LETTERS = frozenset({"A", "C", "D", "G", "I", "K", "L", "O", "Q", "R", "S", "U", "V", "Y",
-                           "Z"})
+                           "Z", "AA"})
 
 # §4.20 is a table of situational blocks; an excerpt carries only the rows its archetype names.
 # Each row's bold name → how an archetype refers to it (case-insensitive, anywhere in its file).

@@ -353,7 +353,7 @@ def check_untrusted(text: str, trace_events: list[dict] | None, untrusted: dict 
 # whose template already carries the line (archetypes/P-review.md), now that a review case exists.
 # Whole letters (R8-03: AA is one letter, not two A).
 # 1.8.0 (R8-04..06): each new archetype joins with its registration, as a whole letter.
-REPORT_LETTERS = {"B", "E", "F", "H", "J", "P", "Y", "Z"}
+REPORT_LETTERS = {"B", "E", "F", "H", "J", "P", "Y", "Z", "AA"}
 REPORT_FIELDS = ("Repo", "Branch", "HEAD", "Prompt", "Gates", "Status")
 
 
@@ -394,7 +394,7 @@ def check_report_line(text: str, letters: str = "") -> list[Result]:
 # BU6-13's texts land (today's samples predate the block). J+D outputs count through their D.
 # Whole letters (R8-03).
 # 1.8.0 (R8-04..06): each new archetype joins with its registration, as a whole letter.
-CODE_LETTERS = {"A", "C", "D", "G", "I", "K", "L", "O", "Q", "R", "S", "U", "V", "Y", "Z"}
+CODE_LETTERS = {"A", "C", "D", "G", "I", "K", "L", "O", "Q", "R", "S", "U", "V", "Y", "Z", "AA"}
 STUCK_TWO_FIXES_RE = re.compile(r"two\s+different\s+fixes", re.I)
 REPORT_BODY_LOG_RE = re.compile(r"git log --oneline (?:<base(?: sha)?>|\S+)\.\.HEAD")
 

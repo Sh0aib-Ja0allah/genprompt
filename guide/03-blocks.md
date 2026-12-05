@@ -300,7 +300,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 | Delta | 120 | E, J (a ruling or continuation that inherits a running prompt's constraints) |
 | Focused | 200 | A, B, C, H, K, L, M, O, P, U, V, W, X, Y, Z |
 | Slice | 260 | D (320 for a multi-checkpoint slice) |
-| Program | 350 | F, G, I, N, Q, R, S, T |
+| Program | 350 | F, G, I, N, Q, R, S, T, AA |
 
 - Compression pass before archiving: cut what the worker already holds, restated rules (point
   instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and

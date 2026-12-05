@@ -421,9 +421,9 @@ COMMAND_BUDGETS = {
     "design": 35500, "docs": 33500, "doctor": 7500, "feedback": 40000, "fix": 38500,
     "greenfield": 34500, "help": 23500, "history": 21500, "hotfix": 36000, "investigate": 40000,
     "kickoff": 34000, "learn": 25500, "next": 35500, "onboard": 36500, "perf": 35500, "plan": 34500,
-    "profile": 55500, "prompt-engineer": 42500, "redesign": 37000, "release": 36000,
-    "resume": 33000, "review": 43000, "roadmap": 37500, "security": 38500, "slice": 37500,
-    "sync": 40500, "test": 36500, "upgrade": 37500,
+    "profile": 55500, "prompt-engineer": 42500, "prototype": 35500, "redesign": 37000,
+    "release": 36000, "resume": 33000, "review": 43000, "roadmap": 37500, "security": 38500,
+    "slice": 37500, "sync": 40500, "test": 36500, "upgrade": 37500,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
@@ -770,7 +770,7 @@ TIER_CAPS = {"Delta": 120, "Focused": 200, "Slice": 260, "Program": 350}
 TIER_OF = {**dict.fromkeys(["E", "J"], "Delta"),
            **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X",
                             "Y", "Z"], "Focused"),
-           "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T"], "Program")}
+           "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T", "AA"], "Program")}
 SLICE_MULTI_CAP = 320                                 # D with several checkpoints
 MEASURED_LARGE = 1.2                                  # +20% when self-check row 21 names it
 PLACEHOLDER_RE = re.compile(r"<(?![/!=\-])([^<>\n]{1,80})>")
@@ -1023,7 +1023,7 @@ PATH_LINE_RE = re.compile(r"[\w./-]+\.[A-Za-z0-9]+:\d+")
 # §4.21's content floor, per archetype, derived from its own file (one source with IMP-15's lists):
 # OUT OF SCOPE and DEFINITION OF DONE unless the template inherits them (J, K), WHAT YOU CANNOT DO
 # where the list names §4.13 without a condition, path:line except for a ruling or continuation.
-FLOOR_NO_CITES = ("E", "J")
+FLOOR_NO_CITES = ("E", "J", "AA")
 # "§4.13 or <block>" is met by either: the word each alternative block makes the worker write.
 # STOP/DEFER's wording logs a skipped item "DEFERRED" (§4.20); "stop" and "revert" are too common.
 FLOOR_OR_MARKERS = {"STOP/DEFER": "DEFERRED"}

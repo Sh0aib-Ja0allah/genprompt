@@ -140,7 +140,7 @@ class BuildShims(unittest.TestCase):
         gp = (ROOT / "hooks" / "gp_hook.py").read_text(encoding="utf-8")
         self.assertIn(f"HOOK_SENTENCE = {bs.HOOK_SENTENCE!r}", gp)
         cmds = [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]
-        self.assertEqual(len(cmds), 28)
+        self.assertEqual(len(cmds), 29)
         for cmd in cmds:
             step0 = re.search(r"^Step 0:.*$", (ROOT / "commands" / f"{cmd}.md").read_text(
                 encoding="utf-8"), re.M).group(0)
@@ -165,7 +165,7 @@ class BuildShims(unittest.TestCase):
                           f"`home unknown` (and `user-level unknown`) in the lock and archive nothing.", step0, cmd)
 
     def test_run_sh_prefilter_names_exactly_the_where_commands(self):
-        # HC-p (D2): run.sh's generated `case` lists the 28 commands, so an ordinary prompt never
+        # HC-p (D2): run.sh's generated `case` lists the 29 commands, so an ordinary prompt never
         # starts an interpreter; build_shims --check keeps it in step with the tables.
         bs = load_build_shims()
         src = (ROOT / "hooks" / "run.sh").read_text(encoding="utf-8")
