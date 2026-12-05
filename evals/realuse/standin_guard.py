@@ -121,6 +121,10 @@ GLOB_ROOT_RE = re.compile(r"(?:^|(?<=[{,]))((?:[A-Za-z]:)?[\\/][^*?\[{},]*|[A-Za
 # is never under one on POSIX and no stand-in needs one there: outside (PE ruling, deny-conservative).
 # `\\server` is not a single backslash; _outside refuses it on POSIX with every other backslash.
 WIN_ROOT_RE = re.compile(r"^(?:[A-Za-z]:|\\(?!\\))")
+# H-2 (1.7.0): two leading slashes of either kind (\\server\share, //server/share, \\?\, \\.\) name
+# a network or device path. _norm's realpath (on Windows nt._getfinalpathname) opens it, so the
+# guard itself touched SMB (an NTLM leak) while deciding to deny: such a path is denied as written.
+UNC_RE = re.compile(r"^[\\/]{2}")
 
 
 def _norm(path: str) -> str:
@@ -172,6 +176,8 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
     # one relative name; deny-conservative, like WIN_ROOT_RE (Linux run of 4b42fb2).
     if os.name != "nt" and (WIN_ROOT_RE.match(path) or "\\" in path):
         return "outside the sandbox"
+    if UNC_RE.match(path):
+        return "names a network (UNC) path"
     root, target = _norm(work), _resolve(path, cwd or work)
     if target != root and not target.startswith(root + "/"):
         return "outside the sandbox"

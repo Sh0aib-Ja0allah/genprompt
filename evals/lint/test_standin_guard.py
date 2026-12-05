@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "realuse"))
 
@@ -1162,6 +1163,84 @@ class GuardG7(unittest.TestCase):
             for tool in standin_guard.WRITE_TOOLS:
                 with self.subTest(tool=tool, path=path.replace(w, "<work>")):
                     self.assertIsNone(self.v(tool, path))
+
+
+class GuardUNC(unittest.TestCase):
+    """H-2 (1.7.0): _outside resolved a path (os.path.realpath; on Windows nt._getfinalpathname)
+    before denying it, so a UNC path made the guard itself open \\\\server (an SMB, NTLM-leaking
+    touch) while deciding to deny it. A path that starts with two slashes of either kind is now
+    denied as written. The stub records such calls and never makes them, even on the old code."""
+    UNC = ["\\\\attacker.example\\share\\x", "//attacker.example/share/x", "\\\\?\\C:\\Windows\\x",
+           "\\\\.\\pipe\\x", "\\/attacker.example/share", "/\\attacker.example\\share"]
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.work = Path(self._tmp.name).resolve() / "genprompt-team-x"
+        self.cwd = self.work / "a" / "ledgerlite"
+        (self.cwd / "src").mkdir(parents=True)
+        self.calls, self.unc_calls = [], []
+        real = os.path.realpath
+
+        def stub(p, *a, **k):
+            s = os.fspath(p)
+            self.calls.append(s)
+            if len(s) > 1 and s[0] in "\\/" and s[1] in "\\/":
+                self.unc_calls.append(s)
+                return s                    # never resolved: no network touch
+            return real(p, *a, **k)
+        patches = [mock.patch.object(os.path, "realpath", stub)]
+        if os.name == "nt":
+            import ntpath
+            if hasattr(ntpath, "_getfinalpathname"):
+                real_final = ntpath._getfinalpathname
+
+                def final(p, *a):
+                    s = os.fspath(p)
+                    if len(s) > 1 and s[0] in "\\/" and s[1] in "\\/":
+                        self.unc_calls.append(f"_getfinalpathname({s})")
+                        raise OSError("blocked by the test")
+                    return real_final(p, *a)
+                patches.append(mock.patch.object(ntpath, "_getfinalpathname", final))
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def v(self, tool, inp, sid="P"):
+        return standin_guard.verdict(tool, inp, str(self.work), "ledgerlite", str(self.cwd), sid)
+
+    def test_a_unc_path_is_denied_before_anything_resolves_it(self):
+        for unc in self.UNC:
+            cases = [("Read", {"file_path": unc}), ("Write", {"file_path": unc, "content": "x"}),
+                     ("Edit", {"file_path": unc, "old_string": "a", "new_string": "b"}),
+                     ("Glob", {"path": unc, "pattern": "*"}), ("Glob", {"pattern": unc.rstrip("x") + "*"}),
+                     ("Grep", {"path": unc, "pattern": "x"})]
+            for tool, inp in cases:
+                with self.subTest(tool=tool, inp=inp):
+                    self.unc_calls.clear()
+                    self.assertIsNotNone(self.v(tool, inp))
+                    self.assertEqual(self.unc_calls, [], "resolved before the deny")
+        for cmd in ("ls //attacker.example/share", "ls //attacker.example/share/x",
+                    "head -n 5 //attacker.example/share/x", "ls '\\\\attacker.example\\share'",
+                    'ls "\\\\?\\C:\\Windows"', "ls '\\\\.\\pipe\\x'"):
+            with self.subTest(tool="Bash", cmd=cmd):
+                self.unc_calls.clear()
+                self.assertIsNotNone(self.v("Bash", {"command": cmd}))
+                self.assertEqual(self.unc_calls, [], "resolved before the deny")
+
+    def test_b_a_normal_path_still_resolves_as_before(self):
+        inside = (self.cwd / "src" / "cli.js").as_posix()
+        self.assertIsNone(self.v("Read", {"file_path": inside}))
+        self.assertIn(inside.lower() if os.name == "nt" else inside, [c.replace("\\", "/").lower()
+                      if os.name == "nt" else c for c in self.calls])
+        self.assertIsNone(self.v("Bash", {"command": f"ls {(self.cwd / 'src').as_posix()}"}))
+        drive = "C:/Windows/x" if os.name == "nt" else "/etc/x"
+        self.assertEqual(self.v("Read", {"file_path": drive}), "Read outside the sandbox")
+        if os.name != "nt":   # 7bd11e0's POSIX rule keeps its message: any backslash is outside
+            self.assertEqual(self.v("Read", {"file_path": "\\\\attacker.example\\share\\x"}),
+                             "Read outside the sandbox")
 
 
 class GuardSettings(unittest.TestCase):

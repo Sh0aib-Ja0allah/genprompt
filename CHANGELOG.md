@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · evals/realuse/standin_guard.py · a path that starts with two slashes of either kind
+  (`\\server\share`, `//server/share`, `\\?\`, `\\.\`) is denied as written, before anything
+  resolves it, for Read, Write, Edit, Glob, Grep and Bash path tokens: the guard's realpath (on
+  Windows nt._getfinalpathname) opened the UNC path, an SMB touch that can leak NTLM, while
+  deciding to deny it (the Reviewer's H-2). On POSIX a backslash path keeps "outside the sandbox".
 - 2026-12-05 · tools/team.py · `verify`, `report` and `queue draft` refuse a --base, --head or
   --commits value that starts with `-` (exit 2, nothing recorded), and verify's cat-file,
   merge-base, show and rev-list calls put `--end-of-options` before each rev: `verify
