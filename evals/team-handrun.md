@@ -248,9 +248,14 @@ rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.0487, P1 1.155, S 0.0487,
 P1: cap 1.155, needs 0.37–0.42 for 6 turns
 ```
 
+`plan`'s needs line counts typed turns only. The P rows' received turns are not counted, so size
+caps by the measured high-end need above. The F-7 probe goes to each batch's first session
+(`first_session`): P1 in batch 1, but X in batch 2 (P-D4 starts X first), not P1.
+
 The caps total $2.35. Each paid run makes its own F-7 probe (`cmd_run` in teamrun.py), so the
-second batch adds two P1 turns, about +$0.12–0.14 over one run; CP12's P-run range
-($1.42–1.59) includes them. P-D6b stands on P-D5, in the same batch.
+second batch adds two P1 turns' worth, about +$0.12–0.14 over one run (on this tree they land on
+X, as above); CP12's P-run range ($1.42–1.59) includes them. P-D6b stands on P-D5, in the same
+batch.
 At a TARGET LOCK, type the accept command (PROTOCOL Step 3), not a plain `go`: a plain turn carries
 no tool grants (H7, 1.7.0). Use the candidate's prefix, `/gp-cand:fix --go`, because `/genprompt:`
 runs the released plugin.
