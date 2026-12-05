@@ -25,13 +25,16 @@
 ## Required blocks
 
 - §4.5 (with "none in-repo" where true), §4.6, §4.7
-- §4.20 explicit tool allow-list (enumerated writes)
+- §4.20 explicit tool allow-list (enumerated writes) (inline: "You may WRITE ONLY")
 - §4.13
 
 ## Template
 
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch>)
+[INSERT §4.5 contract precedence, or "none in-repo"]
+[INSERT §4.6 source of truth]
+[INSERT §4.7 skepticism: a falsifying artifact from this repo]
 Task: map this repository and draft the conventions contract every later prompt will rely on.
 You may read anything. You may WRITE ONLY: <contract path: CLAUDE.md | CLAUDE.draft.md>,
 `<PROFILE.docnaming: repo map doc>`, plus the contract's mandated tools (<e.g. logging>), if any.
@@ -55,8 +58,10 @@ STEP 4: write the contract draft with these sections: What this is · Stack (ver
 STEP 5: write the repo map doc: the STEP 1–3 findings, the gate list with the baselines you
         recorded, and the open questions for me, ranked.
 
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13: what only I can supply: <credentials, branch policy, deploy rules>]
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+[INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·
+ Prompt · Gates · Status]
 REPORT: the files written, the gate baselines, and the [DECIDE] items. Confirm that no code
 changed and nothing was committed.
 Start with STEP 1 now.

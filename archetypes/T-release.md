@@ -29,13 +29,14 @@
 - §4.22 (the environment state at start)
 - §4.23 (mandatory)
 - §4.13 (credentials, DNS, stores)
-- §4.20 structure table
+- §4.20 structure table (inline: PART A, B, C)
 
 ## Template
 
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch>)
 [INSERT §4.5 contract precedence. Quote the deploy rule: "<contract rule>"]
+[INSERT §4.6 source of truth]
 Task: <release vX.Y.Z | deploy <commit> to <environment> | prepare the deploy runbook | handover>.
 
 [INSERT §4.22 VERIFY BEFORE STARTING: branch/sha, tree clean, CI status, pending migrations, env keys present]
@@ -56,8 +57,10 @@ PART A: PREPARE (no outward action):
 PART B: EXECUTE: one approved action at a time, then its verification, then the next approval request.
 PART C: SMOKE + REPORT: run the smoke plan and report the results; state the rollback trigger if it fails.
 
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO: credentials, DNS, store accounts: list what I must do]
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+[INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·
+ Prompt · Gates · Status]
 REPORT: each action with its approval, its command, its output summary and its verification. Final state.
 Start with Part A now. Do not take any action from the approval list until I say yes to that action.
 ```

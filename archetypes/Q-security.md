@@ -41,6 +41,8 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
+[INSERT §4.6 source of truth]
+[INSERT §4.7 skepticism: a guard is real only once a refused request proves it]
 Task: security review of <scope>, then fix what is safe to fix now.
 HARD LINES: local only; never touch production or any remote system; never print secret values; never
 weaken a control to pass a test.
@@ -60,9 +62,10 @@ PHASE 1 (READ-ONLY): threat model + findings.
 PHASE 2: fix the FIX-NOW items only, in this order: <order + rationale (§4.20 sequencing)>.
 [INSERT §4.15 falsifiability: the attack refused AND the legitimate case still succeeds, per fix]
 [INSERT §4.20 RECORD, DO NOT ACT: <decision items>]
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO: <e.g. production config, WAF, secrets rotation>]
 [INSERT §4.30 WHEN STUCK]
-[INSERT §4.14: gates <literal, each labelled>; baseline <n> → expected at least <n + fixes>;
+[INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <n> → expected at least <n + fixes>;
  REPORT starting with the GENPROMPT-REPORT line]
 Start with Phase 1 now.
 ```

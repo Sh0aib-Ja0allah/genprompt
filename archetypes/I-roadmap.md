@@ -56,6 +56,7 @@ A1 … An, each with defect / decisions / build / traps / gate / commit.
 
 <PART B … the same way. Reserve one part for RECONCILING THE BACKLOG DOC ITSELF where it is wrong.>
 
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO] [INSERT §4.20 STOP/DEFER with revert]
 [INSERT §4.20 STANDING RULES]
 [INSERT §4.30 WHEN STUCK]

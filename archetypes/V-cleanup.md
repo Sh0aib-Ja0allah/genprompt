@@ -26,7 +26,7 @@
 ## Required blocks
 
 - §4.5, §4.7, §4.10, §4.11, §4.14
-- §4.20 one predicate, not N guards (for consolidation refactors)
+- §4.20 one predicate, not N guards, for a consolidation refactor
 - §4.8 or §4.19
 
 ## Template
@@ -34,6 +34,7 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
+[INSERT §4.7 skepticism: "unused" holds only after a search for dynamic references]
 Task: <remove <feature/dead code> | park <feature> behind <flag> | restore <gate> to green | refactor <area>
 without behaviour change>.
 
@@ -51,8 +52,11 @@ STEP 1: list every deletion/change with its reference check. Report, then procee
 STEP 2: apply in small commits: one concern per commit.
 STEP 3: prove the invariant.
 
+<[INSERT §4.20 one predicate, not N guards], for a consolidation refactor>
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
-[INSERT §4.14: gates <literal, each labelled>; baseline <n> UNCHANGED (or −k: exactly these removed tests: …);
- DON'T skip/xfail tests, loosen thresholds, or delete migrations; REPORT starting with the GENPROMPT-REPORT line]
+[INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <n> UNCHANGED (or
+ −k: exactly these removed tests: …); DON'T skip/xfail tests, loosen thresholds, or delete
+ migrations; REPORT starting with the GENPROMPT-REPORT line]
 Start with STEP 1 now.
 ```

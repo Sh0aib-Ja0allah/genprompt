@@ -38,6 +38,7 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
+[INSERT §4.7 skepticism: a hypothesis is a guess until a profile ranks it]
 Task: make <symptom/area> faster/lighter. Target: <metric> from ~<current, if known> to <target>.
 
 [INSERT §4.24 MEASURE FIRST: metrics <…>, commands <…>, environment <build mode, machine, data size>]
@@ -51,8 +52,9 @@ STEP 3: one change at a time; re-measure after each; keep it only if it wins; re
         Behaviour must not change: [INSERT §4.10: <what must stay identical>].
 STEP 4: final table: metric | before | after | delta, per change, plus rejected changes with their numbers.
 
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
-[INSERT §4.14: gates <literal, each labelled>; tests unchanged or up; DON'T add caching
- layers/dependencies without asking; REPORT starting with the GENPROMPT-REPORT line]
+[INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; tests unchanged or up; DON'T
+ add caching layers/dependencies without asking; REPORT starting with the GENPROMPT-REPORT line]
 Start with STEP 1 now.
 ```
