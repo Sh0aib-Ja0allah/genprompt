@@ -2268,21 +2268,23 @@ class Plan(unittest.TestCase):
             self.assertIn(f"not run: cap too small for {n} sessions", out.getvalue())
             self.assertNotIn("--max-budget-usd", out.getvalue())
 
-    def test_d3_1_an_owner_await_is_a_received_turn(self):
+    def test_d3_1_every_await_is_a_received_turn(self):
         # D3-1 (1.8.0): a P row's plain ("await", "P1", secs) waits for the worker's report to reach
         # P1, a turn that costs as much as a typed one; flow_turns skipped it, so batch 2's needs
-        # line said 6 turns where P1 takes 10. A stand-in's await (W0, X) stays uncounted.
+        # line said 6 turns where P1 takes 10. A stand-in's own await (W0, X) counts too (PE).
         b1 = teamrun.flow_of("P-D1a,P-D1,P-D2i,P-D2iii")
         b2 = teamrun.flow_of("P-D4,P-D5,P-D6a,P-D6b")
         awaits = [sum(st[0] == "await" and st[1] == "P1" for st in teamrun.flow_steps(f)) for f in (b1, b2)]
         self.assertEqual(awaits, [1, 4])
         self.assertEqual(teamrun.flow_turns(b1)["P1"], 11 + 1)
         self.assertEqual(teamrun.flow_turns(b2)["P1"], 6 + 4)
-        # P-D4 alone: P1 has 2 says and 1 await; X only its F-7 probe (no start prompt), not its await
-        self.assertEqual(teamrun.flow_turns(teamrun.flow_of("P-D4")), {"P1": 2 + 1, "X": 1})
+        # P-D4 alone: P1 has 2 says and 1 await; X its F-7 probe (no start prompt) and its await
+        self.assertEqual(teamrun.flow_turns(teamrun.flow_of("P-D4")), {"P1": 2 + 1, "X": 1 + 1})
         for flow, cap in ((b1, 1.00), (b2, 1.35)):
             caps, turns = teamrun.flow_caps(flow, cap), teamrun.flow_turns(flow)
             self.assertGreaterEqual(caps["P1"], turns["P1"] * teamrun.OWNER_TURN_MARGIN_USD + 0.04)
+            for sid in set(caps) - {"P1"}:
+                self.assertGreaterEqual(caps[sid], teamrun.SESSION_FLOOR, sid)
 
     def test_q7a_received_turns_count_and_an_owner_cap_covers_its_turns(self):
         # Q-7a (1.7.0): await_from / await_tick turns reach a session too (whole T: P 4 reports,
