@@ -49,6 +49,7 @@ it in the TARGET LOCK.
 /genprompt:resume     <unit/slice the worker was mid-way through>     K  re-anchor after compaction
 /genprompt:release    <version | environment | handover>              T  release/deploy, approval per action
 /genprompt:feedback   PR #<n> (paste the threads and failing checks, or let the worker read them with gh)  Y  answer a PR's review threads and failing checks
+/genprompt:sync       <branch> onto <base>  |  the conflicted merge or rebase in progress  Z  catch a branch up with its base, conflicts resolved
 ```
 
 ### Utilities (they emit no worker prompt)

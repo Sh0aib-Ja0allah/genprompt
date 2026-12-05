@@ -272,6 +272,10 @@ ARCHETYPES = [
          "Answer PR review comments and failing checks: fix, reply or decline each (worker prompt)",
          "PR #<n> (paste the threads and failing checks, or let the worker read them with gh)",
          SHIP, "answer a PR's review threads and failing checks"),
+    Arch("Z", "sync", "Z-sync", "Branch sync",
+         "Sync a branch with its base: resolve merge conflicts, finish a stuck merge (worker prompt)",
+         "<branch> onto <base>  |  the conflicted merge or rebase in progress",
+         SHIP, "catch a branch up with its base, conflicts resolved"),
 ]
 
 UTILITIES = [
@@ -484,7 +488,8 @@ REPORT_INHERITED = ("J-next",)   # templates whose GENPROMPT-REPORT line comes f
 # W X) run no code change; E and J inherit the running prompt's; T stops for an approval per action.
 STUCK_BLOCK = "4.30"
 # 1.8.0 (R8-04..06): each new archetype joins with its registration, as a whole letter.
-STUCK_LETTERS = frozenset({"A", "C", "D", "G", "I", "K", "L", "O", "Q", "R", "S", "U", "V", "Y"})
+STUCK_LETTERS = frozenset({"A", "C", "D", "G", "I", "K", "L", "O", "Q", "R", "S", "U", "V", "Y",
+                           "Z"})
 
 # §4.20 is a table of situational blocks; an excerpt carries only the rows its archetype names.
 # Each row's bold name → how an archetype refers to it (case-insensitive, anywhere in its file).
