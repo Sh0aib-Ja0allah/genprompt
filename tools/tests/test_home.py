@@ -306,8 +306,10 @@ class ToolsHonourTheOverride(unittest.TestCase):
         self.assertFalse(home.exists(), "--where writes nothing")
 
     def test_where_cue_runs_card_only_when_step_2_needs_it(self):
-        # N-1 (1.8.0): the hook attaches this row to every run, so an unconditional "run ... for
-        # --card and the archive" kept sending card-fresh runs to --card (CP11-a5). Same words as
+        # N-1 (1.8.0): every run reads this row before its first git call (from 1.7.0 the hook
+        # preload attaches it; on 1.6.0 the command's inlined `--where` Step 0 printed it), so an
+        # unconditional "run ... for --card and the archive" kept sending card-fresh runs to
+        # --card (CP11 attempts 5 and 6). Same words as
         # PROTOCOL's retry rule, "still" kept (b7-1), and no longer than the 1.6.0 row's 242 bytes
         # plus that word: it is per-run context.
         arc = load(TOOLS / "archive.py", "archive_where_cue_test")
