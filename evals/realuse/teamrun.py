@@ -28,9 +28,11 @@ Bash command naming the home, a path outside the sandbox or `claude`, and the we
 also starts without the tools its rows never use (TOOLS_WHY). As a second line, such a call
 seen in a stream kills every session at once and stops the run (breach); the privacy grep
 (privacy_check) reads the logs, the homes and the checkouts at the end; `scan` re-reads a finished run's logs.
+The F-7 probe (Runner.f7_probe) proves the hook denies in the flow's FIRST session only; every
+other session loads the same --settings file, but no turn shows its hook firing (F7-2).
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
-    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.00 --yes-spend
+    python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 2.00 --yes-spend
                                                                paid: haiku sessions, capped
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
