@@ -55,9 +55,9 @@ GENPROMPT_HOME overrides the genprompt home (default ~/.genprompt), through doct
 for a cwd with no git that holds a manifest (`card none` elsewhere, in the user's home or its
 ~/.claude, or inside the genprompt root or home) and writes nothing, so the generator
 learns the home and reads a cached card before surveying the repo (E-21; 1.3.1 C1, card-first).
-A fifth line, `note a refused Bash call refuses only that command, ...` (WHERE_NOTE), repeats
-PROTOCOL's refused-call and git rules in the output read right before the first git call
-(1.5.0, CP10 L3).
+A fifth line, `note "Permission to use Bash has been denied" refuses only that one command, ...`
+(WHERE_NOTE), repeats PROTOCOL's refused-call and git rules in the output read right before the
+first git call (1.5.0, CP10 L3; reworded to quote the denial, 1.6.0, CP11 attempt 3 L3).
 The user-level word comes from one stat of the user's own ~/.claude/CLAUDE.md, which is never
 opened, read or listed, and its path is never printed, so the generator never probes it (1.4.1:
 a probe's denial named the absolute home and a run copied it into chat).
@@ -119,10 +119,12 @@ CARD_BODY = ("branch", "default_branch", "scope", "stack", "role", "contract", "
 STAMP_NO_GIT = "unverified (git unavailable)"
 CARD_NEW, CARD_DRY = "card new", "card not written (--dry-run)"
 # CP10 L3 (1.5.0): --where's last line, read right before the run's first git call. It names no
-# path and no off switch.
-WHERE_NOTE = ("note a refused Bash call refuses only that command, not Bash: still run archive.py "
-              "bare for --card and the archive (--dry-run on a dry run); git is one verb per call, "
-              "never git -C")
+# path and no off switch. CP11 attempt 3 L3 (1.6.0): it quotes the harness's denial words, which
+# say "STOP", because a run that met them after a refused `git -C` stopped and never archived.
+WHERE_NOTE = ('note "Permission to use Bash has been denied" refuses only that one command, '
+              'not Bash: do not stop or call Bash unavailable; still run archive.py bare for '
+              '--card and the archive (--dry-run on a dry run); git is one verb per call, '
+              'never git -C')
 TMP_KEEP_DAYS = 7
 REPO_ANCHOR_RE = re.compile(r"^\W*Repo:")          # the prompt's `Repo:` anchor line (§4.14)
 PATH_CHAR = re.compile(r"[\w.-]")

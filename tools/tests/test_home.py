@@ -38,9 +38,10 @@ DOC = load(TOOLS / "doctor.py", "doctor_home_test")
 # CP10 L3 (1.5.0): --where prints a fifth line, the cue a run reads right before its first git
 # call. The line checks below drop it the way test_archive drops USER_LEVEL_ROW, so they compare
 # the first four lines unchanged; test_where_ends_with_the_refused_call_cue pins it.
-WHERE_NOTE = ("note a refused Bash call refuses only that command, not Bash: still run archive.py "
-              "bare for --card and the archive (--dry-run on a dry run); git is one verb per call, "
-              "never git -C")
+WHERE_NOTE = ('note "Permission to use Bash has been denied" refuses only that one command, '
+              'not Bash: do not stop or call Bash unavailable; still run archive.py bare for '
+              '--card and the archive (--dry-run on a dry run); git is one verb per call, '
+              'never git -C')
 WHERE_NOTE_ROW = re.compile("^" + re.escape(WHERE_NOTE) + r"\r?\n", re.M)
 
 

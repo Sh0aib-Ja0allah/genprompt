@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py · `--where`'s fifth line (WHERE_NOTE) now quotes the harness's
+  words: `note "Permission to use Bash has been denied" refuses only that one command, not Bash: do
+  not stop or call Bash unavailable; ...`. In CP11 attempt 3, L3 (fix r3), after two refused
+  `git -C` calls, haiku obeyed the harness's STOP, called Bash unavailable and skipped the
+  launcher, so no card and no archive were written. Lines 1-4 are unchanged; the note still names
+  no path.
 - 2026-12-05 · tools/archive.py · `--card` parts carry the request's `flags` at their top level, as
   prompt parts do: `--dry-run` there writes nothing and prints `card not written (--dry-run)`, and
   card parts with no `flags` exit 2 before the home is touched. Card parts held no flags, so a
