@@ -42,6 +42,9 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 | write or repair docs, runbooks, guides | `:docs` | W | docs only | Focused |
 | cut a release, deploy, hand over | `:release` | T | approval per action | Program |
 | re-anchor a worker that lost its context | `:resume` | K | the resumed slice's | Focused |
+| answer a PR's review comments or failing checks | `:feedback` | Y | MODE or gate + approval per push | Focused |
+| catch a branch up with its base, resolve merge conflicts | `:sync` | Z | gate (or MODE) + approval per push | Focused |
+| start a new project or prototype with no reference repo | `:prototype` | AA | docs → gate → code | Program |
 
 ## Index
 
@@ -71,6 +74,9 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 | V | Cleanup / maintenance | `:cleanup` | `V-cleanup.md` |
 | W | Documentation | `:docs` | `W-docs.md` |
 | X | Investigate / root cause | `:investigate` | `X-investigate.md` |
+| Y | PR feedback | `:feedback` | `Y-feedback.md` |
+| Z | Branch sync | `:sync` | `Z-sync.md` |
+| AA | Prototype from nothing | `:prototype` | `AA-prototype.md` |
 
 Every archetype file has the same shape:
 1. a header table: use when · not when · autonomy · baseline delta · length tier · deliverable
