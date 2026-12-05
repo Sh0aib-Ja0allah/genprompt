@@ -37,6 +37,12 @@ def load_tool(name):
     return mod
 
 
+def inline_quotes(line: str) -> list[str]:
+    """Every quoted span inside a Required-blocks bullet's "(inline: …)", words before it or not;
+    the match stays inside the parentheses, so a later quote on the line is not read (F-N7-2)."""
+    return [q for part in re.findall(r"\(inline:([^)]*)\)", line) for q in re.findall(r'"([^"]*)"', part)]
+
+
 class BuildShims(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -827,7 +833,7 @@ class BuildShims(unittest.TestCase):
                 if ln.startswith("```"):
                     on = not on
                     continue
-                for quote in re.findall(r'\(inline: "([^"]*)"', ln):      # N1: the list quotes the template
+                for quote in inline_quotes(ln):                        # N1: the list quotes the template
                     if [w for w in re.findall(r"\b[A-Z][A-Z']+\b", quote) if w in shout]:
                         found.append(f"{p.name}:{n} inline quote {quote!r}")
                 body = re.sub(r"\[INSERT[^\]]*\]?|`[^`]*`|<[^>]*>", "", ln.strip()) if on else ""
@@ -844,6 +850,9 @@ class BuildShims(unittest.TestCase):
                 if words or "**" in body or "!" in body:
                     found.append(f"{p.name}:{n} {words}")
         self.assertEqual(found, [])
+        # F-N7-2: the guard reads a quote after leading words, and every quote in the parentheses
+        self.assertEqual(inline_quotes('- §4.20 x (inline: the "You may ONLY" paragraph)'), ["You may ONLY"])
+        self.assertEqual(inline_quotes('- x (inline: "A" or "B") then "C"'), ["A", "B"])
 
     def test_no_generator_jargon_in_templates(self):
         # IMP-18 (1.7.0): generator vocabulary and undefined phases never reach a worker prompt
