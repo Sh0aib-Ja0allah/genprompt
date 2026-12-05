@@ -32,7 +32,10 @@
 
 ```text
 Repo: <PROFILE.path>
+[INSERT §4.5 contract precedence]
+[INSERT §4.6 source of truth]
 Reference repo to study (READ-ONLY): <reference abs path> (<reference stack>)
+[INSERT §4.20 THE CENTRAL PROBLEM TO SOLVE, if the target has one]
 
 Study the reference deeply, compare it to our docs, define the target architecture and rules, then
 build what this repo needs. Use it as a STRUCTURAL reference, not something to clone: <the specific
@@ -50,8 +53,9 @@ Phase 3: present the concrete file/folder plan.
 [INSERT §4.19 approval gate]
 Phase 4: implement in logical slices, then write `<docs path per §2.7: implementation report>`.
 
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
-[INSERT §4.14 verification (literal gates, each labelled (script|contract|derived)) +
- REPORT starting with the GENPROMPT-REPORT line]
+[INSERT §4.14 DEFINITION OF DONE + verification (literal gates, each labelled
+ (script|contract|derived)) + REPORT starting with the GENPROMPT-REPORT line]
 Start with Phase 1 now.
 ```

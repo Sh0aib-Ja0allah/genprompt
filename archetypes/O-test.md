@@ -37,6 +37,7 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
+[INSERT §4.7 skepticism: an existing green test proves nothing until it fails when broken]
 Task: <write | repair | harden> tests for <area>. Production code is OUT of scope.
 
 [INSERT §4.8 MODE or §4.19 gate]
@@ -53,9 +54,10 @@ TARGETS (each is a behaviour, not a function):
  marked skipped + the reason, or kept as a documented known-failure per the contract]
 [INSERT §4.24 measurement, if coverage/timing matters]
 
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
-[INSERT §4.14: gates <literal, each labelled>; baseline <tests/assertions> → expected at least <n+k>; DON'T touch
- production code, weaken assertions, or add a test dependency without asking;
- REPORT starting with the GENPROMPT-REPORT line]
+[INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <tests/assertions> →
+ expected at least <n+k>; DON'T touch production code, weaken assertions, or add a test
+ dependency without asking; REPORT starting with the GENPROMPT-REPORT line]
 Start with target 1 now.
 ```

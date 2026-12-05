@@ -47,6 +47,8 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
+[INSERT §4.6 source of truth]
+[INSERT §4.7 skepticism: a guide's claim holds here only once this repo's build proves it]
 Task: <upgrade X from <v> to <v> | migrate <A> to <B>>. Current versions, from the lockfile: <…>.
 Official guides to read FIRST (fetch them yourself; do not rely on memory): <upgrade guide URLs/names>.
 
@@ -62,8 +64,9 @@ STAGE n: remove deprecations and shims. GATE + commit.
 
 [INSERT §4.20 STOP/DEFER with revert: if a stage cannot go green, revert it, log it, stop and report]
 [INSERT §4.19 approval gate after the stage plan, or §4.8 MODE]
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
-[INSERT §4.14: gates <literal, each labelled>; baseline <n> unchanged at every stage (list any
+[INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <n> unchanged at every stage (list any
  rewritten tests); REPORT starting with the GENPROMPT-REPORT line]
 FINAL: `<PROFILE.docnaming: upgrade notes>`: breaking changes hit, codemods run, manual fixes, rollback path.
 Start by reading the guides and presenting the stage plan.

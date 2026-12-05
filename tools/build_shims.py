@@ -558,15 +558,7 @@ def excerpt_section(r: Arch, sec: str, src: str) -> str:
 # whose prompt is built from another template (REPORT_INHERITED, and K, which re-issues a slice).
 INHERITS_SLOTS = REPORT_INHERITED + ("K-resume",)
 # R7-10 lands the check for the eight; R7-11 empties this set when the other sixteen land.
-IMP15_PENDING: tuple[str, ...] = (
-    "C-kickoff", "G-greenfield", "H-commit", "I-roadmap", "K-resume", "M-onboard", "N-design", "O-test",
-    "Q-security", "R-perf", "S-upgrade", "T-release", "U-hotfix", "V-cleanup", "W-docs", "X-investigate",
-)
-
-
 def required_list_errors(r: Arch) -> list[str]:
-    if r.stem in IMP15_PENDING:
-        return []
     text = archetype_text(r)
     m = re.search(r"^## Required blocks\n(.*?)^## ", text, re.S | re.M)
     if not m:

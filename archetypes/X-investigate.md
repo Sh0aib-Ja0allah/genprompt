@@ -47,6 +47,8 @@
 ```text
 Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
+[INSERT §4.6 source of truth]
+[INSERT §4.7 skepticism: the symptom report itself is the claim to falsify]
 
 TASK: find the root cause of this symptom. Do not fix it: the fix is a separate :fix prompt.
 SYMPTOM: <what happens> · EXPECTED: <what should happen> · SINCE: <when, if known> ·
@@ -64,11 +66,11 @@ STEP 2: NARROW by <bisect between <good sha> and <bad sha> in a temporary worktr
 STEP 3: TRACE from <entry point file:line> to the faulty code. Test each hypothesis:
   - H1 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
   - H2 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
-STEP 4: ROOT CAUSE, as THE DEFECT: {file:line} {does X}. {causal step} ({file:line}) → …
-  → {consequence} (§4.9 shape), plus why the existing tests did not catch it.
+STEP 4: ROOT CAUSE, as [INSERT §4.9 THE DEFECT: {file:line} {does X}. {causal step}
+  ({file:line}) → … → {consequence}], plus why the existing tests did not catch it.
 STEP 5: HAND-OFF: each confirmed defect in :fix input form: MECHANISM (file:line), CONSEQUENCE,
   REPRO, a suggested ACCEPTANCE assertion. Suspicious code that is not the cause goes under
-  [INSERT §4.20 RECORD, DO NOT ACT], in a §4.25 findings register.
+  [INSERT §4.20 RECORD, DO NOT ACT], in a [INSERT §4.25 findings register].
 
 OUT OF SCOPE: do not start these, do not drift into them:
 - fixing the defect, or editing any file under <source and test roots>, because the fix is the
@@ -76,8 +78,8 @@ OUT OF SCOPE: do not start these, do not drift into them:
 - <roadmap items by ID>, because they are separate slices
 [INSERT §4.13 WHAT YOU CANNOT DO: production data or logs, credentials, live systems; a cause
   outside the repo (dependency, external service): stop and name it]
-[INSERT §4.14: literal gates, each labelled (script|contract|derived), run read-only to record
- the baseline; REPORT starting with the GENPROMPT-REPORT line]
+[INSERT §4.14 DEFINITION OF DONE + literal gates, each labelled (script|contract|derived), run
+ read-only to record the baseline; REPORT starting with the GENPROMPT-REPORT line]
 Start with STEP 1 now.
 ```
 

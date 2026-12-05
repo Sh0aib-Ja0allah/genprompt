@@ -25,7 +25,7 @@
 ## Required blocks
 
 - §4.5, §4.6, §4.18 (the doc is wrong: follow the code)
-- §4.20 explicit tool allow-list (enumerated doc writes)
+- §4.20 explicit tool allow-list (enumerated doc writes) (inline: "You may WRITE ONLY")
 - §4.14 (doc gates only)
 
 ## Template
@@ -45,7 +45,9 @@ CONTENT (each fact verified in code, with its source path noted in your report, 
 Style: <audience-appropriate; the contract's language/terminology rules; RTL/bidi rules if Arabic>.
 <Contractual wording: quote verbatim from <doc>; never rewrite it.>
 
-[INSERT §4.14 report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
+OUT OF SCOPE: <items by path or ID, each "because <reason>">.
+[INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·
+ Prompt · Gates · Status]
 REPORT: the files written; a drift list (claim before → truth → source); anything you could not
 verify ([UNVERIFIED]); placeholders left for me. Confirm that no code changed.
 Start with section 1.

@@ -22,6 +22,11 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
+## Required blocks
+
+- §4.14, and §4.8 or §4.19 as the resumed slice had them
+- Every other block comes from the resumed slice's prompt
+
 ## Template
 
 ```text
