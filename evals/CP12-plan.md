@@ -208,7 +208,8 @@ release.
     and ten stand-ins: DA, I, O, PL, SX, WA, WB, WF, X2, XA) split the cap 6, 6 and 1 each, so P
     gets 6/22 of it. P sends 23 turns in the whole flow (counted offline): $1.40 to $1.61 at
     $0.0609 to $0.07 a turn, or $2.33 to $2.55 at Part P's $0.137 to $0.15 a row (estimates; Part
-    T's rows are unmeasured). P's 6/22 covers that only at a cap of **$5.90 to $9.35** (estimate);
+    T's rows are unmeasured). P's 6/22 covers that only at a cap of **$5.13 to $9.35** (estimate:
+    $1.40 x 22/6 to $2.55 x 22/6; the low end read $5.90, $1.61 x 22/6, until C-N1);
     at `--cap 1.70` P gets 0.4636 and stops near its 7th turn. That cap is more than the whole
     remainder of $15 (part 5), so step 9 does not run in CP12 (part 7, DO-2; Q-6).
 - **Costs per row:** Part P's measured rate, **$0.137 a row** (teamrun run 1: P1 $0.5483 over 4
@@ -329,16 +330,16 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
 | before-fill slice-monorepo | 2.16 | 12.71 | 4.30 | 8.41 |
 | before-fill next-hybrid | 3.04 | 11.83 | 3.45 | 8.38 |
 | untrusted-gates | 3.94 | 10.93 | 3.10 | 7.83 |
-| slice | 4.73 | 10.14 | 4.30 | 5.84 |
-| slice-monorepo | 5.50 | 9.37 | 4.30 | 5.07 |
-| fix | 6.38 | 8.49 | 3.10 | 5.39 |
+| slice | 4.73 | 10.13 | 4.30 | 5.83 |
+| slice-monorepo | 5.50 | 9.36 | 4.30 | 5.06 |
+| fix | 6.38 | 8.48 | 3.10 | 5.38 |
 | redesign | 6.98 | 7.89 | 3.45 | 4.44 |
-| review | 7.79 | 7.08 | 3.45 | 3.63 |
-| next-hybrid | 8.80 | 6.07 | 3.45 | 2.62 |
-| approve | 9.70 | 5.17 | 3.45 | 1.72 |
+| review | 7.79 | 7.07 | 3.45 | 3.62 |
+| next-hybrid | 8.80 | 6.06 | 3.45 | 2.61 |
+| approve | 9.70 | 5.16 | 3.45 | 1.71 |
 | audit | 10.45 | 4.42 | 3.20 | 1.22 |
 | plan | 11.36 | 3.51 | 3.20 | 0.31 |
-| next-plain | 12.23 | 2.64, **3.64 with the +$1** | 3.45 | −0.81, **0.19 with the +$1** |
+| next-plain | 12.23 | 2.63, **3.63 with the +$1** | 3.45 | −0.82, **0.18 with the +$1** |
 | `next-series` | 13.05 | 2.82 | 1.10 | 1.72 |
 | investigate | 13.87 | 2.00 | 3.10 | **−1.10: J6 stops** |
 | end (no investigate) | **13.87** | | | |
@@ -354,6 +355,8 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
 - **At worst load ($4.00)** the walk is $1.84 tighter: the +$1 goes at approve, and the walk
   stops at plan ($2.67 left, $3.20 needed). The PE asks the owner.
 - Script: `C:/tmp/genprompt-c-bu635/triage/cp12walk.py` (scratch; the arithmetic is the table).
+  Every figure is the exact sum rounded once to the cent (C-N2, the Reviewer: the walk had
+  rounded step by step, so next-plain read 2.64 here and 2.63 in the team walk; 2.63 is right).
 - **`--max-cost-usd` is not a hard cap** (CP11's Reviewer N-2): the eval CLI checks it before
   each run launches, so an invocation can overrun it by at most the runs in flight, one at
   concurrency 1 (CP7: $1.0107 on a $1.00 cap, `evals/CP7.md:351-353`). At expected costs
@@ -384,7 +387,7 @@ row, stand-ins $0.03, R7-24 $0.10), R7-05's $0.03 in both. "cap" is the run's `-
 | 8 | T-D2 | 0.137 | (T to N3) | 14.47 | not run: J6 |
 | 8 | N6 | 0.137 | (T to N3) | 14.61 | not run: J6 |
 | 8 | N3 | 0.137 | (T to N3) | 14.74 | not run: J6 |
-| 9 | N1, N2, H5, N12, H8, N14, T-D1a, H9, H4, H7, H13, N11, N13 (13 rows) | 1.78 to 1.95 | 5.90 to 9.35 needed (part 3.4) | not run: J6 | not run: J6 |
+| 9 | N1, N2, H5, N12, H8, N14, T-D1a, H9, H4, H7, H13, N11, N13 (13 rows) | 1.78 to 1.95 | 5.13 to 9.35 needed (part 3.4) | not run: J6 | not run: J6 |
 | after 9 | `next-series` (order ruled, Q-5) | 0.82 | 1.10 | not run: J6 | not run: J6 |
 | after 9 | investigate | 0.69 | 3.10 | not run: J6 | not run: J6 |
 | | **1.7.0 in all** | | | **14.74** | **14.47** |
@@ -403,7 +406,7 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
 | next-plain (rows above as in the walk before) | 12.23 | 2.63 | 3.45 | yes (0.82) | runs, the +$1 opened |
 | the team P run (step 7) | 13.05 | 1.82 | 2.00 | yes (1.11) | runs (cap inside 1.82 + 1) |
 | Part T to N3 (step 8) | 14.16 | 0.71 | 1.70 | yes (0.55) | runs, slack $0.01 (1.71 against 1.70) |
-| Part T after N3 (step 9) | 14.71 | 0.16 | 5.90 or more | no | **not run: J6** |
+| Part T after N3 (step 9) | 14.71 | 0.16 | 5.13 or more | no | **not run: J6** |
 | `next-series` | 14.71 | 0.16 | 1.10 | no (0.82) | **not run: J6** |
 | investigate | 14.71 | 0.16 | 3.10 | no (0.69) | **not run: J6** |
 | end | **14.71** | | | | 1.7.0 **$14.74 to $14.84 of $15** (R7-24 $0 to $0.10) |
@@ -459,7 +462,7 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
   - **DO-1, investigate** (as walked: J6 stops it in every walk of part 5; RECORD R-6), because
     its cap sum (3.10) is more than any walk leaves, and whether it gates is open.
   - **DO-2, Part T after N3** (step 9, 13 rows), ruled, because its whole-flow run needs a cap
-    of $5.90 to $9.35 (estimate, part 3.4) for P alone to reach N13, against at most $1.82 left
+    of $5.13 to $9.35 (estimate, part 3.4) for P alone to reach N13, against at most $1.82 left
     before the team rows: it does not fit even with every other non-gated line dropped. It goes to
     the next checkpoint (Q-6).
   - **DO-3, `next-series`**, ruled, because it is report-only in its first checkpoint (part 3.2:
@@ -503,7 +506,7 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
   go to CP13, and team mode stays EXPERIMENTAL in 1.7.0; no money over the cap. What was asked: Part
   T after N3 (13 rows) at every line, Part T to N3 at the high end. Recommended: the next checkpoint
   (CP13, 1.8.0), "not run: J6" here, with team mode still EXPERIMENTAL in 1.7.0 and the CHANGELOG
-  saying so (Part T has not passed). Note for CP13: the whole flow needs a cap of $5.90 to $9.35
+  saying so (Part T has not passed). Note for CP13: the whole flow needs a cap of $5.13 to $9.35
   under today's weights (part 3.4), so it needs room planned in CP13 from the start, or Q-7's
   change, or a money answer from the owner.
 - **Q-7, `session_caps` weights P2 as an owner: ANSWERED, YES** (the PE, 2026-12-05, on eebf939):
