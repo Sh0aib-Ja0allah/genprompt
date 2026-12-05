@@ -1160,6 +1160,40 @@ class CardByTool(unittest.TestCase):
                 self.assertEqual(code, 0, out)
                 self.assertEqual(self.card_lines(out), [line])
                 self.assertEqual(self.card.is_file(), line == "card new")
+    # Unit 4 (1.8.0), the 1.7.0 known issue: under a typed --dry-run request, a --card call that
+    # leaves --dry-run off its command line AND its parts' flags wrote the card. The hook records
+    # the request's own word (mark_request); a fresh dry-run record makes --card a dry run.
+    def record(self, dry: bool, age_s: float = 0) -> Path:
+        arc = _load_archive()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}):
+            self.assertTrue(arc.mark_request(self.repo, dry))
+        rec = arc.request_file(self.home, "shop-front")
+        if age_s:
+            data = json.loads(rec.read_text(encoding="utf-8"))
+            rec.write_text(json.dumps({**data, "at": data["at"] - age_s}), encoding="utf-8")
+        return rec
+
+    def test_d_a_fresh_dry_run_request_record_writes_nothing(self):
+        self.commit_all()
+        self.record(True)
+        code, out = self.run_card(self.section(), flags="--go")
+        self.assertEqual(code, 0, out)
+        self.assertIn("dry-run request recorded by the hook: not written", out)
+        self.assertEqual(self.card_lines(out), ["card not written (--dry-run)"])
+        self.assertFalse(self.card.exists())
+        self.assertFalse((self.home / "generated-prompts").exists())
+
+    def test_e_a_stale_or_non_dry_run_request_record_still_writes(self):
+        self.commit_all()
+        ttl = _load_archive().REQUEST_TTL_S
+        for dry, age in ((True, ttl + 60), (False, 0)):
+            with self.subTest(dry=dry, age=age):
+                self.record(dry, age)
+                code, out = self.run_card(self.section(), flags="--go")
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.card_lines(out), ["card new"])
+                self.assertTrue(self.card.is_file())
+                self.card.unlink()
 
     def test_missing_field_or_newline_is_refused(self):
         code, out = self.run_card(self.section(stamp_files=[]))

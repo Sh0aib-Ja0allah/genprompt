@@ -11,6 +11,8 @@ Files, under the genprompt home (doctor.genprompt_home()):
                                       registered_at, mode, cwd (written once, temp file + os.replace)
   teams/<slug>@<key>/guard.json       tools/team.py's snapshot; read here, never written
   teams/<slug>@<key>/STOP, teams/STOP the owner's stop files; read here, never written
+  tmp/<card key>.request.json         a typed where-command's --dry-run word, for archive.py --card
+                                      (archive.mark_request; 1.8.0)
 The carrier, the guard reader, the stop files, the address form and the registration life come
 from tools/team.py, so each has one definition.
 """
@@ -78,6 +80,10 @@ def where_context(prompt: str, cwd: object) -> str | None:
     def work() -> None:
         archive = load("genprompt_archive_for_hook", ROOT / "tools" / "archive.py")
         rows.append(archive.where_lines(Path(str(cwd)) if cwd else None))
+        # Unit 4 (1.8.0): the typed request's --dry-run word, which archive.py --card honours
+        mark = getattr(archive, "mark_request", None)
+        if mark is not None:
+            mark(Path(str(cwd)) if cwd else None, bool(DRY_RUN.search(prompt)))
 
     t = threading.Thread(target=work, daemon=True)
     t.start()

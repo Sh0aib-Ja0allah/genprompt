@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py, hooks/gp_hook.py · A `--card` call under a typed `--dry-run`
+  request that leaves `--dry-run` off its command line and its parts' flags no longer writes the
+  card (the 1.7.0 known issue). UserPromptSubmit records the typed where-command's `--dry-run`
+  word in `<home>/tmp/<card key>.request.json`, and `--card` treats a dry-run record under an
+  hour old as `--dry-run`. It prints `dry-run request recorded by the hook: not written`, then
+  `card not written (--dry-run)`. With hooks off, a Skill-tool call or a `--repo` target, nothing
+  is recorded and `--card` works as before.
 - 2026-12-05 · evals/realuse/teamrun.py, evals/team-handrun.md · `plan` counts every plain wait
   as one received turn of its session (D3-1, 1.8.0): `flow_turns` skipped them, so batch 2's
   needs line said 6 turns where P1 takes 10 (batch 1: 11, really 12); a stand-in's own wait
