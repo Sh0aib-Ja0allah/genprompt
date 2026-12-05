@@ -960,6 +960,30 @@ class CardByTool(unittest.TestCase):
                 self.assertFalse((self.home / "generated-prompts").exists())
                 self.assertFalse(self.home.exists(), "nothing under the home, not even the folder")
 
+    def test_d_empty_card_input_names_the_case_and_writes_nothing(self):
+        # CP11 attempt 5, L2: a card-fresh run called `--card --dry-run` with nothing on stdin, got a
+        # bare JSON parse error, and fell back to deriving (it read derive.md).
+        self.commit_all()
+        env = dict(os.environ, GENPROMPT_HOME=str(self.home), PYTHONIOENCODING="utf-8",
+                   PYTHONDONTWRITEBYTECODE="1")
+        blank = Path(self._tmp.name) / "blank.json"
+        blank.write_text(" \n", encoding="utf-8")
+        for label, args, stdin in (("empty stdin", (), ""), ("blank stdin", (), "  \n\t\n"),
+                                   ("blank stdin, -", ("-",), "\n"), ("blank file", (str(blank),), "")):
+            for cli in ((), ("--dry-run",)):
+                with self.subTest(label, cli=cli):
+                    proc = subprocess.run([sys.executable, str(ARCHIVE_PY), "--card", *cli, *args],
+                                          input=stdin, env=env, capture_output=True,
+                                          encoding="utf-8", check=False)
+                    out = proc.stdout + proc.stderr
+                    self.assertEqual(proc.returncode, 2, out)
+                    self.assertIn("FAIL  input  card input is empty", out)
+                    self.assertIn("do not call --card", out)
+                    self.assertIn("the card you read stands", out)
+                    self.assertNotIn("Expecting value", out)
+                    self.assertEqual(self.card_lines(out), [])
+                    self.assertFalse(self.home.exists(), "nothing under the home, not even the folder")
+
     def test_c_flags_without_dry_run_writes_the_card(self):
         self.commit_all()
         code, out = self.run_card(self.section(), flags="--go")
