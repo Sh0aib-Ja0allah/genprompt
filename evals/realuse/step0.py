@@ -13,8 +13,8 @@ path, which in real use sits under the user's home, so it is saved beside the ru
 the real home. No file content and no error text is printed.
 
 A run file is any `*.jsonl` or `*.json` in a folder whose lines are stream-json rows (the real-use
-probe writes `gp-*.jsonl`, a spike `<id>.json`). Exit 0 when every target was read, 2 when one is
-missing or holds no stream.
+probe writes `gp-*.jsonl`, a spike `<id>.json`), except the probe's `card-before.json`. Exit 0
+when every target was read, 2 when one is missing or holds no stream.
 """
 from __future__ import annotations
 
@@ -105,7 +105,9 @@ def analyse(rows: list[dict], marks: list[str] | None = None) -> dict:
 def run_files(target: Path) -> list[Path]:
     if target.is_file():
         return [target]
-    return sorted(p for p in target.iterdir() if p.is_file() and p.suffix in (".jsonl", ".json"))
+    # The probe's own card record (compare's card-before.json, CP11 a3) sits beside the streams.
+    return sorted(p for p in target.iterdir() if p.is_file() and p.suffix in (".jsonl", ".json")
+                  and p.name != realuse.CARD_BEFORE)
 
 
 def row(name: str, facts: dict) -> str:
