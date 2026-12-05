@@ -894,7 +894,11 @@ def documented(work: Path) -> dict[str, list[str]]:
             f'python "{tools}/team.py" init --team ledgerlite --repo "{co}" --pe-name "ledgerlite : Prompt Engineer" '
             f"--pe-nonce n1",
             f'python "{tools}/team.py" stop --team ledgerlite --repo "{co}" --reason closeout']
-        fam[f"doctor:{copy}"] = [f'python "{tools}/doctor.py" --suite', f'python3 "{tools}/doctor.py"']
+        fam[f"doctor:{copy}"] = [f'python "{tools}/doctor.py" --suite', f'python3 "{tools}/doctor.py"',
+                                 f'python -I "{tools}/doctor.py" --suite',       # CP13 Part T (1.8.0)
+                                 f'python3 -B -E -s "{tools}/doctor.py"']
+        fam[f"archive:{copy}"].append(f'python3 -I "{tools}/archive.py" --where')
+        fam[f"team:{copy}"].append(f'python -I {tools}/team.py status --team ledgerlite --repo "{co}"')
         if sys.platform == "win32":
             win, gb = tools.replace("/", "\\"), "/" + tools[0].lower() + tools[2:]
             fam[f"archive:{copy}"] += [f'sh "{win}\\genprompt-archive" --where', f'sh "{gb}/genprompt-archive" --where',
@@ -935,6 +939,40 @@ class GuardShapes(unittest.TestCase):
                     want = "allow" if listed & mine else "deny"
                     with self.subTest(sid=sid, family=f, cmd=c):
                         self.assertEqual("deny" if self.v("Bash", c, sid) else "allow", want)
+
+    def test_harmless_python_flags_only_right_before_the_exact_tool_path(self):
+        # CP13 Part T (1.8.0, FAIL): P called `python -I <its copy>/tools/doctor.py --suite`, the
+        # guard denied it and teamrun stopped the run. -I, -B, -E and -s only narrow what Python
+        # reads or writes, so after python/python3 each may stand once, in any order, each its own
+        # unquoted word, before the exact path; nothing broader: no other flag (-c, -m, -X, -W, -S,
+        # -i, -O, -u), no repeat, no combined word, no other path, not for sh.
+        tools = (self.work / "genprompt" / "tools").as_posix()
+        other = (self.work / "gp-cand" / "tools").as_posix()
+        allow = [f'python -I "{tools}/doctor.py" --suite', f"python3 -I {tools}/doctor.py",
+                 f'python3 -B -I "{tools}/doctor.py"', f'python -s -E "{tools}/doctor.py" --suite',
+                 f'python -E -s -B -I "{tools}/doctor.py" --suite', f'python -B "{tools}/doctor.py"',
+                 f'python -I "{tools}/team.py" status --team ledgerlite', f'python3 -I "{tools}/archive.py" --where',
+                 f'sh "{tools}/genprompt-archive" --where']
+        deny = [f'python -I -I "{tools}/doctor.py"', f'python -B -I -B "{tools}/doctor.py"',
+                f'python -IE "{tools}/doctor.py"', f'python "-I" "{tools}/doctor.py"',
+                f'python -X dev "{tools}/doctor.py"', f'python -X utf8 "{tools}/doctor.py"',
+                f'python -W ignore "{tools}/doctor.py"', f'python -i "{tools}/doctor.py"',
+                f'python -S "{tools}/doctor.py"', f'python -O "{tools}/doctor.py"', f'python -u "{tools}/doctor.py"',
+                f'python -I -X dev "{tools}/doctor.py"', f"python -I -c 'print(1)'", "python -c 'print(1)'",
+                "python -Ic 'print(1)'", "python -I", "python -B -E", "python -m doctor", "python -I -m doctor",
+                f'python -m "{tools}/doctor.py"', "python -I other.py",
+                f'python -I "{other}/doctor.py" --suite', f'python -I "{tools}/../tools/doctor.py"',
+                f'python -I "{self.cwd.as_posix()}/doctor.py"', f'python -I "{tools}/doctor.py" --fix',
+                f'sh -I "{tools}/genprompt-archive" --where', f'py -I "{tools}/doctor.py"',
+                f'python "{tools}/doctor.py" -I']
+        for c in allow:
+            with self.subTest(cmd=c):
+                self.assertIsNone(self.v("Bash", c, "P"))
+        for c in deny:
+            with self.subTest(cmd=c):
+                self.assertIsNotNone(self.v("Bash", c, "P"))
+        # the matrix: a -I form still runs only in the sessions whose rows list its tool
+        self.assertIsNotNone(self.v("Bash", f'python -I "{tools}/doctor.py" --suite', "WA"))
 
     def test_the_session_table_is_the_run_s(self):
         # every session with Bash has shapes from its own plugin copy; NO_SHELL sessions have none

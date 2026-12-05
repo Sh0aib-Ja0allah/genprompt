@@ -496,15 +496,33 @@ def _team_args(a, paths, soft):
     return True
 
 
+# CP13 Part T (1.8.0) stopped on P's `python -I <its doctor.py> --suite`. These flags only narrow
+# what Python reads or writes (isolated mode, no .pyc, no PYTHON* variables, no user site), so each
+# may stand once, in any order, as its own unquoted word between python/python3 and the exact path.
+# Nothing else: -c, -m, -X, -W and every other flag, a repeat or a combined word (-IE) is no tool.
+PY_SAFE_FLAGS = {"-I", "-B", "-E", "-s"}
+
+
+def _tool_at(toks) -> int:
+    """Where the tool's path stands: after python/python3 and its harmless flags, else at 1."""
+    at, seen = 1, set()
+    if toks[0].text in ("python", "python3"):
+        while at < len(toks) and toks[at].quote is None and toks[at].text in PY_SAFE_FLAGS - seen:
+            seen.add(toks[at].text)
+            at += 1
+    return at
+
+
 def _tool(toks, fams, work, copy, paths, soft):
     prog = toks[0].text
-    if len(toks) < 2:
+    at = _tool_at(toks)
+    if len(toks) <= at:
         return "a tool with no script"
     for fam in fams:
         for script in TOOL_SCRIPTS.get(fam, ()):
-            if (prog == "sh") != (script == "genprompt-archive") or not _tool_is(toks[1], work, copy, script):
+            if (prog == "sh") != (script == "genprompt-archive") or not _tool_is(toks[at], work, copy, script):
                 continue
-            a = toks[2:]
+            a = toks[at + 1:]
             if fam == "archive" and _archive_args(a, paths):
                 return None
             if fam == "team" and _team_args(a, paths, soft):
@@ -595,7 +613,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
                       and not t.text.startswith("-") and ":" not in t.text]
     elif prog in ("python", "python3", "sh") and set(fams) & set(TOOL_SCRIPTS):
         why = _tool(toks, fams, work, copy, paths, soft)
-        exempt.add(1)                                         # the tool's own path, matched exactly
+        exempt.add(_tool_at(toks))                            # the tool's own path, matched exactly
     elif prog == "npm" and "npm" in fams:
         why = _npm(toks, paths)
     elif prog in ("ls", "head", "tail", "wc", "date") and "files" in fams:
