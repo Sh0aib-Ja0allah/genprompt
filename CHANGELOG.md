@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · evals/stage.py, evals/run.py · Plugin eval runs on a staged copy without the Step-0
+  injection token (HC-e): the token is build_shims' own WHERE_CALL, read with ast and never run,
+  and the stage refuses a copy where a `!` span is left or any other line changed. Eval only; no
+  command changes.
+
 ## 1.6.0 (date TBD)
 
 Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off both its command
