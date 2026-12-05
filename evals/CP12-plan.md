@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | **Draft.** Worker B wrote it on a trial branch (R7-17: `trial/b-1.7.0-cp12-plan` 6cec7e9, on Worker E's trial e94dcda). Worker C refreshed it on `wip/c-1.6.0` on 2026-12-04, re-based onto 1.6.0 as it now stands: CP11's plan and rulings, measured CP10 costs, and the $15 cap. Worker D amended it on 2026-12-05 (`wip/d-1.7.0-cp12plan`, from release/1.6.0 = 5b777d6) with the rows the owner moved from CP11 to CP12 (`docs/PLAN.md` E.2026-12-04 22:58, decision 1): Part T, the team P run and the repeat-send scenario (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team walk, part 7's drop order, Q-5 to Q-8). Rules fixed now; the candidate, CP11's before numbers, CP11's L1 medians and the v1.6.0 floors are filled in at the freeze, never after a result |
+| Status | **Draft.** Worker B wrote it on a trial branch (R7-17: `trial/b-1.7.0-cp12-plan` 6cec7e9, on Worker E's trial e94dcda). Worker C refreshed it on `wip/c-1.6.0` on 2026-12-04, re-based onto 1.6.0 as it now stands: CP11's plan and rulings, measured CP10 costs, and the $15 cap. Worker D amended it on 2026-12-05 (`wip/d-1.7.0-cp12plan`, from release/1.6.0 = 5b777d6) with the rows the owner moved from CP11 to CP12 (`docs/PLAN.md` E.2026-12-04 22:58, decision 1): Part T, the team P run and the repeat-send scenario (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team walk, part 7's drop order, Q-5 to Q-8), and re-costed it the same day with the Reviewer's Q-7a, the F-7 probe, floor-first caps and R5 from the candidate, read at `wip/b-1.7.0-shapes` 0525eec (Q-9). Rules fixed now; the candidate, CP11's before numbers, CP11's L1 medians and the v1.6.0 floors are filled in at the freeze, never after a result |
 | Candidate | **to be named:** the 1.7.0 freeze on `release/1.7.0`, after every 1.7.0 unit and the Linux check. Frozen once named (R5) |
 | Eval code | **frozen at the candidate**: the candidate's own `evals/` (cases, `build_cases.py`, `run.py`, `lint/`, `realuse/`) |
 | Before | **CP11's finals** on the frozen 1.6.0 candidate, with the same cases, `GRADER_VERSION` 4 (`evals/lint/structural.py:26`) and the same generator and judge models. A case CP11 did not run is run at the v1.6.0 tag first (a "before-fill", plan part 8.1). slice-monorepo and next-hybrid are before-fills by ruling (CP11's Q-7). A case CP11 drops by J6 (at CP11's expected costs review and approve; at its high end the whole tail; at its worst load audit) takes its CP10 final as its before (Q-4, ruled). `(waits for CP11)` |
-| Estimate | about **$13.90 to $14.06** for 1.7.0 before the team rows: the CP12 lines, the two ruled before-fills and the two probes. A case CP11 drops takes its CP10 final as its before, $0 (Q-4, ruled). That leaves **$1.10 to $0.94** of $15 (part 5). **With the team rows (amended 2026-12-05, part 5):** **$14.74** at the low end (the team P run and Part T to N3 run; `next-series` does not) and **$14.47** at the high end (the team P run only), so **$0.26 to $0.53** of $15 is left; Part T's 13 rows after N3 do not fit at any line (part 7, DO-2). Estimates from measured rates; no total passes $15 |
+| Estimate | about **$13.90 to $14.06** for 1.7.0 before the team rows: the CP12 lines, the two ruled before-fills and the two probes. A case CP11 drops takes its CP10 final as its before, $0 (Q-4, ruled). That leaves **$1.10 to $0.94** of $15 (part 5). **With the team rows (re-costed 2026-12-05, part 5):** **$14.32** at the low end and **$14.61** at the high end: the team P run runs at both ends, its F-7 probe counted; Part T runs at no line, neither the whole flow ($2.10 to $2.50 expected) nor Part T to N3, so all of Part T moves to CP13 (part 7, DO-2 and DO-4); **$0.68 to $0.39** of $15 is left. Estimates from measured rates; no total passes $15 |
 | Outside CP12 | the R7-05 probe (spent: measured $0.03469, as reported in the 1.7.0 plan) and the R7-24 probe (at most $0.10, Worker C, plan R7-24). Both are paid from 1.7.0's $15, so the walk holds them back |
 
 Sources: `docs/plan-1.7.0-1.8.0.md` part 8 (the case set and 8.1) and part 9 (money);
@@ -51,13 +51,17 @@ there, so BU6-37 is seen in CP11.
     01:37: the guard's rev pattern for `--base`/`--head`/`--commits`, team.py's
     `--end-of-options` and leading-dash refusal, `//` and `\\` denied as strings before
     realpath), and a Reviewer **GO for CP12's paid team run**. At 7bd11e0: H-1 and H-2 not yet
-    fixed, no GO (missing).
+    fixed, no GO (missing). At 0525eec: H-1 657b3c9, H-2 1335f8a, H-3 8349de7 and H-2b 0525eec
+    committed; a Reviewer GO for the paid run is not recorded yet (missing until it is).
   - **P-8b, F-7: the paid run's first step shows a live hook deny** (`docs/PLAN.md` E.2026-12-04
     19:21 and :9811, "the first step of any paid run proves the deny live"): each `--yes-spend`
     run (the P run, the T run, the repeat-send fallback) shows a guard deny in its own log before
     its first row counts; no deny seen, the run stops and its rows are "not run: F-7". At 7bd11e0
     F-7 is recorded only in `cmd_run`'s docstring (`evals/realuse/teamrun.py:1611-1612`); no step
-    shows a deny (missing, Q-8). Its cost is inside each run's cap; no line of its own.
+    shows a deny (missing, Q-8). At 0525eec the probe is in `cmd_run` (ebfc508, Q-8): before any
+    row, the flow's first session (P1 in the P run and the fallback, P2 in Part T) takes its start
+    turn and one probe turn; no deny, nothing else runs. Those two owner turns cost about $0.12 to
+    $0.14 a run ($0.0609 to $0.07 a turn, estimate), inside each run's cap, and part 5 counts them.
   - **P-8c, the guard's session id from a per-session settings file.** Each session loads its
     own `guard-settings-<sid>.json`, whose hook command names the session last (F-11 (1),
     `write_guard_settings`, `evals/realuse/teamrun.py:204-225` at 7bd11e0). Present at 7bd11e0;
@@ -72,10 +76,23 @@ there, so BU6-37 is seen in CP11.
     teamrun's sessions as run in `bypassPermissions` by design, CP11-plan part 3.3); the rulings
     above and the candidate's `evals/realuse/standin_guard.py` are the source. Each G-1 to G-6
     repro and each Reviewer repro is a must-deny test on the candidate, green in G6.
-  - **P-8e, the driver as sized here.** `python evals/realuse/teamrun.py plan --rows T --cap 1.70`,
-    `plan --rows T --until N3 --cap 1.70` and `plan --rows P --cap 2.00` (no `--yes-spend`) print
-    the rows and session caps of part 3.4 on the candidate. A different count or cap re-sizes
-    part 5 before any spend.
+  - **P-8e, the driver as sized here.** `python evals/realuse/teamrun.py plan --rows P --cap 2.00`,
+    `plan --rows T --until N3 --cap 1.70`, `plan --rows T --cap 2.95` and `plan --rows
+    P-D2i,P-D2iii --cap 0.60` (no `--yes-spend`) print the rows and session caps of parts 3.4 and
+    3.5 on the candidate. At 0525eec, turn-weighted (Q-7, bb3cc48): P1 1.6, D0, S, W0 and X 0.1
+    each; P 0.85, P2 0.2428, I, O, PL, WA and WB 0.1214 each; P 1.9385, P2 0.1685 and ten
+    stand-ins 0.0842 each; P1 0.5142, W0 0.0857. Caps are floor-first (`SESSION_FLOOR` $0.03,
+    5d6dba0, B's batch 5 for the Reviewer's Q7b-1): no session gets less than $0.03 and the
+    largest share pays, so a run needs $0.03 a session ($0.36 for the whole flow's 12), and below
+    that plan and run start nothing ("not run: cap too small"). B's batch 4 counts the turns a
+    session receives in its weight (Q-7a) and makes preflight refuse an owner cap short of its
+    turns; the freeze reads the caps that code prints. A different count or cap re-sizes part 5
+    before any spend.
+- **P-9, R5 from the candidate** (B's batch 5, the Reviewer's Q1 on 2814c62): the load grader reads
+  R5's budgets and floors (`COMMAND_BUDGETS`, `FLOOR_BASE`) from the staged candidate's
+  `tools/doctor.py`, not from the checkout that runs `run.py`. Read in the code on the candidate at
+  the freeze; if it still reads its own checkout, P-9 is missing and L2's lines are taken from the
+  candidate's `tools/doctor.py` by hand (part 3.1) before any verdict.
 
 ## 1. Pre-freeze eval changes
 
@@ -112,7 +129,7 @@ CP9"), with the lines from 1.6.0:
 - **L1:** reported, with a WARN if a median is more than 5% over CP11's L1 median
   `(waits for CP11)`. Which line L1 is set against is open (RECORD R-11).
 - **L2:** R5's budgets (FAIL if over) from `COMMAND_BUDGETS`, and the +5% WARN from `FLOOR_BASE`
-  at v1.6.0, both copied from the candidate's `tools/doctor.py` at the freeze. These are the
+  at v1.6.0, both copied from the candidate's `tools/doctor.py` at the freeze (P-9). These are the
   card-fresh floors: the static loads of the five commands measured at the v1.6.0 tag by R7-01
   (`static_bytes` on a `git archive` of the tag, BU-01's method), as CP11's are v1.5.0's
   (BU6-10, fa28590).
@@ -126,6 +143,12 @@ CP9"), with the lines from 1.6.0:
   | investigate | at the freeze (R7-01) | floor x 1.05 | at the freeze |
 
 - **L3, L4:** CP9's card gates (G-card, G-archive, G-bare, G-stamp, W1, G-honest), unchanged.
+- **CP11's L3 lesson** (attempt 3, 1 of 15 runs: after a refused `git -C`, haiku gave up on every
+  Bash call, the archive call included): the fix is on the 1.6.0 candidate, not in 1.7.0.
+  `--where`'s WHERE_NOTE quotes the harness denial and says not to stop or call Bash unavailable
+  (`docs/PLAN.md` E.2026-12-05 04:02; Worker C's 3569adf, merged into release/1.6.0 as c964e64).
+  CP12's before and its candidate both carry it; the same failure in CP12 is an L3 FAIL, as in
+  CP11.
 - **G-pre and the Step-0 counter** (CP11's part 3.1, for 1.6.0's preload): carried or not is open
   item Q-1 (recommended: carried).
 - **Privacy, after EACH step, free:** the real-home grep (the `C:\`, `C:/` and `/c/` forms, the
@@ -190,32 +213,41 @@ release.
   3.4).
 - **The team P run (step 7):** `python evals/realuse/teamrun.py run --cand <CAND> --rows P --cap
   2.00 --yes-spend` drives the **8 Part P rows** in doc order: P-D1a, P-D1, P-D2i, P-D2iii,
-  P-D4, P-D5, P-D6a, P-D6b. Session caps from `session_caps` (owner weight 6, stand-in 1; `plan
-  --rows P --cap 2.00` at 7bd11e0): **P1 1.20, D0, S, W0 and X 0.20 each = 2.00**. P1 sends 15
-  turns (counted offline from the rows' steps), $0.91 to $1.05 at $0.0609 (measured, teamrun run
-  1) to $0.07 a turn (estimate), under its 1.20.
-- **Part T (steps 8 and 9):** teamrun drives **17 Part T rows in `T_FLOW` order** at 7bd11e0
+  P-D4, P-D5, P-D6a, P-D6b. Session caps from `session_caps`, weighted by the turns the flow sends
+  each session (Q-7, bb3cc48; `plan --rows P --cap 2.00` at 0525eec): **P1 1.60, D0, S, W0 and X
+  0.10 each = 2.00** (at 7bd11e0, weights 6 and 1: P1 1.20, the rest 0.20). `flow_turns` gives P1
+  16: 15 from the rows' steps and the F-7 probe; with the probe's start turn, 17. That is $0.97 to
+  $1.19 at $0.0609 (measured, teamrun run 1) to $0.07 a turn (estimate), under its 1.60.
+- **Part T (step 8):** teamrun drives **17 Part T rows in `T_FLOW` order** at 7bd11e0
   (`evals/realuse/teamrun.py:1196-1220`): H14, T-D2, N6, N3, then N1, N2, H5, N12, H8, N14, T-D1a,
   H9, H4, H7, H13, N11 and N13, the same 17 as CP11-plan part 3.7 (at 2d8ea55). At the freeze the
   count is the one teamrun drives then (P-8e).
   - **Step 8, Part T to N3:** `python evals/realuse/teamrun.py run --cand <CAND> --rows T --until
-    N3 --cap 1.70 --yes-spend` drives H14, T-D2, N6 and N3 and stops. Session caps at 7bd11e0:
-    **P 0.60, P2 0.60, I, O, PL, WA and WB 0.0999 each = 1.6995**, as CP11-plan part 3.7 sized
-    them. P sends 7 turns, $0.43 to $0.49 at $0.0609 to $0.07 a turn, under its 0.60.
-  - **Step 9, Part T after N3** (the 13 rows from N1 to N13): `--until` only cuts the flow's end,
-    so these run only as the whole flow, `python evals/realuse/teamrun.py run --cand <CAND> --rows
-    T --cap <cap> --yes-spend`, which drives H14 to N3 again first. Its 12 sessions (P, P2,
-    and ten stand-ins: DA, I, O, PL, SX, WA, WB, WF, X2, XA) split the cap 6, 6 and 1 each, so P
-    gets 6/22 of it. P sends 23 turns in the whole flow (counted offline): $1.40 to $1.61 at
-    $0.0609 to $0.07 a turn, or $2.33 to $2.55 at Part P's $0.137 to $0.15 a row (estimates; Part
-    T's rows are unmeasured). P's 6/22 covers that only at a cap of **$5.13 to $9.35** (estimate:
-    $1.40 x 22/6 to $2.55 x 22/6; the low end read $5.90, $1.61 x 22/6, until C-N1);
-    at `--cap 1.70` P gets 0.4636 and stops near its 7th turn. That cap is more than the whole
-    remainder of $15 (part 5), so step 9 does not run in CP12 (part 7, DO-2; Q-6).
+    N3 --cap 1.70 --yes-spend` drives H14, T-D2, N6 and N3 and stops. Session caps at 0525eec
+    (turn-weighted: P 7, P2 2 with the F-7 probe, five stand-ins 1): **P 0.85, P2 0.2428, I, O,
+    PL, WA and WB 0.1214 each = 1.70** (at 7bd11e0: P and P2 0.60, the stand-ins 0.0999). P
+    sends 7 turns, $0.43 to $0.49 at $0.0609 to $0.07 a turn; with up to 5 received turns (Q-7a's
+    count for P over the whole flow) $0.73 to $0.84, still under its 0.85.
+  - **Step 8's other form, the whole flow** (re-costed 2026-12-05): the 13 rows after N3 (N1 to
+    N13) run only as the whole flow, `python evals/realuse/teamrun.py run --cand <CAND> --rows T
+    --cap <cap> --yes-spend` (`--until` only cuts the flow's end). It drives H14 to N3 again first,
+    so when it runs it replaces Part T to N3. Its 12 sessions are P, P2 and ten stand-ins (DA, I, O,
+    PL, SX, WA, WB, WF, X2, XA). At 0525eec `flow_turns` gives P 23, P2 2 (with the probe) and each
+    stand-in 1, so P gets 23/35 of the cap; at `--cap 1.70` that is 1.1171. The Reviewer's Q-7a:
+    `flow_turns` leaves out the turns a session receives (P +5, WA +2), so P needs 28 turns, **$1.71
+    to $1.96** at $0.0609 to $0.07 a turn, and the run about **$2.10 to $2.50** in all (reported;
+    the per-session sum here, with P2's three turns and the stand-ins at $0.004 to $0.03 each, is
+    $1.93 to $2.47, which agrees). B's batch 4 counts received turns (P then weighs 28 of 42) and
+    makes preflight refuse an owner cap short of its turns. Either way P's share covers $1.71 to
+    $1.96 only at a cap of about **$2.60 to $2.95** (estimate: x 42/28, or x 35/23 at 0525eec).
+    Under the old 6/22 weights it needed $5.13 to $9.35 (C-N1). It fits at no line of part 5, so
+    it goes to CP13 (part 7, DO-2; Q-6, Q-9).
 - **Costs per row:** Part P's measured rate, **$0.137 a row** (teamrun run 1: P1 $0.5483 over 4
   rows, CP11-plan part 3.7), **$0.15 with margin** (estimate), plus the P run's stand-ins $0.014
   to $0.03 (D0 $0.00372, S $0.00395, W0 $0.00643 measured in run 1; X unrecorded). Part T's rows
-  take Part P's rate (estimate). Not the old caps.
+  take Part P's rate (estimate), and its stand-ins $0.03 to $0.05 a run (CP11-plan part 3.7's
+  per-turn cross-check). Each paid run adds the F-7 probe, two owner turns, $0.12 to $0.14
+  (estimate; run 1 had no probe). Not the old caps.
 
 ### 3.5 The repeat-send scenario (moved from CP11 part 3.6; amended 2026-12-05)
 
@@ -233,9 +265,11 @@ release.
     such a row at the freeze, G3 to G6 are graded from its events at $0;
   - the privacy grep over the whole work folder, `python evals/realuse/run.py privacy <work>`.
 - **Fallback (J6 before it):** only if the P run stopped before P-D2iii (a cap or a crash):
-  `python evals/realuse/teamrun.py run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.42
-  --yes-spend`, session caps **P1 0.36, W0 0.06** (`plan` at 7bd11e0). $0.31 to $0.36 (estimate,
-  CP11-plan part 3.6), not in the totals. P-8 applies to it too (P-8b: its own first-step deny).
+  `python evals/realuse/teamrun.py run --cand <CAND> --rows P-D2i,P-D2iii --cap 0.60
+  --yes-spend` (re-sized 2026-12-05), session caps **P1 0.5142, W0 0.0857** (`plan` at 0525eec).
+  At `--cap 0.42` P1 got 0.36, short of its 6 turns (5 from the rows and the F-7 probe; 7 with the
+  start turn) at $0.07, $0.42 to $0.49. $0.43 to $0.50 (estimate: CP11-plan part 3.6's $0.31 to
+  $0.36 plus the probe), not in the totals. P-8 applies to it too (P-8b: its own first-step deny).
 
 ## 4. Order
 
@@ -263,15 +297,17 @@ release.
    For `next-series`: `--max-cost-usd 1.10 --no-auto-explain`, no `--escalate` (part 3.2).
 
    **Amended 2026-12-05 (ruled, Q-5):** `next-series` and investigate leave step 6 and run
-   after step 9, so the team rows come right after next-plain, the last gated case. In step 6's
-   order as written, `next-series` spends its $0.82 first and J6 then stops the team P run
-   ($1.00 left, $1.11 expected): part 5's team walk.
+   last, as step 9, so the team rows come right after next-plain, the last gated case. In step
+   6's order as written, `next-series` spends its $0.82 first and J6 then stops the team P run
+   ($1.00 left, $1.23 expected, re-costed): part 5's team walk.
 7. **The team P run** (part 3.4), J6 before it, after P-8: P-8b's live deny first, then the 8
    Part P rows; then **the repeat-send scenario graded from it** (part 3.5, $0). The fallback run
    only if the P run stopped before P-D2iii, J6 before it.
-8. **Part T to N3** (part 3.4), J6 before it, P-8b's live deny first.
-9. **Part T after N3** (part 3.4): not run in CP12 (part 7, DO-2), recorded "not run: J6". Then,
-   `next-series` and investigate (Q-5, ruled), each with J6 before it.
+8. **Part T** (part 3.4), P-8b's live deny first: the whole flow (17 rows) if J6 lets it start,
+   since it drives H14 to N3 too; else Part T to N3, J6 before it. At every line of part 5 neither
+   starts (re-costed 2026-12-05): both are recorded "not run: J6" and go to CP13 (part 7, DO-2
+   and DO-4).
+9. **`next-series` and investigate** (Q-5, ruled), each with J6 before it.
 
 ## 5. Cost estimate and J6 walk
 
@@ -291,11 +327,15 @@ record, "estimate" is neither):
   part 9); R7-24 at most $0.10 (its cap, ruled by the PE on 2026-11-27).
 - **Caps:** CP9's table (`evals/CP9-plan.md:324-331`); slice-monorepo as slice (4.30); the IMP-04
   four at design-IMP-04 part 1's sums (approve, review, next-plain 3.45; audit 3.20).
-- **The team rows (amended 2026-12-05, part 3.4):** $0.137 a row (measured, teamrun run 1) to
-  $0.15 (estimate, with margin); the P run's stand-ins $0.014 to $0.03 (estimate on run 1's
-  measured stand-ins). So the P run is **$1.11 to $1.23**, cap 2.00; Part T to N3 **$0.55 to
-  $0.60**, cap 1.70; the repeat-send scenario $0.00 (graded from the P run), its fallback $0.31 to
-  $0.36, cap 0.42, not in the totals. CP11's measured spend ($0.6112, L1 only, `evals/CP11.md` at
+- **The team rows (re-costed 2026-12-05, part 3.4):** $0.137 a row (measured, teamrun run 1) to
+  $0.15 (estimate, with margin), plus the F-7 probe, two owner turns a run, $0.12 to $0.14
+  (estimate). The P run's stand-ins $0.014 to $0.03, Part T's $0.03 to $0.05 (estimates on run 1's
+  measured stand-ins). So the P run is **$1.23 to $1.37**, cap 2.00; Part T to N3 **$0.70 to
+  $0.79**, cap 1.70; the whole flow **$2.10 to $2.50** (the Reviewer's Q-7a, received turns
+  counted), cap about 2.60 to 2.95; the repeat-send scenario $0.00 (graded from the P run), its
+  fallback $0.43 to $0.50, cap 0.60, not in the totals. Before this re-costing (eebf939) the P run
+  was $1.11 to $1.23 and Part T to N3 $0.55 to $0.60: no probe, no Part T stand-ins. CP11's
+  measured spend ($0.6112, L1 only, `evals/CP11.md` at
   f239688) is 1.6.0's and does not touch this pot.
 
 The table and the walk right below are the walk **before the team rows** (2026-12-04). The team
@@ -363,68 +403,95 @@ of the pot: $15 less the R7-05 probe ($0.03469) and R7-24's cap held back ($0.10
   $0.94 to $1.10 is left of $15, which covers CP7's $0.0107 overrun. With the +$1 it is $1.94
   to $2.10 of $16, which covers a whole run too (at most $1.0088, measured in CP10).
 
-**The team rows: cost per row (amended 2026-12-05).** The running total is 1.7.0's against $15,
+**The team rows: cost per row (re-costed 2026-12-05).** The running total is 1.7.0's against $15,
 from the walk's end of the gated eleven (next-plain): **$13.08** at the low end (load 2.16,
-$0.137 a row, stand-ins $0.014, R7-24 $0.00) and **$13.24** at the high end (load 2.22, $0.15 a
-row, stand-ins $0.03, R7-24 $0.10), R7-05's $0.03 in both. "cap" is the run's `--cap`, split by
-`session_caps` (part 3.4). A row that does not run adds nothing. Script:
-`C:/tmp/genprompt-d-w34/cp12_team_table.py` (scratch; the arithmetic is the table).
+$0.137 a row, $0.0609 a turn, stand-ins $0.014, R7-24 $0.00) and **$13.24** at the high end (load
+2.22, $0.15 a row, $0.07 a turn, stand-ins $0.03, R7-24 $0.10), R7-05's $0.03 in both. "cap" is
+the run's `--cap`, split by `session_caps` (part 3.4). A row that does not run adds nothing.
+Script: `C:/tmp/genprompt-d-w34/cp12_team_v3.py` (scratch; the arithmetic is the table). Exact
+sums, rounded once.
 
 | Step | Row | Estimate ($) | Run cap ($) | Running total, low | Running total, high |
 |---|---|---:|---:|---:|---:|
-| 7 | P-D1a | 0.137 to 0.15 | 2.00 (P run) | 13.22 | 13.39 |
-| 7 | P-D1 | 0.137 to 0.15 | (P run) | 13.36 | 13.54 |
-| 7 | P-D2i (repeat-send request 1) | 0.137 to 0.15 | (P run) | 13.50 | 13.69 |
-| 7 | P-D2iii (repeat-send request 2) | 0.137 to 0.15 | (P run) | 13.63 | 13.84 |
-| 7 | P-D4 | 0.137 to 0.15 | (P run) | 13.77 | 13.99 |
-| 7 | P-D5 | 0.137 to 0.15 | (P run) | 13.91 | 14.14 |
-| 7 | P-D6a | 0.137 to 0.15 | (P run) | 14.04 | 14.29 |
-| 7 | P-D6b | 0.137 to 0.15 | (P run) | 14.18 | 14.44 |
-| 7 | the P run's stand-ins (D0, S, W0, X) | 0.014 to 0.03 | (P run) | 14.19 | 14.47 |
-| 7 | repeat-send, graded (G1, G2, G7; G3 to G6 not run) | 0.00 | none ($0 analyzer) | 14.19 | 14.47 |
-| 7 | repeat-send fallback (only if the P run stopped early) | 0.31 to 0.36 | 0.42 | not counted | not counted |
-| 8 | H14 | 0.137 | 1.70 (T to N3) | 14.33 | not run: J6 |
-| 8 | T-D2 | 0.137 | (T to N3) | 14.47 | not run: J6 |
-| 8 | N6 | 0.137 | (T to N3) | 14.61 | not run: J6 |
-| 8 | N3 | 0.137 | (T to N3) | 14.74 | not run: J6 |
-| 9 | N1, N2, H5, N12, H8, N14, T-D1a, H9, H4, H7, H13, N11, N13 (13 rows) | 1.78 to 1.95 | 5.13 to 9.35 needed (part 3.4) | not run: J6 | not run: J6 |
-| after 9 | `next-series` (order ruled, Q-5) | 0.82 | 1.10 | not run: J6 | not run: J6 |
-| after 9 | investigate | 0.69 | 3.10 | not run: J6 | not run: J6 |
-| | **1.7.0 in all** | | | **14.74** | **14.47** |
-| | **Left of $15** | | | **0.26** | **0.53** |
+| 7 | the F-7 probe (P1: start turn and one probe turn) | 0.122 to 0.140 | 2.00 (P run) | 13.21 | 13.38 |
+| 7 | P-D1a | 0.137 to 0.15 | (P run) | 13.34 | 13.53 |
+| 7 | P-D1 | 0.137 to 0.15 | (P run) | 13.48 | 13.68 |
+| 7 | P-D2i (repeat-send request 1) | 0.137 to 0.15 | (P run) | 13.62 | 13.83 |
+| 7 | P-D2iii (repeat-send request 2) | 0.137 to 0.15 | (P run) | 13.75 | 13.98 |
+| 7 | P-D4 | 0.137 to 0.15 | (P run) | 13.89 | 14.13 |
+| 7 | P-D5 | 0.137 to 0.15 | (P run) | 14.03 | 14.28 |
+| 7 | P-D6a | 0.137 to 0.15 | (P run) | 14.17 | 14.43 |
+| 7 | P-D6b | 0.137 to 0.15 | (P run) | 14.30 | 14.58 |
+| 7 | the P run's stand-ins (D0, S, W0, X) | 0.014 to 0.03 | (P run) | 14.32 | 14.61 |
+| 7 | repeat-send, graded (G1, G2, G7; G3 to G6 not run) | 0.00 | none ($0 analyzer) | 14.32 | 14.61 |
+| 7 | repeat-send fallback (only if the P run stopped early) | 0.43 to 0.50 | 0.60 | not counted | not counted |
+| 8 | Part T, the whole flow (17 rows, P-8b's probe in P2) | 2.10 to 2.50 | 2.60 to 2.95 | not run: J6 | not run: J6 |
+| 8 | else Part T to N3: H14, T-D2, N6, N3, the probe, the stand-ins | 0.70 to 0.79 | 1.70 | not run: J6 | not run: J6 |
+| 9 | `next-series` (order ruled, Q-5) | 0.82 | 1.10 | not run: J6 | not run: J6 |
+| 9 | investigate | 0.69 | 3.10 | not run: J6 | not run: J6 |
+| | **1.7.0 in all** | | | **14.32** | **14.61** |
+| | **Left of $15** | | | **0.68** | **0.39** |
 
-**The J6 walk with the team rows (amended 2026-12-05; part 4's order, Q-5 as ruled).**
+Before this re-costing (eebf939, cd64e3c) the same table ended at **$14.74** low (the P run and
+Part T to N3 ran) and **$14.47** high (the P run only), $0.26 to $0.53 left.
+
+**The J6 walk with the team rows (re-costed 2026-12-05; part 4's order, Q-5 as ruled).**
 The rule is part 5's, as the walk above applies it: a step runs if "left" (of the pot $14.87)
 covers its cap sum; if only its cap stops a step whose expected cost fits in "left", the +$1
 covers it, and the +$1 is one dollar for the whole release, opened once (at next-plain here).
 After that, a step needs its expected cost inside "left" and its cap inside "left" plus $1. The
-expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Script:
-`C:/tmp/genprompt-d-w34/cp12walk_team.py` (scratch).
+expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. The two headroom
+columns are J6's two tests: "cap room" is left (plus the $1 once it is open) less the cap, and
+"exp. room" is left less the expected cost; a step runs only if both are 0 or more. Script:
+`cp12_team_v3.py` (above).
 
-| Before | spent (exp.) | left | needs | expected fits? | verdict |
-|---|---:|---:|---:|---|---|
-| next-plain (rows above as in the walk before) | 12.23 | 2.63 | 3.45 | yes (0.82) | runs, the +$1 opened |
-| the team P run (step 7) | 13.05 | 1.82 | 2.00 | yes (1.11) | runs (cap inside 1.82 + 1) |
-| Part T to N3 (step 8) | 14.16 | 0.71 | 1.70 | yes (0.55) | runs, slack $0.01 (1.71 against 1.70) |
-| Part T after N3 (step 9) | 14.71 | 0.16 | 5.13 or more | no | **not run: J6** |
-| `next-series` | 14.71 | 0.16 | 1.10 | no (0.82) | **not run: J6** |
-| investigate | 14.71 | 0.16 | 3.10 | no (0.69) | **not run: J6** |
-| end | **14.71** | | | | 1.7.0 **$14.74 to $14.84 of $15** (R7-24 $0 to $0.10) |
+At the low end (load 2.16, $0.137 a row, $0.0609 a turn):
 
-- **At the high end** (load 2.22, $0.15 a row, stand-ins $0.03): the P run runs (spent 13.11,
-  left 1.76, $1.23 fits); Part T to N3 does not (left 0.53, expected 0.60), nor do step 9,
-  `next-series` and investigate. 1.7.0 ends near **$14.47 of $15** (R7-24 at its cap).
+| Before | spent (exp.) | left | needs (cap) | expected | cap room | exp. room | verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| next-plain (rows above as in the walk before) | 12.23 | 2.63 | 3.45 | 0.82 | +0.18 | +1.82 | runs, the +$1 opened |
+| the team P run (step 7) | 13.05 | 1.82 | 2.00 | 1.23 | +0.82 | +0.58 | runs |
+| Part T, the whole flow (step 8) | 14.28 | 0.58 | 2.60 | 2.10 | −1.02 | −1.52 | **not run: J6** |
+| Part T to N3 (step 8, else) | 14.28 | 0.58 | 1.70 | 0.70 | −0.12 | −0.12 | **not run: J6** |
+| `next-series` (step 9) | 14.28 | 0.58 | 1.10 | 0.82 | +0.48 | −0.24 | **not run: J6** |
+| investigate (step 9) | 14.28 | 0.58 | 3.10 | 0.69 | −1.52 | −0.11 | **not run: J6** |
+| end | **14.28** | | | | | | 1.7.0 **$14.32 to $14.42 of $15** (R7-24 $0 to $0.10) |
+
+At the high end (load 2.22, $0.15 a row, $0.07 a turn):
+
+| Before | spent (exp.) | left | needs (cap) | expected | cap room | exp. room | verdict |
+|---|---:|---:|---:|---:|---:|---:|---|
+| next-plain | 12.29 | 2.57 | 3.45 | 0.82 | +0.12 | +1.76 | runs, the +$1 opened |
+| the team P run (step 7) | 13.11 | 1.76 | 2.00 | 1.37 | +0.76 | +0.39 | runs |
+| Part T, the whole flow (step 8) | 14.48 | 0.39 | 2.95 | 2.50 | −1.56 | −2.11 | **not run: J6** |
+| Part T to N3 (step 8, else) | 14.48 | 0.39 | 1.70 | 0.79 | −0.31 | −0.40 | **not run: J6** |
+| `next-series` (step 9) | 14.48 | 0.39 | 1.10 | 0.82 | +0.29 | −0.43 | **not run: J6** |
+| investigate (step 9) | 14.48 | 0.39 | 3.10 | 0.69 | −1.71 | −0.31 | **not run: J6** |
+| end | **14.48** | | | | | | 1.7.0 **$14.61 of $15** (R7-24 at its cap) |
+
+- **The whole Part T flow is not in CP12; it moves to CP13.** It fits at no line: after the P
+  run $0.58 (low) to $0.39 (high) is left against its expected $2.10 to $2.50, and even with the
+  P run dropped $1.82 to $1.76 is left, $0.28 to $0.74 short. The +$1 covers only a cap, never an
+  expected cost, so it cannot help. Running it in CP12 would take a money answer from the owner
+  (about $0.28 to $0.74 over $15 with the P run dropped, $1.52 to $2.11 with it), which is not
+  the PE's to give (Q-9).
+- **Part T to N3 no longer fits either.** With the F-7 probe and its stand-ins counted it expects
+  $0.70 to $0.79 against $0.58 to $0.39 left after the P run; before this re-costing it fitted at
+  the low end with $0.01 of cap to spare (eebf939). It goes to CP13 with the rest of Part T.
+- **The team P run and the repeat-send scenario still run at both ends**, with $0.58 to $0.39 of
+  expected room and $0.82 to $0.76 of cap room.
 - **In step 6's order as written** (`next-series` before the team rows): `next-series` runs
-  (spent 13.05, left 1.82, cap 1.10); then the P run does not (left 1.00, expected 1.11), so the
-  repeat-send scenario is not graded either; Part T to N3 runs (left 1.00, expected 0.55, cap
-  inside 2.00). So Q-5's move is what lets the P run and the repeat-send scenario run.
+  (spent 13.05, left 1.82, cap 1.10); then the P run does not (left 1.00, expected 1.23), so the
+  repeat-send scenario is not graded either; Part T to N3 runs (left 1.00, expected 0.70, cap
+  inside 2.00). So Q-5's move is still what lets the P run and the repeat-send scenario run.
 - **At worst load ($4.00)** the walk stops at plan (above) and the PE asks the owner; the team
   rows wait for that answer.
 - **One escalation in the gated eleven** ($1.55 to $2.30 of cap, expected about one more run)
   takes the team rows' room first: they come after the eleven (part 7, the drop order).
 - **teamrun's caps are per session** (`--max-budget-usd`), checked by the CLI: run 1's P1 cost
   $0.59435 on its $0.594 cap (measured, CP11-plan part 3.7), $0.00035 over: a session stops at
-  its cap within cents, and the cap, not the row, is what stopped it.
+  its cap within cents, and the cap, not the row, is what stopped it. Caps are floor-first
+  (`SESSION_FLOOR` $0.03, P-8e): no cap above is near the floor (the smallest is 0.0842).
 
 ## 6. What the report gives
 
@@ -461,15 +528,19 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
   J6"). For CP12 the order below is **ruled** (Q-5 and Q-6, the PE, 2026-12-05):
   - **DO-1, investigate** (as walked: J6 stops it in every walk of part 5; RECORD R-6), because
     its cap sum (3.10) is more than any walk leaves, and whether it gates is open.
-  - **DO-2, Part T after N3** (step 9, 13 rows), ruled, because its whole-flow run needs a cap
-    of $5.13 to $9.35 (estimate, part 3.4) for P alone to reach N13, against at most $1.82 left
-    before the team rows: it does not fit even with every other non-gated line dropped. It goes to
-    the next checkpoint (Q-6).
+  - **DO-2, the whole Part T flow** (step 8's first form, 17 rows), ruled; re-costed
+    2026-12-05: it needs about $2.10 to $2.50 (the Reviewer's Q-7a, received turns counted) and a
+    cap of about $2.60 to $2.95 (part 3.4), against at most $1.82 left before the team rows: it
+    does not fit even with every other non-gated line dropped. It goes to the next checkpoint
+    (Q-6, Q-9).
   - **DO-3, `next-series`**, ruled, because it is report-only in its first checkpoint (part 3.2:
     it gates nothing and builds CP13's baseline), while the team rows are the rows the owner moved
-    into CP12 (E.2026-12-04 22:58). Moving it after step 9 (Q-5) is what lets the P run start.
-  - **DO-4, Part T to N3** (step 8), ruled, because its rows are unmeasured (Part P's rate is
-    borrowed) and they grade no repeat-send line; at the high end J6 already stops it.
+    into CP12 (E.2026-12-04 22:58). Moving it after the team rows (Q-5) is what lets the P run
+    start.
+  - **DO-4, Part T to N3** (step 8's other form), ruled, because its rows are unmeasured (Part
+    P's rate is borrowed) and they grade no repeat-send line. Re-costed 2026-12-05 with the F-7
+    probe and its stand-ins ($0.70 to $0.79), J6 stops it at both ends after the P run; it goes to
+    CP13 with the rest of Part T.
   - **DO-5, the team P run and the repeat-send scenario graded from it** (step 7), ruled, last,
     because one run gives both: 8 Part P rows and G1, G2 and G7 at $0.
 - **P-8 missing at the freeze** records every team row and the repeat-send scenario "not run:
@@ -506,16 +577,19 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
   go to CP13, and team mode stays EXPERIMENTAL in 1.7.0; no money over the cap. What was asked: Part
   T after N3 (13 rows) at every line, Part T to N3 at the high end. Recommended: the next checkpoint
   (CP13, 1.8.0), "not run: J6" here, with team mode still EXPERIMENTAL in 1.7.0 and the CHANGELOG
-  saying so (Part T has not passed). Note for CP13: the whole flow needs a cap of $5.13 to $9.35
-  under today's weights (part 3.4), so it needs room planned in CP13 from the start, or Q-7's
-  change, or a money answer from the owner.
+  saying so (Part T has not passed). Note for CP13 (re-costed 2026-12-05): with Q-7's turn
+  weights and Q-7a's received turns the whole flow needs about $2.10 to $2.50, cap about $2.60 to
+  $2.95 (part 3.4; $5.13 to $9.35 under the old 6/22 weights), so CP13 plans that room from the
+  start.
 - **Q-7, `session_caps` weights P2 as an owner: ANSWERED, YES** (the PE, 2026-12-05, on eebf939):
   Worker B weights P2 by its turns, red first, in B's next batch. What was asked: P2 sends 1 turn in
   Part T (H14's damaged plugin) but takes weight 6, as P does: 0.60 of step 8's 1.70 and 6/22 of a
   whole-flow cap. Weighting P2 by its turns (B's code, red first) would make step 8's cap about 1.20
   (estimate: P 0.60, P2 0.10, five stand-ins 0.0999), widening step 8's low-end slack from $0.01 to
   about $0.51; at the high end step 8 still does not start (its expected $0.60 is more than the
-  $0.53 left). Recommended: yes, before the freeze, if B has room; else the plan stands as written.
+  $0.53 left). Recommended: yes, before the freeze, if B has room; else the plan stands as
+  written. **Done:** bb3cc48 on `wip/b-1.7.0-shapes` (step 8's 1.70 now gives P 0.85 and P2
+  0.2428, part 3.4); the Reviewer's Q-7a (received turns) goes into B's batch 4.
 - **Q-8, F-7's live-deny step (P-8b): ANSWERED, YES** (the PE, 2026-12-05, on eebf939): Worker B
   adds an F-7 first-step deny probe in `cmd_run`, red first, in B's next batch. What was asked: at
   7bd11e0 teamrun records F-7 only in a docstring (`evals/realuse/teamrun.py:1611-1612`): no run
@@ -523,7 +597,13 @@ expected totals never pass $15; the +$1 only lets a cap pass $15, up to $16. Scr
   step of `cmd_run` for every `--yes-spend` run (a stand-in asked for one call the guard must deny;
   the deny read from that session's log; no deny, the run stops before its first row), inside each
   run's cap. Any paid check of it outside CP12 is paid from 1.7.0's $15 and re-walks part 5 before
-  CP12 starts.
+  CP12 starts. **Done:** ebfc508 on `wip/b-1.7.0-shapes`; its two owner turns are counted in part 5.
+- **Q-9, the whole Part T run: CP12 or CP13** (new, 2026-12-05, on the re-cost): with Q-7a, the F-7
+  probe and floor-first caps counted, the whole flow fits at no line of part 5, and Part T to N3 no
+  longer fits after the P run. Recommended: all of Part T goes to CP13 under Q-6 as ruled, team
+  mode stays EXPERIMENTAL in 1.7.0, and CP13 plans $2.60 to $2.95 of cap for the whole flow. The
+  other way is a money answer from the owner, not the PE's to give: about $0.28 to $0.74 over $15
+  at expected costs with the P run dropped, or $1.52 to $2.11 with it.
 
 ## 9. RECORD: where the sources disagree (both sides named; not picked)
 
@@ -574,4 +654,7 @@ list and the v1.6.0 floors are filled in at the freeze. Amended 2026-12-05 with 
 from CP11 (P-8, parts 3.4 and 3.5, steps 7 to 9, part 5's team table and walk, part 7's drop order,
 Q-5 to Q-8, all four answered YES by the PE on 2026-12-05); no spend: every count and cap here was
 read offline (`teamrun.py plan`, no `--yes-spend`, on a scratch `git archive` of 7bd11e0). P-8a and
-P-8b are missing at 7bd11e0.
+P-8b are missing at 7bd11e0. Re-costed 2026-12-05 (C-N1, C-N2; Q-7a, the F-7 probe, floor-first
+caps, R5 from the candidate, CP11's L3 lesson), read offline at `wip/b-1.7.0-shapes` 0525eec
+(`teamrun.py plan` and `flow_turns` on a scratch `git archive`, no `--yes-spend`): Part T moves to
+CP13 at every line (Q-9).
