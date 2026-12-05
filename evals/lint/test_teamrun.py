@@ -824,9 +824,31 @@ class RunnerWithFake(unittest.TestCase):
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix --go"), ("answer", True))
         self.assertEqual(teamrun.turn_kind("/gp-cand:fix x --go"), ("request", None))
         self.assertEqual(teamrun.turn_kind("go"), ("answer", None))
+        self.assertEqual(teamrun.turn_kind("yes"), ("answer", True))
+        self.assertEqual(teamrun.turn_kind("no"), ("answer", False))
+        self.assertEqual(teamrun.turn_kind("branch is main, scope src/ only"), ("answer", None))
         p1_says = [s[2] for r in teamrun.P_ROWS for s in r.steps if s[:2] == ("say", "P1")]
         self.assertNotIn("go", p1_says)
         self.assertIn(teamrun.ACCEPT, p1_says)
+
+    def test_part_p_runs_in_two_batches(self):
+        # Reviewer B2 (1.7.0): at the measured $0.137 a P1 row one --rows P run outgrows P1's cap,
+        # so Part P runs as two batches. Together they are Part P's driven rows, each once, and a
+        # row's needs sit in its own batch (P-D6b stands on P-D5).
+        cmds = ["--rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.15",
+                "--rows P-D4,P-D5,P-D6a,P-D6b --cap 1.15"]
+        for text in (teamrun.__doc__, HANDRUN.read_text(encoding="utf-8")):
+            for cmd in cmds:
+                self.assertIn(cmd, text)
+            self.assertNotIn("--rows P --cap", text)
+        batches = [c.split()[1].split(",") for c in cmds]
+        driven = [r.id for r in teamrun.P_ROWS if r.driven]
+        self.assertEqual(sorted(sum(batches, [])), sorted(driven))
+        rows = {r.id: r for r in teamrun.P_ROWS}
+        for b in batches:
+            self.assertEqual([x[1] for x in teamrun.flow_of(",".join(b))], b)
+            for rid in b:
+                self.assertTrue(set(rows[rid].needs) <= set(b), rid)
 
     def test_a_p_row_correction_is_followed_by_the_accept(self):
         # Reviewer H7-1: a correction only re-prints the lock (PROTOCOL Step 3), so a row that
@@ -840,9 +862,6 @@ class RunnerWithFake(unittest.TestCase):
         d2i = next(r for r in teamrun.P_ROWS if r.id == "P-D2i")
         self.assertEqual([s[2] for s in d2i.steps if s[:2] == ("say", "P1")][1:],
                          ["branch is main, scope src/ only", teamrun.ACCEPT, "no"])
-        self.assertEqual(teamrun.turn_kind("yes"), ("answer", True))
-        self.assertEqual(teamrun.turn_kind("no"), ("answer", False))
-        self.assertEqual(teamrun.turn_kind("branch is main, scope src/ only"), ("answer", None))
 
 
 class StreamReading(unittest.TestCase):

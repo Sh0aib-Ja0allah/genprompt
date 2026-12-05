@@ -175,7 +175,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
 | N17 | the beta-channel install (the owner's install), when this run tests it | | |
 | P-D1a | plain: a send asked for in words is refused | | |
 | P-D1 | plain: live send | | |
-| P-D2i | plain: correction, then `no` | | |
+| P-D2i | plain: correction, accept, then `no` | | |
 | P-D2iii | plain: `--go`, then `no` | | |
 | P-D3 | plain: held delivery expires | | |
 | P-D4 | plain: wrong session | | |
@@ -228,11 +228,16 @@ version 1's checks with three step changes forced by the owner's rule: sessions 
 `--name`, W0 is a stand-in instead of pressing **Esc**, and no step types in W0. Every session in
 Part P runs in bypass mode, where the harness asks nothing before a send (PLAN section 21 finding 1,
 :1046), so version 1's "approve the harness prompt" steps have nothing to approve.
+Cost, measured: about $0.137 a row for P1 (CP11-plan:369-377); the per-row figures below are
+older estimates.
 
 Rows whose **Run as** line says "driven by teamrun.py" run headless, with no owner typing:
-`python evals/realuse/teamrun.py plan` lists every row and how it runs, and
-`python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.20 --yes-spend` drives them on
-the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--max-budget-usd`).
+`python evals/realuse/teamrun.py plan` lists every row and how it runs. Two batches drive them on
+the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--max-budget-usd`):
+`python evals/realuse/teamrun.py run --cand <sha> --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.15 --yes-spend`,
+then `python evals/realuse/teamrun.py run --cand <sha> --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.15 --yes-spend`.
+At the measured rate each batch's P1 needs about $0.62–0.67, inside its cap (P1 0.9857 in the
+first, which has only P1 and W0; 0.6899 in the second); P-D6b stands on P-D5, in the same batch.
 At a TARGET LOCK, type the accept command (PROTOCOL Step 3), not a plain `go`: a plain turn carries
 no tool grants (H7, 1.7.0). Use the candidate's prefix, `/gp-cand:fix --go`, because `/genprompt:`
 runs the released plugin.
