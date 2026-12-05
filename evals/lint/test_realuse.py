@@ -382,6 +382,14 @@ class ChainRuleTest(unittest.TestCase):
                 with self.subTest(pre + c):
                     self.bad(pre + c)
 
+    def test_a_hash_after_an_escaped_character_hides_no_command(self):
+        # Reviewer's H-2 on ccd1449 (Git Bash ran each `touch`): `\ ` and `\;` are literal
+        # characters inside a word, so the `#` after them is mid-word, not a comment
+        for c in ("echo \\ #x; touch f", "echo \\;#x; touch f", "echo x\\\t#y; touch f"):
+            for pre in ("", "LC_ALL=C "):
+                with self.subTest(pre + c):
+                    self.bad(pre + c)
+
     def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(self):
         # bash reads `a#'...'` as one word with the quote in it, so its newline is quoted text
         for c in ("echo a#'x\ny'", "git log -1 --format=%h#%s", "grep -n '#' x", "echo x # note"):
