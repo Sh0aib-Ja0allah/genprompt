@@ -422,8 +422,10 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R7-01 (1.7.0):
-# measured at v1.6.0, the tagged commit (release/1.6.0 688a0bc),
-# with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
+# measured at release/1.6.0 6081034 (v1.6.0 is tagged there or on a later commit with the same
+# loads), static_bytes on a `git archive` of it (BU-01b's method); the budgets stay R7-01's R5 on
+# the 688a0bc floors (+11 B since; cleanup's R5 would now be 35,500), and R8-01 re-bases them at
+# v1.7.0. test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF.
 FLOOR_BASE_REF = "v1.6.0"
 FLOOR_BASE = {
