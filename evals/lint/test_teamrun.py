@@ -6,6 +6,7 @@ that speaks stream-json. Nothing here starts a real session or spends money.
 from __future__ import annotations
 
 import contextlib
+import gc
 import io
 import json
 import os
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -317,21 +319,29 @@ class TreeKill(unittest.TestCase):
         self.strays: list[int] = []     # ended before the temp folder goes: a child holds it
 
     def test_close_kills_the_sessions_children(self):
-        with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            (tmp / "tree_fake.py").write_text(TREE_FAKE, encoding="utf-8")
-            s = teamrun.StreamSession("T", [sys.executable, str(tmp / "tree_fake.py")], cwd=tmp,
-                                      env=dict(teamrun.os.environ), log=tmp / "T.jsonl")
-            try:
-                child = self.child_of(s)
-                t = time.monotonic()
-                s.close(grace=1)                        # it ignores EOF, so close kills it
-                self.assertTrue(s.killed)
-                self.assertLess(time.monotonic() - t, 20)
-                self.assertTrue(gone_within(child, 3), "the child outlived the session's kill")
-            finally:
-                for pid in self.strays:
-                    end_stray(pid)
+        # And leaves no handle open (Worker D's ResourceWarning). The warning fires when the
+        # session is collected, where an "error" filter only prints "Exception ignored", so it is
+        # recorded and asserted.
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ResourceWarning)
+            with tempfile.TemporaryDirectory() as d:
+                tmp = Path(d)
+                (tmp / "tree_fake.py").write_text(TREE_FAKE, encoding="utf-8")
+                s = teamrun.StreamSession("T", [sys.executable, str(tmp / "tree_fake.py")], cwd=tmp,
+                                          env=dict(teamrun.os.environ), log=tmp / "T.jsonl")
+                try:
+                    child = self.child_of(s)
+                    t = time.monotonic()
+                    s.close(grace=1)                    # it ignores EOF, so close kills it
+                    self.assertTrue(s.killed)
+                    self.assertLess(time.monotonic() - t, 20)
+                    self.assertTrue(gone_within(child, 3), "the child outlived the session's kill")
+                    del s
+                    gc.collect()
+                finally:
+                    for pid in self.strays:
+                        end_stray(pid)
+        self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning)], [])
 
     def test_a_breach_kills_every_sessions_children(self):
         with tempfile.TemporaryDirectory() as d:
