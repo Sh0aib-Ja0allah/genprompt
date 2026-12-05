@@ -2070,8 +2070,8 @@ class Plan(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             teamrun.main(["plan", "--rows", "T", "--until", "N3"])
         flow = teamrun.flow_of("T", "N3")   # Q-7: weighed by the turns the flow sends
-        caps = teamrun.session_caps(1.00, teamrun.flow_sessions(flow), teamrun.flow_turns(flow))
-        self.assertIn(", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + " · 1 total", out.getvalue())
+        caps = teamrun.session_caps(2.00, teamrun.flow_sessions(flow), teamrun.flow_turns(flow))
+        self.assertIn(", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + " · 2 total", out.getvalue())
 
     def test_q7_caps_weigh_each_session_by_the_turns_the_flow_sends_it(self):
         # Q-7 (1.7.0): P2 (one typed turn up to N3) was weighed as an owner, 6 to 1, as much as P
@@ -2202,6 +2202,20 @@ class Plan(unittest.TestCase):
                     teamrun.main(argv)
                 self.assertEqual(cm.exception.code, 2)
                 self.assertIn(f"argument --cap: not a finite USD amount: {cap!r}", err.getvalue())
+
+    def test_the_default_cap_runs_the_default_rows(self):
+        # PE ruling after batch 5: --cap 1.00 by default refused the default --rows P (P1 needs
+        # $1.12 for 16 turns at the margin rate); the default is 2.00, the CP12 P-run cap.
+        for argv in (["plan", "--rows", "P"], ["run", "--cand", "x"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                self.assertEqual(teamrun.main(argv), 0, out.getvalue())
+            self.assertIn(" · 2 total", out.getvalue())
+            self.assertNotIn("not run", out.getvalue())
 
     def test_every_documented_cap_example_plans(self):
         # Batch 5 (PE ruling on Worker B's batch 4 record): team-handrun.md:234 still said --cap 1.00,

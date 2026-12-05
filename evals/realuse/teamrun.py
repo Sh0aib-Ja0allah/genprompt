@@ -105,6 +105,8 @@ SESSION_FLOOR = 0.03
 OWNER_TURN_USD = 0.0609
 # Q7a-1 (1.7.0): one run's rate is no margin; an owner cap is checked at the plan's margin rate.
 OWNER_TURN_MARGIN_USD = 0.07
+# PE ruling (1.7.0, after batch 5): the CP12 P-run cap; the default --rows P needs 1.27.
+DEFAULT_CAP = 2.00
 STAND_IN_TURN_WEIGHT = 0.1
 
 
@@ -1828,12 +1830,13 @@ def main(argv: list[str] | None = None) -> int:
                                      "with --rows, the rows run would drive and the caps")
     pl.add_argument("--rows", help="as run's --rows")
     pl.add_argument("--until", help="as run's --until")
-    pl.add_argument("--cap", type=usd, default=1.00, help="as run's --cap")
+    pl.add_argument("--cap", type=usd, default=DEFAULT_CAP, help="as run's --cap")
     r = sub.add_parser("run", help="paid: start haiku sessions and drive the selected rows")
     r.add_argument("--cand", required=True)
     r.add_argument("--rows", default="P", help="P, T (the whole Part T flow), or Part P row ids")
     r.add_argument("--until", help="with --rows T: drive T_FLOW up to and including this row")
-    r.add_argument("--cap", type=usd, default=1.00, help="USD over all sessions (hard caps)")
+    r.add_argument("--cap", type=usd, default=DEFAULT_CAP,
+                   help=f"USD over all sessions (hard caps); default {DEFAULT_CAP:.2f}")
     r.add_argument("--workroot")
     r.add_argument("--yes-spend", action="store_true")
     sc = sub.add_parser("scan", help="offline: breaches in a finished run's logs")
