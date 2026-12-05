@@ -11,8 +11,9 @@
 
 ## Generator: before emitting
 
-- Ground the state by reading, never by running: `git status`, `git log --oneline -5` on both
-  sides, `git merge-base <branch> <base>`, and the files git lists as conflicted
+- Ground the state with read-only git (never merge, abort or check out): `git status`,
+  `git log --oneline -5` on both sides, `git rev-list --left-right --count <base>...<branch>`
+  (behind and ahead), and the files git lists as conflicted
   (`git diff --name-only --diff-filter=U`). Say whether a merge or rebase is already in progress.
 - Take the method from the contract (merge or rebase, and whether shared branches may be
   rewritten). If it is silent, merge: a merge never rewrites history others may have pulled.

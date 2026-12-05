@@ -1009,5 +1009,29 @@ class RegisterAndContinuation(unittest.TestCase):
         self.assertIn("Prefer the thorough option within the running prompt's scope", flat)
 
 
+class FeedbackAndSyncReads(unittest.TestCase):
+    """1.8.0 Reviewer Y-1, Z-1: what the Y and Z templates tell the generator or worker to read."""
+
+    @staticmethod
+    def generator(stem: str) -> str:
+        text = (ROOT / "archetypes" / f"{stem}.md").read_text(encoding="utf-8")
+        return " ".join(text.split("## Generator", 1)[1].split("\n## ", 1)[0].split())
+
+    def test_sync_grounds_the_state_with_granted_git_only(self):
+        # Z-1: the generator runs these reads itself, so each must be in READ_ONLY_GIT.
+        bs = load_build_shims()
+        ground = next(b for b in self.generator("Z-sync").split(" - ") if b.startswith("Ground the state"))
+        cmds = re.findall(r"`(git [^`]*)`", ground)
+        self.assertTrue(cmds)
+        for c in cmds:
+            self.assertTrue(any(c == r or c.startswith(r + " ") for r in bs.READ_ONLY_GIT), c)
+
+    def test_feedback_reads_inline_threads_and_the_conversation(self):
+        # Y-1: `gh pr view --comments` lists the conversation only; line threads need the API.
+        g = self.generator("Y-feedback")
+        self.assertIn("`gh api repos/{owner}/{repo}/pulls/<n>/comments`", g)
+        self.assertIn("`gh pr view <n> --comments`", g)
+
+
 if __name__ == "__main__":
     unittest.main()

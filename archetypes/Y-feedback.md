@@ -13,8 +13,9 @@
 
 - Pin the PR: number, head branch, head SHA and base branch. Read what is pasted. If nothing is
   pasted and the worker may use `gh` (the contract or the user says so), the prompt tells it to
-  read `gh pr view <n> --comments` and `gh pr checks <n>`; otherwise it lists the threads you were
-  given and nothing more.
+  read, read-only: `gh api repos/{owner}/{repo}/pulls/<n>/comments` (the line threads),
+  `gh pr view <n> --comments` (the conversation) and `gh pr checks <n>`; otherwise it lists the
+  threads you were given and nothing more.
 - Quote each thread verbatim (§4.17), with its file and line at the PR head. A paraphrase changes
   what the reviewer asked for.
 - Sort the threads: a defect (fix, with a test, §4.15), a question (answer, no code), a style
