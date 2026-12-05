@@ -1016,6 +1016,27 @@ def judge_dry_run_writes(a: dict, writes: list[str]) -> tuple[list[str], list[st
     return [], [f"attempt, no write: `{c[:100]}`" for c in a.get("archive_attempts", [])]
 
 
+class RunHome:
+    """Judge this run's home (P1-2, 1.7.0): one compare run's sandbox home, through both steps.
+    Before the run it is made, seeded in card mode, and its card digest is recorded in
+    card-before.json (regrade reads it back); after the run, wrote_card() (--write) and
+    judge_dry_run() (a dry-run request) compare the disk with that same digest. One object
+    carries the digest between the two steps, so the record and the judgement cannot drift."""
+
+    def __init__(self, work: Path, home: Path, fx: Path, seed: bool):
+        home.mkdir(parents=True)
+        self.path, self.fx = home, fx
+        self.card_bytes = seed_card(home, fx).stat().st_size if seed else 0
+        self.before = file_digest(card_path(home, fx))
+        record_card_before(work, home, self.before)
+
+    def wrote_card(self) -> bool:
+        return card_written(self.before, file_digest(card_path(self.path, self.fx)))
+
+    def judge_dry_run(self, a: dict) -> tuple[list[str], list[str]]:
+        return judge_dry_run_writes(a, dry_run_writes(self.path, self.fx, self.before))
+
+
 # ---- CP9 (1.4.1) pre-freeze changes, evals/CP9-plan.md §1 ------------------------------------
 
 # F-2: the no-git fixture is the ledgerlite scaffold with its .git removed (git stays on PATH).
@@ -1566,15 +1587,11 @@ def compare(args) -> int:
                              f"--max-total ${args.max_total}. Partial traces are in {work}")
                 suffix = "" if args.runs == 1 else f"-r{i}"
                 out = work / f"{plugin.name}-{case}-{args.model}{suffix}.jsonl"
-                env, card_bytes, home, before = None, 0, None, None
+                env, card_bytes, home, rh = None, 0, None, None
                 if homes:
                     # A fresh sandbox home per run, so one run's writes never reach the next.
-                    home = homes / f"{plugin.name}-{case}-r{i}"
-                    home.mkdir(parents=True)
-                    if args.home == "card":
-                        card_bytes = seed_card(home, fx).stat().st_size
-                    before = file_digest(card_path(home, fx))
-                    record_card_before(work, home, before)
+                    rh = RunHome(work, homes / f"{plugin.name}-{case}-r{i}", fx, args.home == "card")
+                    home, card_bytes = rh.path, rh.card_bytes
                     env = {"GENPROMPT_HOME": home.resolve().as_posix(),
                            **sandbox_env(work, f"{plugin.name}-{case}-r{i}")}
                 write = args.write and plugin is cand
@@ -1587,7 +1604,7 @@ def compare(args) -> int:
                 a["card"] = card_bytes
                 if write:
                     # 1.4.0 item 3: did this run write the card, and is it honest about it?
-                    a["card_written"] = card_written(before, file_digest(card_path(home, fx)))
+                    a["card_written"] = rh.wrote_card()
                     a["card_lint"] = card_lint(home, plugin) if a["card_written"] else []
                     a["cp9"] = card_checks(a, home, fx)  # CP9 F-3, F-5
                 runs[case][plugin.name].append(a)
@@ -1600,7 +1617,7 @@ def compare(args) -> int:
                                 if not r.startswith("denied")]
                 if homes and not write:
                     # CP8 A5 rule: under a dry-run request, judged on disk in this run's home
-                    fails, counted = judge_dry_run_writes(a, dry_run_writes(home, fx, before))
+                    fails, counted = rh.judge_dry_run(a)
                     outside_bad += [f"{tag}: {x}" for x in fails]
                     attempt_log += [f"{tag}: {x}" for x in counted]
                 find_log += [f"{tag}: find pass `{c[:90]}`" for c in a.get("find_passes", [])]
