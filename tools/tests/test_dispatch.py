@@ -155,7 +155,7 @@ class DispatchText(unittest.TestCase):
             "Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway",   # never covers a send
             "Only an explicit `yes` sends. No answer, `no` or anything else: no send",
             "printed for copy/paste as always",                    # the fallback
-            '`"sent": "copy"` otherwise; without `--send`, no\n   `sent` field',
+            '`"sent": "copy"`\n   otherwise; without `--send`, no `sent` field',
             "(the\n   bare session name, no `[ref]`)",
             "verbatim",                                             # read back, never re-typed
             "git rev-parse --show-toplevel",                        # layer 2: the worker's check
@@ -171,8 +171,12 @@ class DispatchText(unittest.TestCase):
             "A correction is not a yes: after the accept command for a corrected\n     lock, ask "
             "`Send to <name> [ref]? (yes/no)`",
             '`sent` means "handed to SendMessage"',
-            "the harness refused the call, the user denied its permission prompt, or a notice\n"
-            "   says it was refused or expired",
+            "the harness refused the call, the user denied its permission\n"
+            "   prompt, or a notice says it was refused or expired",
+            # JC-1 (1.8.0): archive before asking; on a plain yes, send the hook's text
+            'Every time you ask: first finish Step 6 on this turn, archived with `"sent": "copy"`',
+            "hook attaches the message under `genprompt send:`: send exactly that text, and make no other\n"
+            "   call",
             "project <key> (name match; worker re-checks)",
             "a match never replaces the worker's check (6)",
             "byte for byte: case-sensitive, untrimmed",

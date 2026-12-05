@@ -8,6 +8,7 @@ import datetime as dt
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -756,6 +757,141 @@ class Hooks(unittest.TestCase):
         self.assertTrue(text.endswith("First, run `team.py status`."), text)   # BU-53 B2, §10.9 item 7
         rc, out, _ = self.run_hook("SessionStart", {"session_id": "s-pe", "source": "resume"})
         self.assertEqual(out, "")
+
+    # --- JC-1 (1.8.0): the plain `yes` to `Send to …? (yes/no)` -------------------------------
+    # docs/design-JC-1-send-turn.md: the command turn archives with sent=copy and stages the
+    # session's record; on a plain `yes` the hook attaches the exact message, so that turn needs
+    # one SendMessage and no grant; PostToolUse[SendMessage] then marks the archive sent.
+    SEND_TO = "genprompt : Worker B"
+    SEND_REQ = '/genprompt:fix x --send "genprompt : Worker B"'
+
+    def send_rec(self, sid: str = "s-x") -> Path:
+        return self.home / "tmp" / "send" / f"{sid}.json"
+
+    def staged(self, sid: str = "s-x", age_s: float = 0, **over) -> dict:
+        """A record the command turn's archive.py call staged, for the fixture's archived file
+        (its header now records --send and sent=copy, as such a call writes it)."""
+        self.make_repo()
+        text = self.archive.read_text(encoding="utf-8")
+        if " | sent=" not in text.splitlines()[0]:
+            self.archive.write_text(text.replace("follows=- -->", "follows=- | flags=--go --send | "
+                                                 "sent=copy -->", 1), encoding="utf-8")
+        rec = {"v": 1, "session_id": sid, "nonce": "n0nce1", "at": time.time() - age_s,
+               "file": ARCHIVE_NAME, "key": self.guard["key"], "repo_path": self.guard["repo_path"],
+               "send_to": self.SEND_TO, "send_from": "genprompt : Generator", "staged_at": time.time()}
+        rec.update(over)
+        self.send_rec(sid).parent.mkdir(parents=True, exist_ok=True)
+        self.send_rec(sid).write_text(json.dumps(rec), encoding="utf-8")
+        return rec
+
+    def send_text(self, rec: dict) -> str:
+        block = TEAM.fenced_block(self.archive.read_text(encoding="utf-8"))
+        return TEAM.carrier(rec["file"], rec["key"], rec["repo_path"], rec["send_from"]) + block
+
+    def sent_field(self) -> str:
+        return re.search(r" \| sent=([^|]*?) -->", self.archive.read_text(encoding="utf-8")).group(1)
+
+    def post_send(self, to: str, message: str, sid: str = "s-x", **env):
+        return self.run_hook("PostToolUse", {"session_id": sid, "hook_event_name": "PostToolUse",
+                                             "tool_name": "SendMessage",
+                                             "tool_input": {"to": to, "message": message}}, **env)
+
+    def test_jc1_a_typed_send_request_creates_a_record_and_attaches_its_nonce(self):   # J-1
+        self.make_repo()
+        rc, out, err = self.typed(self.SEND_REQ)
+        self.assertEqual(rc, 0, err)
+        rec = json.loads(self.send_rec().read_text(encoding="utf-8"))
+        self.assertEqual((rec["session_id"], "file" in rec), ("s-x", False))
+        self.assertRegex(rec["nonce"], r"^[0-9a-f]{12}$")
+        self.assertIn(f"genprompt send request: {rec['nonce']}", self.context(out))
+        self.assertIn(self.where_header("fix"), self.context(out))          # the rows still come
+        self.typed("/genprompt:fix the --send flag x")                          # task text only
+        self.assertEqual(json.loads(self.send_rec().read_text(encoding="utf-8"))["nonce"], rec["nonce"])
+
+    def test_jc1_an_unstaged_record_survives_plain_turns_and_comes_back(self):         # J-1, J-2
+        self.make_repo()
+        self.typed(self.SEND_REQ)
+        before = self.send_rec().read_text(encoding="utf-8")
+        nonce = json.loads(before)["nonce"]
+        for answer in ("no", "yes", "change the slug to s03"):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.typed(answer)[:2], (0, ""))
+                self.assertEqual(self.send_rec().read_text(encoding="utf-8"), before)
+        self.assertIn(f"genprompt send request: {nonce}", self.context(self.typed("/genprompt:fix --go")[1]))
+        self.typed('/genprompt:fix y --send "genprompt : Worker C"')        # a new request: new record
+        self.assertNotEqual(json.loads(self.send_rec().read_text(encoding="utf-8"))["nonce"], nonce)
+
+    def test_jc1_a_staged_yes_attaches_the_exact_message(self):
+        for answer in ("yes", " Yes ", "YES"):
+            with self.subTest(answer=answer):
+                rec = self.staged()
+                rc, out, err = self.typed(answer)
+                self.assertEqual(rc, 0, err)
+                ctx = self.context(out)
+                self.assertTrue(ctx.endswith("\n" + self.send_text(rec)), ctx)
+                self.assertIn(f'one SendMessage to "{self.SEND_TO}"', ctx)
+                kept = json.loads(self.send_rec().read_text(encoding="utf-8"))
+                self.assertEqual(kept["text"], self.send_text(rec))
+                self.assertIn("yes_at", kept)
+                self.assertEqual(self.sent_field(), "copy")                     # not until it is sent
+
+    def test_jc1_any_other_typed_turn_uses_up_a_staged_record(self):                   # J-2, J-3
+        self.make_repo()
+        for answer in ("no", "yes please", "y", "/genprompt:fix --go", "/genprompt:help"):
+            with self.subTest(answer=answer):
+                rec = self.staged()
+                rc, out, err = self.typed(answer)
+                self.assertEqual(rc, 0, err)
+                self.assertIn("was not yes", self.context(out))
+                self.assertNotIn(self.send_text(rec), out)
+                self.assertFalse(self.send_rec().exists())
+        self.staged()
+        self.typed("yes")
+        self.assertTrue(self.send_rec().exists())
+        self.assertEqual(self.typed("thanks")[:2], (0, ""))                      # after a yes: gone
+        self.assertFalse(self.send_rec().exists())
+
+    def test_jc1_an_untyped_turn_another_session_or_a_stale_record_sends_nothing(self):
+        self.staged()
+        rec_text = self.send_rec().read_text(encoding="utf-8")
+        self.assertEqual(self.typed("<task-notification>yes</task-notification>")[:2], (0, ""))
+        self.assertEqual(self.send_rec().read_text(encoding="utf-8"), rec_text)
+        self.assertEqual(self.typed("yes", sid="s-other")[:2], (0, ""))
+        self.assertEqual(self.send_rec().read_text(encoding="utf-8"), rec_text)
+        self.staged(age_s=3 * 3600)
+        self.assertEqual(self.typed("yes")[:2], (0, ""))
+        self.assertFalse(self.send_rec().exists(), "a stale record is dropped when read")
+        self.staged(file=None)                                                  # never staged
+        self.assertEqual(self.typed("yes")[:2], (0, ""))
+
+    def test_jc1_no_record_starts_no_interpreter(self):
+        self.make_repo()
+        stub, log = self.counting_python()
+        self.assertEqual(self.typed("yes", GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
+        self.assertEqual(self.post_send(self.SEND_TO, "x", GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
+        self.assertEqual(self.starts(log), [])
+        self.staged()
+        self.typed("thanks", GENPROMPT_HOOK_PYTHON=stub)
+        self.assertEqual(len(self.starts(log)), 1)
+
+    def test_jc1_a_real_send_after_yes_marks_the_archive_sent(self):
+        rec = self.staged()
+        self.typed("yes")
+        text = self.send_text(rec)
+        for to, msg in ((f"{self.SEND_TO} [abc123]", text + "x"), ("genprompt : Worker C", text)):
+            with self.subTest(to=to):
+                self.assertEqual(self.post_send(to, msg)[:2], (0, ""))
+                self.assertEqual(self.sent_field(), "copy")
+                self.assertTrue(self.send_rec().exists())
+        self.assertEqual(self.post_send(self.SEND_TO, text + "\n")[:2], (0, ""))
+        self.assertEqual(self.sent_field(), self.SEND_TO)
+        self.assertFalse(self.send_rec().exists())
+        self.assertNotIn("sent=copy", self.archive.read_text(encoding="utf-8"))
+
+    def test_jc1_a_send_without_a_yes_marks_nothing(self):
+        rec = self.staged()
+        self.assertEqual(self.post_send(self.SEND_TO, self.send_text(rec))[:2], (0, ""))
+        self.assertEqual(self.sent_field(), "copy")
 
 
 if __name__ == "__main__":

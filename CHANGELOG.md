@@ -4,13 +4,20 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py, hooks/run.sh, hooks/hooks.json, tools/archive.py,
+  guide/06-library.md · The plain `yes` to `Send to …? (yes/no)` needs no grant (JC-1, the 1.7.0
+  known issue): that turn asked permission for the archive and parts-file calls, or was denied
+  under `claude -p`. A typed `--send` request now gets a session-bound record from
+  UserPromptSubmit (`<home>/tmp/send/<session id>.json`, its nonce attached). The command turn
+  that asks archives first, with `sent=copy` and the nonce, and archive.py stages the send. On
+  a plain `yes` the hook attaches the exact message (`team.carrier()` and the archived block), so
+  that turn makes one SendMessage. A new PostToolUse[SendMessage] hook then rewrites
+  `sent=copy` to the name, only after a real send. Any other typed answer sends nothing, and a
+  record lives 2 h. With the hooks off the old path remains.
 - 2026-12-05 · evals/stage.py, evals/run.py · Plugin eval runs on a staged copy without the Step-0
   injection token (HC-e): the token is build_shims' own WHERE_CALL, read with ast and never run,
   and the stage refuses a copy where a `!` span is left or any other line changed. Eval only; no
   command changes.
-Known issue (1.7.0): Outside bypass, the turn that answers a `Send to …? (yes/no)` question asks
-permission for the archive and parts-file calls (interactive) or is denied (claude -p). The full
-fix is backlog for 1.8.0.
 
 - 2026-12-05 · PROTOCOL.md, README.md, guide/06-library.md, guide/08-grammar.md,
   evals/realuse/teamrun.py, evals/team-handrun.md · The TARGET LOCK is accepted with the command again plus `--go`

@@ -68,6 +68,18 @@ for H in "$H1" ${H2:+"$H2"}; do
   done
   [ -n "$ME" ] && break
 done
+# JC-1 (1.8.0): a session with a send record (tmp/send/<session id>.json, written by gp_hook.py on a
+# typed `--send` request) goes on to Python on any prompt and after a SendMessage, so a plain `yes`
+# gets its message and a real send marks the archive. Matched as the registry is, by raw text.
+SEND=""
+for H in "$H1" ${H2:+"$H2"}; do
+  for f in "$H/tmp/send"/*.json; do
+    [ -e "$f" ] || break
+    sid=${f##*/}; sid=${sid%.json}
+    case "$IN" in *"\"session_id\":\"$sid\""*|*"\"session_id\": \"$sid\""*) SEND=1; break;; esac
+  done
+  [ -n "$SEND" ] && break
+done
 # An unsure home may hold a registration sh cannot see: count it as one, so a send goes to Python
 # and every fail-closed branch below holds (the Reviewer's B-1 on BU-46).
 [ -n "$UNSURE" ] && ANY=1
@@ -79,8 +91,9 @@ if [ -z "$ME" ]; then
   case "$EV:$IN" in
     UserPromptSubmit:*'"prompt":"/'*':prompt-engineer'*) ;;
     UserPromptSubmit:*'"prompt": "/'*':prompt-engineer'*) ;;
-    UserPromptSubmit:*) [ -n "$WHERE" ] || exit 0;;
+    UserPromptSubmit:*) [ -n "$WHERE" ] || [ -n "$SEND" ] || exit 0;;
     PreToolUse:*) [ -n "$ANY" ] || exit 0;;
+    PostToolUse:*) [ -n "$SEND" ] || exit 0;;
     *) exit 0;;
   esac
 fi
@@ -125,4 +138,6 @@ fi
 # A prompt is never blocked or flagged by this hook: a crash or a timeout only loses the preload,
 # and Step 0 then runs --where itself (HC-p D3).
 [ "$EV" = UserPromptSubmit ] && exit 0
+# The PostToolUse mark (JC-1) only records a send that already happened: never an error to show.
+[ "$EV" = PostToolUse ] && exit 0
 exit "$rc"
