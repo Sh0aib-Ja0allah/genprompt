@@ -801,12 +801,20 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("A-redesign.md lists §4.13 but its template never INSERTs it", out)
 
+    def test_series_block_is_in_no_excerpt(self):
+        # IMP-12 (1.7.0): J cites the series block, which is read on demand, never loaded
+        self.assertIn("§4.31", (ROOT / "archetypes" / "J-next.md").read_text(encoding="utf-8"))
+        self.assertIn("### 4.31 ", (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8"))
+        for p in sorted((ROOT / "guide" / "blocks").glob("*.md")):
+            self.assertNotIn("### 4.31", p.read_text(encoding="utf-8"), p.name)
+
     def test_no_when_stuck_text_holds_genprompt_report(self):
         # IMP-14 T1: check_report_line reads the first block line holding the string, so a WHEN
         # STUCK text that held it would hide the real report line (design-IMP-13-14 §3).
         blocks = self.copy / "guide" / "03-blocks.md"
         text = blocks.read_text(encoding="utf-8")
-        self.assertNotIn("GENPROMPT-REPORT", text[text.index("### 4.30"):])
+        stuck = text[text.index("### 4.30"):]
+        self.assertNotIn("GENPROMPT-REPORT", stuck.split("\n### ")[0])
         blocks.write_text(text.replace("report both attempts.", "report both attempts in your "
                                        "GENPROMPT-REPORT line."), encoding="utf-8", newline="\n")
         code, out = run_tool(self.script, "--check", cwd=self.copy)

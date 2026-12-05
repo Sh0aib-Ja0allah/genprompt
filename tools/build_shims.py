@@ -522,8 +522,9 @@ def archetype_text(r: Arch) -> str:
 
 
 # Blocks an archetype cites but never loads: read on demand, only when they apply (IMP-11).
-# Without this, E's pointer to §4.29 would pull its 4 KB into every :approve run.
-ON_DEMAND_BLOCKS = {"4.29"}
+# Without this, E's pointer to §4.29 would pull its 4 KB into every :approve run; J's to §4.31
+# (the series unit, IMP-12) likewise into every :next run.
+ON_DEMAND_BLOCKS = {"4.29", "4.31"}
 
 
 def excerpt_ids(r: Arch) -> list[str]:
