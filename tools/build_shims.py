@@ -351,11 +351,14 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
         # Bash was denied or missing, before this fallback could run. The UserPromptSubmit hook
         # now attaches the same rows (archive.where_lines) to a typed command; with no rows on
         # THIS turn (hooks off, no Python, a Skill-tool call, a timeout) Step 0 runs --where.
+        # P-6 (1.8.0): with the hook's rows absent AND Bash denied, --where is refused too (after
+        # PROTOCOL's one retry): no home, so the lock says so and nothing is written.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: the files above are in context. Read them again only if PROTOCOL's "
                 f"`GENPROMPT-PROTOCOL v3 LOADED` marker is absent. {HOOK_SENTENCE} (a `home` line "
                 f"with a path), they are your first Bash call's output: do not run --where. Else "
-                f"run {WHERE_CALL} alone. Rows from an earlier turn do not count. "
+                f"run {WHERE_CALL} alone. If it is refused twice, say `home unknown` in the lock and "
+                f"archive nothing. Rows from an earlier turn do not count. "
                 f"`home` is the absolute home for every `{USER_HOME}/` path "
                 f"and Write. Copy `user-level` into the lock, and into a card you write, and never "
                 f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
