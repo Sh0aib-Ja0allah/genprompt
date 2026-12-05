@@ -104,6 +104,18 @@ def repo_value(prompt: str, run: list[str]) -> str | None:
     return (strip[i] or None) if i < len(strip) else None
 
 
+NETWORK_PREFIXES = ("\\\\", "//", "\\??\\")      # UNC and device paths: never statted (F1-b)
+
+
+def repo_target(here: Path, value: str, card_key) -> tuple[Path, str | None]:
+    """(the folder, the key) a `--repo` value records under: an existing folder from the cwd keys by
+    its git top (key None: mark_request asks cwd_key); anything else is a name. A UNC or device
+    value is a name before any stat, so the hook never touches the network (D-M1b, H-2)."""
+    if not value.startswith(NETWORK_PREFIXES) and (here / value).is_dir():
+        return here / value, None
+    return here, card_key(value)
+
+
 def where_context(prompt: str, cwd: object) -> str | None:
     """Step 0's --where rows for a typed `/<this plugin>:<cmd>` whose command file holds
     HOOK_SENTENCE, under a header naming that command; None otherwise. archive.where_lines runs
@@ -130,13 +142,16 @@ def where_context(prompt: str, cwd: object) -> str | None:
         here = Path(str(cwd)) if cwd else Path.cwd()
         if mark is not None and (text or run != ["--go"]):
             dry = "--dry-run" in run
+            value = repo_value(prompt, run) if "--repo" in run else None
             if "--repo" not in run:
                 mark(here, dry)
-            elif (value := repo_value(prompt, run)) is not None:
-                if (here / value).is_dir():
-                    mark(here / value, dry)
-                else:
-                    mark(here, dry, archive.card_key(value))
+            elif value is not None:
+                folder, key = repo_target(here, value, archive.card_key)
+                mark(folder, dry, key)
+            elif not dry:
+                # F1-a: an unreadable value on a real request still clears the cwd's dry record
+                # (a False record never makes anything dry); a dry one writes nothing
+                mark(here, False)
 
     t = threading.Thread(target=work, daemon=True)
     t.start()

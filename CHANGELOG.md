@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py · Two edges of the `--repo` record. F1-a: a real request whose
+  `--repo` value cannot be read now writes dry=False for the cwd, so a stale dry record cannot
+  outlive it (a dry one still writes nothing). F1-b: a UNC or device value (`\\`, `//`, `\??\`) is
+  keyed as a name before any stat, so the hook never touches the network (D-M1b, H-2).
 - 2026-12-05 · hooks/gp_hook.py · The dry-run record's `--repo` key no longer comes from the POSIX
   split, which dropped unquoted backslashes (`C:\Work\Shop_Front` keyed as `c:workshop-front`, so
   KEY_RE refused it and nothing was recorded; `--repo .` too) (F-1). The value is read from a

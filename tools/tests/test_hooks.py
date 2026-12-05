@@ -728,6 +728,40 @@ class Hooks(unittest.TestCase):
                 rec = self.home / "tmp" / f"{key}.request.json"
                 self.assertTrue(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
 
+    def test_an_unreadable_repo_value_clears_a_dry_record_only_on_a_real_request(self):  # F1-a
+        # the two splits disagree on `"My Work"/x`, so the value is unreadable: a real request
+        # still writes dry=False for the cwd (a False record never makes anything dry), so a stale
+        # dry record cannot outlive it; a dry request with such a value writes nothing
+        self.make_repo()
+        rec = self.home / "tmp" / "shop-front.request.json"
+        self.typed('/genprompt:fix x --repo "My Work"/x --dry-run')
+        self.assertFalse(rec.exists())
+        self.typed("/genprompt:fix x --dry-run")
+        self.assertTrue(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
+        self.typed('/genprompt:fix y --repo "My Work"/x')
+        self.assertFalse(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
+
+    def test_a_network_repo_value_is_a_name_and_never_statted(self):               # F1-b
+        # the hook must not touch the network (D-M1b, H-2): a UNC or device path is keyed as a
+        # name, before any is_dir
+        with mock.patch.object(sys, "dont_write_bytecode", True):     # full_copy copies hooks/ (P-3)
+            gp = load("gp_hook_f1b_test", HOOKS / "gp_hook.py")
+            arc = load("archive_f1b_test", ROOT / "tools" / "archive.py")
+        here = self.tmp / "cwd"
+        here.mkdir()
+        for value in (r"\\server\share\Shop_Front", "//server/share/Shop_Front", r"\??\UNC\server\Shop_Front"):
+            with self.subTest(value=value):
+                with mock.patch.object(Path, "is_dir", side_effect=AssertionError("statted")) as spy:
+                    self.assertEqual(gp.repo_target(here, value, arc.card_key), (here, "shop-front"))
+                spy.assert_not_called()
+        (here / "Shop_Front").mkdir()
+        self.assertEqual(gp.repo_target(here, "Shop_Front", arc.card_key), (here / "Shop_Front", None))
+        self.assertEqual(gp.repo_target(here, "Other_Repo", arc.card_key), (here, "other-repo"))
+        self.make_repo()
+        self.typed(r"/genprompt:fix x --repo \\server\share\Shop_Front --dry-run")
+        self.assertTrue(json.loads((self.home / "tmp" / "shop-front.request.json")
+                                   .read_text(encoding="utf-8"))["dry_run"])
+
     def test_the_header_names_this_prompts_command(self):                         # T8 (unit)
         self.make_repo()
         for cmd in ("slice", "auto", "investigate", "approve"):
