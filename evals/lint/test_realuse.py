@@ -367,6 +367,27 @@ class ChainRuleTest(unittest.TestCase):
                 with self.subTest(pre + c):
                     self.bad(pre + c)
 
+    # Reviewer's NO-GO on 62baf40 (each run with Git Bash, each wrote its file): a `#` that starts
+    # a word opens a comment to the end of the line, so the quote after it opens nothing and the
+    # next line runs; the mask read `#'...'` as one quoted word across the newline.
+    COMMENTED = ("echo x #'\ngit log -1 --output=out-comment.txt\n#'",
+                 'echo x #"\ntouch out-comment2.txt\n#"',
+                 "echo x\t#'\ngit log -1 --output=out-h3.txt\n#'",
+                 "#'\ngit log -1 --output=out-c4.txt\n#'",
+                 "git status; #'\ngit log -1 --output=out-c5.txt\n#'")
+
+    def test_a_comment_hides_no_command(self):
+        for c in self.COMMENTED:
+            for pre in ("", "LC_ALL=C "):
+                with self.subTest(pre + c):
+                    self.bad(pre + c)
+
+    def test_a_hash_inside_a_word_or_quotes_is_not_a_comment(self):
+        # bash reads `a#'...'` as one word with the quote in it, so its newline is quoted text
+        for c in ("echo a#'x\ny'", "git log -1 --format=%h#%s", "grep -n '#' x", "echo x # note"):
+            with self.subTest(c):
+                self.ok(c)
+
     def test_a_control_character_in_a_word_is_never_safe(self):
         # the backstop's own case: bash joins only backslash-LF, so after a backslash-CR-LF the
         # CR is a word of its own (git gets it as a revision); no other layer sees it
