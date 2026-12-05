@@ -120,7 +120,9 @@ CARD_BODY = ("branch", "default_branch", "scope", "stack", "role", "contract", "
              "docnaming", "code_roots", "forbidden", "blockers")
 STAMP_NO_GIT = "unverified (git unavailable)"
 CARD_NEW, CARD_DRY = "card new", "card not written (--dry-run)"
-UNC_RE = re.compile(r"^[\\/]{2}")      # M-1: //host/share, \\host\share, \\?\ and \\.\ device paths
+# M-1: //host/share, \\host\share, the \\?\ and \\.\ device paths, and (D-M1b) the NT object
+# prefix \??\ (\??\UNC\host\share, \??\C:\x), which Win32 opens too.
+UNC_RE = re.compile(r"^(?:[\\/]{2}|\\\?\?\\)")
 # CP10 L3 (1.5.0): --where's last line, read right before the run's first git call. It names no
 # path and no off switch. CP11 attempt 3 L3 (1.6.0): it quotes the harness's denial words, which
 # say "STOP", because a run that met them after a refused `git -C` stopped and never archived.
@@ -544,8 +546,8 @@ def card_problems(c) -> list[str]:
         return ["the parts file has no `card` object"]
     out = [f"card: missing field: {k}" for k in CARD_REQUIRED if not c.get(k)]
     if isinstance(c.get("path"), str) and UNC_RE.match(c["path"]):
-        out.append("card: path is a UNC or device path (//, \\\\, \\\\?\\ or \\\\.\\): a card names a "
-                   "local repo folder, and no git or file call is made for this one")
+        out.append("card: path is a UNC or device path (//, \\\\, \\\\?\\, \\\\.\\ or \\??\\): a card "
+                   "names a local repo folder, and no git or file call is made for this one")
     ul = c.get("user_level")
     if ul and ul not in USER_LEVELS:
         out.append(f"card: user_level must be present, unreadable or none, never a path or other "
