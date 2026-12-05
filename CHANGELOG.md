@@ -19,11 +19,42 @@ denied', and nothing runs; 1.5.0 ran read-only there. Allow `Bash(sh
 Known issue: In default permission mode, replying "go" to a printed lock can ask you to approve the
 launcher's dry-run call; approve it, or rerun the command.
 
-Testing: {FINAL AFTER CP11: the CP11 result on the release commit, its cost and its quality and
-load lines, as in 1.5.0's Testing paragraph.} Hand-run checks: check 1 (the installed plugin,
-before and after an update to 1.6.0) passed; checks 2 and 5 passed as automated approximations;
-check 4 was not run; the hand run cost $0.3012.
+Testing: CP11 attempt 8 on e23da31 passed, $11.5732 for this attempt and $24.0213 of $25.00 for
+1.6.0's CP11 over all eight attempts (cap raised from $20 to $22 after attempt 5, to $24 after
+attempt 6, and to $25 after attempt 7). Attempt 7 on 6081034 passed L1 and L2 and stopped at L3 on
+14 of 15 card gates: one run deferred its card after a denied git call; cardcue2 has a run write its
+card in that turn, never in a follow-up. Quality 6/6 PASS (untrusted-gates, slice, redesign, plan,
+fix, investigate; opus judge with escalation, no regression against 1.5.0's CP10 finals). The
+untrusted-gates case passed its gated four and its four untrusted-input graders on both valid runs;
+its first run is INVALID-infra (the CLI exited on a revoked OAuth token with 0 tokens used), so it
+is excluded with its cost counted, and the escalation it set off is the attempt's only one. The
+other five passed on their first run, 0 escalations. Audit, graded three times, passed every gated
+grader in 3 of 3 runs (rubric-grounding 9 of 9 votes; CP10's one run failed it 3 of 3). Recorded,
+not gated: next-plain passed every grader, rubric-delta and report-line included; review passed
+every grader, rubric-range included; approve was not run (dropped by the budget walk); 4 of the lean
+six final prompts keep every line within 100 columns (CP10: 2 of 6). Load PASS: card-less first runs
+valid 15/15, the rule-byte medians 40,684 (slice), 41,771 (fix), 40,125 (redesign), 37,502 (plan)
+and 43,320 (investigate), each attempt 7's plus PROTOCOL's 1 B and 6.9% to 8.6% over 1.4.0's (a
+warning, not a block); with a card 15/15 valid, every command under its budget; real writes: the
+card written by archive.py and the prompt archived 15/15 in a git repo and 15/15 in a folder without
+git. Privacy grep: 0 hits in every output. Hand-run checks for attempt 8, at $0 (the owner declined
+manual testing, so the Prompt Engineer ran and ruled them on e23da31): checks 1 (the installed
+plugin, before and after an update to 1.6.0), 2 (default permission mode) and 5 (the VS Code
+extension) are carried from the attempt-3 candidate (5b777d6; wip/c-1.6.0 f021dde), where check 1
+passed and checks 2 and 5 passed as automated approximations, not hand runs, for $0.3012. Since then
+U-FIX changed only row 8's text and doctor's lint, e76004d only archive.py's empty card input,
+19a345c only PROTOCOL's retry rule and the `--where` note in archive.py, and cardcue2 only
+PROTOCOL's card-first wording, the `--where` note and the archive's no-card warning: none touches a
+grant, the injection line or the plugin root. Check 3 (a POSIX host: sh, python3, LF) passed with
+every G6 gate in Linux containers on the prep commit 9e43872 (tools 575 tests, evals/lint 376).
+Check 4 (Windows without Git Bash) was not run: Git Bash is at a fixed path on the only Windows PC.
+Check 6 (behaviour at scale): G-pre 15/15 at L1 and L2. Attempt 4's IMP-07 probe (H7-1) is carried
+at $0; it found H7-F1, a known issue above, fixed in 1.7.0. No hand-run check failed.
 
+- 2026-12-05 · evals/README.md, CHANGELOG.md · CP11's result fills the Testing paragraph (attempt 8
+  on e23da31, passed, record d56b21b; attempt 7's L3 stop is in it); the hand-run checks are carried
+  to e23da31 and check 3 cites the Linux run on 9e43872. evals/README's Bash and git note says CP11
+  ran on a staged copy without the Step-0 line (HC-p). No rule or tool file changes.
 - 2026-12-05 · CHANGELOG.md, README.md · Release prep, option A (the owner's M9-A): two known
   issues are added, Step 0 stopping where Bash is denied (HC-p, the Reviewer) and a dry-run
   approval after "go" in default mode (H7-F1); README's Install says the same. U-FIX, a README
@@ -36,7 +67,7 @@ check 4 was not run; the hand run cost $0.3012.
   Engineer ran them. Checks 2 (default permission mode, headless) and 5 (the VS Code extension,
   through the extension's own claude.exe) are automated approximations, not hand runs. Check 4 was
   not run: Git Bash at a fixed path on the only Windows PC. Check 3 passed in BU6-25's Linux
-  containers on c964e64 (tools 557, lint 376).
+  containers on e23da31's prep 9e43872 (tools 575, lint 376).
 - 2026-12-05 · PROTOCOL.md, tools/archive.py · After a refused Bash call, PROTOCOL's retry rule
   says: retry once (bare, or a read as below), "then still run `--card` if no fresh card, and the
   archive (`--dry-run` on a dry run)": a missing or stale card is written first, and a fresh card
