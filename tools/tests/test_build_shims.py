@@ -153,6 +153,17 @@ class BuildShims(unittest.TestCase):
         for cmd in others:
             self.assertNotIn(bs.HOOK_SENTENCE, (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8"), cmd)
 
+    def test_step0_says_home_unknown_when_where_is_refused_twice(self):
+        # P-6 (1.8.0): hooks off or no Python, and Bash denied: the fallback --where is refused
+        # (PROTOCOL's one retry included), so no home is known and no path may be guessed.
+        bs = load_build_shims()
+        cmds = [r.cmd for r in bs.ARCHETYPES] + [bs.ENTRY] + [t.cmd for t in bs.TEAM]
+        for cmd in cmds:
+            step0 = re.search(r"^Step 0:.*$", (ROOT / "commands" / f"{cmd}.md").read_text(
+                encoding="utf-8"), re.M).group(0)
+            self.assertIn(f"Else run {bs.WHERE_CALL} alone. If it is refused twice, say "
+                          f"`home unknown` in the lock and archive nothing.", step0, cmd)
+
     def test_run_sh_prefilter_names_exactly_the_where_commands(self):
         # HC-p (D2): run.sh's generated `case` lists the 26 commands, so an ordinary prompt never
         # starts an interpreter; build_shims --check keeps it in step with the tables.
