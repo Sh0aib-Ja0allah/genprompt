@@ -77,23 +77,35 @@ there, so BU6-37 is seen in CP11.
     above and the candidate's `evals/realuse/standin_guard.py` are the source. Each G-1 to G-6
     repro and each Reviewer repro is a must-deny test on the candidate, green in G6.
   - **P-8e, the driver as sized here.** `python evals/realuse/teamrun.py plan --rows P --cap 2.00`,
-    `plan --rows T --until N3 --cap 1.70`, `plan --rows T --cap 2.95` and `plan --rows
-    P-D2i,P-D2iii --cap 0.60` (no `--yes-spend`) print the rows and session caps of parts 3.4 and
-    3.5 on the candidate. At 0525eec, turn-weighted (Q-7, bb3cc48): P1 1.6, D0, S, W0 and X 0.1
-    each; P 0.85, P2 0.2428, I, O, PL, WA and WB 0.1214 each; P 1.9385, P2 0.1685 and ten
-    stand-ins 0.0842 each; P1 0.5142, W0 0.0857. Caps are floored (`SESSION_FLOOR` $0.03,
-    5d6dba0, for the Reviewer's Q7b-1): 5d6dba0 floors the low shares and the largest share pays,
-    so no session gets less than $0.03; floor-first is B's batch 5, not landed yet (the Reviewer's
-    R-D). A run needs $0.03 a session ($0.36 for the whole flow's 12), and below that plan and run
-    start nothing ("not run: cap too small"). B's batch 4 counts the turns a
-    session receives in its weight (Q-7a) and makes preflight refuse an owner cap short of its
-    turns; the freeze reads the caps that code prints. A different count or cap re-sizes part 5
-    before any spend. Caps re-read at the freeze from B's final tip (Reviewer R-C).
+    `plan --rows T --until N3 --cap 1.70`, `plan --rows T --cap 2.95` and `plan --rows P-D2i,P-D2iii
+    --cap 0.60` (no `--yes-spend`) print the rows and session caps of parts 3.4 and 3.5 on the
+    candidate. At 0525eec, turn-weighted (Q-7, bb3cc48): P1 1.6, D0, S, W0 and X 0.1 each; P 0.85,
+    P2 0.2428, I, O, PL, WA and WB 0.1214 each; P 1.9385, P2 0.1685 and ten stand-ins 0.0842 each;
+    P1 0.5142, W0 0.0857. Caps are floor-first (`SESSION_FLOOR` $0.03; 0d8f4c8, B's batch 5, Q7b-1):
+    each session gets $0.03 first and the rest by weight, and an owner cap is checked at $0.07 a
+    turn (197a440, Q7a-1); 5d6dba0 had floored the low shares and let the largest pay (the
+    Reviewer's R-D). A run needs $0.03 a session ($0.36 for the whole flow's 12), and below that
+    plan and run start nothing ("not run: cap too small"). B's batch 4 counts the turns a session
+    receives in its weight (Q-7a) and makes preflight refuse an owner cap short of its turns; the
+    freeze reads the caps that code prints. A different count or cap re-sizes part 5 before any
+    spend. Caps re-read at the freeze from B's final tip (Reviewer R-C). N-2 (629f20b): `teamrun.py
+    run --yes-spend` without `--cap` can now spend up to $2.00 (`DEFAULT_CAP` 2.00, so the default
+    run is not refused); every paid run in parts 3.4 and 3.5 names its `--cap`.
 - **P-9, R5 from the candidate** (B's batch 5, the Reviewer's Q1 on 2814c62): the load grader reads
   R5's budgets and floors (`COMMAND_BUDGETS`, `FLOOR_BASE`) from the staged candidate's
   `tools/doctor.py`, not from the checkout that runs `run.py`. Read in the code on the candidate at
   the freeze; if it still reads its own checkout, P-9 is missing and L2's lines are taken from the
   candidate's `tools/doctor.py` by hand (part 3.1) before any verdict.
+- **Q2-F, the card-less extra at v1.6.0** (B's b14b5eb, Q2; the Reviewer's batch-5 GO on 9673969):
+  `CARDLESS_EXTRA` in `evals/realuse/run.py` is keyed to the floor tag it was measured at
+  (`{"v1.5.0": 5997}`). R7-01 sets `FLOOR_BASE_REF = "v1.6.0"`, so add a `"v1.6.0": <CP11 L1
+  median - v1.6.0 @-included bytes>` entry, measured the way 5,997 was (every L1 median minus its
+  @-included bytes). Without it the +5% card-less WARN of part 3.1 prints only "card-less WARN
+  skipped: re-measure CARDLESS_EXTRA for v1.6.0" and does not gate. It is needed before the
+  freeze too: `test_q2_the_card_less_extra_is_keyed_to_the_floor_tag` (evals/lint/test_cp9.py)
+  asserts that the checkout's `FLOOR_BASE_REF` has an entry, and four more test_cp9 lines index
+  `CARDLESS_EXTRA[ref]`, so the re-cut's G6 is red from whichever of R7-01 and the evalfix pick
+  lands second until the entry is in (preview 3's full-sha pin has none either).
 
 ## 1. Pre-freeze eval changes
 
@@ -498,7 +510,7 @@ At the high end (load 2.22, $0.15 a row, $0.07 a turn):
 - **teamrun's caps are per session** (`--max-budget-usd`), checked by the CLI: run 1's P1 cost
   $0.59435 on its $0.594 cap (measured, CP11-plan part 3.7), $0.00035 over: a session stops at
   its cap within cents, and the cap, not the row, is what stopped it. Caps are floored
-  (`SESSION_FLOOR` $0.03, P-8e; floor-first waits for B's batch 5): no cap above is near the
+  (`SESSION_FLOOR` $0.03, P-8e; floor-first since 0d8f4c8): no cap above is near the
   floor (the smallest is 0.0842).
 
 ## 6. What the report gives
