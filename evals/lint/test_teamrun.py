@@ -1042,10 +1042,11 @@ class RunnerWithFake(unittest.TestCase):
     def test_part_p_runs_in_two_batches(self):
         # Reviewer B2 (1.7.0): at the measured $0.137 a P1 row one --rows P run outgrows P1's cap,
         # so Part P runs as two batches. Together they are Part P's driven rows, each once, and a
-        # row's needs sit in its own batch (P-D6b stands on P-D5). Each cap leaves P1 above its
-        # batch's high-end need, F-7 probe turns included (session_caps weights each batch's own
-        # sessions), and the hand-run doc quotes `plan`'s line for each, so a weight or cap change
-        # shows here.
+        # row's needs sit in its own batch (P-D6b stands on P-D5). D-3 (1.7.0): the caps are the
+        # ones `run` uses (flow_caps: the floor, then the rest by turns); each leaves P1 its batch's
+        # high-end need, F-7 probe turns included, plus $0.04, and every stand-in at least $0.03.
+        # The docstring and Part P carry the same P1 figures, and Part P quotes `plan` for each
+        # batch, so a weight or cap change shows here.
         cmds = ["--rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00",
                 "--rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35"]
         high_need = (0.81, 0.74)
@@ -1061,12 +1062,20 @@ class RunnerWithFake(unittest.TestCase):
             self.assertNotIn("--rows P --cap", text)
         batches = [c.split()[1].split(",") for c in cmds]
         p1 = []
-        for c, b in zip(cmds, batches):
-            cap = float(c.split()[-1])
-            self.assertIn(teamrun.flow_line(teamrun.flow_of(",".join(b)), cap), handrun)
-            p1.append(teamrun.session_caps(cap, teamrun.flow_sessions(teamrun.flow_of(",".join(b))))["P1"])
-        for cap, need in zip(p1, high_need):
-            self.assertGreater(cap, need)
+        for c, b, need in zip(cmds, batches, high_need):
+            cap, flow = float(c.split()[-1]), teamrun.flow_of(",".join(b))
+            self.assertIn(teamrun.flow_line(flow, cap), handrun)
+            for line in teamrun.owner_room(flow, cap):
+                self.assertIn(line, handrun)
+            caps = teamrun.flow_caps(flow, cap)
+            self.assertGreaterEqual(caps["P1"], need + 0.04, b[0])
+            for sid, share in caps.items():
+                if sid not in teamrun.OWNER_SESSIONS:
+                    self.assertGreaterEqual(share, 0.03, (b[0], sid))
+            p1.append(caps["P1"])
+        shares = f"gets {p1[0]:g}, then {p1[1]:g}"
+        self.assertIn(shares, teamrun.__doc__)
+        self.assertIn(f"P1 {shares}", handrun)
         driven = [r.id for r in teamrun.P_ROWS if r.driven]
         self.assertEqual(sorted(sum(batches, [])), sorted(driven))
         rows = {r.id: r for r in teamrun.P_ROWS}
