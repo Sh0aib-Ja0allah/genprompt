@@ -21,7 +21,7 @@ done
 # tools/tests/test_launcher.py compares the two), because a run with no home line still uses git.
 if [ "$#" -eq 1 ] && [ "$1" = "--where" ]; then
   echo "home (unavailable: no working Python 3 found; tried python3, python, py)"
-  printf '%s\n' 'note "Permission to use Bash has been denied" refuses only that one command, not Bash: do not stop or call Bash unavailable; still run archive.py bare for --card and the archive (--dry-run on a dry run); git is one verb per call, never git -C'
+  printf '%s\n' 'note "Permission to use Bash has been denied" refuses only that command, not Bash: never stop or call Bash unavailable; run archive.py bare: the archive and any --card Step 2 needs (--dry-run on a dry run); one git verb per call, never git -C'
   exit 0
 fi
 echo "genprompt: no working Python 3 found (tried python3, python, py)" >&2

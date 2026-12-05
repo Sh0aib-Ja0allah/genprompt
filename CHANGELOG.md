@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/archive.py, tools/genprompt-archive · WHERE_NOTE, the `--where` row the hook
+  attaches to every run, said "still run archive.py bare for --card and the archive" with no
+  condition, the same trigger PROTOCOL just lost (N-1, CP11-a5). It now reads "run archive.py
+  bare: the archive and any --card Step 2 needs (--dry-run on a dry run)"; 242 bytes, as before.
 - 2026-12-05 · PROTOCOL.md · After a refused Bash call, the retry rule no longer says "still run
   `--card` and the archive" without a condition, which sent CP11-a5's card-fresh run to `--card`
   (N-1). It now says: retry once (bare, or a read as below), then the archive and any `--card`
