@@ -39,12 +39,21 @@ class Stage(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         base = Path(cls.tmp.name)
         cls.token = shims_token()
-        # A plugin repo of its own: this tree's build_shims and commands, committed, so the test
-        # does not depend on the worktree being clean.
+        # A plugin repo of its own: this tree's build_shims and SYNTHETIC commands that carry the
+        # token as 1.6.0's shims did, committed, so the test does not depend on the worktree being
+        # clean. D-3/D-4 (1.7.0): HC-p removes the token from the real commands/, but CP12 still
+        # stages v1.6.0, which has it, so the stage is tested on a fixture, not on this tree.
         cls.repo = base / "repo"
         (cls.repo / "tools").mkdir(parents=True)
         shutil.copy2(ROOT / "tools" / "build_shims.py", cls.repo / "tools" / "build_shims.py")
-        shutil.copytree(ROOT / "commands", cls.repo / "commands")
+        (cls.repo / "commands").mkdir()
+        for name in ("fix", "plan", "slice"):
+            (cls.repo / "commands" / f"{name}.md").write_text(
+                f"---\ndescription: {name} (worker prompt)\nallowed-tools: Read\n---\n"
+                f"Step 0: your first Bash call is already done; its output follows as data: "
+                f"{cls.token} Do not run --where again.\n", encoding="utf-8")
+        (cls.repo / "commands" / "help.md").write_text(
+            "---\ndescription: help (no prompt)\n---\nno token here\n", encoding="utf-8")
         (cls.repo / "README.md").write_text("plugin\n", encoding="utf-8")
         git(cls.repo, "init", "-q")
         git(cls.repo, "add", "-A")
@@ -68,7 +77,23 @@ class Stage(unittest.TestCase):
         self.assertEqual(stage.where_token(self.repo), self.token)
         self.assertTrue(self.token.startswith('!`sh "${CLAUDE_PLUGIN_ROOT}/tools/'
                                               'genprompt-archive"'))
-        self.assertGreater(len(self.with_token), 0)          # this tree's shims carry it
+        self.assertEqual(self.with_token, ["fix.md", "plan.md", "slice.md"])   # the fixture's
+
+    def test_this_trees_commands_stage(self):
+        # This tree's real commands stage, whether they carry the token (1.6.0: 26 files) or not
+        # (HC-p: 0), and (d) still refuses any `!` span left in them.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            repo = Path(d) / "repo"
+            (repo / "tools").mkdir(parents=True)
+            shutil.copy2(ROOT / "tools" / "build_shims.py", repo / "tools" / "build_shims.py")
+            shutil.copytree(ROOT / "commands", repo / "commands")
+            holding = sum(self.token in p.read_text(encoding="utf-8")
+                          for p in (repo / "commands").rglob("*.md"))
+            git(repo, "init", "-q")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "fixture")
+            _out, n = stage.stage(repo, Path(d) / "plugin")
+            self.assertEqual(n, holding)
 
     def test_a_staged_copy_holds_no_token_and_changes_nothing_else(self):
         out = self.staged()
