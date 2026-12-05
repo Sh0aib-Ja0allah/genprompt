@@ -8,6 +8,122 @@ Known issue (1.7.0): Outside bypass, the turn that answers a `Send to …? (yes/
 permission for the archive and parts-file calls (interactive) or is denied (claude -p). The full
 fix is backlog for 1.8.0.
 
+- 2026-12-05 · tools/doctor.py · R7-01: the floors are the loads at the tag v1.6.0 (`FLOOR_BASE_REF
+  = "v1.6.0"`), and every R5 budget, prompt-engineer's included, is its floor plus 2,000 B rounded
+  up to 500, so each command keeps the same room over its 1.6.0 load.
+- 2026-12-05 · guide/03-blocks.md, guide/08-grammar.md, PROTOCOL.md, tools/doctor.py · R7-08
+  (IMP-08, IMP-20): §4.21 is "Shape, length and the content floor": the length cap is a sanity
+  limit, and every prompt fills each template slot and §6 row; a short ruling (§4.29) meets the
+  floor through its parent. `--brief` is retired: still accepted and recorded, it changes nothing
+  and leaves the flag hints and doctor's flag statistics; `:history` counts an archived one as
+  legacy. §4.1's Worker cell and the tier table name tiers, not models.
+- 2026-12-05 · tools/doctor.py · R7-09 (IMP-08): the prompt lint WARNs when a prompt misses the
+  content floor: OUT OF SCOPE and DEFINITION OF DONE (J and K inherit them), WHAT YOU CANNOT DO
+  where the Required blocks list names §4.13 without a condition ("§4.13 or STOP/DEFER" is met by
+  either), and a `path:line` citation (not for E and J). It reads the lists through build_shims'
+  reader; a `--short` ruling passes. WARN only.
+- 2026-12-05 · archetypes A, B, D, E, F, J, L, P; tools/build_shims.py · R7-10 (IMP-15, IMP-17):
+  each of the eight inserts every block its Required blocks list names, or marks it inline, names a
+  DEFINITION OF DONE in its §4.14 insert and carries an OUT OF SCOPE line; slice takes the feature
+  shape (BEHAVIOUR WANTED, ACCEPTED WHEN, a build list of outcomes). `build_shims --check` checks
+  the lists: ", and" joins blocks, " or " gives alternatives. E's short ruling (§4.29) skips its
+  template and list.
+- 2026-12-05 · archetypes C, G, H, I, K, M, N, O, Q, R, S, T, U, V, W, X; tools/build_shims.py ·
+  R7-11 (IMP-15): the other sixteen templates insert every listed block or mark it inline, each
+  gains an OUT OF SCOPE slot and a DEFINITION OF DONE head on its §4.14 insert, and U's §4.26 bullet
+  becomes a plain follow-ups line. The required-list check now covers every archetype.
+- 2026-12-05 · guide/03-blocks.md, archetypes/J-next.md, tools/build_shims.py · R7-12 (IMP-12):
+  `:next` can write a series unit: when the next unit repeats the running unit's kind and §4.31's
+  five-point test holds, the prompt is a short delta that inherits one full prompt, the series root
+  (a unit that failed twice is `:investigate` instead). With three or more units left in one backlog
+  doc, it also offers `/genprompt:roadmap <doc>`; you pick. §4.31 is read on demand and is in no
+  excerpt.
+- 2026-12-05 · archetypes B, F, I, M, P, S; guide/03-blocks.md · R7-13 (IMP-16): plan, audit,
+  onboard and review read with one read-only subagent per area where the worker has them, and verify
+  each finding they keep; roadmap and upgrade keep a task list and gain a §4.20 "Parallel gates"
+  row, in their two excerpts only.
+- 2026-12-05 · archetypes A, B, C, F, H, K, L, V, archetypes/README.md, utilities/help.md,
+  guide/08-grammar.md · R7-14 (IMP-18, IMP-19): "restore green" moves from `:cleanup` to `:fix`
+  (use-when lines, template, description, hint, picker). Plan's undefined Phase 4 gate, kickoff's
+  one-line build phase and commit's "(lock: ...)" jargon are reworded; redesign's exact-behaviour
+  rule splits into UI and non-UI; help's "after 1.3.0" becomes a condition. Redesign and cleanup,
+  audit and plan, and kickoff and resume name each other in their "Not when" rows.
+- 2026-12-05 · archetypes, guide/03-blocks.md, guide/04-checklist.md, CONTRIBUTING.md · R7-15
+  (IMP-22): a calmer voice in worker-facing text: capitals only on banners and slot labels, no bold
+  or emphasis words; checklist rows 7, 8, 10, 13 and 23 ask for a reason once (still 23 rows).
+  CONTRIBUTING gains the voice rules and names test_worker_text_has_no_shouted_words as their
+  authority; the test also reads the Required blocks' inline quotes.
+- 2026-12-05 · evals/build_cases.py, evals/cases/next-series, evals/controls/next-series-bad ·
+  R7-16: an eval case for `:next`'s series unit (a fix series root with one defect done and one
+  left, on a new `fixed` variant), graded by a series rubric, with a bad control.
+- 2026-12-05 · tools/tests/test_build_shims.py · the voice test's inline-quote check also reads a
+  quote after leading words (`(inline: the "..." ...)`), so A-redesign's and B-audit's quotes are
+  checked too (F-N7-2).
+- 2026-12-05 · tools/doctor.py · R7-23: doctor flags a command's scoped Write(path) grant with no
+  Edit(path) twin, because in default permission mode the scoped Edit grant is what pre-approves the
+  write; an agent whose `tools:` field is present but names no tool reads "may call every tool", not
+  "no tools: line".
+- 2026-12-05 · commands/, tools/build_shims.py, tools/doctor.py · R7-23: the inert
+  `Write(~/.genprompt/...)` grants are dropped, because R7-24's probe showed the scoped Edit grant
+  pre-approves the Write tool in default mode: build_shims emits Edit(path) only, doctor's write
+  boundary expects Edit only, and the twin check flags any stray Write(path) (28 commands).
+- 2026-12-05 · PROTOCOL.md, guide/blocks/, commands/ · repeats cut from PROTOCOL's Steps 3 and 6.2
+  and from the compact §6 rows 21 to 23, with no rule, number or command name changed: 123 B less on
+  each archetype command (measured on the candidate, one Windows PC). The full rows in
+  guide/04-checklist.md keep every pointer.
+- 2026-12-05 · README.md, BOOTSTRAP.md, utilities/history.md · R7-19: the user docs follow 1.7.0:
+  `--brief` leaves the modifier lists (`:history` names it as retired, in older archives), the
+  README says what an archetype and a TARGET LOCK are, Git for Windows is an install step, and the
+  fix row names a red build.
+- 2026-12-05 · README.md · with `--repo` outside the opened folder, the README says how to stop the
+  approval prompt for each `cd <repo> && git ...`: `/add-dir`, `claude --add-dir` or
+  `permissions.additionalDirectories`, and in a headless `claude -p` run you pass `--add-dir`
+  yourself; read from Claude Code's help, not yet run in a paid session (H-F1). 24 of the commands
+  are archetypes (A–X), `auto` picks one, and a command's first answer is the TARGET LOCK (D-3,
+  C-R2, R-1).
+- 2026-12-05 · evals/realuse/teamrun.py, evals/lint/test_teamrun.py · a dead process (state X or x)
+  reads not alive, as a zombie does (P-5); the off-Linux zombie test also patches the stat read
+  (P-2), `_pid_alive`'s PermissionError branch is tested (P-4), and `StreamSession.finish` closes
+  the stdout pipe, so no ResourceWarning follows a close.
+- 2026-12-05 · evals/realuse/run.py · "the Reviewer's LOWs", not "his LOWs", in `_event_leaks`'
+  docstring (N-1).
+- 2026-12-05 · .github/workflows/ci.yml · CI runs `evals/lint` and `build_cases --check` on every
+  OS, as G6 does: the Linux-only evals/lint failures on 3207f70 were seen only by a hand run in
+  Docker.
+- 2026-12-05 · evals/realuse/run.py · the A5 safe-command check is a closed list: a part is safe
+  only if a rule names its command word, so wrappers (`command`, `builtin`, `nice`, `time`, ...) and
+  unknown words are refused (A5-1, A5-2); an unquoted line break ends a command (L-1); leading
+  NAME=value words do not hide the command, and only listed names may be assigned, never through
+  export, set, env, declare or typeset (L-2, L-2b); a bare archive call, the sh launcher and
+  archive.py count only as the candidate's own tools under the probe root (L-3, L-4).
+- 2026-12-05 · evals/realuse/run.py, tools/tests/test_archive.py · compare records and judges each
+  run's home through one RunHome helper, so the card digest recorded before a run is the one judged
+  after it (P1-2), with tests on that digest (B-R1); test_archive pins both halves of the card flags
+  check (P1-3).
+- 2026-12-05 · evals/realuse/run.py · the load grader reads R5's budgets and floors
+  (`COMMAND_BUDGETS`, `FLOOR_BASE`) from the staged candidate's `tools/doctor.py`, not from tables
+  pinned in run.py or from run.py's own checkout: CP11 judged fix's 35,542 B against run.py's 35,500
+  while doctor's budget was 36,000 (EVAL-R5, Q1). CARDLESS_EXTRA is keyed to the floor tag it was
+  measured at, with entries for v1.5.0 (5,997) and v1.6.0 (6,141): a card-less run whose ref has no
+  entry prints "card-less WARN skipped: re-measure CARDLESS_EXTRA for <ref>" and does not gate (Q2).
+- 2026-12-05 · evals/realuse/step0.py · `step0.py <work dir>` skips the `card-before.json` that
+  compare writes beside the run streams: it read it as a stream with no rows, so a complete step
+  exited 2 (CP11 attempt 3). A file named explicitly is still read.
+- 2026-12-05 · evals/realuse/standin_guard.py · the stand-in shell rule is a closed allowlist of
+  whole command shapes per session: anything else is denied, PowerShell has no shapes, and shell
+  characters, `cd`, `-C`, `%NAME%`, URLs and unlisted options never parse (an owner question may
+  hold `|` and `( )` in single quotes). The file tools write nothing under `.git`, `.claude`,
+  `teamrun/`, a plugin copy's `tools/` or `node_modules/`, and no `.gitattributes`, `package.json`,
+  `.npmrc` or `.yarnrc*`. On POSIX a backslash path is outside; the NT prefix `\??\` is denied
+  before anything resolves it (H-2b); a team.py option's name and `=` come from its whole text
+  (H-3); `git config --get` reads only `core.autocrlf` (L-1, L1-b); `git remote` is denied in every
+  session (L1-c).
+- 2026-12-05 · evals/realuse/teamrun.py · each session's cap is weighed by the turns the flow sends
+  it and the turns it receives (a stand-in turn is 0.1 of an owner turn): each session gets $0.03
+  first, the rest by weight, and an owner cap short of its turns checked at $0.07 a turn is refused:
+  "not run: cap too small" (Q-7, Q-7a, Q-7b, Q7b-1, Q7a-1). `--cap` refuses nan and inf, and its
+  default is 2.00 (Q7b-N1). Every paid run first probes the live hook deny in its first session, and
+  the probe fails on a planted file or a result that is not an error (Q-8, F-7, F7-1, F7-2).
 - 2026-12-05 · evals/realuse/run.py · The probe passes `--include-hook-events` and masks every
   string of a hook_started/hook_response row to `<REALHOME>` before the trace is written, so the
   privacy grep needs no exemption; step0.py prints `preload=hook|none` per run; `preload-turns`
