@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import FIXTURES, ROOT, error_lines, run_tool  # noqa: E402
@@ -1141,6 +1142,33 @@ class CardByTool(unittest.TestCase):
         code, out = self.run_card(self.section(stack="a\nb"))
         self.assertEqual(code, 2, out)
         self.assertFalse(self.card.exists())
+
+
+class WhereLines(unittest.TestCase):
+    """HC-p (1.7.0): the hook's preload and `--where` print the same five rows from one function,
+    `where_lines(cwd)`, so a preloaded run reads exactly what its fallback call would print."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.home = base / "home"
+        self.repo = base / "Shop_Front"
+        (self.repo / ".git").mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_where_lines_equal_the_where_output_for_the_same_cwd_and_home(self):
+        code, out = run_tool(ARCHIVE_PY, "--where", home=self.home, cwd=self.repo)
+        self.assertEqual(code, 0, out)
+        arc = _load_archive()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}):
+            rows = arc.where_lines(self.repo)
+        self.assertEqual(len(rows), 5)
+        self.assertEqual("".join(f"{r}\n" for r in rows), out)
+        self.assertTrue(rows[3].startswith("card ") and "shop-front.profile.md" in rows[3], rows)
+        self.assertEqual(rows[4], arc.WHERE_NOTE)
+        self.assertFalse(self.home.exists())
 
 
 if __name__ == "__main__":
