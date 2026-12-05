@@ -717,7 +717,7 @@ class BuildShims(unittest.TestCase):
                                   proto.index("**Every worker repo")].split())
         self.assertIn("- Run `archive.py` as Step 0's launcher call shows, alone and bare (no `cd`, "
                       "pipe or `&&`).", boundary)
-        self.assertIn("retry once (archive.py bare,", boundary)
+        self.assertIn("retry once (bare, or a read as below)", boundary)
         # IMP-05: the dry run names the launcher, and no `python3` call is left to retry
         self.assertIn('`sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>`',
                       proto)
@@ -733,8 +733,17 @@ class BuildShims(unittest.TestCase):
                                   proto.index("**Every worker repo")].split())
         self.assertIn("A refused Bash call refuses that command, not Bash, whatever the message says",
                       boundary)
-        self.assertIn("retry once (archive.py bare, a read as below) and still run `--card` and the "
-                      "archive", boundary)
+        self.assertIn("retry once (bare, or a read as below), then the archive", boundary)
+
+    # N-1 (1.8.0, Reviewer on C's 1.6.0 fix): "still run `--card` and the archive" sent CP11-a5's
+    # card-fresh run to `--card` after a refused call. The archive always runs; `--card` only when
+    # Step 2 needs a card write (missing, stale or past 90 days).
+    def test_after_a_refusal_card_runs_only_when_step_2_needs_it(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
+                                  proto.index("**Every worker repo")].split())
+        self.assertIn("then the archive and any `--card` Step 2 needs", boundary)
+        self.assertNotIn("still run `--card`", proto)
 
     # 1.4.1 (CP9 attempt 5, L1): under a --dry-run request fix r2 ran `archive.py --card` without
     # --dry-run and wrote a real card (A5b 2). The card parts file carries no `flags`, so
@@ -743,7 +752,8 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
                                   proto.index("**Every worker repo")].split())
-        self.assertIn("still run `--card` and the archive (`--dry-run` on a dry run).", boundary)
+        self.assertIn("then the archive and any `--card` Step 2 needs (`--dry-run` on a dry run).",
+                      boundary)
 
     # The retry forms: one git verb per call, never chained with cat, never `git -C` (no shim
     # grants it; every `git -C` call in the CP9 probes was refused).
