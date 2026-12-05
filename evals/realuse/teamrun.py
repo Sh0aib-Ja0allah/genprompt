@@ -40,8 +40,9 @@ other session loads the same --settings file, but no turn shows its hook firing 
                                                                :369-377), plus each batch's two
                                                                F-7 probe turns, P1 needs up to
                                                                $0.73-0.81, then $0.67-0.74, and
-                                                               gets 0.8571, then 0.81 (`plan`
-                                                               shows each split)
+                                                               gets 0.9615, then 1.155 (`plan`
+                                                               shows each split: the $0.03
+                                                               floor, then the rest by turns)
     python evals/realuse/teamrun.py scan <work>                offline: breaches in a run's logs
 """
 from __future__ import annotations

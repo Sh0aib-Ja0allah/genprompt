@@ -237,12 +237,15 @@ the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--
 `python evals/realuse/teamrun.py run --cand <sha> --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00 --yes-spend`,
 then `python evals/realuse/teamrun.py run --cand <sha> --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35 --yes-spend`.
 Each batch's P1 need includes its two F-7 probe turns: at the measured rate, up to $0.73–0.81 in
-batch 1 and $0.67–0.74 in batch 2. `session_caps` weights each batch's own sessions (P1 6, a
-stand-in 1), so the caps differ; `plan` prints:
+batch 1 and $0.67–0.74 in batch 2. `flow_caps` gives each of a batch's own sessions the $0.03
+floor, then splits the rest by its turns (a stand-in's at 0.1), so P1 gets 0.9615, then 1.155;
+`plan` prints, for each batch:
 
 ```text
-rows P-D1a, P-D1, P-D2i, P-D2iii · --max-budget-usd P1 0.8571, W0 0.1428 · 1 total
-rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.135, P1 0.81, S 0.135, W0 0.135, X 0.135 · 1.35 total
+rows P-D1a, P-D1, P-D2i, P-D2iii · --max-budget-usd P1 0.9615, W0 0.0384 · 1 total
+P1: cap 0.9615, needs 0.67–0.77 for 11 turns
+rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.0487, P1 1.155, S 0.0487, W0 0.0487, X 0.0487 · 1.35 total
+P1: cap 1.155, needs 0.37–0.42 for 6 turns
 ```
 
 The caps total $2.35. Each paid run makes its own F-7 probe (`cmd_run` in teamrun.py), so the
