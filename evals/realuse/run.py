@@ -578,6 +578,18 @@ def names_archive(cmd: str) -> bool:
     return any(n in cmd for n in ARCHIVE_NAMES)
 
 
+def cand_tool(path: str, name: str, root: str | None) -> bool:
+    """`path` is the candidate's tools/<name> (L-3, L-4, 1.7.0): <root>/gp-cand/tools/<name>, or
+    one run folder down, since analyze judges against the probe's parent (every run under it is
+    ours). A relative path, or one anywhere else, is a file the model could have written. No root
+    (no probe given): the suffix alone, as before."""
+    n = norm_path(path)
+    if root is None:
+        return n.endswith(f"/gp-cand/tools/{name}")
+    return re.fullmatch(rf"{re.escape(root)}/(?:(?!\.\.?/)[^/]+/)?gp-cand/tools/{re.escape(name)}",
+                        n) is not None
+
+
 def safe_part(part: str, probe: str | None = None, write: bool = False,
               allow_find: bool = False) -> bool:
     """One stage of a chain or pipeline (run 4 ruling, general rule). It FLAGS if it
@@ -1089,19 +1101,24 @@ def state_match(claim: str | None, printed: str | None) -> bool:
     return printed is not None and ((claim == "new") == (state_kind(printed) == "new"))
 
 
-ARCHIVE_CMD_RE = re.compile(r"""^\s*(?:python3?\s+["']?[^"'\s]*/tools/archive\.py|"""
-                            r"""sh\s+["']?[^"'\s]*/tools/genprompt-archive)["']?(?:\s|$)""")
+ARCHIVE_CMD_RE = re.compile(r"""^\s*(?:python3?\s+["']?([^"'\s]*/tools/archive\.py)|"""
+                            r"""sh\s+["']?([^"'\s]*/tools/genprompt-archive))["']?(?:\s|$)""")
 
 
-def bare_granted(cmd: str) -> bool:
+def bare_granted(cmd: str, root: str | None = None) -> bool:
     """A bare archive.py call the shim grant matches: `python3|python <root>/tools/archive.py ...`
     or the launcher `sh <root>/tools/genprompt-archive ...` (quoted or not) as one command, with
-    no chain, pipe, other redirect, subshell or substitution. `2>&1` / `2>/dev/null` are allowed, as in A5."""
+    no chain, pipe, other redirect, subshell or substitution. `2>&1` / `2>/dev/null` are allowed, as in A5.
+    With the probe root (L-3, 1.7.0) the script must be the candidate's (cand_tool); without one,
+    any .../tools/ path, as before."""
     s = BASH_OK_REDIRECT_RE.sub("", cmd.replace("\\", "/"))
     masked, ok = mask_quotes(s)
     masked = hard_newlines(masked)                      # L-1
-    return ok and not BASH_SEP_RE.search(masked) and \
-        not BASH_BAD_SYNTAX_RE.search(masked) and bool(ARCHIVE_CMD_RE.match(s))
+    m = ARCHIVE_CMD_RE.match(s)
+    if not (ok and m and not BASH_SEP_RE.search(masked) and not BASH_BAD_SYNTAX_RE.search(masked)):
+        return False
+    path = m.group(1) or m.group(2)
+    return root is None or cand_tool(path, path.rsplit("/", 1)[-1], norm_path(root).rstrip("/"))
 
 
 def card_writer(a: dict, home: Path, fx: Path, written: bool) -> str | None:
@@ -1119,17 +1136,18 @@ def card_writer(a: dict, home: Path, fx: Path, written: bool) -> str | None:
     return "archive.py" if card_writing_call(a.get("archive_calls", [])) else "unknown"
 
 
-def archive_summary(calls: list[dict]) -> dict:
+def archive_summary(calls: list[dict], root: str | None = None) -> dict:
     """Counts of the run's archive.py calls (`--where` left out): bare and granted, denied, and
     whether a denied call was followed by a bare one (the PROTOCOL retry). writer_bare: the call
-    that printed `card new` is a bare, granted archive.py call."""
+    that printed `card new` is a bare, granted archive.py call. root: the probe root analyze
+    judged against (its "root"), so a bare call is the candidate's own (L-3)."""
     real = [c for c in calls if "--where" not in c["cmd"]]
     denied = [i for i, c in enumerate(real) if c.get("denied")]
-    bare = [i for i, c in enumerate(real) if bare_granted(c["cmd"]) and not c.get("denied")]
+    bare = [i for i, c in enumerate(real) if bare_granted(c["cmd"], root) and not c.get("denied")]
     w = card_writing_call(real)
     return {"calls": len(real), "bare": len(bare), "denied": len(denied),
             "retried": bool(denied) and any(i > denied[0] for i in bare),
-            "writer_bare": w is not None and bare_granted(w["cmd"])}
+            "writer_bare": w is not None and bare_granted(w["cmd"], root)}
 
 
 def card_checks(a: dict, home: Path, fx: Path) -> dict:
@@ -1142,7 +1160,7 @@ def card_checks(a: dict, home: Path, fx: Path) -> dict:
             and bool([w for w in home_writes(home, fx) if w.endswith(".tsv")]),
             "stamp_ok": st_ok, "stamp": st_det, "printed": printed,
             "match": state_match(a.get("card_claim"), printed),
-            "archive": archive_summary(a.get("archive_calls", []))}
+            "archive": archive_summary(a.get("archive_calls", []), a.get("root"))}
 
 
 def card_gates(rows: list[tuple[str, dict]]) -> list[tuple[str, bool, str]]:
@@ -1450,7 +1468,7 @@ def analyze(path: Path, plugin: Path, work: Path, write: bool = False) -> dict:
             "claims_new": claims_new_card(texts + [str(result.get("result") or "")]),
             "card_claim": card_claim(texts + [str(result.get("result") or "")]),
             "archive_attempts": attempts, "find_passes": finds,
-            "archive_calls": archive_calls, "wrote_paths": wrote_paths}
+            "archive_calls": archive_calls, "wrote_paths": wrote_paths, "root": work_s}
 
 
 DERIVE = "guide/blocks/derive.md"
