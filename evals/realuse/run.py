@@ -1141,8 +1141,9 @@ def card_table(rows: list[tuple[str, dict]]) -> str:
 
 
 # F-7: R5 byte budgets. EVAL-R5 (1.7.0): one source, tools/doctor.py's COMMAND_BUDGETS (FAIL) and
-# FLOOR_BASE at FLOOR_BASE_REF (+5% WARN), read from this checkout each time, so a re-cut that
-# edits them moves the grader too (a pinned copy here failed CP11's fix 35,542 under doctor's 36,000).
+# FLOOR_BASE at FLOOR_BASE_REF (+5% WARN), read from the staged candidate's copy (Q1: CP11-plan
+# 3.1 judges by the candidate's tables, not run.py's checkout), so a re-cut that edits them moves
+# the grader too (a pinned copy here failed CP11's fix 35,542 under doctor's 36,000).
 # The card-less WARN base is the floor's command bytes plus CARDLESS_EXTRA, the card-less run's own
 # rule bytes: every L1 median minus its @-included bytes was 5,997 in CP10 attempt 4 (f125b8f, the
 # v1.5.0 bytes, so floor + extra = CP10's L1 medians, CP11-plan 3.1's line) and in CP11 attempts 1
@@ -1151,20 +1152,21 @@ CARDLESS_EXTRA = 5997
 R5_WARN = 0.05
 
 
-def r5_tables():
-    """(COMMAND_BUDGETS, FLOOR_BASE, FLOOR_BASE_REF) from <ROOT>/tools/doctor.py, loaded by path."""
+def r5_tables(doctor: Path):
+    """(COMMAND_BUDGETS, FLOOR_BASE, FLOOR_BASE_REF) from a doctor.py, loaded by path."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("genprompt_doctor_r5", ROOT / "tools" / "doctor.py")
+    spec = importlib.util.spec_from_file_location("genprompt_doctor_r5", doctor)
     doc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(doc)
     return doc.COMMAND_BUDGETS, doc.FLOOR_BASE, doc.FLOOR_BASE_REF
 
 
-def budget_checks(home: str, medians: dict[str, float]) -> tuple[list[tuple[str, bool, str]], list[str]]:
-    """(gates, WARN lines). Card-fresh: a median over its command's budget FAILs; more than 5% over
+def budget_checks(home: str, medians: dict[str, float],
+                  cand: Path) -> tuple[list[tuple[str, bool, str]], list[str]]:
+    """(gates, WARN lines), by the tables of the candidate staged at `cand`. Card-fresh: a median over its command's budget FAILs; more than 5% over
     the floor tag's load is a WARN. Card-less: more than 5% over the floor's load + CARDLESS_EXTRA
     is a WARN only."""
-    budgets, floors, ref = r5_tables()
+    budgets, floors, ref = r5_tables(cand / "tools" / "doctor.py")
     warns, over, det = [], [], []
     for case, m in medians.items():
         floor = floors.get(case)
@@ -1646,9 +1648,10 @@ def compare(args) -> int:
                        not nod, "; ".join(nod) or "all"))
     if getattr(args, "budgets", False) and not args.write:
         # CP9 F-7: R5 budgets on card-fresh medians (FAIL) and the +5% WARNs (reported)
-        g, warns = budget_checks(args.home, c_med)
+        g, warns = budget_checks(args.home, c_med, cand)
         checks += g
-        sections.append(f"R5 / +5% vs {r5_tables()[2]} (WARN lines are reported, not gated):\n"
+        ref = r5_tables(cand / "tools" / "doctor.py")[2]      # Q1: the candidate's floor tag
+        sections.append(f"R5 / +5% vs {ref} (WARN lines are reported, not gated):\n"
                         + ("\n".join(warns) or "no WARN"))
     if homes and not args.write:
         # CP8 A5 rule (Planner): attempts that wrote nothing are counted; more than 1 per step stops
