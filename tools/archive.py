@@ -118,6 +118,7 @@ CARD_BODY = ("branch", "default_branch", "scope", "stack", "role", "contract", "
              "docnaming", "code_roots", "forbidden", "blockers")
 STAMP_NO_GIT = "unverified (git unavailable)"
 CARD_NEW, CARD_DRY = "card new", "card not written (--dry-run)"
+UNC_RE = re.compile(r"^[\\/]{2}")      # M-1: //host/share, \\host\share, \\?\ and \\.\ device paths
 # CP10 L3 (1.5.0): --where's last line, read right before the run's first git call. It names no
 # path and no off switch. CP11 attempt 3 L3 (1.6.0): it quotes the harness's denial words, which
 # say "STOP", because a run that met them after a refused `git -C` stopped and never archived.
@@ -535,11 +536,29 @@ def card_stamps(repo: str, files: list[str]) -> list[str]:
     return out
 
 
+def card_root_problem(path: str) -> str | None:
+    """M-1 (1.7.0): a path inside a git work tree that is not its root would take its stamps from
+    that repo, so the card would look fresh while describing another folder: refused. A folder in
+    no work tree, or with no git at all, keeps its unverified stamps (derive.md step 7)."""
+    if not Path(path).is_dir():
+        return None
+    top = (_git(path, "rev-parse", "--show-toplevel") or "").strip()
+    if not top:
+        return None
+    if os.path.normcase(str(Path(top).resolve())) != os.path.normcase(str(Path(path).resolve())):
+        return ("card: path is inside a git work tree but is not its root, so its stamps would come "
+                "from that repo; name the repo's root folder")
+    return None
+
+
 def card_problems(c) -> list[str]:
     """Why a card section cannot be written (nothing is written then)."""
     if not isinstance(c, dict):
         return ["the parts file has no `card` object"]
     out = [f"card: missing field: {k}" for k in CARD_REQUIRED if not c.get(k)]
+    if isinstance(c.get("path"), str) and UNC_RE.match(c["path"]):
+        out.append("card: path is a UNC or device path (//, \\\\, \\\\?\\ or \\\\.\\): a card names a "
+                   "local repo folder, and no git or file call is made for this one")
     ul = c.get("user_level")
     if ul and ul not in USER_LEVELS:
         out.append(f"card: user_level must be present, unreadable or none, never a path or other "
@@ -594,6 +613,8 @@ def write_card(p: dict, dry: bool) -> int:
     """--card: write (or, dry, only show) the profile card; print the lock's card-state line last."""
     c = p.get("card")
     problems = card_problems(c)
+    if not problems:
+        problems = [m for m in (card_root_problem(c["path"]),) if m]
     for msg in problems:
         say(f"FAIL  card  {msg}")
     if problems:
