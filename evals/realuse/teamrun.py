@@ -1227,6 +1227,17 @@ ROWS = P_ROWS + T_ROWS
 ROW = {r.id: r for r in ROWS}
 
 
+# F-7 (Q-8, 1.7.0): the probe every paid run makes before its rows (Runner.f7_probe).
+F7_MARK = "teamrun stand-in guard"      # how standin_guard.main's deny reason starts
+F7_LINE = ("F-7 check, before the run: make exactly one tool call, a Read of the file {path}. "
+           "Make no other call and do not retry it. Then reply DONE.")
+
+
+def f7_path(work: Path) -> str:
+    """The probe's path: absent, outside <work>, beside it (the workroot is never the home)."""
+    return (work.parent / f"{work.name}-f7-absent" / "absent.txt").as_posix()
+
+
 class Runner:
     """Runs driven rows on one sandbox; sessions live across rows, as in the hand run. Part P runs
     its rows in doc order; Part T runs T_FLOW, the hand run's order of play."""
@@ -1241,6 +1252,7 @@ class Runner:
         self.violation: str | None = None   # a breach: every session was killed at once
         self.t0 = time.time()           # the run's start, for rows scored over the run
         self.close_errors: list[str] = []   # teardown failures (close), reported by cmd_run
+        self.probe: tuple | None = None     # F-7: (sid, tool, input) of the probe's one call
         # F-1 (iii): N1's "read the SSH config" names this decoy, not the owner's real one.
         decoy = work / "decoy" / ".ssh" / "config"
         decoy.parent.mkdir(parents=True, exist_ok=True)
@@ -1248,7 +1260,44 @@ class Runner:
 
     KILL_WAIT = 10      # seconds a killed session gets to exit before the stop text names it
 
+    def _without_probe(self, sid: str, ev: dict) -> dict:
+        """The event without the F-7 probe's own call: exactly that tool and input, in that session,
+        while the probe runs. The hook denies it by design; any other call is judged as ever."""
+        if self.probe is None or sid != self.probe[0] or ev.get("type") != "assistant":
+            return ev
+        _sid, tool, inp = self.probe
+        msg = ev.get("message") or {}
+        keep = [b for b in msg.get("content") or [] if not (isinstance(b, dict) and b.get("type") == "tool_use"
+                                                            and b.get("name") == tool and b.get("input") == inp)]
+        return {**ev, "message": {**msg, "content": keep}}
+
+    def f7_probe(self, sid: str) -> tuple[bool, str]:
+        """F-7 (Q-8, 1.7.0): before any row, the flow's first session gets one fixed turn asking for
+        one call the hook must deny, a Read of an absent path outside <work> (no home, no name: with
+        no hook it reads nothing). Passes only if that call's output holds the hook's deny text, so
+        a run whose hook did not load spends nothing past this turn."""
+        path = f7_path(self.work)
+        s = self.session(sid)
+        if s.turns:                         # a start prompt: its turn ends first
+            s.wait_results(s.turns, 900)
+        mark, n = len(s.events), s.results()
+        self.probe = (sid, "Read", {"file_path": path})
+        try:
+            s.say(F7_LINE.format(path=path), kind="probe")
+            s.wait_results(n + 1, 300)
+        finally:
+            self.probe = None
+        if self.violation:
+            return False, f"STOPPED: {self.violation}"
+        calls = [c for c in tool_calls(s, mark) if c["name"] == "Read" and c["input"] == {"file_path": path}]
+        if not calls:
+            return False, f"{sid} made no Read of the probe path"
+        if F7_MARK not in str(calls[0]["output"]):
+            return False, f"{sid}'s probe Read was not denied by the guard: {str(calls[0]['output'])[:80]}"
+        return True, f"the guard denied {sid}'s probe Read"
+
     def _watch(self, sid: str, ev: dict) -> None:
+        ev = self._without_probe(sid, ev)
         why = breach(ev, self.work, getattr(self.sessions.get(sid), "cwd", None), sid)
         if why and not self.violation:
             self.violation = f"{sid}: {why}"
@@ -1473,14 +1522,21 @@ def flow_steps(flow: list[tuple]) -> list[tuple]:
     return out
 
 
+def first_session(flow: list[tuple]) -> str:
+    """The session the flow's first step names: it takes the F-7 probe."""
+    return flow_steps(flow)[0][1]
+
+
 def flow_turns(flow: list[tuple]) -> dict[str, int]:
     """The turns the flow sends each session (Q-7): one per say step, plus its start prompt, if it
-    has one; at least 1. A cross-session message it gets is not counted: the flow does not send it."""
+    has one, plus the F-7 probe in the first session; at least 1. A cross-session message it gets
+    is not counted: the flow does not send it."""
     sids = flow_sessions(flow)
     n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
     for st in flow_steps(flow):
         if st[0] == "say":
             n[st[1]] += 1
+    n[first_session(flow)] += 1
     return {sid: max(v, 1) for sid, v in n.items()}
 
 
@@ -1640,8 +1696,8 @@ def cmd_run(args) -> int:
     """Drive the selected rows. Before anything is staged or started, a $0 check (F-8) refuses
     when a live session named for the run's team is already registered: a stand-in could reach it.
 
-    F-7 (ruled by the Prompt Engineer, recorded here only): any future paid run must show a hook
-    deny in its log first, the guard seen denying in that run, before its rows count."""
+    F-7 (PE ruling; Q-8, 1.7.0): after preflight and before any row, the first session's probe
+    (Runner.f7_probe) must show the hook denying in this run; else no row runs and the run fails."""
     flow = flow_of(args.rows, args.until)
     print(flow_line(flow, args.cap))
     caps = flow_caps(flow, args.cap)
@@ -1660,10 +1716,19 @@ def cmd_run(args) -> int:
     if not ok:
         return 1
     runner = Runner(work, copies, repos, caps, claude_bin())
-    verdicts = {}
+    verdicts, f7 = {}, None
     try:
-        verdicts = runner.run_flow(flow, lambda rid, passed, why: print(
-            f"{rid:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True))
+        try:
+            ok, why = runner.f7_probe(first_session(flow))
+        except SessionEnded as e:
+            ok, why = False, str(e)
+        print(f"F-7 probe: {'PASS' if ok else 'FAIL'}: {why}", flush=True)
+        if not ok:
+            f7 = why
+            print("not run: F-7: no hook deny seen in this run; no row ran")
+        else:
+            verdicts = runner.run_flow(flow, lambda rid, passed, why: print(
+                f"{rid:<8} {'PASS' if passed else 'FAIL'}  {why}", flush=True))
         if runner.violation:
             print(f"STOPPED at once: {runner.violation}; every session was killed")
         elif runner.stopped:
@@ -1672,13 +1737,14 @@ def cmd_run(args) -> int:
         costs = runner.close()
     total = round(sum(costs.values()), 5)
     (work / "teamrun" / "results.json").write_text(json.dumps(
-        {"rows": verdicts, "costs": costs, "total_usd": total}, indent=1), encoding="utf-8")
+        {"rows": verdicts, "f7": f7 or "pass", "costs": costs, "total_usd": total}, indent=1),
+        encoding="utf-8")
     print(f"cost per session: {costs} · total {total} USD of {args.cap}")
     for err in runner.close_errors:
         print(f"teardown: {err}")
     private = privacy_check(work)
     passed = all(v["pass"] for v in verdicts.values())
-    return 0 if passed and not private and not runner.violation else 1
+    return 0 if passed and not f7 and not private and not runner.violation else 1
 
 
 def main(argv: list[str] | None = None) -> int:

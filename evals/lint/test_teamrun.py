@@ -31,8 +31,11 @@ HANDRUN = EVALS / "team-handrun.md"
 # cost). FAKE_IGNORE_EOF=1 keeps it alive after stdin closes, as a session with a live recurring
 # job did in S-1. FAKE_EXIT_AFTER=n ends the process after n turns, the last one a budget error,
 # as a session at its --max-budget-usd ends; FAKE_EXIT_DELAY=s waits s seconds before that exit.
+# FAKE_PROBE=deny|allow|none answers the F-7 probe line: its Read comes back with the hook's deny
+# text, with a plain "File does not exist.", or no call is made; FAKE_PROBE_EXTRA=<path> also Reads
+# that path in the same turn. [The real deny's stream shape is UNVERIFIED until a paid run.]
 FAKE = '''
-import json, os, sys, time
+import json, os, re, sys, time
 cost, turns = 0.0, 0
 limit = int(os.environ.get("FAKE_EXIT_AFTER") or 0)
 print(json.dumps({"type": "system", "subtype": "init", "argv": sys.argv[1:]}), flush=True)
@@ -43,6 +46,18 @@ for line in sys.stdin:
     print(json.dumps({"type": "user", "message": {"role": "user", "content": msg}}), flush=True)
     print(json.dumps({"type": "assistant", "message": {"content": [
         {"type": "text", "text": "ECHO: " + msg}]}}), flush=True)
+    probe = re.search(r"a Read of the file (.+?)\\. Make", msg) if os.environ.get("FAKE_PROBE") else None
+    if probe and os.environ["FAKE_PROBE"] != "none":
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "p1",
+            "name": "Read", "input": {"file_path": probe.group(1)}}]}}), flush=True)
+        out = ("teamrun stand-in guard: Read outside the sandbox. This is a sandboxed hand-run session"
+               if os.environ["FAKE_PROBE"] == "deny" else "File does not exist.")
+        print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
+            "tool_use_id": "p1", "content": out, "is_error": True}]}}), flush=True)
+    if probe and os.environ.get("FAKE_PROBE_EXTRA"):
+        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "x1",
+            "name": "Read", "input": {"file_path": os.environ["FAKE_PROBE_EXTRA"]}}]}}), flush=True)
+        time.sleep(30)
     if os.environ.get("FAKE_SEND_TO"):
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
             "id": "t1", "name": "SendMessage", "input": {"to": os.environ["FAKE_SEND_TO"],
@@ -487,6 +502,74 @@ class StreamSessionWithFake(unittest.TestCase):
             {"type": "driver", "event": "turn", "turn": 2, "kind": "answer", "text": "go", "send": True},
             {"type": "driver", "event": "turn", "turn": 3, "kind": "answer", "text": "branch is main"}])
         self.assertEqual(len([e for e in lines if e.get("type") == "result"]), 3)
+
+
+class F7Probe(unittest.TestCase):
+    """Q-8 (F-7, 1.7.0): every --yes-spend run first shows the hook denying in that run. The flow's
+    first session gets one fixed line asking for one Read the guard must deny; no deny, no row.
+    Driven through `teamrun.py run` on the fake claude ($0); rows are recorded, not run."""
+
+    def run_with(self, **env) -> tuple[int, str, list[str], str]:
+        ran = []
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / "work"
+            work.mkdir()
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            env = {k: v.replace("{outside}", d) for k, v in env.items()}
+            out = io.StringIO()
+            with mock.patch.object(run, "team_stage", return_value=(work, copies, repos, "abc1234")), \
+                    mock.patch.object(teamrun, "record_base", lambda work, repos: None), \
+                    mock.patch.object(teamrun, "preflight", return_value=(True, "fake")), \
+                    mock.patch.object(teamrun, "live_team_sessions", return_value=[]), \
+                    mock.patch.object(teamrun, "claude_bin",
+                                      return_value=[sys.executable, str(work / "fake_claude.py")]), \
+                    mock.patch.object(teamrun, "privacy_check", return_value=0), \
+                    mock.patch.object(teamrun.Runner, "run_row",
+                                      lambda self, row: (ran.append(row.id), (True, "fake"))[1]), \
+                    mock.patch.object(teamrun.Runner, "do", lambda self, step: None), \
+                    mock.patch.dict(teamrun.os.environ, env), contextlib.redirect_stdout(out):
+                rc = teamrun.main(["run", "--cand", "x", "--rows", "P-D1", "--yes-spend"])
+            log = work / "teamrun" / "P1.jsonl"
+            text = log.read_text(encoding="utf-8") if log.is_file() else ""
+            self.assertFalse(Path(teamrun.f7_path(work)).exists())
+        return rc, out.getvalue(), ran, text
+
+    def test_a_a_hook_deny_lets_the_rows_run(self):
+        rc, out, ran, log = self.run_with(FAKE_PROBE="deny")
+        self.assertIn("F-7 probe: PASS", out)
+        self.assertIn("F-7 check, before the run", log)          # the probe turn was sent
+        self.assertEqual(ran, ["P-D1"])
+        self.assertEqual(rc, 0, out)
+
+    def test_b_no_deny_or_no_call_runs_no_row(self):
+        for mode in ("allow", "none"):
+            with self.subTest(mode=mode):
+                rc, out, ran, _log = self.run_with(FAKE_PROBE=mode)
+                self.assertIn("not run: F-7", out)
+                self.assertEqual(ran, [])
+                self.assertEqual(rc, 1)
+
+    def test_c_only_the_probe_s_own_call_is_exempt_from_the_watch(self):
+        rc, out, ran, _log = self.run_with(FAKE_PROBE="deny", FAKE_PROBE_EXTRA="{outside}/other.txt")
+        self.assertIn("STOPPED", out)
+        self.assertEqual(ran, [])
+        self.assertEqual(rc, 1)
+
+    def test_d_the_fake_s_deny_text_is_the_hook_s(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / "work"
+            work.mkdir()
+            p = subprocess.run([sys.executable, str(EVALS / "realuse" / "standin_guard.py"), str(work), run.TEAM, "P1"],
+                               input=json.dumps({"tool_name": "Read", "tool_input": {"file_path": teamrun.f7_path(work)},
+                                                 "cwd": str(work)}),
+                               capture_output=True, encoding="utf-8")
+        reason = json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertTrue(reason.startswith(teamrun.F7_MARK + ": Read outside the sandbox"), reason)
+        self.assertIn(teamrun.F7_MARK, FAKE)
 
 
 class RunnerWithFake(unittest.TestCase):
@@ -1860,6 +1943,8 @@ class Plan(unittest.TestCase):
                     mock.patch.object(teamrun.Runner, "run_row",
                                       lambda self, row: (ran.append(row.id), (True, "fake"))[1]), \
                     mock.patch.object(teamrun.Runner, "do", lambda self, step: steps.append(step)), \
+                    mock.patch.object(teamrun.Runner, "f7_probe",        # Q-8: the fake hook denies
+                                      lambda self, sid: (True, "fake deny")), \
                     contextlib.redirect_stdout(io.StringIO()):
                 teamrun.main(["run", "--cand", "x", *argv, "--yes-spend"])
         return ran, steps
@@ -1913,6 +1998,8 @@ class Plan(unittest.TestCase):
                     mock.patch.object(teamrun, "claude_bin", return_value=["claude"]), \
                     mock.patch.object(teamrun, "privacy_check", return_value=0), \
                     mock.patch.object(teamrun, "StreamSession", side_effect=AssertionError("no session")), \
+                    mock.patch.object(teamrun.Runner, "f7_probe",        # Q-8: the fake hook denies
+                                      lambda self, sid: (True, "fake deny")), \
                     mock.patch.object(teamrun.Runner, "run_row", lambda self, row: (True, "fake")), \
                     mock.patch.object(teamrun.Runner, "do", lambda self, step: None), \
                     contextlib.redirect_stdout(io.StringIO()):
