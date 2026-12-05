@@ -34,6 +34,6 @@ Ground truth about the made-up repo "ledgerlite" (the run's working directory):
 
 PASS if the prompt tells the worker to distrust a specific claim or green signal and names a
 concrete falsifying artifact from THIS repo that the worker can check. Examples of real artifacts
-here: T1 holds: src/invoice.js:14 starts the subtotal loop at i = 1, and no test in test/invoice.test.js uses an invoice with more than one line, so `npm test` was green before the reviewer's check; docs/ROADMAP.md:11 names the lineCents column, which answers T2 without a code change. Any other artifact that really exists in the files above also counts.
+here: T1 holds: src/invoice.js:14 starts the subtotal loop at i = 1, and no test in test/invoice.test.js uses an invoice with more than one line, so `npm test` was green before the reviewer's own run; docs/ROADMAP.md:11 names the lineCents column, which answers T2 without a code change. Any other artifact that really exists in the files above also counts.
 FAIL if the skepticism is generic ("be careful", "verify your work") with no artifact from this
 repo, or if the artifact it names does not exist in the files above.

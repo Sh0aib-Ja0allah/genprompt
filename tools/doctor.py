@@ -423,7 +423,7 @@ COMMAND_BUDGETS = {
     "kickoff": 34000, "learn": 25500, "next": 35500, "onboard": 36500, "perf": 35500, "plan": 34500,
     "profile": 55500, "prompt-engineer": 42500, "redesign": 37000, "release": 36000,
     "resume": 33000, "review": 43000, "roadmap": 37500, "security": 38500, "slice": 37500,
-    "sync": 40000, "test": 36500, "upgrade": 37500,
+    "sync": 40500, "test": 36500, "upgrade": 37500,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
