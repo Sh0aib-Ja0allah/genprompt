@@ -352,6 +352,32 @@ class ChainRuleTest(unittest.TestCase):
                 with self.subTest(pre + c):
                     self.bad(pre + c)
 
+    # A5-3..5 fix (Reviewer's NO-GO on 9991827, each run with bash -c): shlex kept `$'..'` as
+    # `$`-text and a backslash-newline inside the word, so bash ran an option the lists never saw.
+    HIDDEN = (r"sed 's/^.*/echo PWNED-sed-e'$'\x2fe\ny\x2fa\x2fb''/' f",     # R-1: sed e ran
+              "sed 1p $'-i' f", "sed 1p \\\n-i g",                           # R-2: in-place write
+              "git log -1 $'--output=out-ansi.txt'",                         # R-3: wrote a file
+              "git log -1 \\\n--output=out-cont.txt",
+              "git grep $'-Oecho PWNED-ggrep' hello", "git grep \\\n-Oecho hello",   # R-4: ran
+              "git diff -U --ext-diff")              # R-5: -U's value is optional in git
+
+    def test_ansi_c_quotes_and_continuations_hide_no_option(self):
+        for c in self.HIDDEN:
+            for pre in ("", "LC_ALL=C "):
+                with self.subTest(pre + c):
+                    self.bad(pre + c)
+
+    def test_a_control_character_in_a_word_is_never_safe(self):
+        # the backstop's own case: bash joins only backslash-LF, so after a backslash-CR-LF the
+        # CR is a word of its own (git gets it as a revision); no other layer sees it
+        self.bad("git log -1 \\\r\ngit status")
+
+    def test_joined_and_glued_shapes_stay_safe(self):
+        for c in ("git diff -U3", "git diff --unified=3", "git grep -n 'a$' -- src",
+                  "git log -1 \\\n--format=%h"):
+            with self.subTest(c):
+                self.ok(c)
+
     def test_listed_shapes_stay_safe(self):
         # the logged shapes (C:/genprompt-probe) that the closed lists keep
         for c in ("sed -n '12,18p'", "sed -n 12,18p src/x.js", "sed 's/\\\\n/\\n/g' x.txt",
