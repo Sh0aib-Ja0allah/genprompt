@@ -98,7 +98,8 @@ class AgentGrants(unittest.TestCase):
             with self.subTest(tools=tools):
                 errs = self.errors(self.agent(tools))
                 self.assertEqual(len(errs), 1, errs)
-                self.assertIn("no tools: line", errs[0])
+                # R7-23: the field is there, so the message says it names no tools
+                self.assertIn("no tools named in the tools: field, so the agent may call every tool", errs[0])
 
     def test_an_alias_in_the_tools_field_is_an_error(self):
         # F-0835R-3: `*t` stands for a value set elsewhere, which this check cannot read

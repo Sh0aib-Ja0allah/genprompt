@@ -149,6 +149,13 @@ class DoctorGuard(unittest.TestCase):
         errs = self.errors()
         self.assertTrue(any(f"learn.md: write grant Edit({H}/generated-prompts/**)" in e for e in errs), errs)
 
+    def test_a_write_grant_without_its_edit_twin_is_an_error(self):
+        # R7-23: in default permission mode the scoped Edit grant covers the write
+        self.edit("slice", f", Edit({H}/tmp/**)", "")
+        errs = self.errors()
+        self.assertTrue(any(f"slice.md: write grant Write({H}/tmp/**) has no Edit({H}/tmp/**) twin" in e
+                            for e in errs), errs)
+
     def test_other_write_tools_count(self):
         self.edit("doctor", "Read, Glob, Grep,", f"Read, Glob, Grep, MultiEdit({H}/**),")
         self.assertTrue(any("MultiEdit" in e for e in self.errors()))
