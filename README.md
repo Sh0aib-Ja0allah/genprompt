@@ -10,9 +10,9 @@ work and ends with a stop-report. Paste that report back into the generator, and
 next prompt. With [team mode](#team-mode-experimental) (EXPERIMENTAL), one generator chat runs
 several worker chats and nobody pastes.
 
-Each of the 24 worker-prompt commands is an *archetype*: a prompt template for one kind of work
-(build, fix, review, …). Its first answer is a *TARGET LOCK*: what genprompt found in your repo,
-for you to confirm.
+24 of the commands are *archetypes* (A–X): each is a prompt template for one kind of work (build,
+fix, review, …); `auto` picks one for you. A prompt's first answer is a *TARGET LOCK*: what
+genprompt found in your repo, for you to confirm.
 
 ```text
 /genprompt:<command>  →  TARGET LOCK (confirm with "go")  →  one fenced prompt + self-check
