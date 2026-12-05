@@ -426,7 +426,13 @@ class BudgetTest(unittest.TestCase):
         real = run.ROOT / "tools" / "doctor.py"
         doc = load(real)
         b, f = doc.COMMAND_BUDGETS["fix"], doc.FLOOR_BASE["fix"]
-        self.assertEqual(lines(b), (True, lines(b)[1]))
+        # Q3-N: the budget itself passes, and its WARNs are the floor line's alone (the old tuple
+        # compared lines(b)[1] with itself, so a WARN at the budget passed).
+        self.assertTrue(lines(b)[0])
+        self.assertEqual(run.budget_checks("card", {"fix": b}, self.CAND)[1],
+                         [] if b <= f * 1.05 else
+                         [f"WARN  fix median {b:,.0f} is {(b - f) / f:+.1%} over "
+                          f"{doc.FLOOR_BASE_REF}'s card-fresh floor {f:,}"])
         self.assertFalse(lines(b + 1)[0])
         self.assertEqual(lines(int(f * 1.05))[1], 0)
         self.assertEqual(lines(int(f * 1.05) + 1)[1], 1)
