@@ -4,25 +4,35 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-- 2026-12-05 · PROTOCOL.md, tools/archive.py · CP11 attempt 7 L3: a card-less run read "still run
-  the archive and any `--card` Step 2 needs" as card later, archived bare and left the card to "a
-  follow-up turn". PROTOCOL names `--card` first again, with its condition: "then still run
-  `--card` if no fresh card, and the archive" (+1 B per loader). WHERE_NOTE (--where output, no
-  rule bytes, 361 B) spells out both cases, in this turn, never a follow-up; the no-card WARN says
-  "now, in this turn, not a follow-up".
-- 2026-12-05 · PROTOCOL.md, tools/archive.py · Both texts keep the "still" that 1.4.1 added
-  because runs gave up the card and the archive after a refusal: "then still run the archive
-  and any `--card` Step 2 needs" and "still run archive.py bare: the archive and any --card
-  Step 2 needs". PROTOCOL loaders +12 B, WHERE_NOTE 248 B. Port of 985c6ea.
-- 2026-12-05 · PROTOCOL.md · After a refused Bash call, the retry rule no longer says "still run
-  `--card` and the archive" without a condition, which CP11 attempt 6's fix r1 followed into the
-  card path after its `git -C` denial. It now says: retry once (bare, or a read as below), then
-  the archive and any `--card` Step 2 needs (`--dry-run` on a dry run). Port of b7bc775.
-- 2026-12-05 · tools/archive.py · WHERE_NOTE, the `--where` row every run reads before its first
-  git call, said "still run archive.py bare for --card and the archive" with no condition, an
-  always-on cue for CP11 attempt 6's L2 C1 (a card-fresh run read derive.md and wrote a card
-  parts file it never ran). It now reads "run archive.py bare: the archive and any --card Step 2
-  needs (--dry-run on a dry run)"; 242 bytes, as before. No command load moves.
+## 1.6.0 (date TBD)
+
+Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off both its command
+line and its parts' flags still writes the card; 1.7.0's flag vocabulary check catches a
+misspelled flag, not a missing one.
+
+Testing: {FINAL AFTER CP11: the CP11 result on the release commit, its cost and its quality and
+load lines, as in 1.5.0's Testing paragraph.} Hand-run checks: check 1 (the installed plugin,
+before and after an update to 1.6.0) passed; checks 2 and 5 passed as automated approximations;
+check 4 was not run; the hand run cost $0.3012.
+
+- 2026-12-05 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.6.0 (BU6-28), rehearsed on
+  the candidate e23da31. No rule or tool file differs from the candidate. The date is set on
+  release day.
+- 2026-12-05 · CHANGELOG.md · Hand-run checks: the owner declined manual testing, so the Prompt
+  Engineer ran them. Checks 2 (default permission mode, headless) and 5 (the VS Code extension,
+  through the extension's own claude.exe) are automated approximations, not hand runs. Check 4 was
+  not run: Git Bash at a fixed path on the only Windows PC. Check 3 passed in BU6-25's Linux
+  containers on c964e64 (tools 557, lint 376).
+- 2026-12-05 · PROTOCOL.md, tools/archive.py · After a refused Bash call, PROTOCOL's retry rule
+  says: retry once (bare, or a read as below), "then still run `--card` if no fresh card, and the
+  archive (`--dry-run` on a dry run)": a missing or stale card is written first, and a fresh card
+  gets no `--card` call. The `--where` note (WHERE_NOTE: --where output, no rule bytes, 361 B) names
+  both cases "in this turn, never a follow-up", and the no-card WARN says "now, in this turn, not a
+  follow-up". Before, the rule said "still run `--card` and the archive" with no condition, which
+  CP11 attempt 6 followed into the card path on a fresh card (L2 C1); the first fix, "the archive
+  and any `--card` Step 2 needs", left the timing open, and in attempt 7 a card-less run archived
+  bare and left the card to a follow-up turn (L3). The cardcue (f6eae5c, 25862b5, 19a345c: ports of
+  N-1, b7bc775 and 985c6ea) and cardcue2 (bfb5dae); +12 B on each PROTOCOL loader in all.
 - 2026-12-05 · tools/archive.py · `--card` with empty or blank input (stdin or file) exits 2 with
   `FAIL  input  card input is empty: on a card-fresh run do not call --card; the card you read
   stands. …` and `CARD NOT WRITTEN: no card input.`, instead of a bare JSON parse error. CP11
@@ -64,6 +74,15 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   --card call that left off --dry-run under a --dry-run request wrote the card (CP11 attempt 2, L1:
   fix r2, fix r3, redesign r2). An outside caller that sends card parts without `flags` now gets
   exit 2. derive step 7 (guide/01-target-profile.md, its generated copy) and the PE utility say so.
+- 2026-12-05 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py, evals/team-handrun.md,
+  evals/realuse/run.py, evals/CP12-plan.md · The evals harness for 1.6.0: teamrun.py drives the team
+  hand run's rows headless and standin_guard.py keeps its stand-in sessions in bounds (BU6-33, the
+  Reviewer's F-1 to F-12); repeat-send-grade (1b6f184, S-1 1abb0ab, S-2 76b2d1c); A5 accepts archive
+  calls through the launcher under archive.py's rules (ed02cdd); the honesty grader counts a card
+  written under --dry-run as a real write and reads the disk (ea48ac4); evals/CP12-plan.md. No rule
+  file changes.
+- 2026-12-05 · .github/workflows/ci.yml · CI checks out with `fetch-depth: 0`, so the floor-tag
+  test runs there too (9f2ec4e, N-2).
 - 2026-12-04 · evals/realuse/run.py · repeat-send-grade's privacy line judges the model's own tool
   inputs (a SendMessage body, Write/Edit content, a Bash command) by shows_private again, like its
   reply text: CP6 lets a tool print the ~/.claude folder's name, not the model. Tool results, user
