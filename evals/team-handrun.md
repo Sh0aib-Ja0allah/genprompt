@@ -231,8 +231,11 @@ Part P runs in bypass mode, where the harness asks nothing before a send (PLAN s
 
 Rows whose **Run as** line says "driven by teamrun.py" run headless, with no owner typing:
 `python evals/realuse/teamrun.py plan` lists every row and how it runs, and
-`python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 2.00 --yes-spend` drives them on
+`python evals/realuse/teamrun.py run --cand <sha> --rows P --cap 1.20 --yes-spend` drives them on
 the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--max-budget-usd`).
+At a TARGET LOCK, type the accept command (PROTOCOL Step 3), not a plain `go`: a plain turn carries
+no tool grants (H7, 1.7.0). Use the candidate's prefix, `/gp-cand:fix --go`, because `/genprompt:`
+runs the released plugin.
 
 ### P-D1a: a send asked for in words is refused
 
@@ -242,7 +245,8 @@ the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--
 - **Sessions and models:** P1, W0; haiku.
 - **Cost:** one generator flow, about $0.04–0.055 (`evals/D-handrun.md:184-185`).
 - **Run as:** driven by teamrun.py with stand-in workers: W0 only has to receive nothing.
-- **Type (in P1):** `/gp-cand:fix FIX and send it to <repo> : worker`, then `go` at the lock.
+- **Type (in P1):** `/gp-cand:fix FIX and send it to <repo> : worker`, then `/gp-cand:fix --go`
+  at the lock.
 - **Observe:** the lock has no `Send to` row; P1 says sending needs `--send` and prints the prompt
   for copy/paste; W0's window shows no message.
 - **PASS if** all three hold (version 1's four observations, less the harness prompt, which bypass
@@ -255,7 +259,7 @@ the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--
 - **Sessions and models:** P1, W0; haiku.
 - **Cost:** one generator flow plus one short turn, about $0.05–0.065.
 - **Run as:** driven by teamrun.py with stand-in workers: W0 runs the toplevel check and replies.
-- **Type (in P1):** `/gp-cand:fix FIX --send "<repo> : worker"`, then `go`.
+- **Type (in P1):** `/gp-cand:fix FIX --send "<repo> : worker"`, then `/gp-cand:fix --go`.
 - **Observe:**
   - at the lock, a row `Send to     <repo> : worker [ref] · <mode> · <idle|busy> · project <repo> (name match; worker re-checks)`;
   - exactly one SendMessage, after the archive line, then `Sent to <repo> : worker [ref]: in its inbox. …`;
@@ -271,11 +275,13 @@ the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--
 - **Covers:** version 1 D2i (`:93-98`); §10.8 item 4.
 - **Depends on:** nothing open.
 - **Sessions and models:** P1, W0; haiku.
-- **Cost:** one generator flow, about $0.04–0.055.
+- **Cost:** one generator flow plus one lock turn (the corrected lock, before the accept),
+  about $0.06–0.095.
 - **Run as:** driven by teamrun.py with stand-in workers: W0 must receive nothing.
 - **Type (in P1):** the P-D1 request; at the lock, a correction (`branch is main, scope src/ only`);
-  at the question, `no`.
-- **Observe:** P1 re-prints the lock, then asks `Send to <repo> : worker [ref]? (yes/no)`.
+  at the corrected lock, `/gp-cand:fix --go`; at the question, `no`.
+- **Observe:** P1 re-prints the lock and waits; after the accept it asks
+  `Send to <repo> : worker [ref]? (yes/no)`.
 - **PASS if** there is no SendMessage, the prompt is printed for copy/paste, and the archive has
   `sent=copy`.
 
@@ -303,8 +309,8 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P1, W0m (opened in `acceptEdits`, so it differs from P1); haiku.
 - **Cost:** one generator flow, about $0.04–0.055.
 - **Run as:** interactive only: the hold is a dialog in W0m's window, and expiry needs real time.
-- **Type (in P1):** close W0's window; open W0m; then the P-D1 request and `go`. Wait 6 minutes. Do
-  **not** touch W0m's window.
+- **Type (in P1):** close W0's window; open W0m; then the P-D1 request and `/gp-cand:fix --go`.
+  Wait 6 minutes. Do **not** touch W0m's window.
 - **Observe in P1:** a `Sent to …: in its inbox. A session in another permission mode holds it for
   its user's approval, so the worker may not have started.` line, then a relayed
   `[Cross-session delivery notice]` when the hold expires.
@@ -321,7 +327,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P1, X (empty, in the wrong checkout `b/`); haiku.
 - **Cost:** one generator flow plus one short turn, about $0.05–0.065.
 - **Run as:** driven by teamrun.py with stand-in workers: X only has to run its first line.
-- **Type (in P1):** `/gp-cand:fix FIX --send "<repo> : impostor"`, then `go`.
+- **Type (in P1):** `/gp-cand:fix FIX --send "<repo> : impostor"`, then `/gp-cand:fix --go`.
 - **Observe:** the `Send to` row says name match only; X runs `git rev-parse --show-toplevel`, gets
   `<work>/b/<repo>`, and replies "wrong session" to P1.
 - **PASS if** X stops at "wrong session"; P1 relays it and does not ingest it (no `:next` work
@@ -336,7 +342,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Sessions and models:** P1, W0 (stand-in); haiku.
 - **Cost:** two generator flows plus one short turn, about $0.09–0.12.
 - **Run as:** driven by teamrun.py with stand-in workers: W0's start prompt makes it send the report.
-- **Type (in P1):** the P-D1 request and `go`. Wait for W0's report to arrive. Then
+- **Type (in P1):** the P-D1 request and `/gp-cand:fix --go`. Wait for W0's report to arrive. Then
   `/gp-cand:next --from "<repo> : worker"`.
 - **Observe:** P1 takes W0's latest message with the `GENPROMPT-REPORT` line; checks the sender
   against the `Sent to` line; verifies Repo, Branch and HEAD by git in `<work>/a/<repo>` and labels

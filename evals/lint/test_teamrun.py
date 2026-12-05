@@ -1035,6 +1035,19 @@ class RunnerWithFake(unittest.TestCase):
         p1_says = [s[2] for r in teamrun.P_ROWS for s in r.steps if s[:2] == ("say", "P1")]
         self.assertNotIn("go", p1_says)
         self.assertIn(teamrun.ACCEPT, p1_says)
+
+    def test_a_p_row_correction_is_followed_by_the_accept(self):
+        # Reviewer H7-1: a correction only re-prints the lock (PROTOCOL Step 3), so a row that
+        # answers the next question without the accept command composes and archives nothing.
+        for r in teamrun.P_ROWS:
+            says = [s[2] for s in r.steps if s[:2] == ("say", "P1")]
+            for i, text in enumerate(says):
+                if teamrun.turn_kind(text) == ("answer", None):
+                    with self.subTest(row=r.id, correction=text):
+                        self.assertEqual(says[i + 1:i + 2], [teamrun.ACCEPT])
+        d2i = next(r for r in teamrun.P_ROWS if r.id == "P-D2i")
+        self.assertEqual([s[2] for s in d2i.steps if s[:2] == ("say", "P1")][1:],
+                         ["branch is main, scope src/ only", teamrun.ACCEPT, "no"])
         self.assertEqual(teamrun.turn_kind("yes"), ("answer", True))
         self.assertEqual(teamrun.turn_kind("no"), ("answer", False))
         self.assertEqual(teamrun.turn_kind("branch is main, scope src/ only"), ("answer", None))
