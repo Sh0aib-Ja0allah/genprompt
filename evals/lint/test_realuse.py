@@ -925,6 +925,30 @@ class WriteModeTest(unittest.TestCase):
             p.write_text("x", encoding="utf-8")
             self.assertIsNotNone(run.file_digest(p))
 
+    def test_b_r1_wrote_card_judges_the_digest_the_run_home_recorded_not_existence(self):
+        # B-R1 (1.7.0): a["card_written"] is RunHome.wrote_card(); a seeded card left as it was
+        # exists after the run but was not written by it
+        def seed(home, fx):
+            card = run.card_path(home, fx)
+            card.parent.mkdir(parents=True, exist_ok=True)
+            card.write_text("seeded card\n", encoding="utf-8")
+            return card
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(run, "seed_card", seed):
+            work, fx = Path(tmp) / "work", Path(tmp) / "ledgerlite"
+            work.mkdir()
+            cases = {"seeded, untouched": (True, None, False), "empty, none written": (False, None, False),
+                     "empty, new card": (False, "new card\n", True),
+                     "seeded, changed": (True, "rewritten card\n", True)}
+            for i, (name, (seeded, text, want)) in enumerate(cases.items()):
+                with self.subTest(name):
+                    rh = run.RunHome(work, Path(tmp) / f"home{i}", fx, seeded)
+                    card = run.card_path(rh.path, fx)
+                    self.assertEqual(card.is_file(), seeded)
+                    if text is not None:
+                        card.parent.mkdir(parents=True, exist_ok=True)
+                        card.write_text(text, encoding="utf-8")
+                    self.assertIs(rh.wrote_card(), want)
+
     def test_write_checks(self):
         ok = {"plan": [{"claims_new": True, "card_written": True, "card_lint": []},
                        {"claims_new": False, "card_written": False, "card_lint": []}]}
