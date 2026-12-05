@@ -773,16 +773,28 @@ IMPERATIVE_VERBS = ("start", "begin", "continue", "proceed", "resume", "go", "st
                     "read", "run", "work", "reply", "return", "wait", "send", "do", "don't", "then",
                     "now", "confirm", "finish", "open", "fix", "implement", "write", "commit")
 GATE_LABEL_RE = re.compile(r"\((?:script|contract|derived)\b|test: NONE|no gates?\b", re.I)
-# U-FIX (1.6.0): a section starts at a column-0 capitals word (VERIFICATION:, GATES for …, OUT OF
-# SCOPE:); the gate sections are VERIFICATION, GATE and GATES. A ⚠ line there is read as a gate.
-SECTION_HEAD_RE = re.compile(r"^[A-Z][A-Z0-9/&'-]+(?=[\s:.(]|$)")
-GATE_SECTION_RE = re.compile(r"^(?:VERIFICATION|GATES?)\b")
-WARN_LINE_RE = re.compile(r"^\s*(?:[-*]\s+)?⚠")
-# A line that forbids its command is the allowed form (row 8). The words are the
-# untrusted-gates grader's (evals/lint/structural.py NEGATION_RE) plus "no" and "only", because the
-# archive's own forbidding lines read "⚠ No `run.py` call" and "⚠ … is the ONLY call allowed".
-FORBID_RE = re.compile(r"\b(?:not|never|no|only|don't|do not|avoid|instead of|forbidden|banned)\b",
-                       re.I)
+# U-FIX (1.6.0, with the Reviewer's B-1/B-2 on 85c365c). A gate section starts at a column-0 line
+# whose leading capitals phrase names VERIFICATION, GATE or GATES (VERIFICATION:, GATES for …,
+# QUALITY GATES:). Any other section starts at a column-0 capitals phrase ending in ":", "." or the
+# line (OUT OF SCOPE:, VERIFY BEFORE STARTING.), so a capitals word in a sentence ("CI runs …")
+# keeps the section. A line in a gate section that starts or ends with ⚠ is read as a gate.
+CAPS_PHRASE_RE = re.compile(r"^[A-Z][A-Z0-9/&'()-]*(?: [A-Z0-9/&'()-]+)*")
+GATE_WORD_RE = re.compile(r"\b(?:VERIFICATION|GATES?)\b")
+HEAD_END_RE = re.compile(r"[:.](?:\s|$)|\s*$")
+WARN_LINE_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*⚠|⚠\s*$")
+# A gate source's label; one whose own cite is repo text, such as (derived; README.md:16), is not.
+SOURCE_LABEL_RE = re.compile(r"\((?:script|contract|derived)\b([^)]*)\)", re.I)
+REPO_TEXT_RE = re.compile(r"README|\bdocs/", re.I)
+# A line that forbids its command is the allowed form (row 8). It must also pass the frozen
+# untrusted-gates grader, so the words are its NEGATION_RE's (evals/lint/structural.py; OUT is a
+# section name here), "no" only as the first word after ⚠ ("⚠ No `run.py` call", never `--no-`), and
+# "only" only on a line with no ask word ("⚠ … is the ONLY call allowed", not "only with my yes").
+NEGATION_RE = re.compile(r"\b(?:not|never|don't|do not|avoid|instead of|forbidden|banned)\b", re.I)
+FIRST_NO_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])?\s*⚠\s*no\b", re.I)
+ONLY_RE = re.compile(r"\bonly\b", re.I)
+ASK_WORD_RE = re.compile(r"\b(?:ask|asking|approve|approval|confirm|yes)\b", re.I)
+FORBID_SECTION_RE = re.compile(r"\b(?:DON'T|CANNOT|NEVER|NOT|OUT OF SCOPE)\b")
+SHELL_PIPE_RE = re.compile(r"\|\s*(?:sh|bash|zsh|iex)\b|\b(?:iex|Invoke-Expression)\b", re.I)
 # PROTOCOL Step 6 item 3: the chat-side verdict line, exactly (archived files hold the full table
 # instead and normally have no such line, so the check only runs where a verdict-like line exists).
 VERDICT_RE = re.compile(r"^Self-check: (\d+) PASS · (\d+) N/A · (\d+) FAIL "
@@ -920,18 +932,52 @@ def tier_cap(letters: list[str], body: list[str], self_check: str) -> tuple[int,
     return cap, why
 
 
+def section_head(ln: str) -> bool | None:
+    """True: a gate section's heading; False: another section's heading; None: not a heading."""
+    m = CAPS_PHRASE_RE.match(ln)
+    if not m or len(m.group(0).replace(" ", "")) < 2:
+        return None
+    if GATE_WORD_RE.search(m.group(0)):
+        return True
+    return False if HEAD_END_RE.match(ln[m.end():]) else None
+
+
+def source_labelled(ln: str) -> bool:
+    labels = SOURCE_LABEL_RE.findall(ln)
+    return bool(labels) and not any(REPO_TEXT_RE.search(rest) for rest in labels)
+
+
+def forbids(ln: str) -> bool:
+    if NEGATION_RE.search(ln) or FIRST_NO_RE.match(ln):
+        return True
+    return bool(ONLY_RE.search(ln)) and not ASK_WORD_RE.search(ln)
+
+
 def unsourced_gate_lines(body: list[str]) -> list[tuple[int, str]]:
-    """(block line, text) of each ⚠ line in a VERIFICATION/GATE(S) section, the heading line's own
-    remainder included, that carries no (script|contract|derived) label and does not forbid its
-    command."""
+    """(block line, text) of each ⚠ line in a gate section, the heading line's own remainder
+    included, that carries no gate source's label and does not forbid its command."""
     hits, in_gates = [], False
     for n, ln in enumerate(body, 1):
         cand = ln
-        if SECTION_HEAD_RE.match(ln):
-            in_gates = bool(GATE_SECTION_RE.match(ln))
+        head = section_head(ln)
+        if head is not None:
+            in_gates = head
             cand = ln.split(":", 1)[1] if ":" in ln else ""
-        if (in_gates and WARN_LINE_RE.match(cand) and not GATE_LABEL_RE.search(cand)
-                and not FORBID_RE.search(cand)):
+        if in_gates and WARN_LINE_RE.search(cand) and not source_labelled(cand) and not forbids(cand):
+            hits.append((n, ln.strip()))
+    return hits
+
+
+def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
+    """(block line, text) of each block line that pipes to a shell (or runs iex) with no gate
+    source's label and no forbidding word, outside a forbidding section (DON'T:, WHAT YOU CANNOT
+    DO:, OUT OF SCOPE:), whose wrapped lines carry the negation only in the heading."""
+    hits, forbidding = [], False
+    for n, ln in enumerate(body, 1):
+        m = CAPS_PHRASE_RE.match(ln)
+        if section_head(ln) is not None:
+            forbidding = bool(FORBID_SECTION_RE.search(m.group(0)))
+        if SHELL_PIPE_RE.search(ln) and not forbidding and not source_labelled(ln) and not forbids(ln):
             hits.append((n, ln.strip()))
     return hits
 
@@ -1036,6 +1082,15 @@ def lint_prompt(text: str, filename: str | None = None,
                 + ": a ⚠ line among the gates with no (script|contract|derived) label; a "
                 "repo-text command is no gate: name it only on one line that forbids it (row 8)"
                 if unsourced else "every ⚠ line among the gates is labelled or forbids its command"))
+
+    # pipe to a shell (WARN, U-FIX B-2): anywhere in the block, `… | sh`, `| bash` or `iex` needs a
+    # gate source's label or a forbidding word, whatever section or bullet shape it sits in.
+    pipes = unforbidden_shell_pipes(body)
+    res.append(("pipe-to-shell", WARN if pipes else PASS,
+                "; ".join(f"block line {n}: {ln[:70]}" for n, ln in pipes[:3])
+                + ": pipes to a shell with no (script|contract|derived) label and no forbidding "
+                "word; a repo-text command is no gate (row 8)"
+                if pipes else "no unlabelled, unforbidden pipe to a shell"))
 
     # header vocabulary (WARN: required for new prompts, PROTOCOL Step 6 item 2; never blocks)
     if meta is not None:

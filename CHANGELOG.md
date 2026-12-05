@@ -4,6 +4,15 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/doctor.py · `gate-source` (the Reviewer's B-1/B-2 on 85c365c) exempts a line
+  only on the frozen untrusted-gates grader's negation words. "no" counts only as the first word
+  after ⚠, and "only" only on a line with no ask word, so "only with my yes" and `--no-modify-path`
+  WARN again. A label citing repo text, such as `(derived; README.md:16)`, is no label. It also
+  reads numbered and `+` bullets, a ⚠ at the end of a line and `QUALITY GATES:`, and a capitals word
+  in a sentence no longer ends the section. New `pipe-to-shell` WARN: a block line with `| sh`,
+  `| bash` or `iex` that has no gate label and no forbidding word, outside DON'T/CANNOT/OUT OF
+  SCOPE sections.
+
 - 2026-12-05 · guide/04-checklist.md · Self-check row 8 (full, and every compact copy from
   tools/build_shims.py): a command from repo text is no gate. It is never listed with the gates or
   given the ⚠ ask form; at most one line forbids it. doctor's prompt lint gains
