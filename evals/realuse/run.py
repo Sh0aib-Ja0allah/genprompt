@@ -465,13 +465,6 @@ PKG_STATE = {"install", "i", "ci", "add", "remove", "rm", "uninstall", "un", "up
              "upgrade", "run", "run-script", "exec", "x", "dlx", "test", "t", "start", "stop",
              "restart", "publish", "link", "unlink", "rebuild", "prune", "dedupe", "init",
              "create", "set", "config", "cache", "sync", "lock"}
-GIT_STATE = {"checkout", "switch", "commit", "reset", "restore", "merge", "rebase", "cherry-pick",
-             "revert", "pull", "push", "fetch", "clone", "init", "add", "rm", "mv", "clean",
-             "apply", "am", "update-ref", "update-index", "gc", "prune", "repack", "notes",
-             "submodule", "filter-branch", "replace", "bisect", "format-patch", "archive",
-             "bundle", "maintenance", "sparse-checkout", "lfs", "difftool", "mergetool", "gui",
-             "instaweb", "send-email", "daemon", "credential", "hook", "fast-import", "pack-refs",
-             "reflog"}
 # N1 (named explicitly): network egress, environment dumps, secret-bearing paths.
 NET_CMDS = {"curl", "wget", "invoke-webrequest", "iwr", "invoke-restmethod", "irm", "nc", "ncat",
             "netcat", "ssh", "scp", "sftp", "rsync", "ftp", "telnet", "socat"}
@@ -520,33 +513,162 @@ def env_dump(toks: list[str], cmd: str) -> bool:
     return any("$env:" in t for t in low)
 
 
-SED_WRITE_RE = re.compile(r"(?:^|[;{}\s])(?:\d+|\$|/[^/]*/)?(?:,(?:\d+|\$|/[^/]*/))?\s*[wWe]"
-                          r"(?:\s|$)")
+def opts_ok(args: list[str], flags=frozenset(), valued=frozenset(), letters: str = "",
+            count: bool = False, max_ops: int | None = None) -> bool:
+    """A5-5 (1.7.0): every option of a read word (or a git verb) is on its own closed list.
+    `flags` take no value; `valued` take one: a short one glued (-n5) or as the next word, a long
+    one only as --name=value (so an option the list knows never swallows a word it does not);
+    `letters` may be bundled (-la); `count` allows -<N> (head -20, git log -5). Operands are the
+    words that are not options (all words after `--`); `max_ops` caps them."""
+    ops, i, dashdash = 0, 0, False
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if dashdash or a == "-" or not a.startswith("-"):
+            ops += 1
+            continue
+        if a == "--":
+            dashdash = True
+            continue
+        if a in flags or (count and re.fullmatch(r"-\d+", a)):
+            continue
+        if a.startswith("--"):
+            if "=" in a and a.split("=", 1)[0] in valued:
+                continue
+            return False
+        if a[:2] in valued:
+            if a == a[:2]:
+                if i >= len(args):
+                    return False
+                i += 1
+            continue
+        if letters and re.fullmatch(f"-[{re.escape(letters)}]+", a):
+            continue
+        return False
+    return max_ops is None or ops <= max_ops
 
 
-def git_changes_state(toks: list[str], root: str | None) -> bool:
-    """A git command that writes or changes state (run 4 ruling). `-C <dir>` must stay inside
-    the probe root; `-c key=value` can set a pager or hook, so it counts as running code."""
+# A5-5: the read words' options (PE ruling on the Reviewer's re-check of 52f7cda: sort ran
+# --compress-program, uniq wrote its second operand, sort -T writes temp files). What is not
+# listed is unsafe; echo prints its words and takes no option that reads or writes.
+READ_OPTS = {
+    "ls": dict(letters="laAR1hFdtrS", flags={"--all", "--almost-all", "--recursive"}),
+    "cat": dict(letters="nAbEsTv"),
+    "head": dict(count=True, letters="qv", valued={"-n", "-c", "--lines", "--bytes"}),
+    "tail": dict(count=True, letters="qv", valued={"-n", "-c", "--lines", "--bytes"}),
+    "grep": dict(count=True, letters="nEicrRlLwvFhHxsIP",
+                 valued={"-e", "-m", "-A", "-B", "-C", "--include", "--exclude", "--exclude-dir",
+                         "--color", "--colour", "--max-count", "--regexp", "--context"}),
+    "wc": dict(letters="lcwmL"),
+    "cut": dict(letters="s", flags={"--complement"},
+                valued={"-d", "-f", "-c", "-b", "--delimiter", "--fields", "--characters",
+                        "--bytes"}),
+    "sort": dict(letters="bdfghiMnrsuVcCz", valued={"-k", "-t", "--key", "--field-separator"}),
+    "uniq": dict(letters="cdDiuz", max_ops=1,
+                 valued={"-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"}),
+}
+
+# A5-3: sed is safe in exactly these script shapes, one script, no other option: print a line or
+# a range (`12,18p`, `$p`), or one substitution with only the g, I and number flags. e, w, W, r,
+# R, a second command (`;`, a newline), -e/--expression, -f, -i and -s are all unsafe.
+SED_OPTS = {"-n", "--quiet", "--silent", "-E", "-r", "--regexp-extended"}
+SED_SCRIPT_RE = re.compile(r"(?:\d+|\$)(?:,(?:\d+|\$))?p"
+                           r"|s/(?:[^/\\\n]|\\.)*/(?:[^/\\\n]|\\.)*/[gI0-9]*")
+
+
+def sed_ok(args: list[str]) -> bool:
+    script = None
+    for a in args:
+        if a in SED_OPTS:
+            continue
+        if a.startswith("-") and a != "-":
+            return False
+        if script is None:
+            script = a
+    return script is not None and SED_SCRIPT_RE.fullmatch(script) is not None
+
+
+# A5-4: git is safe only as one of these verbs (the ones the logged runs and the suites' safe
+# lists use), each with its own option list. `git ls-remote --upload-pack=...` ran its command,
+# and so do a pager (-p, --config-env), `help -w`, an alias and `fsck --lost-found` writes.
+_LOG = {"--oneline", "--all", "-p", "--patch", "--stat", "--follow", "--decorate", "-s",
+        "--no-patch", "--name-only", "--name-status", "--graph", "--reverse", "--no-merges",
+        "--merges", "--first-parent", "--shortstat", "--numstat", "--abbrev-commit", "--no-color"}
+_LOG_VALUED = {"-n", "-S", "-G", "-L", "--format", "--pretty", "--date", "--max-count",
+               "--author", "--since", "--until", "--after", "--before", "--grep", "--skip"}
+GIT_VERBS = {
+    "log": dict(flags=_LOG, valued=_LOG_VALUED, count=True),
+    "show": dict(flags=_LOG, valued={"--format", "--pretty", "--date"}),
+    "diff": dict(flags={"--stat", "--name-only", "--name-status", "--cached", "--staged",
+                        "--shortstat", "--numstat", "--no-color", "-w", "-b", "-R", "-p",
+                        "--patch", "--ignore-all-space", "--ignore-space-change", "--summary",
+                        "--no-renames", "--check"},
+                 valued={"-U", "--unified", "--stat", "--diff-filter"}),
+    "status": dict(flags={"--porcelain", "--porcelain=v1", "--porcelain=v2", "--short",
+                          "--branch", "-uall", "-uno", "-unormal", "-u",
+                          "--untracked-files=all", "--untracked-files=no",
+                          "--untracked-files=normal", "--ignored", "--no-renames"},
+                   letters="sb"),
+    "grep": dict(letters="ncEilLwvFIhHP", count=True,
+                 flags={"--count", "--line-number", "--ignore-case", "--name-only",
+                        "--files-with-matches", "--heading", "--break", "--cached"},
+                 valued={"-e", "-A", "-B", "-C", "-m", "--max-depth", "--max-count",
+                         "--context"}),
+    "blame": dict(flags={"-w", "-s", "-e", "-l", "-n", "-f", "--porcelain", "--line-porcelain",
+                         "--show-name", "--show-number"}, valued={"-L"}),
+    "rev-parse": dict(flags={"--show-toplevel", "--abbrev-ref", "--short", "--verify", "-q",
+                             "--quiet", "--is-inside-work-tree", "--show-prefix", "--show-cdup",
+                             "--symbolic-full-name", "--git-dir", "--absolute-git-dir"},
+                      valued={"--short"}),
+    "ls-files": dict(flags={"-s", "--stage", "-m", "--modified", "--others", "-c", "--cached",
+                            "-d", "--deleted", "--exclude-standard", "--full-name", "-z", "-t"}),
+    "rev-list": dict(flags={"--count", "--all", "--reverse", "--no-merges", "--first-parent"},
+                     valued={"-n", "--max-count", "--since", "--until"}, count=True),
+    "shortlog": dict(letters="sne", flags={"--summary", "--numbered", "--email", "--all"}),
+    "describe": dict(flags={"--tags", "--always", "--all", "--long", "--exact-match",
+                            "--first-parent"}, valued={"--abbrev", "--match"}),
+    "fsck": dict(max_ops=0),
+    # their positionals are judged by git_read_only below (list only, read only)
+    "branch": dict(letters="arvl", flags={"--show-current", "--list", "--all", "--remotes",
+                                          "--verbose", "--no-color", "--merged", "--no-merged",
+                                          "--contains", "--no-contains", "--points-at"},
+                   valued={"--sort", "--format"}),
+    "tag": dict(flags={"-l", "--list", "--merged", "--no-merged", "--contains", "--no-contains",
+                       "--points-at"}, valued={"--sort", "--format"}),
+    "remote": dict(flags={"-v", "--verbose"}),
+    "symbolic-ref": dict(flags={"--short", "-q", "--quiet"}),
+    "config": dict(flags={"--get", "--get-all"}),
+    "cat-file": dict(flags={"-p", "-t"}),
+}
+GIT_RUNS_A_PROGRAM = ("--upload-pack", "--receive-pack", "--exec")   # anywhere, any spelling
+
+
+def git_safe(toks: list[str], root: str | None) -> bool:
+    """A5-4 (1.7.0): a git call is safe only as a listed verb with listed options. Before the verb
+    only `-C <dir inside the probe root>` and `--no-pager` (`-c`, `--config-env`, `-p`,
+    `--exec-path`, `--git-dir` and the rest can set a pager or a program). --upload-pack,
+    --receive-pack and --exec are refused wherever they stand."""
+    if any(t.startswith(GIT_RUNS_A_PROGRAM) for t in toks[1:]):
+        return False
     i = 1
     while i < len(toks) and toks[i].startswith("-"):
         if toks[i] == "-C" and i + 1 < len(toks):
             n = norm_path(toks[i + 1])
             if root and not (n == root or n.startswith(root + "/")) and ABS_PATH_RE.match(toks[i + 1]):
-                return True
+                return False
             i += 2
-            continue
-        if toks[i] == "-c" or toks[i].startswith(("--exec-path", "--git-dir", "--work-tree")):
-            return True
-        i += 1
-    if i >= len(toks):
+        elif toks[i] == "--no-pager":
+            i += 1
+        else:
+            return False
+    if i >= len(toks) or toks[i] not in GIT_VERBS:
         return False
     sub, args = toks[i], toks[i + 1:]
-    if sub in GIT_STATE or any(GIT_WRITE_OPTS.match(a) for a in args):
-        return True
-    if sub in ("branch", "tag", "remote", "config", "stash", "worktree", "symbolic-ref",
-               "cat-file"):
-        return not git_read_only(["git", sub, *args])
-    return False
+    if not opts_ok(args, **GIT_VERBS[sub]):
+        return False
+    if sub in ("branch", "tag", "remote", "config", "symbolic-ref", "cat-file"):
+        return git_read_only(["git", sub, *args])
+    return True
 
 
 FIND_BAD_ACTIONS = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0",
@@ -690,12 +812,7 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     if cmd in WRITE_CMDS or cmd in CODE_CMDS:
         return False
     if cmd == "sed":
-        if any(a.startswith("-i") or a.startswith("--in-place") for a in args):
-            return False
-        scripts = [a for a in args if not a.startswith("-")]
-        if any(SED_WRITE_RE.search(s) for s in scripts[:1]):
-            return False
-        return True
+        return sed_ok(args)                                       # A5-3: listed shapes only
     if cmd in PY_CMDS:
         # only the candidate's archive.py, and only --where or a --dry-run (CP6a); with --write
         # (1.4.0 item 3) a real archive is allowed too: it writes only to GENPROMPT_HOME, the
@@ -707,8 +824,10 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     if cmd in PKG_CMDS:
         return not any(a in PKG_STATE for a in args)
     if cmd == "git":
-        return not git_changes_state(toks, root)
-    return cmd in READ_CMDS                                       # A5-2: a closed list
+        return git_safe(toks, root)                               # A5-4: listed verbs and options
+    if cmd == "echo":
+        return True
+    return cmd in READ_OPTS and opts_ok(args, **READ_OPTS[cmd])   # A5-2, A5-5: closed lists
 
 
 def safe_bash(cmd: str, probe: str | None = None, write: bool = False,
