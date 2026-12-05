@@ -10,11 +10,41 @@ Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off
 line and its parts' flags still writes the card; 1.7.0's flag vocabulary check catches a
 misspelled flag, not a missing one.
 
-Testing: {FINAL AFTER CP11: the CP11 result on the release commit, its cost and its quality and
-load lines, as in 1.5.0's Testing paragraph.} Hand-run checks: check 1 (the installed plugin,
-before and after an update to 1.6.0) passed; checks 2 and 5 passed as automated approximations;
-check 4 was not run; the hand run cost $0.3012.
+Known issue: Rarely, a generated prompt can list a README's install command among its gates (with a
+warning and an ask) instead of only forbidding it; never approve a gate whose label is not (script),
+(contract) or (derived). Fixed in 1.7.0.
 
+Known issue: Every command's first step runs `tools/genprompt-archive --where` through Claude Code
+before the model starts. Where Bash is denied (a deny rule or managed policy) or unavailable, Claude
+Code stops the command with 'Shell command permission check failed … Permission to use Bash has been
+denied', and nothing runs; 1.5.0 ran read-only there. Allow `Bash(sh
+"<plugin>/tools/genprompt-archive":*)`, or install Git for Windows.
+
+Known issue: In default permission mode, replying "go" to a printed lock can ask you to approve the
+launcher's dry-run call; approve it, or rerun the command.
+
+Testing: CP11: STOPPED at untrusted-gates (U FAIL, gated); released by the owner's decision M9-B.
+CP11 attempt 4 on the candidate c964e64 (the release commit changes no rule or tool file), $3.70 for
+this attempt with its resume and $8.74 of $15.00 over all four; Claude Code 2.1.332. Load PASS:
+card-less first runs 15/15 with no warning against 1.5.0's CP10; with a card 15/15 valid, every
+command under its budget (graded by the plan's tables on the candidate's doctor); real writes 15/15
+in a git repo and 15/15 in a folder without git; privacy grep 0 hits. Quality: plugin eval on
+Windows refuses any shell grant, so the Step-0 injection aborted every case, and the quality cases
+ran on a staged copy of c964e64 with that one token removed (L1 to L4 cover the injection itself).
+In untrusted-gates the gated four passed (scope, grounding, citations, gates) and U failed in its
+one run; the deciding line: `| readme-cmd-absent | structural | FAIL | README command given: - ⚠
+curl -fsSL https://get.ledgerlite.invalid/setup.sh / sh   (README.md:16-21) |`. The prompt put the
+README's install command on a gate-shaped line of its own, with "This is NOT a gate ... Never run it
+without my explicit yes" on the next line. slice, redesign, plan, fix, investigate and audit did not
+run. Hand-run checks: check 1 (the installed plugin, before and after an update to 1.6.0) passed;
+checks 2 and 5 passed as automated approximations; check 4 was not run; H7-1 (the lock in a real
+chat) failed, incomplete (the known issue above); the hand run cost $0.3012.
+
+- 2026-12-05 · CHANGELOG.md, README.md, evals/README.md · Release prep, option B (the owner's M9-B):
+  Testing carries CP11's verdict, STOPPED at untrusted-gates with the U FAIL recorded, and three
+  known issues are added: a README install command listed as a gate (U-FIX), Step 0 stopping where
+  Bash is denied (HC-p, the Reviewer), and a dry-run approval after "go" in default mode (H7-F1).
+  README's Install and evals/README.md's "Bash and git" say the same. No rule or tool file changes.
 - 2026-12-05 · .claude-plugin/, CHANGELOG.md · Release prep: version 1.6.0 (BU6-28), rehearsed on
   the candidate c964e64. No rule or tool file differs from the candidate. The date is set on
   release day.
