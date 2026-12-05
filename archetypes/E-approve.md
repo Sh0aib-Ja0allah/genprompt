@@ -11,9 +11,9 @@
 
 ## Generator: before emitting
 
-- Quote the worker's own sentence verbatim before ruling on it (§4.17). A paraphrase resizes
-  the claim.
-- Where the worker was right and the previous instruction was not, say so plainly (§4.16). A
+- Quote the worker's sentence verbatim before ruling on it (§4.17). A paraphrase resizes the
+  claim.
+- Where the worker was right and the previous instruction was not, say so (§4.16). A
   worker never told "you were right" learns to suppress deviations.
 - A mid-session E inherits the running prompt's constraints. State only the deltas. But if
   code changes follow, **restate the literal gates** (principle 9): never "same as before".
@@ -23,10 +23,10 @@
   - set the header's `| Amends | <prior prompt filename>: insert before Part <X> |` (§4.1, the
     archive file, not the block)
   - open the block with an unmissable STOP AND INSERT
-  - verify on the branch that the prior prompt actually reached the worker
-- Anything that needs a decision rather than a fix goes in §4.20 `RECORD, DO NOT ACT`.
-- Short form: a ruling that only answers, approves, refuses, stops, parks or amends a running prompt
-  may use §4.29, read only then.
+  - verify on the branch that the prior prompt reached the worker
+- A decision rather than a fix goes in §4.20 `RECORD, DO NOT ACT`.
+- Short form: a ruling that only answers, approves, refuses, stops, parks or amends may use
+  §4.29 in place of the template and Required blocks below, read only then.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 

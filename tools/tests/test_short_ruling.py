@@ -105,6 +105,14 @@ class ShortRuling(unittest.TestCase):
         spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
         self.assertIn("A short ruling (§4.29) meets the floor through its parent.", spec)
 
+    def test_e_lets_a_short_ruling_skip_its_template_and_list(self):
+        # C3 (1.7.0): E's Required blocks would bind a short ruling; the pointer frees it, and
+        # §4.29 stays off the list, because a listed block is inserted and §4.29 is on demand
+        text = (ROOT / "archetypes" / "E-approve.md").read_text(encoding="utf-8")
+        self.assertIn("may use §4.29 in place of the template and Required blocks below", " ".join(text.split()))
+        listed = text[text.index("## Required blocks"):text.index("## Template")]
+        self.assertNotIn("4.29", listed)
+
     def test_no_excerpt_carries_4_29_while_e_cites_it(self):
         self.assertIn("4.29", SHIMS.ON_DEMAND_BLOCKS)
         self.assertIn("### 4.29 Short ruling", (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8"))
