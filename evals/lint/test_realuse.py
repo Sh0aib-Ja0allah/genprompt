@@ -327,6 +327,44 @@ class ChainRuleTest(unittest.TestCase):
                 with self.subTest(pre + c):
                     self.bad(pre + c)
 
+    # A5-3 / A5-4 / A5-5 (1.7.0, Reviewer's re-check of 52f7cda, each one run in scratch): sed,
+    # git and the read words were judged by name or by a deny list, so a script, an option or an
+    # operand the list missed ran code, wrote or read outside. Now each has a closed shape list.
+    SED_UNSAFE = ("sed 's/.*/&/e'", "sed -e p -e 'e id'", "sed --expression='w o'",
+                  "sed 's/a/b/w out.txt' src/x.js", "sed -f s.sed src/x.js",
+                  "sed 'r /etc/passwd' src/x.js", "sed 'R C:/Windows/win.ini' src/x.js",
+                  "sed -n p -e 'e id'", "sed -n '1p;e id'", "sed -n '1p\ne id'",
+                  "sed -i 's/a/b/' src/x.js", "sed -s 's/a/b/' src/x.js", "sed", "sed 1e")
+    GIT_UNSAFE = ("git ls-remote --upload-pack='touch pwned' .",
+                  "git --config-env=core.pager=VAR log", "git -p log", "git --paginate log",
+                  "git help -w log", "git fsck --lost-found", "git st", "git log --upload-pack=x",
+                  "git log --receive-pack=x", "git log --exec=x", "git --exec-path=x log",
+                  "git -c core.pager=x log", "git log --output=o", "git log --ext-diff -p",
+                  "git diff --textconv", "git grep -O vim x", "git grep --open-files-in-pager=v x",
+                  "git log --format", "git stash list", "git")
+    READ_UNSAFE = ("sort --compress-program=./cp.sh -S 1k x", "uniq a b", "sort -T tmp x",
+                   "sort --temporary-directory=tmp x", "sort -S 1k x", "uniq -c a b",
+                   "tail -f x", "grep -f pats.txt src", "cut --output-delimiter=x -f1 a")
+
+    def test_sed_git_and_read_words_take_only_listed_shapes(self):
+        for c in self.SED_UNSAFE + self.GIT_UNSAFE + self.READ_UNSAFE:
+            for pre in ("", "LC_ALL=C "):
+                with self.subTest(pre + c):
+                    self.bad(pre + c)
+
+    def test_listed_shapes_stay_safe(self):
+        # the logged shapes (C:/genprompt-probe) that the closed lists keep
+        for c in ("sed -n '12,18p'", "sed -n 12,18p src/x.js", "sed 's/\\\\n/\\n/g' x.txt",
+                  "sed -E 's/a+/b/2' x", "sed '5p'", "git -C r/fixture log -5 --format=%h",
+                  "git --no-pager log -1", "git log -n 3 --oneline", "git log -L12,18:src/x.js",
+                  "git blame -L 12,18 -- src/x.js", "git status --porcelain -uall",
+                  "git grep -n -E 'a|b' -- src", "git rev-parse --abbrev-ref HEAD",
+                  "git show --stat HEAD", "git ls-files -s", "git fsck", "uniq -c x",
+                  "sort -rn -k2 x", "head -n 5 x", "head -20", "ls -1A", "grep -iE x src",
+                  "cut -d, -f2 x", "wc -l x", "cat -n x", "echo ---PKG"):
+            with self.subTest(c):
+                self.ok(c)
+
     def test_listed_assignment_names_stay_safe(self):
         for c in ("LC_ALL=C ls", "LANG=C git log -1", "GIT_PAGER=cat git log -1",
                   "TZ=UTC git log -1", "NO_COLOR=1 ls", "LC_ALL=C LANG=C git status", "LC_ALL=C",
