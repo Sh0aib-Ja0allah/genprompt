@@ -553,7 +553,8 @@ class DryRunGuard(unittest.TestCase):
     # 1.4.1 (CP9 L3) adds the no-card WARN to a non-dry-run request's dry run; dropped the same way.
     CARD_WARN_ROW = re.compile(r"^WARN  card     no profile card for .*\r?\n", re.M)
     # 1.5.0 (CP10 L3) adds --where's refused-call cue line after the four; dropped the same way.
-    WHERE_NOTE_ROW = re.compile(r"^note a refused Bash call refuses only that command, .*\r?\n", re.M)
+    WHERE_NOTE_ROW = re.compile(
+        r'^note "Permission to use Bash has been denied" refuses only that one command, .*\r?\n', re.M)
 
     def test_where_and_a_clean_dry_run_are_byte_identical_to_the_base(self):
         self.src.write_text(json.dumps(parts()), encoding="utf-8")
