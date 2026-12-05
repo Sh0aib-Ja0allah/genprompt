@@ -10,8 +10,9 @@ work and ends with a stop-report. Paste that report back into the generator, and
 next prompt. With [team mode](#team-mode-experimental) (EXPERIMENTAL), one generator chat runs
 several worker chats and nobody pastes.
 
-Each prompt command is an *archetype*: a prompt template for one kind of work (build, fix, review, …).
-Its first answer is a *TARGET LOCK*: what genprompt found in your repo, for you to confirm.
+Each of the 24 worker-prompt commands is an *archetype*: a prompt template for one kind of work
+(build, fix, review, …). Its first answer is a *TARGET LOCK*: what genprompt found in your repo,
+for you to confirm.
 
 ```text
 /genprompt:<command>  →  TARGET LOCK (confirm with "go")  →  one fenced prompt + self-check
@@ -125,10 +126,11 @@ it into a second Claude Code chat opened on the same repo.
 Opening Claude Code inside the target repo is the smooth path: its read-only git commands are
 pre-approved there. With `--repo` pointing at another folder, Claude Code asks you to approve each
 `cd <repo> && git …`. That is Claude Code's own safety check for running git in a directory other
-than the one you opened. To stop those prompts, make the repo a working directory once:
-`/add-dir <path>` in the session, `claude --add-dir <path>` when you start, or the settings key
-`permissions.additionalDirectories`. A headless `claude -p` run passes `--add-dir` itself. (Per
-Claude Code's `--help` and the binary; not yet run in a paid session.)
+than the one you opened. Make the repo a working directory once: `/add-dir <path>` in the
+session, `claude --add-dir <path>` when you start, or the settings key
+`permissions.additionalDirectories`. These should stop those prompts. In a headless `claude -p`
+run, pass `--add-dir <path>` yourself. (Per Claude Code's `--help` and the binary; not yet run in
+a paid session.)
 
 ## Commands
 
