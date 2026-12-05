@@ -423,7 +423,7 @@ COMMAND_BUDGETS = {
     "kickoff": 34000, "learn": 25500, "next": 35500, "onboard": 36000, "perf": 35500, "plan": 34500,
     "profile": 55500, "prompt-engineer": 42500, "redesign": 37000, "release": 36000,
     "resume": 33000, "review": 43000, "roadmap": 37500, "security": 38500, "slice": 37500,
-    "test": 36500, "upgrade": 37500,
+    "sync": 40000, "test": 36500, "upgrade": 37500,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
@@ -769,7 +769,7 @@ TIER_CAPS = {"Delta": 120, "Focused": 200, "Slice": 260, "Program": 350}
 # Keys are whole letters (lists, never a string: "AA" in a string would split into two "A").
 TIER_OF = {**dict.fromkeys(["E", "J"], "Delta"),
            **dict.fromkeys(["A", "B", "C", "H", "K", "L", "M", "O", "P", "U", "V", "W", "X",
-                            "Y"], "Focused"),
+                            "Y", "Z"], "Focused"),
            "D": "Slice", **dict.fromkeys(["F", "G", "I", "N", "Q", "R", "S", "T"], "Program")}
 SLICE_MULTI_CAP = 320                                 # D with several checkpoints
 MEASURED_LARGE = 1.2                                  # +20% when self-check row 21 names it

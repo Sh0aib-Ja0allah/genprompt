@@ -50,7 +50,7 @@ if [ "$EV" = UserPromptSubmit ]; then
   case "$CMD" in *:*) CMD=${CMD#*:};; *) CMD="";; esac
   # BEGIN GENERATED: tools/build_shims.py (the commands whose Step 0 takes the hook's rows)
   case "$CMD" in
-    redesign|audit|kickoff|slice|approve|plan|greenfield|commit|roadmap|next|resume|fix|onboard|design|test|review|security|perf|upgrade|release|hotfix|cleanup|docs|investigate|feedback|auto|prompt-engineer) WHERE=1;;
+    redesign|audit|kickoff|slice|approve|plan|greenfield|commit|roadmap|next|resume|fix|onboard|design|test|review|security|perf|upgrade|release|hotfix|cleanup|docs|investigate|feedback|sync|auto|prompt-engineer) WHERE=1;;
   esac
   # END GENERATED
 fi
