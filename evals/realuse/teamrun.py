@@ -102,6 +102,8 @@ SESSION_FLOOR = 0.03
 # Q-7a (1.7.0): an owner turn costs $0.0609 (CP11-plan: run 1's measured P1 turns 1 to 9, $0.5483);
 # a stand-in turn weighs a tenth of one (short replies; the P run's stand-ins cost $0.004-0.006).
 OWNER_TURN_USD = 0.0609
+# Q7a-1 (1.7.0): one run's rate is no margin; an owner cap is checked at the plan's margin rate.
+OWNER_TURN_MARGIN_USD = 0.07
 STAND_IN_TURN_WEIGHT = 0.1
 
 
@@ -114,7 +116,7 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     """Each session's --max-budget-usd, weighted to its work, floored so the hard caps add up to
     at most the total. With `turns` (flow_turns: the turns each session gets), each weighs its
     turns, at least 1, a stand-in's at STAND_IN_TURN_WEIGHT (Q-7, Q-7a, 1.7.0), and an owner cap
-    under its turns x OWNER_TURN_USD raises CapTooSmall; without, an owner session weighs 6 and a
+    under its turns x OWNER_TURN_MARGIN_USD raises CapTooSmall; without, an owner session weighs 6 and a
     stand-in 1. Q-7b: a total under SESSION_FLOOR times the sessions raises CapTooSmall; Q7b-1:
     each session gets the floor first and the rest of the total goes by weight, truncated to 4 dp
     (the largest paying the others' shortfall alone could go negative)."""
@@ -130,8 +132,8 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     caps = {sid: int((SESSION_FLOOR + spare * w) * 10000 + 1e-9) / 10000 for sid, w in weights.items()}
     for sid in (s for s in caps if turns is not None and s in OWNER_SESSIONS):
         n = max(turns.get(sid, 1), 1)
-        if caps[sid] < n * OWNER_TURN_USD:
-            raise CapTooSmall(f"not run: cap too small: {sid} needs ${n * OWNER_TURN_USD:.2f} for {n} "
+        if caps[sid] < n * OWNER_TURN_MARGIN_USD:
+            raise CapTooSmall(f"not run: cap too small: {sid} needs ${n * OWNER_TURN_MARGIN_USD:.2f} for {n} "
                               f"turns (its cap {caps[sid]:g} of {total:g})")
     return caps
 
@@ -1598,12 +1600,24 @@ def flow_line(flow: list[tuple], cap: float) -> str:
             + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {cap:g} total")
 
 
+def owner_room(flow: list[tuple], cap: float) -> list[str]:
+    """Q7a-1: each owner session's cap and what its turns need, at the measured and the margin
+    rate."""
+    caps, turns = flow_caps(flow, cap), flow_turns(flow)
+    return [f"{sid}: cap {c:g}, needs {turns[sid] * OWNER_TURN_USD:.2f}–"
+            f"{turns[sid] * OWNER_TURN_MARGIN_USD:.2f} for {turns[sid]} turns"
+            for sid, c in caps.items() if sid in OWNER_SESSIONS]
+
+
 def cmd_plan(args=None) -> int:
     """Bare: every row of the hand run and how it runs. With --rows (and --until): the rows that
     run would drive, in order, and the session caps."""
     if args is not None and (args.rows or args.until):
         try:
-            print(flow_line(flow_of(args.rows or "T", args.until), args.cap))
+            flow = flow_of(args.rows or "T", args.until)
+            print(flow_line(flow, args.cap))
+            for line in owner_room(flow, args.cap):
+                print(line)
         except CapTooSmall as e:
             print(e)
             return 1

@@ -2040,7 +2040,7 @@ class Plan(unittest.TestCase):
         upto = teamrun.T_FLOW.index(("row", "N3"))
         self.assertEqual(steps, [x for x in teamrun.T_FLOW[:upto] if x[0] != "row"])
         self.assertNotIn(("say", "P", teamrun.H11_WORDS), steps)   # nothing after N3 starts
-        ran, _steps = self.drive("--rows", "T", "--cap", "2.50")   # the whole flow (Q-7a: P 29 turns)
+        ran, _steps = self.drive("--rows", "T", "--cap", "2.60")   # the whole flow (Q-7a: P 29 turns)
         self.assertEqual(ran, [x[1] for x in teamrun.T_FLOW if x[0] == "row"])
 
     def test_until_refuses_what_is_not_a_part_t_flow_row_before_any_spend(self):
@@ -2150,16 +2150,42 @@ class Plan(unittest.TestCase):
                     contextlib.redirect_stdout(out):
                 rc = teamrun.main(argv)
             self.assertEqual(rc, 1, out.getvalue())
-            self.assertIn("not run: cap too small: P needs $1.77 for 29 turns", out.getvalue())
+            self.assertIn("not run: cap too small: P needs $2.03 for 29 turns", out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "2.50"]), 0)
+            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "2.60"]), 0)
         part = out.getvalue().split("--max-budget-usd ", 1)[1].split(" · ")[0]
         caps = {sid: float(c) for sid, c in (x.split() for x in part.split(", "))}
-        self.assertGreaterEqual(caps["P"], 29 * 0.0609)
-        self.assertGreaterEqual(caps["P2"], 2 * 0.0609)
+        self.assertGreaterEqual(caps["P"], 29 * 0.07)
+        self.assertGreaterEqual(caps["P2"], 2 * 0.07)
         self.assertTrue(all(c >= 0.03 for c in caps.values()), caps)
-        self.assertLessEqual(round(sum(caps.values()), 6), 2.50)
+        self.assertLessEqual(round(sum(caps.values()), 6), 2.60)
+
+    def test_q7a1_owner_caps_are_checked_at_the_margin_rate_and_plan_shows_the_room(self):
+        # Q7a-1 (1.7.0): $0.0609 is one run's measured owner turn; the check uses the plan's margin
+        # rate, $0.07. Whole T at 2.40 gives P 1.8729: over 29 x $0.0609, under 29 x $0.07.
+        flow = teamrun.flow_of("T", None)
+        spare = (2.40 - 0.03 * len(teamrun.flow_sessions(flow))) / (29 + 2 + 1.1)
+        self.assertTrue(29 * 0.0609 <= 0.03 + spare * 29 < 29 * 0.07)   # the case the margin is for
+        for argv in (["plan", "--rows", "T", "--cap", "2.40"],
+                     ["run", "--cand", "x", "--rows", "T", "--cap", "2.40", "--yes-spend"]):
+            out = io.StringIO()
+            with self.subTest(argv=argv[0]), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process")), \
+                    mock.patch.object(run, "team_stage", side_effect=AssertionError("nothing staged")), \
+                    mock.patch.object(teamrun, "live_team_sessions", side_effect=AssertionError("no check")), \
+                    contextlib.redirect_stdout(out):
+                rc = teamrun.main(argv)
+            self.assertEqual(rc, 1, out.getvalue())
+            self.assertIn("not run: cap too small: P needs $2.03 for 29 turns (its cap 1.8729 of 2.4)",
+                          out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "2.60"]), 0)
+        caps = teamrun.flow_caps(flow, 2.60)
+        self.assertIn(f"P: cap {caps['P']:g}, needs 1.77–2.03 for 29 turns", out.getvalue())
+        self.assertIn(f"P2: cap {caps['P2']:g}, needs 0.12–0.14 for 2 turns", out.getvalue())
+        self.assertNotIn("WA: cap", out.getvalue())                       # owners only
 
     def test_one_source_for_the_fence(self):
         # BU6-32 landed run.fence_sha256 on release/1.6.0: the judges read fences through it.
