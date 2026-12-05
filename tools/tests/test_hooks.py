@@ -968,7 +968,7 @@ class Hooks(unittest.TestCase):
         # where-command without --send is a new one, so the old record must not ride along
         self.make_repo()
         for prompt in ("/genprompt:fix the --send flag x", "/genprompt:fix y", "/genprompt:fix --go --brief",
-                       "/genprompt:plan y --go"):
+                       "/genprompt:plan y --go", "/genprompt:plan --go"):          # J4-a: same cmd only
             with self.subTest(prompt=prompt):
                 self.typed(self.SEND_REQ)
                 rc, out, err = self.typed(prompt)
@@ -1048,9 +1048,22 @@ class Hooks(unittest.TestCase):
         self.make_repo()
         other = self.transcript(f"Send to {self.SEND_TO} [abc123]? (yes/no)",   # an older turn's
                                 "Fix the warnings and re-archive? (yes/no)")
+        name, other_q = self.SEND_TO, "Fix the warnings and re-archive? (yes/no)"
+        side = lambda t: {"type": "assistant", "isSidechain": True,                  # noqa: E731
+                          "message": {"role": "assistant", "content": [{"type": "text", "text": t}]}}
+        # J5-a (Reviewer P1, P3, P6): the question counts only as the text's last line, whole
+        narration = self.transcript(f"Next I would ask Send to {name} [abc123]? (yes/no) here.\n{other_q}")
+        lock_row = self.transcript(f"Send to {name} [abc123] · bypass · idle · project shop-front "
+                                   f"(name match; worker re-checks)\n{other_q}")
+        negation = self.transcript(f"I will NOT ask Send to {name}? (yes/no)\n\nRe-archive with the new slug? (yes/no)")
+        inline = self.transcript(f"Done. Send to {name} [abc123]? (yes/no) Or fix the warnings first?")
+        sidechain = self.transcript(other_q, after=(side(f"Send to {name} [abc123]? (yes/no)"),))  # J5-c
         for label, path in (("another question", other), ("no transcript", None),
                             ("unreadable transcript", self.tmp / "missing.jsonl"),
-                            ("no assistant text", self.transcript())):
+                            ("no assistant text", self.transcript()), ("P1 narration", narration),
+                            ("P3 lock row", lock_row), ("P6 negation", negation),
+                            ("question mid-line", inline), ("J5-c sidechain question", sidechain),
+                            ("P5 longer name", self.transcript(f"Send to {name}D [abc123]? (yes/no)"))):
             with self.subTest(case=label):
                 rec = self.staged()
                 rc, out, err = self.typed("yes", transcript=path)
@@ -1064,7 +1077,11 @@ class Hooks(unittest.TestCase):
         tail = ({"type": "user", "message": {"role": "user", "content": "yes"}},
                 {"type": "system", "content": "hook ran"})
         for label, path in (("send question", self.asked()), ("mismatch question", self.transcript(mismatch)),
-                            ("entries after it", self.transcript(f"Send to {self.SEND_TO}? (yes/no)", after=tail))):
+                            ("entries after it", self.transcript(f"Send to {self.SEND_TO}? (yes/no)", after=tail)),
+                            ("bold, code and blank lines", self.transcript(
+                                f"Archived.\n\n**`Send to {self.SEND_TO} [abc123]? (yes/no)`**\n\n  ")),
+                            ("a sidechain after it", self.transcript(   # J5-c
+                                f"Send to {self.SEND_TO}? (yes/no)", after=(side(other_q),)))):
             with self.subTest(case=label):
                 rec = self.staged()
                 ctx = self.context(self.typed("yes", transcript=path)[1])

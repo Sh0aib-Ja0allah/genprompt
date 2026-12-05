@@ -193,7 +193,9 @@ def last_assistant_text(path: object) -> str | None:
             e = json.loads(raw)
         except ValueError:
             continue
-        msg = e.get("message") if isinstance(e, dict) and e.get("type") == "assistant" else None
+        if not isinstance(e, dict) or e.get("type") != "assistant" or e.get("isSidechain") is True:
+            continue                                  # J5-c: a subagent's turn is not the session's
+        msg = e.get("message")
         content = msg.get("content") if isinstance(msg, dict) else None
         blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
         texts = [b["text"] for b in blocks or [] if isinstance(b, dict) and b.get("type") == "text"
@@ -347,10 +349,10 @@ class Hook:
         through plain turns and its nonce comes back on each typed where-command. A staged record
         (archive.py stage_send) is used up by the next typed turn: an exact `yes` gets the message
         to send, anything else a not-yes line. A yes counts only when the transcript's last assistant
-        text asks §10.8 item 4's question for this record's name (J-5): a yes to another question,
-        or a transcript that cannot be read, is not yes. After a yes the record waits for
-        post_tool_use. Only H7's exact accept (`/<cmd> --go`) keeps an unstaged record; any other
-        typed where-command without --send drops it (J-4)."""
+        text ends on §10.8 item 4's question for this record's name (J-5, J5-a): a yes to another
+        question, or a transcript that cannot be read, is not yes. After a yes the record waits for
+        post_tool_use. Only H7's exact accept (`/<cmd> --go`, the same cmd that started it) keeps
+        an unstaged record; any other typed where-command without --send drops it (J-4, J4-a)."""
         path = self.home / "tmp" / "send" / f"{self.sid}.json"     # archive.send_dir
         if not path.exists() and "--send" not in prompt:
             return None
@@ -370,12 +372,14 @@ class Hook:
                             "so nothing is sent; the archived prompt stays copy/paste (sent=copy).")
             path.unlink(missing_ok=True)
             rec = None
-        if typed_where_cmd(prompt) is not None:
+        cmd = typed_where_cmd(prompt)
+        if cmd is not None:
             words, run = request_flags(prompt)
             if "--send" in run:
-                rec = {"v": 1, "session_id": self.sid, "nonce": secrets.token_hex(6), "at": time.time()}
+                rec = {"v": 1, "session_id": self.sid, "nonce": secrets.token_hex(6), "at": time.time(),
+                       "cmd": cmd}
                 arc.write_json_atomic(path, rec)
-            elif rec is not None and (words or run != ["--go"]):
+            elif rec is not None and (words or run != ["--go"] or rec.get("cmd") != cmd):   # J4-a
                 path.unlink(missing_ok=True)
                 rec = None
             if rec is not None:
@@ -384,12 +388,17 @@ class Hook:
         return "\n".join(said) or None
 
     def asked_send(self, rec: dict) -> bool:
-        """Whether the turn this prompt answers asked to send to the record's name: `Send to <name>`
-        or the mismatch form `Send the <key> prompt to <name>, whose project is` (§10.8 item 4)."""
+        """Whether the turn this prompt answers ended asking to send to the record's name: its last
+        non-empty line, `*` and backticks stripped, is exactly §10.8 item 4's question or its
+        mismatch form (J5-a: anywhere else, a mention is narration, an echo or a lock row)."""
         name = str(rec.get("send_to") or "")
         said = last_assistant_text(self.data.get("transcript_path"))
-        return bool(name and said) and (f"Send to {name}" in said
-                                        or f" prompt to {name}, whose project is " in said)
+        lines = [ln.strip().strip("*`").strip() for ln in (said or "").splitlines()]
+        last = next((ln for ln in reversed(lines) if ln), "")
+        n = re.escape(name)
+        return bool(name) and any(re.fullmatch(p, last) for p in (
+            rf"Send to {n}(?: \[[^\]\s]+\])?\? \(yes/no\)",
+            rf"Send the \S+ prompt to {n}, whose project is [^?\n]+\? \(yes/no\)"))
 
     def send_text(self, rec: dict) -> str | None:
         """§10.8 item 6's message for a staged record: team.carrier() plus the archived block."""

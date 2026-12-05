@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py · The yes check matched the send question anywhere in the last
+  assistant text, so narration, an echoed block, a lock row or "I will NOT ask Send to X" before
+  another yes/no question still sent on yes (J5-a). Now the text's last non-empty line (`*` and
+  backticks stripped) must be the whole question, `Send to <name>[ [ref]]? (yes/no)` or its
+  mismatch form, for this exact name. Sidechain (subagent) entries are skipped (J5-c), and only a
+  `--go` from the same command that started the record keeps it (J4-a).
 - 2026-12-05 · hooks/gp_hook.py · A yes's send addressed to the session's `uds:` address (the
   `from` of its messages) was left at `sent=copy`, because nothing maps a name to that address
   (J-6 b). PostToolUse now also accepts a `uds:` `to` when the message equals the staged text
