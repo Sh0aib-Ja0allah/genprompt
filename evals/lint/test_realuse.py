@@ -1207,6 +1207,52 @@ class HookRowsTest(unittest.TestCase):
                            for rows in (with_h, without)))
 
 
+class PreloadTurnsTest(unittest.TestCase):
+    """HC-p T8's live probe (run.py preload-turns), wired offline: run_turns drives one
+    stream-json session turn by turn, runs `between` after each result (where the probe makes
+    hooks-off in the sandbox home) and masks hook rows as run_claude does."""
+    FAKE = '''
+import json, os, sys
+for n, line in enumerate(sys.stdin, 1):
+    off = os.path.exists(os.environ["FAKE_OFF"])
+    ctx = "" if off else ("genprompt Step 0 --where rows for THIS prompt (/gp-cand:fix), from the "
+                          "plugin's hook:\\nhome " + os.environ["FAKE_HOME"] + "/.genprompt")
+    out = json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                             "additionalContext": ctx}}) if ctx else ""
+    for row in ({"type": "system", "subtype": "hook_response", "hook_event": "UserPromptSubmit",
+                 "output": out, "stdout": out, "stderr": "", "exit_code": 0},
+                {"type": "result", "num_turns": n, "result": json.loads(line)["message"]["content"],
+                 "total_cost_usd": 0.01 * n}):
+        print(json.dumps(row), flush=True)
+'''
+
+    def test_turns_run_in_order_with_between_after_each_result_and_hook_rows_masked(self):
+        import step0
+        h = HookRowsTest.H
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            fake, off, out = tmp / "fake_claude.py", tmp / "hooks-off", tmp / "t.jsonl"
+            fake.write_text(self.FAKE, encoding="utf-8")
+            seen = []
+
+            def between(i):
+                seen.append((i, out.read_text(encoding="utf-8").count('"type": "result"')))
+                off.write_text("", encoding="utf-8")
+
+            with mock.patch.object(run, "HOME", Path(h)):
+                code = run.run_turns([sys.executable, str(fake)], ["one", "two"], tmp, out,
+                                     {"FAKE_OFF": str(off), "FAKE_HOME": h}, between)
+            text = out.read_text(encoding="utf-8")
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, [(0, 1), (1, 2)])
+        rows = [json.loads(ln) for ln in text.splitlines()]
+        self.assertEqual([r["type"] for r in rows], ["system", "result", "system", "result"])
+        self.assertEqual([r["result"] for r in rows[1::2]], ["one", "two"])
+        self.assertEqual((step0.preload(rows[:2]), step0.preload(rows[2:])), ("hook", "none"))
+        self.assertFalse(run.shows_home(text, run.home_marks(Path(h))))
+        self.assertIn(run.MASK, rows[0]["stdout"])
+
+
 class ClaudeStdinTest(unittest.TestCase):
     """BU-32: on Windows `claude` is an npm .cmd shim, and cmd.exe cuts an argv prompt at its first
     newline and reads `<`, `>` and `%...%` in it, so the probe's prompt goes on stdin."""
