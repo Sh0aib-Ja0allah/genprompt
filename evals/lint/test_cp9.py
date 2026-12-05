@@ -390,7 +390,11 @@ class BudgetTest(unittest.TestCase):
                                                "plan": 31273, "investigate": 37091}
         self.assertEqual({c: v160[c] + run.CARDLESS_EXTRA["v1.6.0"] for c in self.CASES},
                          {"slice": 40596, "fix": 41683, "redesign": 40037, "plan": 37414,
-                          "investigate": 43232})
+                          "investigate": 43232},
+                         msg="v1.6.0's included bytes moved from c964e64's: re-measure "
+                             "CARDLESS_EXTRA['v1.6.0'] as the CP11-style L1 median minus the tag's "
+                             "bytes; the extra tracks guide/blocks/derive.md (5,889 B at c964e64) "
+                             "+ 252, and CP11's medians are not the tag's medians")
 
     def test_card_fresh(self):
         budgets, floors, ref = run.r5_tables(self.DOC)

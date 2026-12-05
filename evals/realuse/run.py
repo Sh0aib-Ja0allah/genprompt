@@ -1147,10 +1147,12 @@ def card_table(rows: list[tuple[str, dict]]) -> str:
 # The card-less WARN base is the floor's command bytes plus CARDLESS_EXTRA, the card-less run's own
 # rule bytes: every L1 median minus its @-included bytes. v1.5.0 = 5,997: CP10 attempt 4 (f125b8f,
 # the v1.5.0 bytes, so floor + extra = CP10's L1 medians, CP11-plan 3.1's line) and CP11 attempts 1
-# and 2. v1.6.0 = 6,141: CP11 attempt 4's L1 medians minus the @-included bytes at c964e64 (static_
-# bytes on a git archive; equal at 83ed8c9, the 1.6.0 release prep), the same in all five cases;
-# re-check at tag v1.6.0 in the re-cut. Q2: keyed to the floor tag it was measured at; a tag with no
-# entry skips the card-less WARN and says so (re-measure it with the floor re-pin: 5,311 at v1.4.0).
+# and 2. v1.6.0 = 6,141: CP11 attempt 4's L1 medians minus the @-included bytes at c964e64
+# (static_bytes on a git archive; equal at 83ed8c9, the 1.6.0 release prep), the same in all five
+# cases; re-check at tag v1.6.0 in the re-cut. The extra tracks guide/blocks/derive.md, the one rule
+# file a card-less run Reads: 5,889 + 252 at c964e64, 5,751 + 246 at f125b8f (the Reviewer's check).
+# Q2: keyed to the floor tag it was measured at; a tag with no entry skips the card-less WARN and
+# says so (re-measure it with the floor re-pin: 5,311 at v1.4.0).
 CARDLESS_EXTRA = {"v1.5.0": 5997, "v1.6.0": 6141}
 R5_WARN = 0.05
 
