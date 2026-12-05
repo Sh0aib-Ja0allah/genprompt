@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · PROTOCOL.md, tools/archive.py · CP11 attempt 7 L3: a card-less run read "still run
+  the archive and any `--card` Step 2 needs" as card later, archived bare and left the card to "a
+  follow-up turn". PROTOCOL names `--card` first again, with its condition: "then still run
+  `--card` if no fresh card, and the archive" (+1 B per loader). WHERE_NOTE (--where output, no
+  rule bytes, 361 B) spells out both cases, in this turn, never a follow-up; the no-card WARN says
+  "now, in this turn, not a follow-up".
 - 2026-12-05 · PROTOCOL.md, tools/archive.py · Both texts keep the "still" that 1.4.1 added
   because runs gave up the card and the archive after a refusal: "then still run the archive
   and any `--card` Step 2 needs" and "still run archive.py bare: the archive and any --card
