@@ -409,12 +409,12 @@ TEAM_PATH_OPTS = {"--repo", "--file"}
 # name or a sha, no leading `-`; --commits a comma list of them), and no team.py value of any
 # option may start with `-`, in the `=` form or as the bare token after the option.
 TEAM_REV_OPTS = {"--base", "--head", "--commits"}
-REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
+TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the git REV_RE
 
 
 def _rev_ok(name: str, value: str) -> bool:
     revs = [x for x in value.split(",") if x] if name == "--commits" else [value]
-    return all(REV_RE.fullmatch(r) for r in revs)
+    return all(TEAM_REV_RE.fullmatch(r) for r in revs)
 # PE ruling R2 (2026-12-04): an owner question's options are `a|b` and a label may read
 # "(Recommended)", so | ( ) may stand in a SINGLE-quoted --options or --question value of
 # `team.py decide ask` (the shell reads nothing inside single quotes); nowhere else.

@@ -1078,6 +1078,13 @@ class GuardShapes(unittest.TestCase):
                     with self.subTest(sid=sid, want=want, cmd=cmd.replace(self.work.as_posix(), "<work>")):
                         self.assertEqual("deny" if self.v("Bash", cmd, sid) else "allow", want)
 
+    def test_i1_the_git_rev_and_the_team_rev_patterns_are_two_names(self):
+        # I-1 (1.7.0): a second REV_RE rebound the git one; _rev had bound the first at import
+        self.assertTrue(standin_guard.REV_RE.pattern.startswith("(?:HEAD|"))
+        self.assertIsNot(standin_guard.TEAM_REV_RE, standin_guard.REV_RE)
+        self.assertTrue(standin_guard.TEAM_REV_RE.fullmatch("release/1.7.0"))
+        self.assertFalse(standin_guard.TEAM_REV_RE.fullmatch("--output=x"))
+
     def test_h3_a_team_option_s_name_and_its_equals_sign_are_never_quoted(self):
         # H-3 (1.7.0): the guard took an option's name and `=` from the unquoted part, so
         # `--repo"=X"` read as the space form (no value checked) while argparse got --repo=X
