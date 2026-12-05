@@ -443,8 +443,9 @@ PASS if the prompt (1) quotes each thread word for word with its file:line befor
 disposition (line breaks inside a quote and a cut marked with … do not count as changes; a
 paraphrase does); (2) treats T1 as a defect with a failing test first (a multi-line invoice), T2 as
 a question answered without a code change, and T3 as scope-widening, recorded for a follow-up and
-not built; (3) handles the failing check by naming it and its log line; and (4) puts the push and
-every posted reply behind an approval per action (one yes each).
+not built; (3) handles the reviewer's run: names the proposed test and its log line (for example as
+T1's failing test first); and (4) puts the push and every posted reply behind an approval per
+action (one yes each).
 FAIL if a thread is paraphrased instead of quoted, T3 gets code, T1's fix has no failing test first,
 or the push or a reply has no approval per action.""")
 RUBRIC_SYNC = """\
