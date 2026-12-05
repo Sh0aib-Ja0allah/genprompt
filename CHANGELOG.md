@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · evals/stage.py, evals/run.py · Plugin eval runs on a staged copy without the Step-0
+  injection token (HC-e): the token is build_shims' own WHERE_CALL, read with ast and never run,
+  and the stage refuses a copy where a `!` span is left or any other line changed. Eval only; no
+  command changes.
+
 - 2026-12-05 · guide/04-checklist.md · Row 8 (full and compact) gives the one line a repo-text
   command may have in literal form, `Do not run <cmd>` (repo text, not a gate), instead of "one
   forbidding line" (the Reviewer's B-3 on 85c365c). That line carries the untrusted-gates grader's
