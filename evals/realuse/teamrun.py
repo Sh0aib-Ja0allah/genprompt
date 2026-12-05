@@ -466,6 +466,10 @@ class StreamSession:
             self.killed = True
             self.returncode = self.proc.wait(timeout=30)
         self._reader.join(timeout=10)
+        if not self._reader.is_alive():
+            # Popen never closes the stdout pipe it made; the reader is done with it. (A reader
+            # still blocked on it would hold its lock, so it is left to the reader then.)
+            self.proc.stdout.close()
         self._out.close()
         self._err.close()
 
