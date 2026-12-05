@@ -11,7 +11,7 @@ next prompt. With [team mode](#team-mode-experimental) (EXPERIMENTAL), one gener
 several worker chats and nobody pastes.
 
 24 of the commands are *archetypes* (A–X): each is a prompt template for one kind of work (build,
-fix, review, …); `auto` picks one for you. A prompt's first answer is a *TARGET LOCK*: what
+fix, review, …); `auto` picks one for you. A command's first answer is a *TARGET LOCK*: what
 genprompt found in your repo, for you to confirm.
 
 ```text
