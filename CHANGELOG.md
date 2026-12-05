@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · evals/realuse/standin_guard.py, evals/lint/test_standin_guard.py · Eval harness: the
+  stand-in guard accepts `-I`, `-B`, `-E` and `-s` after `python` or `python3`, each once, in any
+  order, before the exact tool path. CP13's Part T stopped on P's `python -I` call to its own
+  `tools/doctor.py --suite`, which never ran. `-c`, `-m`, `-X`, `-W`, every other flag, a repeat, a
+  combined word and any other path stay denied (0f56876). No command's load moves.
 - 2026-12-05 · tools/doctor.py, tools/tests/test_doctor.py, evals/lint/test_cp9.py,
   evals/realuse/run.py · R8-01: the floors are the loads at the tag v1.7.0 (`FLOOR_BASE_REF =
   "v1.7.0"`, measured on the v1.7.0 candidate 7932e04), and every R5 budget, prompt-engineer's
