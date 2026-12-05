@@ -657,6 +657,28 @@ class Hooks(unittest.TestCase):
             self.typed(prompt)
         self.assertFalse(rec.exists())
 
+    def test_only_the_trailing_flag_run_sets_the_dry_run_word(self):        # C-2 (Reviewer)
+        self.make_repo()
+        rec = self.home / "tmp" / "shop-front.request.json"
+        for prompt, dry in (("/genprompt:fix the --dry-run flag is ignored by archive.py", False),
+                            ("/genprompt:fix x --repo shop --dry-run --go", True),
+                            ('/genprompt:fix x --send "genprompt : Worker B" --dry-run', True),
+                            ("/genprompt:fix --dry-run", True)):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.typed(prompt)[0], 0)
+                self.assertEqual(json.loads(rec.read_text(encoding="utf-8"))["dry_run"], dry)
+
+    def test_a_bare_go_accept_leaves_a_fresh_record_alone(self):            # C-3 (Reviewer)
+        # H7: the lock is accepted with the command again plus --go; that turn is no new request
+        self.make_repo()
+        rec = self.home / "tmp" / "shop-front.request.json"
+        self.typed("/genprompt:fix x --dry-run")
+        before = rec.read_text(encoding="utf-8")
+        self.assertEqual(self.typed("/genprompt:fix --go")[0], 0)
+        self.assertEqual(rec.read_text(encoding="utf-8"), before)
+        self.typed("/genprompt:fix y --go")                                 # a new request does
+        self.assertFalse(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
+
     def test_the_header_names_this_prompts_command(self):                         # T8 (unit)
         self.make_repo()
         for cmd in ("slice", "auto", "investigate", "approve"):
