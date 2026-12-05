@@ -5,9 +5,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 ## Unreleased
 
 - 2026-12-05 · tools/build_shims.py · Step 0 of the 26 where-commands gains "If it is refused
-  twice, say `home unknown` in the lock and archive nothing." (P-6): with the hooks off or no
-  Python AND Bash denied, the fallback `--where` is refused too, and the model had no home path
-  and no rule for that case. +76 B per command.
+  twice, say `home unknown` (and `user-level unknown`) in the lock and archive nothing." (P-6):
+  with the hooks off or no Python AND Bash denied, the fallback `--where` is refused too, and the
+  model had no home path, no user-level word and no rule for that case. +103 B per command.
 - 2026-12-05 · evals/stage.py, evals/run.py · Plugin eval runs on a staged copy without the Step-0
   injection token (HC-e): the token is build_shims' own WHERE_CALL, read with ast and never run,
   and the stage refuses a copy where a `!` span is left or any other line changed. Eval only; no

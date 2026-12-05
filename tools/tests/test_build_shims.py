@@ -162,7 +162,7 @@ class BuildShims(unittest.TestCase):
             step0 = re.search(r"^Step 0:.*$", (ROOT / "commands" / f"{cmd}.md").read_text(
                 encoding="utf-8"), re.M).group(0)
             self.assertIn(f"Else run {bs.WHERE_CALL} alone. If it is refused twice, say "
-                          f"`home unknown` in the lock and archive nothing.", step0, cmd)
+                          f"`home unknown` (and `user-level unknown`) in the lock and archive nothing.", step0, cmd)
 
     def test_run_sh_prefilter_names_exactly_the_where_commands(self):
         # HC-p (D2): run.sh's generated `case` lists the 26 commands, so an ordinary prompt never
