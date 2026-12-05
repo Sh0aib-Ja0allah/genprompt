@@ -97,6 +97,8 @@ there, so BU6-37 is seen in CP11.
   the freeze; if it still reads its own checkout, P-9 is missing and L2's lines are taken from the
   candidate's `tools/doctor.py` by hand (part 3.1) before any verdict.
 - **Q2-F, the card-less extra at v1.6.0** (B's b14b5eb, Q2; the Reviewer's batch-5 GO on 9673969):
+  **entry landed in evalfix (af5a1be: `"v1.6.0": 6141`); re-check at the tag (the 23a59f5 pin
+  goes red if the tag's floors differ).**
   `CARDLESS_EXTRA` in `evals/realuse/run.py` is keyed to the floor tag it was measured at
   (`{"v1.5.0": 5997}`). R7-01 sets `FLOOR_BASE_REF = "v1.6.0"`, so add a `"v1.6.0": <CP11 L1
   median - v1.6.0 @-included bytes>` entry, measured the way 5,997 was (every L1 median minus its
