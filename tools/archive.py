@@ -411,23 +411,26 @@ def where_lines(cwd: Path | None = None) -> list[str]:
 
 # Unit 4 (1.8.0), the 1.7.0 known issue: under a typed --dry-run request, a --card call that left
 # --dry-run off its command line AND its parts' flags still wrote the card. The UserPromptSubmit
-# hook now records the typed request's own word for the cwd's card key, and --card treats a fresh
-# dry-run record as --dry-run. Treat-as-dry, not refuse: the lock's card slot stays truthful and
-# no recovery loop starts; a wrong dry costs one re-derive next run. A record older than the TTL,
-# or none (hooks off, a Skill-tool call, a --repo target elsewhere), leaves --card as it was.
-REQUEST_TTL_S = 3600
+# hook now records the typed request's own word for the target's card key (a `--repo` value, else
+# the cwd's), and --card and the archive treat a fresh dry-run record as --dry-run. Treat-as-dry,
+# not refuse: the lock's card slot stays truthful and no recovery loop starts; a wrong dry costs
+# one re-derive next run. The record is per repo, not per session: within the TTL it applies to
+# any later call for that key, from any session (R-2: 15 minutes keeps that window short). A
+# record past the TTL, or none (hooks off, a Skill-tool call), leaves both calls as they were.
+REQUEST_TTL_S = 15 * 60
 
 
 def request_file(home: Path, key: str) -> Path:
     return home / "tmp" / f"{key}.request.json"
 
 
-def mark_request(cwd: Path | None, dry: bool) -> bool:
-    """The hook's record of a typed where-command's --dry-run word, for the cwd's card key; False
-    when the cwd has no key or the home cannot be written (then --card works as before)."""
+def mark_request(cwd: Path | None, dry: bool, key: str | None = None) -> bool:
+    """The hook's record of a typed where-command's --dry-run word, for `key` (a `--repo` target's)
+    or else the cwd's card key; False when there is no valid key or the home cannot be written
+    (then both calls work as before)."""
     home = doctor.genprompt_home()
-    key = cwd_key(home, cwd)
-    if key is None:
+    key = key if key is not None else cwd_key(home, cwd)
+    if key is None or not KEY_RE.match(key):
         return False
     rec = request_file(home, key)
     tmp = rec.with_name(f"{rec.name}.{os.getpid()}.tmp")
