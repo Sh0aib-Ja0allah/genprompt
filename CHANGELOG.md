@@ -4,6 +4,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · hooks/gp_hook.py, README.md, SECURITY.md · Before, any exact `yes` after staging
+  sent the prompt, even a yes to another question such as "Fix the warnings and re-archive?" (J-5).
+  Now the yes counts only when the transcript's last assistant text, from a bounded tail read,
+  asks `Send to <name>` (or §10.8's mismatch form); otherwise the record is dropped and nothing is
+  sent, and a missing or unreadable transcript fails closed. J-4: only H7's exact `/<cmd> --go`
+  re-attaches an unstaged record's nonce; any other typed where-command without `--send` drops
+  the record. J-6: the after-send compare ignores CRLF and trailing blanks per line. The docs now
+  name four hook entries and the send record (JD-1).
 - 2026-12-05 · hooks/gp_hook.py, hooks/run.sh, hooks/hooks.json, tools/archive.py,
   guide/06-library.md · The plain `yes` to `Send to …? (yes/no)` needs no grant (JC-1, the 1.7.0
   known issue): that turn asked permission for the archive and parts-file calls, or was denied

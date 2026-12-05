@@ -600,9 +600,12 @@ class Hooks(unittest.TestCase):
                            cwd=str(self.repo), env=e, capture_output=True, check=False)
         return p.stdout.decode("utf-8").replace("\r\n", "\n").rstrip("\n") if p.returncode == 0 else ""
 
-    def typed(self, prompt: str, sid: str = "s-x", **env) -> tuple[int, str, str]:
-        return self.run_hook("UserPromptSubmit", {"session_id": sid, "prompt": prompt,
-                                                  "cwd": str(self.repo)}, **env)
+    def typed(self, prompt: str, sid: str = "s-x", transcript: Path | None = None,
+              **env) -> tuple[int, str, str]:
+        data = {"session_id": sid, "prompt": prompt, "cwd": str(self.repo)}
+        if transcript is not None:
+            data["transcript_path"] = str(transcript)
+        return self.run_hook("UserPromptSubmit", data, **env)
 
     def context(self, out: str) -> str:
         return json.loads(out)["hookSpecificOutput"]["additionalContext"]
@@ -925,6 +928,24 @@ class Hooks(unittest.TestCase):
     def sent_field(self) -> str:
         return re.search(r" \| sent=([^|]*?) -->", self.archive.read_text(encoding="utf-8")).group(1)
 
+    def transcript(self, *texts: str, after: tuple[dict, ...] = ()) -> Path:
+        """A Claude Code transcript (JSONL) whose assistant turns say texts, in order; `after`
+        holds entries logged after the last of them (the user's prompt, a system line)."""
+        f = self.tmp / f"transcript-{len(list(self.tmp.glob('transcript-*')))}.jsonl"
+        rows = [{"type": "user", "message": {"role": "user", "content": "/genprompt:fix x --send"}}]
+        for t in texts:
+            rows.append({"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "thinking", "thinking": "Send to someone else? (yes/no)"}]}})
+            rows.append({"type": "assistant", "message": {"role": "assistant", "content": [
+                {"type": "text", "text": t}]}})
+        rows.extend(after)
+        f.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        return f
+
+    def asked(self) -> Path:
+        """The command turn ended asking §10.8 item 4's question."""
+        return self.transcript(f"Archived.\n\n```text\n...\n```\n\nSend to {self.SEND_TO} [abc123]? (yes/no)")
+
     def post_send(self, to: str, message: str, sid: str = "s-x", **env):
         return self.run_hook("PostToolUse", {"session_id": sid, "hook_event_name": "PostToolUse",
                                              "tool_name": "SendMessage",
@@ -939,8 +960,21 @@ class Hooks(unittest.TestCase):
         self.assertRegex(rec["nonce"], r"^[0-9a-f]{12}$")
         self.assertIn(f"genprompt send request: {rec['nonce']}", self.context(out))
         self.assertIn(self.where_header("fix"), self.context(out))          # the rows still come
-        self.typed("/genprompt:fix the --send flag x")                          # task text only
+        self.typed("/genprompt:fix --go")                                       # H7's accept: kept
         self.assertEqual(json.loads(self.send_rec().read_text(encoding="utf-8"))["nonce"], rec["nonce"])
+
+    def test_jc1_another_typed_request_without_send_drops_an_unstaged_record(self):  # J-4
+        # only H7's exact accept (`/<cmd> --go`) is the same request; any other typed
+        # where-command without --send is a new one, so the old record must not ride along
+        self.make_repo()
+        for prompt in ("/genprompt:fix the --send flag x", "/genprompt:fix y", "/genprompt:fix --go --brief",
+                       "/genprompt:plan y --go"):
+            with self.subTest(prompt=prompt):
+                self.typed(self.SEND_REQ)
+                rc, out, err = self.typed(prompt)
+                self.assertEqual(rc, 0, err)
+                self.assertNotIn("genprompt send request:", out)
+                self.assertFalse(self.send_rec().exists())
 
     def test_jc1_an_unstaged_record_survives_plain_turns_and_comes_back(self):         # J-1, J-2
         self.make_repo()
@@ -959,7 +993,7 @@ class Hooks(unittest.TestCase):
         for answer in ("yes", " Yes ", "YES"):
             with self.subTest(answer=answer):
                 rec = self.staged()
-                rc, out, err = self.typed(answer)
+                rc, out, err = self.typed(answer, transcript=self.asked())
                 self.assertEqual(rc, 0, err)
                 ctx = self.context(out)
                 self.assertTrue(ctx.endswith("\n" + self.send_text(rec)), ctx)
@@ -980,7 +1014,7 @@ class Hooks(unittest.TestCase):
                 self.assertNotIn(self.send_text(rec), out)
                 self.assertFalse(self.send_rec().exists())
         self.staged()
-        self.typed("yes")
+        self.typed("yes", transcript=self.asked())
         self.assertTrue(self.send_rec().exists())
         self.assertEqual(self.typed("thanks")[:2], (0, ""))                      # after a yes: gone
         self.assertFalse(self.send_rec().exists())
@@ -1008,9 +1042,37 @@ class Hooks(unittest.TestCase):
         self.typed("thanks", GENPROMPT_HOOK_PYTHON=stub)
         self.assertEqual(len(self.starts(log)), 1)
 
+    def test_jc1_a_yes_counts_only_right_after_the_send_question(self):              # J-5
+        # an exact `yes` after staging is the owner's answer to the send only when the turn it
+        # answers asked it; a yes to another yes/no question sends nothing (fail closed)
+        self.make_repo()
+        other = self.transcript(f"Send to {self.SEND_TO} [abc123]? (yes/no)",   # an older turn's
+                                "Fix the warnings and re-archive? (yes/no)")
+        for label, path in (("another question", other), ("no transcript", None),
+                            ("unreadable transcript", self.tmp / "missing.jsonl"),
+                            ("no assistant text", self.transcript())):
+            with self.subTest(case=label):
+                rec = self.staged()
+                rc, out, err = self.typed("yes", transcript=path)
+                self.assertEqual(rc, 0, err)
+                self.assertIn("was not yes", self.context(out))
+                self.assertNotIn(self.send_text(rec), out)
+                self.assertFalse(self.send_rec().exists())
+                self.assertEqual(self.sent_field(), "copy")
+        mismatch = (f"Send the {self.guard['key']} prompt to {self.SEND_TO}, whose project is "
+                    "unknown? (yes/no)")                                         # §10.8 item 4's other form
+        tail = ({"type": "user", "message": {"role": "user", "content": "yes"}},
+                {"type": "system", "content": "hook ran"})
+        for label, path in (("send question", self.asked()), ("mismatch question", self.transcript(mismatch)),
+                            ("entries after it", self.transcript(f"Send to {self.SEND_TO}? (yes/no)", after=tail))):
+            with self.subTest(case=label):
+                rec = self.staged()
+                ctx = self.context(self.typed("yes", transcript=path)[1])
+                self.assertTrue(ctx.endswith("\n" + self.send_text(rec)), ctx)
+
     def test_jc1_a_real_send_after_yes_marks_the_archive_sent(self):
         rec = self.staged()
-        self.typed("yes")
+        self.typed("yes", transcript=self.asked())
         text = self.send_text(rec)
         for to, msg in ((f"{self.SEND_TO} [abc123]", text + "x"), ("genprompt : Worker C", text)):
             with self.subTest(to=to):
@@ -1021,6 +1083,14 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.sent_field(), self.SEND_TO)
         self.assertFalse(self.send_rec().exists())
         self.assertNotIn("sent=copy", self.archive.read_text(encoding="utf-8"))
+
+    def test_jc1_a_send_with_crlf_or_trailing_spaces_still_marks_it_sent(self):    # J-6
+        rec = self.staged()
+        self.typed("yes", transcript=self.asked())
+        msg = "\r\n".join(line + "  " for line in self.send_text(rec).split("\n"))
+        self.assertEqual(self.post_send(f"{self.SEND_TO} [abc123]", msg)[:2], (0, ""))
+        self.assertEqual(self.sent_field(), self.SEND_TO)
+        self.assertFalse(self.send_rec().exists())
 
     def test_jc1_a_send_without_a_yes_marks_nothing(self):
         rec = self.staged()

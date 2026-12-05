@@ -172,6 +172,42 @@ def where_context(prompt: str, cwd: object) -> str | None:
             + "\n".join(rows[0]))
 
 
+TRANSCRIPT_TAIL = 512 * 1024    # J-5: one archived prompt plus its question fits many times over
+
+
+def last_assistant_text(path: object) -> str | None:
+    """The text of the transcript's last assistant entry that has any (Claude Code's JSONL), from a
+    bounded tail read; None when the path is missing or unreadable or the tail holds none. A cut
+    first line is dropped, so an entry longer than the tail is never read past (fail closed)."""
+    if not isinstance(path, str) or not path:
+        return None
+    try:
+        with open(path, "rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            f.seek(max(0, size - TRANSCRIPT_TAIL))
+            lines = f.read().split(b"\n")
+    except (OSError, ValueError):
+        return None
+    for raw in reversed(lines[1:] if size > TRANSCRIPT_TAIL else lines):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        msg = e.get("message") if isinstance(e, dict) and e.get("type") == "assistant" else None
+        content = msg.get("content") if isinstance(msg, dict) else None
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
+        texts = [b["text"] for b in blocks or [] if isinstance(b, dict) and b.get("type") == "text"
+                 and isinstance(b.get("text"), str)] if isinstance(blocks, list) else []
+        if texts:
+            return "\n".join(texts)
+    return None
+
+
+def norm_message(s: str) -> str:
+    """J-6: a message as compared after a send: LF line ends, no trailing blanks per line or at the end."""
+    return "\n".join(line.rstrip() for line in s.replace("\r\n", "\n").split("\n")).rstrip("\n")
+
+
 def now() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc)
 
@@ -310,7 +346,11 @@ class Hook:
         with `--send` in its flag run starts a record and gets its nonce; an unstaged record lives
         through plain turns and its nonce comes back on each typed where-command. A staged record
         (archive.py stage_send) is used up by the next typed turn: an exact `yes` gets the message
-        to send, anything else a not-yes line. After a yes the record waits for post_tool_use."""
+        to send, anything else a not-yes line. A yes counts only when the transcript's last assistant
+        text asks §10.8 item 4's question for this record's name (J-5): a yes to another question,
+        or a transcript that cannot be read, is not yes. After a yes the record waits for
+        post_tool_use. Only H7's exact accept (`/<cmd> --go`) keeps an unstaged record; any other
+        typed where-command without --send drops it (J-4)."""
         path = self.home / "tmp" / "send" / f"{self.sid}.json"     # archive.send_dir
         if not path.exists() and "--send" not in prompt:
             return None
@@ -319,7 +359,8 @@ class Hook:
         said: list[str] = []
         if rec is not None and (rec.get("file") or rec.get("yes_at")):
             if not rec.get("yes_at"):
-                text = self.send_text(rec) if prompt.strip().casefold() == "yes" else None
+                yes = prompt.strip().casefold() == "yes" and self.asked_send(rec)
+                text = self.send_text(rec) if yes else None
                 if text is not None:
                     arc.write_json_atomic(path, {**rec, "yes_at": time.time(), "text": text})
                     return (f"genprompt send: the owner said yes to `Send to {rec['send_to']}?`. Make one "
@@ -330,13 +371,25 @@ class Hook:
             path.unlink(missing_ok=True)
             rec = None
         if typed_where_cmd(prompt) is not None:
-            if "--send" in request_flags(prompt)[1]:
+            words, run = request_flags(prompt)
+            if "--send" in run:
                 rec = {"v": 1, "session_id": self.sid, "nonce": secrets.token_hex(6), "at": time.time()}
                 arc.write_json_atomic(path, rec)
+            elif rec is not None and (words or run != ["--go"]):
+                path.unlink(missing_ok=True)
+                rec = None
             if rec is not None:
                 said.append(f"genprompt send request: {rec['nonce']} (the parts file's `send_request`, "
                             "with `send_to` and `send_from`, when it asks Send to …? after archiving)")
         return "\n".join(said) or None
+
+    def asked_send(self, rec: dict) -> bool:
+        """Whether the turn this prompt answers asked to send to the record's name: `Send to <name>`
+        or the mismatch form `Send the <key> prompt to <name>, whose project is` (§10.8 item 4)."""
+        name = str(rec.get("send_to") or "")
+        said = last_assistant_text(self.data.get("transcript_path"))
+        return bool(name and said) and (f"Send to {name}" in said
+                                        or f" prompt to {name}, whose project is " in said)
 
     def send_text(self, rec: dict) -> str | None:
         """§10.8 item 6's message for a staged record: team.carrier() plus the archived block."""
@@ -364,7 +417,7 @@ class Hook:
             return 0
         ti = self.data.get("tool_input") or {}
         to, msg, name = str(ti.get("to", "")), str(ti.get("message", "")), str(rec.get("send_to", ""))
-        if (to == name or to.startswith(name + " [")) and msg.rstrip("\n") == str(rec.get("text", "")).rstrip("\n") \
+        if (to == name or to.startswith(name + " [")) and norm_message(msg) == norm_message(str(rec.get("text", ""))) \
                 and arc.mark_sent(self.home, str(rec.get("key", "")), str(rec.get("file", "")), name):
             (arc.send_dir(self.home) / f"{self.sid}.json").unlink(missing_ok=True)
         return 0

@@ -283,13 +283,14 @@ check-in with no change prints one line: `no news since HH:MM`.
 - Tell you to type, paste or approve in any session but its own.
 - Show other projects' sessions, or send to a session that is not on the roster you confirmed.
 
-**The hooks.** The plugin ships three hooks, behind one wrapper:
+**The hooks.** The plugin ships four hook entries, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
   `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below);
 - the second, the **send guard**, refuses any message from that session that is not an archived
   genprompt prompt to a confirmed session, and every message while a stop file exists, after your
   yes ended, or when it cannot check;
-- the third restores the team rules after a compaction.
+- the third restores the team rules after a compaction;
+- the fourth runs after a SendMessage and marks an archived prompt as sent (below).
 
 A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
 a check-in) never registers or renames a session.
@@ -308,10 +309,20 @@ adds nothing and Step 0 runs `--where` itself; it never blocks a prompt.
 Another plugin's command with the same name (such as `/other:fix`) starts Python once too, and
 gets nothing attached.
 
+**The send turn (`--send`).** A typed command with `--send` also starts a send record,
+`<home>/tmp/send/<session id>.json`, which lives 2 hours at most. While it lives, Python starts
+on every prompt in that session. When the command archives the prompt and asks
+`Send to <name> [ref]? (yes/no)`, a plain `yes` on the next prompt gets the exact message
+attached, so that turn needs no grant: only when the last thing the session said was that
+question (or the project-mismatch form of it), read from the end of its transcript. Any other
+answer, or a yes to another question, sends nothing and drops the record. After the send really
+runs, the fourth hook rewrites the archive header's `sent=copy` to the name; a denied or failed
+send leaves `sent=copy`.
+
 On every other prompt the hooks still start, check your genprompt home with the shell and exit,
 writing nothing to your repos or your genprompt home. No interpreter starts unless you typed such
-a command or a `prompt-engineer` command, or a session sends a message while a team is registered
-on this machine, or while `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
+a command or a `prompt-engineer` command, or a send record of that session lives, or a session
+sends a message while a team is registered on this machine, or while `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
 `~otheruser/...`); then the guard decides, and blocks the send if it cannot check.
 
 **Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
@@ -436,7 +447,7 @@ and rename are off, and "prompts only" is a rule the model follows.
 | `archetypes/` | One template per archetype, A–X, plus the picker |
 | `stacks/stack-matrix.md` | Stack detection and role labels; routes to one gate ladder per ecosystem in `stacks/ladders/` |
 | `utilities/` | Specs for help, history, doctor, learn, profile and the team command (prompt-engineer) |
-| `hooks/` | Three hooks behind one wrapper: team mode, and Step 0's `--where` lines for a typed command; else they exit at once |
+| `hooks/` | Four hook entries behind one wrapper: team mode, Step 0's `--where` lines for a typed command, and the `--send` turn; else they exit at once |
 | `examples/` | Worked examples of strong blocks, for illustration only |
 | `commands/` | The slash commands. Generated: do not edit by hand |
 | `tools/build_shims.py` | Generates `commands/` from one table |

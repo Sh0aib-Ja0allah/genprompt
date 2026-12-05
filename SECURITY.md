@@ -28,6 +28,14 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   (`~/.genprompt/`, or `GENPROMPT_HOME`). genprompt's rules never name them to the model, and every
   team status table shows `Guard: OFF` while one is on, or while the Prompt Engineer's registration
   is missing.
+- The send turn (`--send`, outside team mode too). The hooks have four entries. A typed command
+  with `--send` writes a send record, `<home>/tmp/send/<session id>.json`, that lives 2 hours at
+  most; while it lives, Python starts on every prompt in that session. After the command archives
+  the prompt and asks `Send to <name> [ref]? (yes/no)`, a plain `yes` gets the exact archived
+  message attached, but only when the end of the session's transcript shows that question as the
+  last thing it said; a yes to any other question, any other answer, or a transcript that cannot be
+  read sends nothing. After the send runs, the PostToolUse entry rewrites `sent=copy` in that
+  archive file's header to the session name.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
 because an agent's `tools:` field takes tool names only. Its limits (Bash for the launcher and
