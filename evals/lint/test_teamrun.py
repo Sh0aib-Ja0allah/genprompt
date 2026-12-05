@@ -390,6 +390,15 @@ class PidAliveZombie(unittest.TestCase):
     def test_no_proc_entry_falls_back_to_signal_0(self):
         self.assertEqual(self.alive(FileNotFoundError("no /proc")), (False, True))
 
+    def test_another_users_process_is_still_read_for_its_state(self):
+        # Signal 0 to another user's process raises PermissionError: it exists, so its stat
+        # decides, as for our own.
+        for stat, alive in (("4242 (python) Z 1 4242", False), ("4242 (python) S 1 4242", True)):
+            with self.subTest(stat=stat), mock.patch.object(teamrun.sys, "platform", "linux"), \
+                    mock.patch.object(teamrun.os, "kill", side_effect=PermissionError), \
+                    mock.patch.object(teamrun.Path, "read_text", return_value=stat):
+                self.assertEqual(teamrun._pid_alive(4242), alive)
+
     def test_off_linux_there_is_no_zombie_check(self):
         # A Z stat is there to read, so only the platform check can make it False (on Windows
         # there is no /proc, which would pass this without the check).
