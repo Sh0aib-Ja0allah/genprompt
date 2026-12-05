@@ -1331,6 +1331,68 @@ class CardDryRunTest(unittest.TestCase):
         self.assertIn("saved claim Y vs saved n", out)
 
 
+class CompareHomeTest(unittest.TestCase):
+    """P1-2 (1.7.0): compare's two home steps, the card-before record and the dry-run card check,
+    had no test. compare runs here offline ($0): stage, fixture and run_claude are fakes; the fake
+    "fix" run rewrites the seeded card, the "plan" run leaves it as it was."""
+
+    def _compare(self, tmp: Path):
+        def stage(_ref, name, work):
+            dest = work / name
+            (dest / "commands").mkdir(parents=True)
+            (dest / ".claude-plugin").mkdir()
+            (dest / ".claude-plugin" / "plugin.json").write_text('{"name": "%s"}' % name,
+                                                                 encoding="utf-8")
+            for case in ("fix", "plan"):
+                (dest / "commands" / f"{case}.md").write_text("# shim\n", encoding="utf-8")
+            return dest
+
+        def fixture(work):
+            fx = work / "fixture"
+            fx.mkdir(parents=True)
+            (fx / "package.json").write_text("{}\n", encoding="utf-8")
+            (fx / "CLAUDE.md").write_text("# c\n", encoding="utf-8")
+            for c in (["init", "-q"], ["add", "package.json", "CLAUDE.md"], ["commit", "-qm", "i"]):
+                subprocess.run(["git", "-C", str(fx), "-c", "user.email=t@example.invalid",
+                                "-c", "user.name=t", "-c", "commit.gpgsign=false", *c],
+                               check=True, capture_output=True)
+            return fx
+
+        def run_claude(_cmd, prompt, cwd, out, env=None):
+            if prompt.startswith("/gp-cand:fix "):
+                card = run.card_path(Path(env["GENPROMPT_HOME"]), cwd)
+                card.write_text(card.read_text(encoding="utf-8") + "note: x\n", encoding="utf-8")
+            out.write_text(json.dumps({"type": "result", "result": "Stack   Node \u00b7 card 0d",
+                                       "total_cost_usd": 0}) + "\n", encoding="utf-8")
+            return 0
+
+        args = argparse.Namespace(workroot=str(tmp), base=[], cand="HEAD", fixture="git",
+                                  home="card", runs=1, cases=["fix", "plan"], max_total=None,
+                                  budget="0.40", model="haiku", write=False, a4="report",
+                                  min_drop=0.25, cardless=["fix=1", "plan=1"], budgets=False)
+        buf = io.StringIO()
+        with mock.patch.object(run, "stage", stage), mock.patch.object(run, "fixture", fixture), \
+                mock.patch.object(run, "run_claude", run_claude), \
+                mock.patch.object(run, "HOME", Path("C:/Users/nobody-here")), \
+                contextlib.redirect_stdout(buf):
+            run.compare(args)
+        work = next(tmp.glob("genprompt-probe-*"))
+        return work, buf.getvalue()
+
+    def test_compare_records_each_home_and_judges_its_card_on_disk(self):
+        with tempfile.TemporaryDirectory() as t:
+            work, out = self._compare(Path(t).resolve())
+            rec_file = work / "card-before.json"
+            self.assertTrue(rec_file.is_file(), "compare records every home before its run")
+            rec = json.loads(rec_file.read_text(encoding="utf-8"))
+            seed = run.file_digest(run.card_path(work / "homes" / "gp-cand-plan-r1", work / "fixture"))
+            self.assertIsNotNone(seed)
+            self.assertEqual(rec, {"gp-cand-fix-r1": seed, "gp-cand-plan-r1": seed})
+            self.assertIn("gp-cand/fix/r1: REAL WRITE under --dry-run: "
+                          "generated-prompts/by-repo/fixture.profile.md", out)
+            self.assertNotIn("gp-cand/plan/r1: REAL WRITE", out)
+
+
 class LauncherFormTest(unittest.TestCase):
     """CP11 attempt 1 (3207f70): the 1.6.0 commands call archive.py through its launcher,
     `sh "<root>/tools/genprompt-archive" <args>` (IMP-05), and A5 flagged every such call, 15 of 15
