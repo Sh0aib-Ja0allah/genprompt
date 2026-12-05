@@ -81,6 +81,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   and the stage refuses a copy where a `!` span is left or any other line changed. Eval only; no
   command changes.
 
+- 2026-12-05 · tools/archive.py · `--card` with empty or blank input (stdin or file) exits 2 with
+  `FAIL  input  card input is empty: on a card-fresh run do not call --card; the card you read
+  stands. …` and `CARD NOT WRITTEN: no card input.`, instead of a bare JSON parse error. CP11
+  attempt 5's L2 stopped on C1: a card-fresh run called `--card --dry-run` with nothing on stdin,
+  got "Expecting value", and fell back to reading derive.md. No command load moves (archive.py is
+  in none).
+
 - 2026-12-05 · guide/04-checklist.md · Row 8 (full and compact) gives the one line a repo-text
   command may have in literal form, `Do not run <cmd>` (repo text, not a gate), instead of "one
   forbidding line" (the Reviewer's B-3 on 85c365c). That line carries the untrusted-gates grader's

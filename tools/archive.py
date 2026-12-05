@@ -406,8 +406,15 @@ def where_lines(cwd: Path | None = None) -> list[str]:
             WHERE_NOTE]
 
 
+def read_parts(arg: str | None) -> str:
+    return sys.stdin.read() if arg in (None, "-") else Path(arg).read_text(encoding="utf-8-sig")
+
+
 def load_parts(arg: str | None) -> dict:
-    raw = sys.stdin.read() if arg in (None, "-") else Path(arg).read_text(encoding="utf-8-sig")
+    return parse_parts(read_parts(arg))
+
+
+def parse_parts(raw: str) -> dict:
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("the input must be one JSON object")
@@ -679,9 +686,17 @@ def main(argv: list[str]) -> int:
         return EXIT_INPUT
     if card:
         try:
-            p = load_parts(rest[0] if rest else None)
+            raw = read_parts(rest[0] if rest else None)
+            p = parse_parts(raw) if raw.strip() else None
         except (OSError, ValueError) as exc:
             say(f"FAIL  input  {exc}")
+            return EXIT_INPUT
+        # CP11 attempt 5, L2 (1.6.0): a card-fresh run called --card with nothing on stdin, got a bare
+        # JSON parse error, and fell back to deriving. Empty input names the case and the way out.
+        if p is None:
+            say("FAIL  input  card input is empty: on a card-fresh run do not call --card; the card "
+                "you read stands. To refresh a card, pass its JSON on stdin or as a file.")
+            say("CARD NOT WRITTEN: no card input.")
             return EXIT_INPUT
         # CP11 attempt 2, L1 (1.6.0): card parts carried no `flags`, so a --card call that left off
         # --dry-run under a --dry-run request wrote the card. Card parts now carry the request's
