@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · PROTOCOL.md, README.md, guide/06-library.md, guide/08-grammar.md,
+  evals/realuse/teamrun.py · The TARGET LOCK is accepted with the command again plus `--go`
+  (`/genprompt:fix --go`), not a plain "go" (H7). Claude Code grants a command's tools only on
+  the turn that invokes it, so the turn after "go" had no launcher, Write or git grant: in
+  default permission mode the archive step was denied (CP11 IMP-07 probe). A plain "go" now
+  re-prints the accept line; the accept command is still the yes for a `--send`.
+
 ## 1.6.0 (date TBD)
 
 Known issue: A `--card` call under a dry-run request that leaves `--dry-run` off both its command

@@ -109,11 +109,16 @@ Last prompt <latest shard DATA row by date (skip # lines), or "none"> · landed:
 Unknown: I need these before emitting:
 1. <only questions the repo genuinely cannot answer; drop this section if there are none>
 
-Reply "go" to accept, or correct any line.
+Reply "/genprompt:<command> --go" to accept, or correct any line.
 ```
 
 - `--go` skips the wait, not the facts: print the lock first in the preamble and continue. It
   applies when the request contains it, or the user said this session to stop confirming.
+- Accept is `/genprompt:<command> --go` with no new task text, after this chat's waiting lock
+  for the same repo: archive `lock=accepted` (`corrected` after a corrected lock), with
+  the pending request's flags and via, and compose it. Only a command turn carries the
+  plugin's tool grants: on a plain "go", compose nothing and re-print the accept line.
+  A correction in plain words: print the corrected lock and wait.
 - A lock for this repo accepted earlier in this chat: act as `--go` (`lock=seen`), unless
   `--wait`, an Unknown, a Step 1 conflict or a new Occupancy.
 - Auto-go is opt-in: only with the line `auto-go: on` in `~/.genprompt/local-rules.md`. When it
@@ -185,8 +190,8 @@ Reply "go" to accept, or correct any line.
      - `flags`: the request's flag names only, space-separated, in order (`--go --brief`;
        `--repo` and `--follows` without values), or `-`.
      - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
-     - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the user
-       said go, changed nothing), `corrected` (the user changed a lock line) or `seen`.
+     - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the accept
+       command, no line changed), `corrected` (the user changed a lock line) or `seen`.
    - Under a `--dry-run` request the dry run is the only run. Run
      `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Cite its line
      for row 8. Then run it without `--dry-run` to archive.
