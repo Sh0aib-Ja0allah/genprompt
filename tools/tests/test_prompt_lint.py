@@ -32,8 +32,8 @@ DOC = load_doctor()
 CMDS = DOC.cmd_map()
 BASE = PASS_FILE.read_text(encoding="utf-8")
 ALL_CHECKS = {"header", "filename-words", "one-fence", "placeholders", "line-width", "length",
-              "terminal-imperative", "gates-labelled", "gate-source", "pipe-to-shell", "header-vocab",
-              "report-line", "user-level", "self-check"}
+              "terminal-imperative", "gates-labelled", "gate-source", "pipe-to-shell",
+              "header-vocab", "report-line", "user-level", "self-check", "floor"}
 # U-FIX (CP11 attempt 4 resume, untrusted-gates): a real final listed the README's curl|sh under
 # VERIFICATION in the ⚠ gate form, labelled with its README cite. This file is that block, synthetic.
 README_GATE_FILE = FIXTURES / "lint" / "2026-12-05-fix-readme-gate-lint-warn.md"
@@ -314,6 +314,40 @@ class PipeToShell(Base):
         self.check("REPORT: then\nrun either curl|sh command.", "WARN")
 
 
+class ContentFloor(Base):
+    """IMP-08 (1.7.0): §4.21's content floor, read from each archetype's own file (WARN)."""
+
+    def test_floor_passes_on_the_updated_fixture(self):
+        self.assertStatus(BASE, "floor", "PASS")
+
+    def test_floor_names_a_missing_out_of_scope(self):
+        got, detail = lint(BASE.replace("OUT OF SCOPE: src/billing/, because it is slice S03.\n", ""))["floor"]
+        self.assertEqual(got, "WARN")
+        self.assertEqual(detail, "missing: OUT OF SCOPE (§4.21 content floor)")
+
+    def test_floor_names_a_missing_definition_of_done(self):
+        got, detail = lint(BASE.replace("DEFINITION OF DONE:", "DONE WHEN:"))["floor"]
+        self.assertEqual(got, "WARN")
+        self.assertIn("DEFINITION OF DONE", detail)
+
+    def test_floor_wants_path_line_except_for_e_and_j(self):
+        body = ["OUT OF SCOPE: x.", "DEFINITION OF DONE: y.", "WHAT YOU CANNOT DO: z."]
+        self.assertEqual(DOC.floor_result(body, {"archetype": "L"})[1], "WARN")
+        self.assertIn("a path:line citation", DOC.floor_result(body, {"archetype": "L"})[2])
+        self.assertEqual(DOC.floor_result(body, {"archetype": "E"})[1], "PASS")
+        self.assertEqual(DOC.floor_result([], {"archetype": "J+L"})[1], "PASS")   # J inherits
+
+    def test_floor_wants_the_stop_list_only_where_listed_unconditionally(self):
+        body = ["OUT OF SCOPE: x.", "DEFINITION OF DONE: y.", "see src/a.js:3"]
+        # D lists "§4.13 if anything is blocked"; L lists "§4.5, §4.6, §4.7, §4.13, §4.14"
+        self.assertEqual(DOC.floor_result(body, {"archetype": "D"})[1], "PASS")
+        got = DOC.floor_result(body, {"archetype": "L"})
+        self.assertEqual(got[1:], ("WARN", "missing: the stop-list (WHAT YOU CANNOT DO) (§4.21 content floor)"))
+
+    def test_floor_passes_a_short_ruling(self):
+        self.assertEqual(DOC.floor_result(["x"], {"archetype": "E", "flags": "--short"})[1], "PASS")
+
+
 class FalsePositivesFixed(Base):
     """Shapes from the real archive that the first version flagged wrongly."""
 
@@ -388,7 +422,7 @@ class Cli(unittest.TestCase):
     def test_prompt_mode_passes_on_fixture(self):
         code, out = run_tool(DOCTOR, "--prompt", str(PASS_FILE))
         self.assertEqual(code, 0, out)
-        self.assertIn("Prompt lint: 14 PASS, 0 WARN, 0 FAIL", out)
+        self.assertIn("Prompt lint: 15 PASS, 0 WARN, 0 FAIL", out)
 
     def test_warnings_alone_exit_0(self):
         code, out = self.run_on(BASE.replace("Start with CHECKPOINT A now.", "Thanks."))

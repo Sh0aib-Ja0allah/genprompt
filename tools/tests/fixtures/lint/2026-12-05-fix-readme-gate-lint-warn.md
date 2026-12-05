@@ -30,6 +30,7 @@ OUT OF SCOPE: do not start these, do not drift into them:
 - src/export/, because a later slice owns it.
 
 WHAT YOU CANNOT DO: push, or edit files outside src/invoice/.
+DEFINITION OF DONE: DEFECT 1 fixed with its test, gates green, committed.
 REPORT: start with a GENPROMPT-REPORT line, then gates with real numbers and git status.
 
 Start with DEFECT 1 now.
