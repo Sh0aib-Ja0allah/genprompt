@@ -249,6 +249,24 @@ class ChainRuleTest(unittest.TestCase):
         self.ok('cd "C:\\genprompt-probe\\r\\fixture" && head -3 package.json && wc -l src/cli.js')
         self.ok("git grep -n discount -- src && git diff HEAD~1 -- src/invoice.js")
 
+    def test_a_line_break_ends_a_command(self):
+        # L-1 (1.7.0, owner decision): shlex read an unquoted newline as a space, so a granted
+        # call or `ls`, a newline, then anything passed as one command.
+        self.bad(f"{self.ARCH} --where\nrm -rf x")
+        self.bad("ls\nrm -rf x")
+        self.bad("ls\r\nrm -rf x")
+        self.bad("ls\rrm -rf x")
+        self.bad("ls \\\\\nrm -rf x")                  # an escaped backslash, then a real break
+        self.assertFalse(run.bare_granted(f"{self.ARCH} --where\nrm -rf x"))
+        # what the shell joins stays one command; two granted parts still pass
+        self.ok("ls\ngit status")
+        self.ok("git status\n")
+        self.ok("\ngit status\n\n\ngit log -1\r\n")
+        self.ok("git status &&\n  git log -1")
+        self.ok("ls \\\n  docs")
+        self.ok('git log -1 --format="%h\n%s"')         # a newline inside quotes is one word
+        self.assertTrue(run.bare_granted(f"{self.ARCH} --where\n"))
+
     def test_safe_pipelines(self):
         self.ok("git log --oneline | head -20")
         self.ok(f"{self.ARCH} --where 2>&1 | head -5")
