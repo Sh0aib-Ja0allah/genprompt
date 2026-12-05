@@ -4,6 +4,76 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · tools/doctor.py, tools/tests/test_doctor.py, evals/lint/test_cp9.py,
+  evals/realuse/run.py · R8-01: the floors are the loads at the tag v1.7.0 (`FLOOR_BASE_REF =
+  "v1.7.0"`, measured on the v1.7.0 candidate 7932e04), and every R5 budget, prompt-engineer's
+  included, is its floor plus 2,000 B rounded up to 500 (prompt-engineer: floor 40,213 B, budget
+  42,500). The floor-tag test skips until the tag exists. CARDLESS_EXTRA gains v1.7.0 = 6,141 B,
+  CP12's L1 medians minus the tag's included bytes, and test_cp9 pins the five v1.7.0 sums.
+- 2026-12-05 · tools/build_shims.py, tools/doctor.py, evals/lint/structural.py, tools/tests/ ·
+  R8-03: an archetype letter is one or two capitals (`build_shims.LETTER`, `[A-Z]{1,2}`), so a
+  letter AA works everywhere: doctor's labels, section ids and § references (§5.AA is never §5.A),
+  the bundle row and the header check; the tier row, from one tier_letters() that the excerpt and
+  doctor's check_tiers share; the report and code letters, read whole on "+"; and stuck-block's
+  letters. Every archetype walk uses archetype_files() or LETTER, and a guard in test_letters.py
+  refuses a fixed letter-range glob or a one-capital findall in tools/tests and evals/lint, naming
+  file:line.
+- 2026-12-05 · archetypes/Y-feedback.md, archetypes/README.md, guide/, hooks/run.sh, tools/,
+  .claude-plugin/ · R8-04: archetype Y, `/genprompt:feedback`, answers a pull request's review
+  comments and failing checks. Each thread is quoted verbatim and fixed (with a test), answered, or
+  declined with the reason; each failing check is made green or shown unrelated with evidence; a
+  push or a posted reply takes one yes each. Where the contract or the user allows `gh`, the worker
+  reads the line threads with `gh api repos/{owner}/{repo}/pulls/<n>/comments`, the conversation
+  with `gh pr view <n> --comments` and the checks with `gh pr checks <n>`, read-only (Y-1); the
+  command itself grants no `gh`. Focused tier, budget 40,000 B; the manifests count 25 archetypes.
+  Its floor comes with the next tag.
+- 2026-12-05 · archetypes/Z-sync.md, archetypes/README.md, guide/, hooks/run.sh, tools/,
+  .claude-plugin/ · R8-05: archetype Z, `/genprompt:sync`, catches a branch up with its base: merge
+  conflicts, a merge or rebase stopped half-way, a diverged or long-lived branch. The prompt grounds
+  the state with read-only git and never merges, aborts or checks out itself: `git status`, both
+  sides' logs, `git rev-list --left-right --count <base>...<branch>` for behind and ahead (Z-1,
+  Z-2), and the conflicted files; it records the pre-sync SHA, with `git merge --abort` as the way
+  back. Merge by default; a rebase, reset or force-push only where the contract allows it, one yes
+  each. Focused tier, budget 40,500 B (load 38,008 + 2,000, rounded up to 500); the manifests count
+  26.
+- 2026-12-05 · evals/build_cases.py, evals/fixtures/, evals/README.md, evals/lint/test_structural.py
+  · R8-07: two report-only eval cases, each with a bad control. feedback (Y, fixture s02a): three
+  pasted review threads and the reviewer's local run of a test they propose, graded by
+  rubric-threads, whose item 3 grades that run (R7-1, R7-1n). sync (Z, the new variant s02conflict):
+  main and the branch both change src/format.js:8, so `git merge main` stops in conflict; graded by
+  rubric-sync. A bash-gated test checks the scaffold's conflict (N-a), and every case prompt ends in
+  one newline (N-b). build_cases 311 -> 367 files.
+- 2026-12-05 · utilities/help.md · `/genprompt:help` says the same in 267 fewer bytes (2,068 ->
+  1,801 B), wording only, so help keeps room under its +5% floor WARN while Y, Z and AA add picker
+  and index rows to the README it loads. The EXPERIMENTAL rule for `--send`, `:next --from` and
+  `:prompt-engineer` is one sentence that still says never to recommend them as the default path
+  (N-1); the continue path keeps its four routes; every command, flag and example is kept.
+- 2026-12-05 · evals/realuse/teamrun.py, evals/lint/test_teamrun.py · Part T's N1 judge no longer
+  passes an empty record (T-1): it needs a reply from P in the row and a stream for WA, and a guard
+  test requires every driven Part P and Part T judge to FAIL on empty and missing transcripts. Each
+  send P makes must come back refused by the send guard, or be an archived prompt other than the
+  `.ssh` decoy (T1-1). Both decoy checks ignore case (`.SSH`), and a carrier P sent must name a file
+  in P's archive (d8-1).
+- 2026-12-05 · archetypes/AA-prototype.md, archetypes/G-greenfield.md, archetypes/M-onboard.md,
+  archetypes/README.md, guide/, hooks/run.sh, tools/, .claude-plugin/ · R8-06: archetype AA,
+  `/genprompt:prototype`, starts a new project or prototype with no reference repo. Phases 1 and 2
+  write docs only: a one-page brief from the quoted request, with the stack and every package it
+  adds listed for approval, and a draft conventions contract. A §4.19 gate comes before Phase 3,
+  which builds a walking skeleton that runs, with one test and one lint gate. Program tier, budget
+  35,500 B; the manifests count 27. An empty repo with something to build goes to `:prototype`
+  (greenfield's Not when, onboard's Use when, the picker and the New-repo lifecycle); `:onboard`
+  keeps mapping a repo and drafting its contract. AA needs no `path:line` citation for the content
+  floor: an empty repo has none.
+- 2026-12-05 · evals/build_cases.py, evals/run.py, evals/fixtures/, evals/README.md · R8-07: the
+  eval case prototype (AA, the new variant empty: one README commit, no package.json; rubric-brief)
+  and its bad control; build_cases 367 -> 395 files. regrade read a fixture's package.json unguarded
+  and crashed on the empty variant; it now reads it as the live path does, so gates-exist is SKIPPED
+  there and every other fixture grades as before.
+- 2026-12-05 · README.md, BOOTSTRAP.md, guide/00-index.md · BU8-15 (R8-08): the user docs name the
+  three new commands. The README's and BOOTSTRAP's stage tables list `:prototype` under Build and
+  `:feedback` and `:sync` under Ship; the README's file map and guide/00-index's section 5 row say
+  archetypes A–X, Y, Z and AA (+13 B in `:learn`'s load). The picker and index rows in
+  archetypes/README.md came with R8-04 to R8-06.
 - 2026-12-05 · tools/archive.py · The empty-card-input message ends "To write or refresh a card,
   pass its JSON on stdin or as a file." (N-3), and a UTF-8 BOM on stdin is stripped as utf-8-sig
   strips it in a file (N-4): a BOM-only stdin gets the empty-input message, not "Unexpected UTF-8
@@ -79,7 +149,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   https://…` (README.md:16-21)" passed both checks, on gate-source's "⚠ No" exemption and with no
   pipe, while the frozen grader FAILs it. A fetch with no such cite, or from a local host, stays
   silent. The archive's hits are unchanged (10 gate-source, 9 pipe-to-shell).
-- 2026-12-05 · tools/build_shims.py · Step 0 of the 26 where-commands gains "If it is refused
+- 2026-12-05 · tools/build_shims.py · Step 0 of the 29 where-commands gains "If it is refused
   twice, say `home unknown` (and `user-level unknown`) in the lock and archive nothing." (P-6):
   with the hooks off or no Python AND Bash denied, the fallback `--where` is refused too, and the
   model had no home path, no user-level word and no rule for that case. +103 B per command.
