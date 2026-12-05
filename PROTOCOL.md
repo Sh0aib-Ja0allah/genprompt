@@ -182,7 +182,7 @@ Reply "go" to accept, or correct any line.
      `self_check`, `rule` if there is a transferable rule, `landed` (the lock's `landed:` word for
      the prompt this one follows, or `-`), and these three, exactly
      (`archive.py` warns on a missing or unknown value):
-     - `flags`: the request's flag names only, space-separated, in order (`--go --brief`;
+     - `flags`: the request's flag names only, space-separated, in order (`--go --dry-run`;
        `--repo` and `--follows` without values), or `-`.
      - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
      - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the user
