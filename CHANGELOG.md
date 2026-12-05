@@ -4,6 +4,19 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-05 · evals/realuse/standin_guard.py · a path that starts with two slashes of either kind
+  (`\\server\share`, `//server/share`, `\\?\`, `\\.\`) is denied as written, before anything
+  resolves it, for Read, Write, Edit, Glob, Grep and Bash path tokens: the guard's realpath (on
+  Windows nt._getfinalpathname) opened the UNC path, an SMB touch that can leak NTLM, while
+  deciding to deny it (the Reviewer's H-2). On POSIX a backslash path keeps "outside the sandbox".
+- 2026-12-05 · tools/team.py · `verify`, `report` and `queue draft` refuse a --base, --head or
+  --commits value that starts with `-` (exit 2, nothing recorded), and verify's cat-file,
+  merge-base, show and rev-list calls put `--end-of-options` before each rev: `verify
+  --base=--output=<file>` made rev-list write that file outside the repo (the Reviewer's H-1).
+- 2026-12-05 · evals/realuse/standin_guard.py · team.py's --base, --head and --commits run only
+  with rev values (a name or a sha, no leading `-`; --commits a comma list), in the `=` and the
+  space form, and no team.py option value may start with `-`: the stand-ins' allowed `verify
+  --base=--output=<file>` wrote a file outside <work> in every shape session (H-1).
 - 2026-12-05 · evals/realuse/run.py · regrade no longer judges the card in a run dir with no
   card-before.json: it prints "card not judged: run dir has no card-before.json" and does not
   flag it. card_before's None meant both "no record" and "empty home", so a seeded card left as

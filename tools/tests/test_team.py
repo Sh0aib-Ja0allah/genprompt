@@ -796,6 +796,33 @@ class TeamVerify(Scenario):
         self.report(commits=self.commit("api/y.py", "spaces"))
         self.assertEqual(self.t("verify", "--unit", "OR-03")[0], 0)
 
+    def test_h1_a_rev_git_reads_as_an_option_is_refused_and_writes_nothing(self):
+        # H-1 (1.7.0): `--base=--output=<file>` made verify's rev-list write <file>, outside the repo
+        self.send()
+        self.report(commits=self.commit("api/login.py", "rate limit"))
+        target = self.tmp / "escaped"
+        n = len(self.events())
+        code, out = self.t("verify", "--unit", "OR-03", f"--base=--output={target.as_posix()}")
+        self.assertEqual(code, 2, out)
+        self.assertIn("is not a commit: a rev never starts with '-'", out)
+        self.assertEqual(sorted(p.name for p in self.tmp.glob("escaped*")), [])
+        self.assertEqual(len(self.events()), n, "nothing recorded")
+        # a report or a draft never stores such a rev either
+        code, out = self.t("report", "--unit", "OR-03", "--from", WA, "--status", "done",
+                           f"--head=--output={target.as_posix()}")
+        self.assertEqual(code, 2, out)
+        code, out = self.t("report", "--unit", "OR-03", "--from", WA, "--status", "done",
+                           "--head", self.base, "--commits", f"{self.base},--output=x")
+        self.assertEqual(code, 2, out)
+        code, out = self.t("queue", "draft", "--unit", "OR-04", "--base=--output=x", "--file", "tmp/d.json")
+        self.assertEqual(code, 2, out)
+        self.assertIn("is not a commit", out)
+        self.assertEqual(len(self.events()), n, "nothing recorded")
+        # a real base still verifies
+        code, out = self.t("verify", "--unit", "OR-03", f"--base={self.base}")
+        self.assertEqual(code, 0, out)
+        self.assertIn("VERIFIED  ok", out)
+
     def test_no_git_on_path_is_a_clean_error(self):
         self.send()
         self.report(commits=self.commit("api/z.py", "z"))
