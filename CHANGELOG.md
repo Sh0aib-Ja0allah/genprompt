@@ -108,6 +108,13 @@ chat) failed, incomplete (the known issue above); the hand run cost $0.3012.
   6's flag names (`--DRY-RUN`, `dry-run`, `--dry_run`, `--go,--dry-run`, `--dry-run,`) exit 2,
   write nothing and name the token; `-` alone stays legal. A misspelt --dry-run was not --dry-run,
   so the card was written (the Reviewer's P1-4 on 3f5b1bb). Prompt parts keep the lint's WARN.
+  folder check would reach the network. A `stamp_files` entry that is a UNC, absolute or
+  drive-letter path, or has a `..` part, is refused the same way, one line per entry (D-M1c). A
+  monorepo sub-root with its own manifest inside a work tree is still written, stamped from its own
+  files (guide/01-target-profile.md: "Resolve to the nearest manifest", "one profile per root"),
+  and a folder in no work tree, or with no git, still gets `unverified` stamps (derive step 7). The
+  path and the stamp files came from model-written parts and reached `git -C` unchecked (the
+  Reviewer's M-1).
 - 2026-12-05 · tools/archive.py · `--card` parts carry the request's `flags` at their top level, as
   prompt parts do: `--dry-run` there writes nothing and prints `card not written (--dry-run)`, and
   card parts with no `flags` exit 2 before the home is touched. Card parts held no flags, so a
