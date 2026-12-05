@@ -403,39 +403,31 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # include, is what a run pays before reading anything else. The command budgets catch a total
 # that grew too far (ERROR). They replace the old PROTOCOL.md-only size WARN (PROTOCOL_MAX_BYTES,
 # retired in 1.4.1): PROTOCOL's bytes are inside every archetype command's load, so its growth
-# shows here. Budgets: the aa96986 floor + 2,000 B, rounded up to 500 (unchanged in 1.4.1), but
-# the rows raised in 1.6.0 (fix, security, slice, next; the comments below) take the smallest
-# 500 B step above the measured load instead. In 1.7.0 every budget is re-based by R5, with
-# R7-01's floor re-pin at v1.6.0.
+# shows here. R7-01 (1.7.0): every budget, prompt-engineer's included, is R5 on its floor below:
+# floor + 2,000 B, rounded up to 500.
 COMMAND_BUDGETS = {
-    "approve": 32000, "audit": 33000, "auto": 24000, "cleanup": 33500, "commit": 31500,
-    "design": 34000, "docs": 31500, "doctor": 7500, "fix": 36000, "greenfield": 32000,
-    "help": 22500, "history": 20000, "hotfix": 34000, "investigate": 37500, "kickoff": 31500,
-    "learn": 24000, "next": 33000, "onboard": 34000, "perf": 33000, "plan": 32000,
-    "profile": 53000, "redesign": 34000, "release": 34000, "resume": 30500, "review": 41000,
-    "roadmap": 35000, "security": 36000, "slice": 35000, "test": 34000, "upgrade": 35000,
-    # 1.6.0: fix, security 35,500 -> 36,000: BU6-13's lean texts (+991) on 1.5.0's 3454f90 (+365).
-    # 1.6.0: slice 34,500 -> 35,000: BU6-13 +687 and BU6-15 +169 on slice.
-    # 1.6.0: next 32,500 -> 33,000: BU6-37 +294 with BU6-19 +218 on next.
-    # BU-07 (1.5.0): the team kind, measured on its built shim: 37,655 + 2,000, rounded up to 500.
-    # Its FLOOR_BASE row came with the 1.5.0 tag (BU6-10); this budget is unchanged.
-    "prompt-engineer": 40000,
+    "approve": 34000, "audit": 35000, "auto": 25500, "cleanup": 35000, "commit": 33000,
+    "design": 35000, "docs": 33000, "doctor": 7500, "fix": 38000, "greenfield": 34000,
+    "help": 23500, "history": 21000, "hotfix": 36000, "investigate": 39500, "kickoff": 33500,
+    "learn": 25500, "next": 35000, "onboard": 35500, "perf": 35000, "plan": 33500,
+    "profile": 55000, "prompt-engineer": 42000, "redesign": 36000, "release": 35500,
+    "resume": 32500, "review": 42500, "roadmap": 37000, "security": 38000, "slice": 36500,
+    "test": 36000, "upgrade": 36500,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
-# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. Measured at
-# v1.5.0, the tagged commit 9a34c59, with static_bytes on a `git archive` of that commit (BU-01b's
-# method; BU6-10, 1.6.0): over v1.4.1, 1.5.0 raised every command but doctor (unchanged), by 67 B
-# to 523 B (help), and gives the team kind (prompt-engineer, new in 1.5.0) its first floor.
-# test_doctor's test_the_floors_are_the_loads_at_the_floor_tag checks them against the tag.
-FLOOR_BASE_REF = "v1.5.0"
+# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R7-01 (1.7.0):
+# measured at the 1.6.0 prep commit 83ed8c9 (a rehearsal: the re-cut uses v1.6.0),
+# with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
+# test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF.
+FLOOR_BASE_REF = "83ed8c9bc8dcab8e9cd4b2b3cebab16ec35d259f"
 FLOOR_BASE = {
-    "approve": 31266, "audit": 32213, "auto": 23054, "cleanup": 32204, "commit": 30783,
-    "design": 32787, "docs": 30546, "doctor": 5165, "fix": 34528, "greenfield": 30835,
-    "help": 21059, "history": 18462, "hotfix": 32696, "investigate": 36583, "kickoff": 30675,
-    "learn": 22780, "next": 31332, "onboard": 33034, "perf": 31802, "plan": 30908,
-    "profile": 52496, "prompt-engineer": 38981, "redesign": 33186, "release": 33176,
-    "resume": 29443, "review": 39995, "roadmap": 33892, "security": 34607, "slice": 33745,
-    "test": 32839, "upgrade": 33781,
+    "approve": 31908, "audit": 32602, "auto": 23243, "cleanup": 32914, "commit": 30988,
+    "design": 32992, "docs": 30751, "doctor": 5289, "fix": 35542, "greenfield": 31531,
+    "help": 21164, "history": 18898, "hotfix": 33710, "investigate": 37091, "kickoff": 31371,
+    "learn": 23029, "next": 32694, "onboard": 33239, "perf": 32512, "plan": 31273,
+    "profile": 52885, "prompt-engineer": 39988, "redesign": 33896, "release": 33395,
+    "resume": 30153, "review": 40199, "roadmap": 34602, "security": 35620, "slice": 34455,
+    "test": 33853, "upgrade": 34491,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
