@@ -286,18 +286,25 @@ class ArchiveWriter(unittest.TestCase):
 
     # A17 (1.8.3), the Reviewer's A10 N-1 and the PE's ruling (i): §10.8 item 5, the parts always
     # carry copy and only the hook writes a name (mark_sent, after the yes and the send). So any
-    # parts whose flags hold --send but not --team, and whose `sent` is set to anything but copy,
-    # are a structural error on every path (a plain run, --dry-run, --replace): exit 2, nothing
+    # parts whose flags hold --send but not --team, and whose `sent` is anything but copy, are a
+    # structural error on every path (a plain run, --dry-run, --replace): exit 2, nothing
     # written. A team record (§10.9 item 4) keeps its names list; copy passes, --replace included.
+    # A17 S-1 (the Reviewer, reversing the PE's earlier keep-the-WARN): a MISSING sent is refused
+    # too, because mark_sent needs the literal ` | sent=copy` and the hook skips without a word,
+    # so the send happens and the archive never shows it.
     def test_a_named_sent_with_send_is_refused_on_every_path_unless_team(self):
         for i, (flags, sent) in enumerate((("--send", "genprompt : Worker B"),
                                            ("--go --send", "genprompt : Worker B"),
-                                           ("--send", "genprompt : Worker B, genprompt : Worker C"))):
+                                           ("--send", "genprompt : Worker B, genprompt : Worker C"),
+                                           ("--go --send", None))):
+            got = "sent missing" if sent is None else f"sent={sent!r}"
             for mode in ((), ("--dry-run",), ("--replace",)):
-                code, out = self.run_archive(parts(slug=f"s5{i}-named", flags=flags, sent=sent), *mode)
+                data = parts(slug=f"s5{i}-named", flags=flags, sent=sent)
+                if sent is None:
+                    data.pop("sent")
+                code, out = self.run_archive(data, *mode)
                 self.assertEqual(code, 2, (flags, sent, mode, out))
-                self.assertIn(f"sent={sent!r} with --send: sent must be copy; the hook writes the name",
-                              out)
+                self.assertIn(f"{got} with --send: sent must be copy; the hook writes the name", out)
                 self.assertFalse((self.arch / "lint-demo" / f"2026-10-07-slice-s5{i}-named.md").exists())
         team = parts(slug="s53-team", flags="--send --team", sent="shop : Worker A, shop : Worker B")
         self.assertEqual(self.run_archive(team)[0], 0)
@@ -319,12 +326,31 @@ class ArchiveWriter(unittest.TestCase):
             self.assertEqual(meta["flags"], "--send")
             self.assertEqual(doc.vocab_problems(meta), [], h)
 
+    # A17 N-1 (the Reviewer): under --send --team, `sent` is copy or ", "-joined names that each
+    # match doctor.SENT_NAME_RE (§10.9 item 4); anything else is refused on every path, as the
+    # lone-name case above is. A missing team sent stays the lint's WARN (test_sent_field_lint).
+    def test_a_team_sent_must_be_copy_or_bare_names(self):
+        good = ("copy", "shop : Worker A", "shop : Worker A, shop : Worker B")
+        for i, sent in enumerate(good):
+            code, out = self.run_archive(parts(slug=f"s6{i}-team", flags="--send --team", sent=sent))
+            self.assertEqual(code, 0, (sent, out))
+        garbage = ("genprompt : Worker B [de1b13]", "shop : Worker A, , shop : Worker B",
+                   "shop : Worker A,  shop : Worker B")
+        for i, sent in enumerate(garbage):
+            for mode in ((), ("--dry-run",), ("--replace",)):
+                code, out = self.run_archive(parts(slug=f"s7{i}-team", flags="--send --team", sent=sent),
+                                             *mode)
+                self.assertEqual(code, 2, (sent, mode, out))
+                self.assertIn(f"sent={sent!r} with --send --team: each name must be a bare session name",
+                              out)
+                self.assertFalse((self.arch / "lint-demo" / f"2026-10-07-slice-s7{i}-team.md").exists())
+
     def test_sent_field_lint(self):
-        bad = [({"flags": "--send"}, "sent missing (--send was requested"),
-               ({"flags": "-", "sent": "copy"}, "sent is set but flags has no --send"),
-               # A17: a lone named sent is refused before the lint; a team list still gets it
-               ({"flags": "--send --team", "sent": "genprompt : Worker B [de1b13]"},
-                "is not a bare session name")]
+        # A17 S-1/N-1: a missing sent with a lone --send and a bad team name are now refused before
+        # the lint (the tests above), so the lint's missing-sent WARN is kept with a team request.
+        # Its bad-name message stays pinned on doctor's reader side (test_dispatch's SentLint).
+        bad = [({"flags": "--send --team"}, "sent missing (--send was requested"),
+               ({"flags": "-", "sent": "copy"}, "sent is set but flags has no --send")]
         for i, (extra, msg) in enumerate(bad):
             code, out = self.run_archive(parts(slug=f"s4{i}-lint", **extra), "--dry-run")
             self.assertEqual(code, 0, out)
