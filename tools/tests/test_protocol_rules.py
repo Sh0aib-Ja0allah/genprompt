@@ -48,5 +48,19 @@ class SliceGateScope(unittest.TestCase):
         self.assertEqual(loaders, ["slice"])
 
 
+class AuditTemplateWidth(unittest.TestCase):
+    """A4 (1.8.1): audit runs copy B-audit's prompt block line for line, so a literal line (no
+    placeholder to fill) over 100 characters fails every audit prompt's line-width check (CP13:
+    audit's report-only line-length FAIL)."""
+
+    def test_audit_block_lines_with_no_placeholder_fit_100(self):
+        import re
+        text = (ROOT / "archetypes" / "B-audit.md").read_text(encoding="utf-8")
+        block = text.split("```", 2)[1]
+        long = [ln for ln in block.splitlines() if len(ln) > 100 and not re.search(r"[<{\[]", ln)]
+        self.assertEqual(long, [])
+        self.assertIn("STEP 2: git forensics: `git log --oneline --graph --decorate -50`", block)
+
+
 if __name__ == "__main__":
     unittest.main()

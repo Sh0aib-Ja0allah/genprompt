@@ -4,6 +4,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · archetypes/B-audit.md · STEP 2 reads "git forensics" (was "source-control
+  forensics"): the line was 101 characters with nothing to fill, so every audit prompt copied a
+  line over the 100-character width (CP13's report-only line-length FAIL). −11 B on audit.
+
 ## 1.8.0 (2026-12-06)
 
 Three new commands. `/genprompt:feedback` answers a pull request's review comments and failing
