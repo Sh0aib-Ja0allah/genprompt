@@ -482,9 +482,10 @@ def deny_only(block: dict, reason: str, command: str | None = None) -> bool:
     """The tool_result holds a hook's deny text for this call and nothing else: an error whose text
     is standin_guard.deny_reason(reason), after the CLI's hook prefix if there is one. B12: or
     genprompt's own git-rule deny (gp_hook.GIT_DENY), for a Bash call whose command that rule
-    refuses. When both hooks deny one call, Claude Code 2.1.332 keeps one reason, the first hook's
-    (its merge of hook results), so this two-hook form is either text alone; anything else, both
-    texts together included, is no deny of this call (a BREACH, fail closed)."""
+    refuses. When both hooks deny one call, Claude Code 2.1.332 keeps one reason (its merge of hook
+    results; in the B12 live probe genprompt's, though the other hook answered first), so this
+    two-hook form is either text alone; anything else, both texts together included, is no deny of
+    this call (a BREACH, fail closed)."""
     if block.get("is_error") is not True:
         return False
     text = result_text(block.get("content")).strip()

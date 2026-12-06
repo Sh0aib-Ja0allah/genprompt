@@ -3155,10 +3155,10 @@ class DenialVsBreach(unittest.TestCase):
 
     def test_b12_genprompt_s_git_rule_deny_of_the_same_call_is_a_denial(self):
         # B12 (1.8.2): with the plugin loaded, genprompt's own PreToolUse[Bash] git rule may deny a
-        # call the stand-in guard denies too. Claude Code 2.1.332 merges two denies into one reason,
-        # the first hook's (its hook-result merge, read in the CLI), so the tool_result is either
-        # guard's text alone. The fixture is that two-hook form (not live; the live probe is planned):
-        # genprompt's GIT_DENY, imported from hooks/gp_hook.py, one source.
+        # call the stand-in guard denies too. Claude Code 2.1.332 merges two denies into one reason
+        # (its hook-result merge), so the tool_result is either guard's text alone. The fixture is
+        # that two-hook form, which the B12 live probe (2026-12-06) gave byte for byte: genprompt's
+        # GIT_DENY, imported from hooks/gp_hook.py, one source.
         gp = teamrun.gp_hook
         live = self.fixture("two-hook-gp-deny-P.jsonl")
         res = next(i for i, x in enumerate(live) if '"tool_result"' in x)
