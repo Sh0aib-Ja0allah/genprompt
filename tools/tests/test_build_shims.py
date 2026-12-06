@@ -889,10 +889,15 @@ class BuildShims(unittest.TestCase):
         step6 = proto[proto.index("## Step 6"):]
         bullet = " ".join(step6[step6.index("   - Under a `--dry-run`"):
                                 step6.index("   - archive.py grades")].split())   # IMP-03's bullet next
-        self.assertTrue(bullet.startswith("- Under a `--dry-run` request the dry run is the only run. Run "
-                                          "`sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive\""),
-                        bullet[:80])                                    # IMP-05: the launcher
-        self.assertTrue(bullet.endswith("Then run it without `--dry-run` to archive."), bullet[-60:])
+        # A16 (1.8.2), CP14 L1r investigate r2: after "I'll rewrap it and re-run the dry run",
+        # archive call 4 dropped --dry-run (the parts' flags refused it): "first … Then without"
+        # read as the order for a dry-run retry too.
+        self.assertTrue(bullet.startswith("- Under a `--dry-run` request every call, retries too, keeps "
+                                          "`--dry-run`. Run `sh \"${CLAUDE_PLUGIN_ROOT}/tools/"
+                                          "genprompt-archive\""), bullet[:100])  # IMP-05: the launcher
+        self.assertTrue(bullet.endswith("A real run then runs it without `--dry-run` to archive."),
+                        bullet[-60:])
+        self.assertNotIn("the dry run is the only run", bullet)
 
     def test_check_fails_when_a_template_has_no_414_insert(self):
         arch = self.copy / "archetypes" / "H-commit.md"

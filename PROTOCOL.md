@@ -191,9 +191,9 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
      - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
      - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the accept
        command, no line changed), `corrected` (the user changed a lock line) or `seen`.
-   - Under a `--dry-run` request the dry run is the only run. Run
+   - Under a `--dry-run` request every call, retries too, keeps `--dry-run`. Run
      `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Quote its
-     output line for row 8. Then run it without `--dry-run` to archive.
+     output line for row 8. A real run then runs it without `--dry-run` to archive.
    - archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts) and builds the file name,
      line 1 and the shard row.
    - No python: say so and mark row 22 FAIL.
