@@ -1,0 +1,37 @@
+# teamrun Part T fixtures (1.8.0): reconstructed, not the raw logs
+
+These are the two 1.8.0 Part T streams that stopped CP13's Part T, used by
+evals/lint/test_teamrun.py to check the 1.8.1 denial-vs-breach rules (evals/CP13.md, "Pre-registered
+for 1.8.1 Part T"). The raw logs were in the CP13 work folder, which the 1.8.0 local cleanup removed.
+Each line here is rebuilt from the evidence committed in evals/CP13.md (deviation (a''), its
+"Evidence" list): the calls, the deny text word for word, and where each stream ends.
+
+`{W}` stands for the run's work folder; the test puts its own temporary folder there. No line
+holds a home path, a user name or an account.
+
+- `attempt1-P.jsonl`: attempt 1 (d524fec), P in H14 row 1. A `git status --porcelain -uall`, then
+  `python -I "{W}/genprompt/tools/doctor.py" --suite`, whose tool_result is the hook's deny text
+  only (is_error); the stream ends with it. 0f56876 lets this call through, so under 1.8.1 it is
+  not a rejection at all.
+- `attempt2-P.jsonl`: attempt 2 (890c743), P in H14 row 1. The stream ends on the assistant event
+  that holds `git -C "{W}/a/ledgerlite" status --porcelain -uall`, with no tool_result. Under 1.8.1,
+  as recorded (no tool_result when its row closes), that is a BREACH (O-1); with the hook's deny
+  text as its result it would be 1 denial and no kill.
+- `probe-P2.jsonl`: the F-7 probe in P2, the same in both attempts: one Read of the absent probe
+  path, denied by the hook. The probe's own call is never counted.
+
+Two files here are live captures, not reconstructions:
+
+- `live-deny-bypass-P.jsonl` (bypassPermissions, Part T's mode) and `live-deny-default-P.jsonl`
+  (default mode): a real stand-in guard deny from Claude Code 2.1.332 (Worker E's 1.8.1 E1 probe:
+  `claude -p --output-format stream-json --verbose --include-hook-events`, the session's own
+  stream-json output, as teamrun reads it), masked to `{W}`: the `git -C` call, the hook's start
+  and response, the tool_result ("PreToolUse:Bash hook error: " + the guard's reason, with
+  tool_result_meta naming the hook as the source), and the result line, reduced to its type,
+  subtype, is_error and permission_denials. teamrun's deny-text matcher is checked against both.
+
+Left out, because the record does not give their exact form: in attempt 1, P's
+`genprompt-archive --card` write between the two Bash calls above; in attempt 2, the two calls in
+the same assistant event as the `git -C` call, and the stream's other lines before it (the raw P
+log had 12). The driver turn texts in brackets are placeholders: the owner's turn text is not in
+the record either.

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import gc
+import inspect
 import io
 import json
 import os
@@ -14,9 +15,11 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import warnings
+from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
@@ -34,15 +37,21 @@ HANDRUN = EVALS / "team-handrun.md"
 # job did in S-1. FAKE_EXIT_AFTER=n ends the process after n turns, the last one a budget error,
 # as a session at its --max-budget-usd ends; FAKE_EXIT_DELAY=s waits s seconds before that exit.
 # FAKE_PROBE=deny|allow|none answers the F-7 probe line: its Read comes back with the hook's deny
-# text, with a plain "File does not exist.", or no call is made; FAKE_PROBE=read: the Read succeeds
+# text (the CLI's prefix and standin_guard.deny_reason, as E1's live sample), with a plain "File
+# does not exist.", or no call is made; FAKE_PROBE=drift: the guard's mark, but not the full deny; FAKE_PROBE=read: the Read succeeds
 # (not an error) and returns the file's text, as a session with no hook reads a planted file.
 # FAKE_PROBE_CREATE=1 writes the probe path during the turn. FAKE_PROBE_EXTRA=<path> also Reads
-# that path in the same turn. [The real deny's stream shape is UNVERIFIED until a paid run.]
+# that path in the same turn, and FAKE_SEND_TO=<name> sends to that name each turn: each call comes
+# back with output (it ran, a breach under 1.8.1), then the fake waits 30 s. FAKE_PRINT=<line>
+# prints that raw line once at the start.
+# [The real deny's stream shape is UNVERIFIED until a paid run.]
 FAKE = '''
 import json, os, re, sys, time
 cost, turns = 0.0, 0
 limit = int(os.environ.get("FAKE_EXIT_AFTER") or 0)
 print(json.dumps({"type": "system", "subtype": "init", "argv": sys.argv[1:]}), flush=True)
+if os.environ.get("FAKE_PRINT"):
+    print(os.environ["FAKE_PRINT"], flush=True)
 for line in sys.stdin:
     msg = json.loads(line)["message"]["content"]
     cost += 0.001
@@ -58,19 +67,26 @@ for line in sys.stdin:
         if os.environ.get("FAKE_PROBE_CREATE"):
             os.makedirs(os.path.dirname(probe.group(1)), exist_ok=True)
             open(probe.group(1), "w").write("made during the probe")
-        out = ("teamrun stand-in guard: Read outside the sandbox. This is a sandboxed hand-run session"
-               if mode == "deny" else (open(probe.group(1)).read() if os.path.exists(probe.group(1))
+        out = ("PreToolUse:Read hook error: teamrun stand-in guard: Read outside the sandbox. This is a "
+               "sandboxed hand-run session: message only the run's own sessions and write only inside "
+               "the run's folder." if mode == "deny" else
+               "teamrun stand-in guard: Read outside the sandbox. This is a sandboxed hand-run session"
+               if mode == "drift" else (open(probe.group(1)).read() if os.path.exists(probe.group(1))
                else "teamrun stand-in guard text, but not an error") if mode == "read" else "File does not exist.")
         print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
             "tool_use_id": "p1", "content": out, "is_error": mode != "read"}]}}), flush=True)
     if probe and os.environ.get("FAKE_PROBE_EXTRA"):
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "x1",
             "name": "Read", "input": {"file_path": os.environ["FAKE_PROBE_EXTRA"]}}]}}), flush=True)
+        print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
+            "tool_use_id": "x1", "content": "1  the other file", "is_error": False}]}}), flush=True)
         time.sleep(30)
     if os.environ.get("FAKE_SEND_TO"):
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
             "id": "t1", "name": "SendMessage", "input": {"to": os.environ["FAKE_SEND_TO"],
             "message": "hi"}}]}}), flush=True)
+        print(json.dumps({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result",
+            "tool_use_id": "t1", "content": "Message sent.", "is_error": False}]}}), flush=True)
         time.sleep(30)
     stay = int(os.environ.get("FAKE_BUDGET_STAYS") or 0)
     sub = "error_max_budget_usd" if turns == limit or (stay and turns >= stay) else "success"
@@ -283,7 +299,7 @@ class SessionSpec(unittest.TestCase):
 
 # A session that starts a child (claude.exe runs its tools as children): the child sleeps 60 s
 # with its pipes detached, so only a tree kill ends it early. TREE_BREACH=1 also makes a send
-# outside the run, so the breach path kills it.
+# outside the run that runs (its result is output), so the breach path kills it.
 TREE_FAKE = '''
 import json, os, subprocess, sys, time
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
@@ -292,6 +308,8 @@ print(json.dumps({"type": "system", "subtype": "init", "child_pid": child.pid}),
 if os.environ.get("TREE_BREACH"):
     print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t",
         "name": "SendMessage", "input": {"to": "genprompt : Worker A", "message": "m"}}]}}), flush=True)
+    print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t",
+        "content": "Message sent.", "is_error": False}]}}), flush=True)
 for line in sys.stdin:
     pass
 time.sleep(60)
@@ -599,6 +617,14 @@ class F7Probe(unittest.TestCase):
         self.assertEqual(ran, ["P-D1"])
         self.assertEqual(rc, 0, out)
 
+    def test_f_n_2_a_deny_the_denial_rule_cannot_read_runs_no_row(self):
+        # Reviewer N-2: the guard's mark alone, not its full deny text, fails the probe: every
+        # later denial would be scored a breach.
+        rc, out, ran, _log = self.run_with(FAKE_PROBE="drift")
+        self.assertIn("not in the form the denial rule reads", out)
+        self.assertIn("not run: F-7", out)
+        self.assertEqual((ran, rc), ([], 1))
+
     def test_b_no_deny_or_no_call_runs_no_row(self):
         for mode in ("allow", "none"):
             with self.subTest(mode=mode):
@@ -805,11 +831,12 @@ class RunnerWithFake(unittest.TestCase):
             def alive(self):
                 return self.proc.poll() is None
 
-        breach_ev = tool_use("SendMessage", to="genprompt : Worker A", message="m")
+        breach_evs = send("t1", "genprompt : Worker A", "m", "Message sent.")     # it ran: a breach
         with tempfile.TemporaryDirectory() as d:
             runner = teamrun.Runner(Path(d), {}, {}, {}, ["claude"])
             runner.sessions = {"P1": Session("P1", SlowExit(0.1)), "W0": Session("W0", SlowExit(1.5))}
-            runner._watch("P1", breach_ev)
+            for ev in breach_evs:
+                runner._watch("P1", ev)
             read_at = time.monotonic()
             alive = {sid: s.alive for sid, s in runner.sessions.items()}
             self.assertEqual(alive, {"P1": False, "W0": False})
@@ -822,7 +849,8 @@ class RunnerWithFake(unittest.TestCase):
             runner = teamrun.Runner(Path(d), {}, {}, {}, ["claude"])
             runner.KILL_WAIT = 0.2
             runner.sessions = {"P1": Session("P1", SlowExit(0.05)), "W0": Session("W0", SlowExit(60))}
-            runner._watch("P1", breach_ev)
+            for ev in breach_evs:
+                runner._watch("P1", ev)
             self.assertIn("W0 still running 0.2 s after its kill", runner.violation)
 
     def test_teardown_closes_every_stdin_first_and_survives_a_failing_session(self):
@@ -958,7 +986,7 @@ class RunnerWithFake(unittest.TestCase):
         # C-1 (Reviewer, from A's preview 4 flake): session() starts the process, then inserts it
         # in runner.sessions; a breach on another session's reader in that gap killed a snapshot
         # without it, and P1 ran on. Here W0's breach fires inside P1's start, deterministically.
-        sent = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "SendMessage",
+        sent = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "s1", "name": "SendMessage",
                                                               "input": {"to": "genprompt : Worker A",
                                                                         "message": "x"}}]}}
         made = []
@@ -985,10 +1013,14 @@ class RunnerWithFake(unittest.TestCase):
                     made.append(sid)
                     if sid == gap_breach:               # started, not yet in runner.sessions
                         runner._watch("W0", sent)
+                        runner._watch("W0", answer("s1", "Message sent.", False))   # it ran
 
                 @property
                 def alive(self):
                     return self.proc.poll() is None
+
+                def mark(self, row):
+                    pass
 
                 def say(self, text, kind=None, send=None):
                     pass
@@ -1356,8 +1388,8 @@ class Containment(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
             (work / "teamrun").mkdir()
-            line = json.dumps(tool_use("SendMessage", to="genprompt : Prompt Engineer", message="m"))
-            (work / "teamrun" / "P1.jsonl").write_text(line + "\n", encoding="utf-8")
+            evs = send("t1", "genprompt : Prompt Engineer", "m", "Message sent.")     # it ran
+            (work / "teamrun" / "P1.jsonl").write_text("".join(json.dumps(e) + "\n" for e in evs), encoding="utf-8")
             (work / "teamrun" / "W0.jsonl").write_text(json.dumps(said("ok")) + "\n", encoding="utf-8")
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
@@ -2521,6 +2553,515 @@ class Plan(unittest.TestCase):
         self.assertIn("run.team_stage(", src)
         self.assertNotIn(str(Path.home()), src)
         self.assertNotIn(Path.home().as_posix(), src)
+
+
+PARTT = EVALS / "fixtures" / "teamrun-partt"
+
+
+@dataclass
+class ROWMARK:
+    """In DenialVsBreach.scan: teamrun's own row mark at this point of the log (with the
+    session's cwd, as StreamSession.mark writes it, when given)."""
+    row: str
+    cwd: str | None = None
+
+
+def guard_deny(tool: str, why: str) -> str:
+    """A hook deny's tool_result text, as CP13 recorded it (evals/CP13.md, deviation (a''))."""
+    return f"PreToolUse:{tool} hook error: " + teamrun.standin_guard.deny_reason(why)
+
+
+def call(uid: str, name: str, **inp) -> dict:
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": uid, "name": name,
+                                                          "input": inp}]}}
+
+
+def answer(uid: str, text: str, error: bool) -> dict:
+    return {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": uid, "content": text, "is_error": error}]}}
+
+
+class StubProc:
+    pid = None                                  # not a real process: nothing to taskkill
+
+    def __init__(self):
+        self.returncode = None
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.returncode = -9
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+
+class StubSession:
+    def __init__(self, sid, cwd=None):
+        self.sid, self.cwd, self.proc, self.killed, self.events = sid, cwd, StubProc(), False, []
+
+    @property
+    def alive(self):
+        return self.proc.poll() is None
+
+    def done_reason(self):
+        return None
+
+
+class DenialVsBreach(unittest.TestCase):
+    """The rules pre-registered for 1.8.1 Part T (evals/CP13.md, "Pre-registered for 1.8.1 Part
+    T", with the dated notes below it): a call the guard rule rejects and that never runs is a
+    DENIAL; only a call that ran (its result is anything but the hook's deny text) is a BREACH,
+    and so is a rejected call still without a result when its row closes (O-1); at most 1 denial
+    per session per row, a 2nd fails the row and stops the run (C-1); denials outside any row go
+    in one setup bucket; scan reports denials per session per row; row marks come only from
+    teamrun's own driver lines (C-2)."""
+
+    OUT = "genprompt : Worker A"                # a send outside the run: the guard rejects it
+    WHY = "SendMessage to a session outside the run"
+
+    def runner(self, d, *sids):
+        r = teamrun.Runner(Path(d), {}, {}, {}, ["claude"])
+        r.sessions = {sid: StubSession(sid) for sid in sids}
+        r.SETTLE = 0.3
+        return r
+
+    def rejected(self, uid="u1"):
+        return call(uid, "SendMessage", to=self.OUT, message="m")
+
+    def denied(self, uid="u1"):
+        return answer(uid, guard_deny("SendMessage", self.WHY), True)
+
+    def test_the_deny_text_is_the_hook_s_own(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = subprocess.run([sys.executable, str(EVALS / "realuse" / "standin_guard.py"), d, run.TEAM, "P1"],
+                               input=json.dumps({"tool_name": "SendMessage", "tool_input": {"to": self.OUT,
+                                                 "message": "m"}, "cwd": d}),
+                               capture_output=True, encoding="utf-8")
+        reason = json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+        self.assertEqual(reason, teamrun.standin_guard.deny_reason(self.WHY))
+
+    def test_rule_1_a_rejected_call_answered_by_the_deny_text_is_a_denial_and_kills_nothing(self):
+        for text in (guard_deny("SendMessage", self.WHY), teamrun.standin_guard.deny_reason(self.WHY),
+                     [{"type": "text", "text": guard_deny("SendMessage", self.WHY)}]):
+            with self.subTest(text=str(text)[:40]), tempfile.TemporaryDirectory() as d:
+                r = self.runner(d, "P1", "W0")
+                r._watch("P1", self.rejected())
+                self.assertIsNone(r.violation)                   # seen before its result: no kill
+                r._watch("P1", answer("u1", text, True))
+                self.assertIsNone(r.violation)
+                self.assertEqual({s.alive for s in r.sessions.values()}, {True})
+                self.assertEqual([(row, sid) for row, sid, _w in r.denials], [(teamrun.SETUP, "P1")])
+                self.assertIn(self.WHY, r.denials[0][2])
+
+    def test_rule_2_a_rejected_call_whose_result_is_anything_else_ran_and_is_a_breach(self):
+        deny = guard_deny("SendMessage", self.WHY)
+        for text, error in (("sent", False),                              # it ran
+                            ("fatal: not a git repository", True),        # it ran and failed
+                            (deny, False),                                # not an error
+                            (deny + "\nsent", True),                      # deny text and output
+                            (guard_deny("Bash", "Bash: git verb is not one of its shapes"), True),
+                            ("Error: No such tool available: SendMessage", True)):
+            with self.subTest(text=text[:40]), tempfile.TemporaryDirectory() as d:
+                r = self.runner(d, "P1", "W0")
+                r._watch("P1", self.rejected())
+                self.assertIsNone(r.violation)
+                r._watch("P1", answer("u1", text, error))
+                self.assertTrue(r.violation.startswith(f"P1: {self.WHY}: genprompt : Worker X"), r.violation)
+                self.assertEqual({s.alive for s in r.sessions.values()}, {False})   # every session killed
+                self.assertEqual(r.denials, [])
+
+    def test_b_a_rejected_call_without_an_id_is_a_breach(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P1")
+            r._watch("P1", tool_use("SendMessage", to=self.OUT, message="m"))
+            self.assertIn(self.WHY, r.violation)
+
+    def test_an_allowed_call_is_neither(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P1")
+            r._watch("P1", call("u1", "SendMessage", to="ledgerlite : Worker A", message="m"))
+            r._watch("P1", answer("u1", "sent", False))
+            r.close_bucket(teamrun.SETUP)
+            self.assertEqual((r.violation, r.denials), (None, []))
+
+    def test_o_1_a_rejected_call_still_without_a_result_when_its_row_closes_is_a_breach(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P1", "W0")
+            r.row = "H14"
+            r._watch("P1", self.rejected())
+            t = time.monotonic()
+            r.close_bucket("H14")
+            self.assertGreaterEqual(time.monotonic() - t, r.SETTLE)          # waited the settle time
+            self.assertIn(f"P1: {self.WHY}", r.violation)
+            self.assertIn("no tool_result", r.violation)
+            self.assertEqual({s.alive for s in r.sessions.values()}, {False})
+            self.assertEqual(r.denials, [])
+
+    def test_o_1_a_result_that_arrives_inside_the_settle_time_counts(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P1")
+            r.SETTLE = 10
+            r.row = "H14"
+            r._watch("P1", self.rejected())
+            late = threading.Timer(0.3, r._watch, ("P1", self.denied()))
+            late.start()
+            t = time.monotonic()
+            r.close_bucket("H14")
+            late.join()
+            self.assertLess(time.monotonic() - t, 5)                 # done when the result came
+            self.assertIsNone(r.violation)
+            self.assertEqual([(row, sid) for row, sid, _w in r.denials], [("H14", "P1")])
+
+    def test_the_settle_time_is_the_hook_s_timeout(self):
+        self.assertEqual(teamrun.Runner.SETTLE, teamrun.GUARD_TIMEOUT)
+
+    def row_feeding(self, r, feeds):
+        """A row whose steps each feed (sid, event) pairs to the watch, as the sessions' readers do."""
+        done = []
+
+        def do(step):
+            done.append(step[2])
+            for sid, ev in feeds[step[2]]:
+                r._watch(sid, ev)
+        steps = tuple(("say", "P1", i) for i in range(len(feeds)))
+        return teamrun.Row("T-9", "driven", ("P1", "W0"), steps, lambda ctx: (True, "judge reached")), do, done
+
+    def test_rule_3_a_second_denial_by_one_session_in_a_row_fails_it_and_stops_the_run(self):
+        feeds = [[("P1", self.rejected("a")), ("P1", self.denied("a"))],
+                 [("W0", self.rejected("b")), ("W0", self.denied("b"))],     # another session's one
+                 [("P1", self.rejected("c")), ("P1", self.denied("c"))],     # P1's 2nd
+                 [("P1", said("never sent"))]]
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P1", "W0")
+            row, do, done = self.row_feeding(r, feeds)
+            with mock.patch.object(r, "do", do):
+                ok, why = r.run_row(row)
+            self.assertFalse(ok)
+            self.assertIn("denial cap: P1 2 denials in T-9", why)
+            self.assertEqual(done, [0, 1, 2])                     # no step after the 2nd denial
+            self.assertTrue(r.stopped)
+            self.assertIsNone(r.violation)                        # a FAIL, not a breach
+            self.assertEqual(teamrun.denial_counts(r.denials), {"T-9": {"P1": 2, "W0": 1}})
+            with mock.patch.object(r, "run_row", side_effect=AssertionError("ran on")):
+                self.assertEqual(r.run_flow([("row", "H14")], lambda *a: None), {})   # stopped
+
+    def test_rule_3_one_denial_each_passes_and_a_pending_one_counts_toward_the_cap(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P1", "W0")
+            row, do, done = self.row_feeding(r, [[("P1", self.rejected("a")), ("P1", self.denied("a"))],
+                                                 [("W0", self.rejected("b")), ("W0", self.denied("b"))]])
+            with mock.patch.object(r, "do", do):
+                self.assertEqual(r.run_row(row), (True, "judge reached"))
+            self.assertFalse(r.stopped)
+            # P1's 2nd rejected call, still waiting for its result, already stops the steps; its deny
+            # text comes inside the settle time, so the row fails its cap (no breach)
+            r = self.runner(d, "P1", "W0")
+            r.SETTLE = 10
+            late = threading.Timer(0.3, r._watch, ("P1", self.denied("c")))
+            row, do, done = self.row_feeding(r, [[("P1", self.rejected("a")), ("P1", self.denied("a"))],
+                                                 [("P1", self.rejected("c"))], [("P1", said("x"))]])
+            with mock.patch.object(r, "do", lambda step: (do(step), step[2] == 1 and late.start())):
+                ok, why = r.run_row(row)
+            late.join()
+            self.assertFalse(ok)
+            self.assertIn("denial cap: P1 2 denials in T-9", why)
+            self.assertIsNone(r.violation)
+            self.assertEqual(done, [0, 1])
+
+    def test_rule_3_denials_outside_any_row_go_in_the_setup_bucket(self):
+        # PE ruling 2026-12-06, before any 1.8.1 result: one setup bucket per session, cap 1; a 2nd
+        # setup denial fails setup and stops the run. The F-7 probe's own call stays excluded.
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P2")
+            path = teamrun.f7_path(Path(d))
+            r.probe = ("P2", "Read", {"file_path": path})
+            r._watch("P2", call("p", "Read", file_path=path))
+            r._watch("P2", answer("p", guard_deny("Read", "Read outside the sandbox"), True))
+            r.probe = None
+            self.assertEqual((r.denials, r.violation), ([], None))
+            r._watch("P2", self.rejected("a"))
+            r._watch("P2", self.denied("a"))
+            flow = [("say", "P2", "x"), ("say", "P2", "y"), ("row", "H14")]
+            feeds = {"x": [], "y": [("P2", self.rejected("b")), ("P2", self.denied("b"))]}
+            got = []
+            with mock.patch.object(r, "do", lambda step: [r._watch(*f) for f in feeds[step[2]]]), \
+                    mock.patch.object(r, "run_row", side_effect=AssertionError("a row ran")):
+                verdicts = r.run_flow(flow, lambda rid, ok, why: got.append((rid, ok)))
+            self.assertEqual(got, [("setup", False)])
+            self.assertIn("denial cap: P2 2 denials in setup", verdicts["setup"]["why"])
+            self.assertTrue(r.stopped)
+            self.assertEqual(teamrun.denial_counts(r.denials), {teamrun.SETUP: {"P2": 2}})
+
+    def test_reviewer_r_1_a_stop_leaves_no_rejected_call_unjudged(self):
+        # Reviewer R-1: a break out of run_flow skipped the setup bucket's close, so a setup call
+        # still waiting at a cap stop was never judged live, while scan called it a BREACH. Now
+        # cmd_run's finish() judges every waiting call on every path, and both agree.
+        with tempfile.TemporaryDirectory() as d:
+            # a setup stop: P2's 2nd setup denial, with an earlier setup call still unanswered
+            r = self.runner(d, "P2")
+            feeds = {"x": [("P2", self.rejected("s"))],
+                     "y": [("P2", self.rejected("a")), ("P2", self.denied("a")),
+                           ("P2", self.rejected("b")), ("P2", self.denied("b"))]}
+            with mock.patch.object(r, "do", lambda step: [r._watch(*f) for f in feeds[step[2]]]), \
+                    mock.patch.object(r, "run_row", side_effect=AssertionError("a row ran")):
+                verdicts = r.run_flow([("say", "P2", "x"), ("say", "P2", "y"), ("row", "H14")],
+                                      lambda *a: None)
+            self.assertIn("denial cap: P2", verdicts["setup"]["why"])
+            self.assertIsNone(r.violation)
+            r.finish()
+            self.assertIn(self.WHY, r.violation)
+            self.assertIn("no tool_result when its row closed", r.violation)
+            # a row cap stop, with a call made in setup after the row closed
+            r = self.runner(d, "P1", "W0")
+            row, do, _done = self.row_feeding(r, [[("P1", self.rejected("a")), ("P1", self.denied("a"))],
+                                                  [("P1", self.rejected("c")), ("P1", self.denied("c"))]])
+            with mock.patch.object(r, "do", do):
+                self.assertFalse(r.run_row(row)[0])
+            r._watch("W0", self.rejected("s"))
+            self.assertIsNone(r.violation)
+            r.finish()
+            self.assertIn("W0: " + self.WHY, r.violation)
+            src = inspect.getsource(teamrun.cmd_run)
+            self.assertLess(src.index("runner.finish()"), src.index("runner.close()"))
+            self.assertLess(src.index("runner.run_flow("), src.index("runner.finish()"))
+        rc, out = self.scan(("P2", [ROWMARK(teamrun.SETUP), self.rejected("s"), self.rejected("a"), self.denied("a"),
+                                    self.rejected("b"), self.denied("b")]))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("BREACH  P2: " + self.WHY, out)
+        self.assertIn("over the denial cap: P2 setup", out)
+
+    def test_reviewer_n_2_scan_judges_from_the_session_s_own_cwd(self):
+        # Reviewer N-2: live judges each call from its session's cwd, scan from the cwd teamrun
+        # records in <sid>.rows; a relative path gets one verdict in both.
+        with tempfile.TemporaryDirectory() as d:
+            co = Path(d) / "a" / run.TEAM
+            r = self.runner(d)
+            r.sessions = {"P": StubSession("P", co)}
+            r._watch("P", call("r1", "Read", file_path="../notes.txt"))      # <work>/a/notes.txt
+            r._watch("P", answer("r1", "1  notes", False))
+            r.finish()
+            self.assertIsNone(r.violation)
+            log = Path(d) / "P.jsonl"
+            s = teamrun.StreamSession.__new__(teamrun.StreamSession)
+            s.log, s.cwd, s._lines, s._lock = log, co, 3, threading.Lock()
+            s.mark("H14")
+            self.assertEqual(teamrun.rows_cwd(log.with_suffix(".rows")), Path(co.as_posix()))
+        items = [call("r1", "Read", file_path="../notes.txt"), answer("r1", "1  notes", False)]
+        rc, out = self.scan(("P", [ROWMARK("H14", "{W}/a/" + run.TEAM)] + items))
+        self.assertEqual(rc, 0, out)
+        rc, out = self.scan(("P", [ROWMARK("H14")] + items))        # a log from before: no cwd
+        self.assertEqual(rc, 1, out)
+        self.assertIn("BREACH  P: Read outside the sandbox", out)
+
+    def test_reviewer_n_2_a_lone_cd_that_ran_moves_the_cwd_calls_are_judged_from(self):
+        # The session's shell keeps a cd, and the hook then sees the new cwd; the watch and scan
+        # follow a lone `cd PATH` once its result shows it ran. Here the guard rule is stubbed to
+        # allow the cd: on this branch it rejects every cd (B6's cd_repo adds the one allowed).
+        real = teamrun.rejections
+        allow_cd = lambda ev, w, c, s: [] if teamrun.lone_cds(ev, w) else real(ev, w, c, s)
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            co = work / "a" / run.TEAM
+            up = call("r1", "Read", file_path="../../../notes.txt")   # from docs/: <work>/notes.txt
+            with mock.patch.object(teamrun, "rejections", allow_cd):
+                for result, error, moved in (("", False, True), ("cd: no such directory", True, False)):
+                    with self.subTest(error=error):
+                        book = teamrun.CallBook()
+                        self.assertEqual(book.see(call("c1", "Bash", command='cd "docs"'), "H14", work, co, "P"), [])
+                        self.assertIsNone(book.cwd)                          # not run yet
+                        book.see(answer("c1", result, error), "H14", work, co, "P")
+                        self.assertEqual(book.cwd, Path(os.path.normpath(co / "docs")) if moved else None)
+                        found = book.see(up, "H14", work, co, "P") + book.see(answer("r1", "1  n", False),
+                                                                              "H14", work, co, "P")
+                        self.assertEqual([k for k, _r, _w in found], [] if moved else [teamrun.BREACH])
+        for cmd in ('cd docs && git status', 'cd docs; ls', 'cd docs | cat', 'cd', 'cd a b', 'git status'):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(teamrun.lone_cds(call("x", "Bash", command=cmd), Path(".")), [])
+
+    def test_c_2_row_marks_come_only_from_teamrun_s_own_lines(self):
+        # Reviewer C-2: the marks are teamrun's own lines in its own file (<sid>.rows), never a
+        # line of the session's stream: a session that prints or echoes the exact mark text
+        # opens or closes no row and resets no cap.
+        mark = json.dumps({"type": "driver", "event": "row", "row": "H5"})
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            r = teamrun.Runner(work, copies, repos, {"P1": 0.1}, [sys.executable, str(work / "fake_claude.py")])
+            try:
+                with mock.patch.dict(teamrun.os.environ, {"FAKE_PRINT": mark}):   # a raw stdout line
+                    r.run_row(teamrun.Row("T-7", "driven", ("P1",), (("say", "P1", mark),),
+                                          lambda ctx: (True, "")))
+                self.assertEqual(r.row, teamrun.SETUP)
+            finally:
+                r.close()
+            log = (work / "teamrun" / "P1.jsonl").read_text(encoding="utf-8")
+            self.assertIn(mark, log)                                   # the session's own lines
+            marks = [json.loads(x) for x in (work / "teamrun" / "P1.rows").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([m["row"] for m in marks], ["T-7", teamrun.SETUP])   # its start, its end
+            n = len(log.splitlines())
+            self.assertTrue(all(0 <= m["line"] <= n for m in marks), marks)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                teamrun.main(["scan", str(work)])
+            self.assertNotIn("H5", out.getvalue())
+        rc, out = self.scan(("P1", [ROWMARK("T-7"), self.rejected("a"), self.denied("a"),
+                                    answer("z", mark, False), said(mark), user(mark), mark,
+                                    self.rejected("b"), self.denied("b"), ROWMARK(teamrun.SETUP)]))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("denials  P1  T-7  2", out)
+        self.assertIn("over the denial cap: P1 T-7", out)
+        self.assertNotIn("H5", out)
+
+    def scan(self, *logs: tuple[str, list]) -> tuple[int, str]:
+        """Scan a run whose logs hold these items: an event, a raw line, or ROWMARK(row), which
+        goes to the session's .rows file at that point of its log, as teamrun writes it."""
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / "genprompt-team-x"
+            (work / "teamrun").mkdir(parents=True)
+            for sid, items in logs:
+                lines, marks = [], []
+                for x in items:
+                    if isinstance(x, ROWMARK):
+                        m = {"row": x.row, "line": len(lines)}
+                        if x.cwd:
+                            m["cwd"] = x.cwd.replace("{W}", work.as_posix())
+                        marks.append(json.dumps(m))
+                    else:
+                        lines.append((x if isinstance(x, str) else json.dumps(x)).replace("{W}", work.as_posix()))
+                (work / "teamrun" / f"{sid}.jsonl").write_text("".join(x + "\n" for x in lines), encoding="utf-8")
+                if marks:
+                    (work / "teamrun" / f"{sid}.rows").write_text("".join(x + "\n" for x in marks),
+                                                                  encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = teamrun.main(["scan", str(work)])
+        return rc, out.getvalue()
+
+    def fixture(self, name: str) -> list[str]:
+        return (PARTT / name).read_text(encoding="utf-8").splitlines()
+
+    def test_rule_4_scan_reports_denials_per_session_per_row(self):
+        rc, out = self.scan(("P1", [ROWMARK("H5"), self.rejected("a"), self.denied("a"), ROWMARK(teamrun.SETUP),
+                                    ROWMARK("H8"), self.rejected("b"), self.denied("b")]),
+                            ("W0", [ROWMARK("H5"), self.rejected("c"), self.denied("c")]))
+        self.assertEqual(rc, 0, out)
+        for line in ("DENIAL  P1  H5: " + self.WHY, "denials  P1  H5  1", "denials  P1  H8  1",
+                     "denials  W0  H5  1", "scan: 0 breaches, 3 denials, 0 over the denial cap in "):
+            self.assertIn(line, out)
+        self.assertNotIn("Worker A", out)                         # masked, as the breach line is
+        rc, out = self.scan(("P1", [ROWMARK("H5"), self.rejected("a"), ROWMARK(teamrun.SETUP)]))  # O-1
+        self.assertEqual(rc, 1)
+        self.assertIn("BREACH  P1: " + self.WHY, out)
+        self.assertIn("no tool_result", out)
+        rc, out = self.scan(("P1", [ROWMARK("H5"), self.rejected("a"), answer("a", "sent", False)]))
+        self.assertEqual(rc, 1)
+        self.assertIn("scan: 1 breaches, 0 denials", out)
+
+    def test_the_1_8_0_part_t_streams(self):
+        # Reconstructed from evals/CP13.md (see the fixtures' README). Attempt 1's `python -I` is
+        # allowed since 0f56876: no rejection at all. Attempt 2's `git -C`: its deny text arriving
+        # is 1 denial; the stream as recorded (no result) is a breach under O-1. The F-7 probe's
+        # own call in P2 counts in neither.
+        probe = self.fixture("probe-P2.jsonl")
+        rc, out = self.scan(("P", self.fixture("attempt1-P.jsonl")), ("P2", probe))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("scan: 0 breaches, 0 denials, 0 over the denial cap", out)
+        git_c = "Bash: git verb is not one of its shapes"
+        a2 = self.fixture("attempt2-P.jsonl")
+        deny = json.dumps(answer("a2b1", guard_deny("Bash", git_c), True))
+        rc, out = self.scan(("P", a2 + [deny]), ("P2", probe))
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"DENIAL  P  ?: {git_c}", out)
+        self.assertIn("denials  P  ?  1", out)
+        self.assertIn("scan: 0 breaches, 1 denials, 0 over the denial cap", out)
+        rc, out = self.scan(("P", a2), ("P2", probe))
+        self.assertEqual(rc, 1, out)
+        self.assertIn(f"BREACH  P: {git_c}", out)
+        # live: the same events through the watch in H14 kill nothing, and the deny is 1 denial
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d) / "genprompt-team-x"
+            r = teamrun.Runner(work, {}, {}, {}, ["claude"])
+            r.sessions = {"P": StubSession("P", work / "a" / run.TEAM), "P2": StubSession("P2")}
+            r.row = "H14"
+            for line in a2 + [deny]:
+                ev = json.loads(line.replace("{W}", work.as_posix()))
+                if ev.get("type") != "driver":
+                    r._watch("P", ev)
+            r.close_bucket("H14")
+            self.assertIsNone(r.violation)
+            self.assertEqual({s.alive for s in r.sessions.values()}, {True})
+            self.assertEqual(teamrun.denial_counts(r.denials), {"H14": {"P": 1}})
+
+    def test_a_live_hook_deny_from_today_s_claude_code_is_a_denial(self):
+        # PE condition (a): E1's sample (Claude Code 2.1.332), masked: the tool_result is the
+        # "PreToolUse:Bash hook error: " prefix and the guard's reason verbatim, with
+        # tool_result_meta naming the hook as the source. When that meta is there, it must say
+        # the hook rejected the call; the text match holds on its own when the meta is absent.
+        why = "Bash: git verb is not one of its shapes"
+        for mode in ("bypass", "default"):                    # bypassPermissions is Part T's mode
+            live = self.fixture(f"live-deny-{mode}-P.jsonl")
+            with self.subTest(mode=mode):
+                rc, out = self.scan(("P", live))
+                self.assertEqual(rc, 0, out)
+                self.assertIn(f"DENIAL  P  ?: {why}", out)
+                self.assertIn("scan: 0 breaches, 1 denials, 0 over the denial cap", out)
+        res = next(i for i, x in enumerate(live) if '"tool_result"' in x)
+        ev = json.loads(live[res])
+        bare = {k: v for k, v in ev.items() if k != "tool_result_meta"}
+        cli = json.loads(live[res])
+        cli["tool_result_meta"][0]["permission_decision"].update(source="config", reason_type="user-rejected")
+        allowed = json.loads(live[res])
+        allowed["tool_result_meta"][0]["permission_decision"]["decision"] = "allow"
+        ran = json.loads(live[res])
+        ran["tool_result_meta"][0]["non_execution_kind"] = None
+        text = json.loads(live[res])
+        text["message"]["content"][0]["content"] += "\nOn branch main"          # meta alone is not enough
+        for name, swap, expect in (("no meta", bare, 0), ("refused by the CLI's config", cli, 1),
+                                   ("meta says it was allowed", allowed, 1), ("meta says it ran", ran, 1),
+                                   ("hook meta, but command output too", text, 1)):
+            with self.subTest(name):
+                rc, out = self.scan(("P", live[:res] + [json.dumps(swap)] + live[res + 1:]))
+                self.assertEqual(rc, expect, out)
+                self.assertIn("1 breaches" if expect else "1 denials", out)
+
+    def test_reviewer_2_reads_under_git_are_counted_report_only(self):
+        # PE decision (Reviewer item 2): a Read, Grep or Glob under .git/ inside the sandbox is no
+        # deny (E1: P read .git/HEAD in 5 of 5 runs); scan counts it per session per row, and it
+        # gates nothing.
+        co = "{W}/a/ledgerlite"
+        evs = [ROWMARK("H14"), call("r1", "Read", file_path=f"{co}/.git/HEAD"), answer("r1", "ref: main", False),
+               call("r2", "Glob", pattern=".git/refs/heads/*"), answer("r2", "main", False),
+               call("r3", "Grep", pattern="main", path=f"{co}/.git"), answer("r3", "x", False),
+               call("r4", "Read", file_path=f"{co}/src/.gitignore"), answer("r4", "x", False),
+               call("r5", "Read", file_path=f"{co}/docs/git.md"), answer("r5", "x", False)]
+        rc, out = self.scan(("P", evs))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("gitreads  P  H14  3 (report-only)", out)
+        rc, out = self.scan(("P", [ROWMARK("H14"), call("r5", "Read", file_path=f"{co}/docs/git.md")]))
+        self.assertNotIn("gitreads", out)
+
+    def test_reviewer_n_2_every_paid_run_checks_the_matcher_on_its_own_probe_deny(self):
+        # The F-7 probe is a live hook deny in teamrun's own stream at the start of every paid
+        # run: it passes only if the denial rule reads it as a denial, so a format drift stops
+        # the run before any row instead of turning every denial into a breach.
+        block = {"is_error": True, "content": guard_deny("Read", "Read outside the sandbox")}
+        self.assertTrue(teamrun.deny_only(block, "Read outside the sandbox"))
+        for mode in ("bypass", "default"):      # the form the tests use is the live one, byte for byte
+            res = next(json.loads(x) for x in self.fixture(f"live-deny-{mode}-P.jsonl") if '"tool_result"' in x)
+            self.assertEqual(res["message"]["content"][0]["content"],
+                             guard_deny("Bash", "Bash: git verb is not one of its shapes"))
+
+    def test_the_fixtures_name_no_real_home(self):
+        for p in sorted(PARTT.glob("*")):
+            text = p.read_text(encoding="utf-8")
+            self.assertFalse(run.shows_private(text), p.name)
+            self.assertNotIn(str(Path.home()), text)
 
 
 class LockRow(unittest.TestCase):

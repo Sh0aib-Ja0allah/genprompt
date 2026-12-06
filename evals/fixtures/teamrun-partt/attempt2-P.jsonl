@@ -1,0 +1,2 @@
+{"type": "driver", "event": "turn", "turn": 1, "kind": "request", "text": "(H14 row 1: the owner's turn; its text is not in the record)"}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "a2b1", "name": "Bash", "input": {"command": "git -C \"{W}/a/ledgerlite\" status --porcelain -uall"}}]}}

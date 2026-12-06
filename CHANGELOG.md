@@ -27,6 +27,21 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   `--card --dry-run`, which writes nothing)", derive step 7 "with `--dry-run` on a dry run", and
   the `--where` note "on a dry run both take --dry-run". Dry-run runs had called `--card` without
   it (A5b: CP12 L1 1, CP13 L1 3; the parts' flags refused each write). Fixes 1.8.0's known issue.
+- 2026-12-06 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py, evals/lint/test_teamrun.py,
+  evals/fixtures/teamrun-partt/ · Eval harness: teamrun no longer kills a run on a call the guard
+  rule rejects before its result is in. Under the rules pre-registered for 1.8.1 in evals/CP13.md, a
+  result that is only the hook's deny text is a denial: at most 1 per session per row, or the row
+  fails and the run stops. Any other result, or no result once the row closes, is a breach, which
+  kills the run. `scan` reports denials per session per row. The guard is no less strict. No
+  command's load moves.
+- 2026-12-06 · evals/realuse/teamrun.py, evals/fixtures/teamrun-partt/ · The denial rule is checked
+  against two live hook denies (bypass and default mode, Claude Code 2.1.332). When the CLI writes
+  tool_result_meta, a denial also needs it to name the hook and a permission rule; the deny text
+  is still required. Every paid run's F-7 probe now fails unless its deny passes the same rule.
+  `scan` adds report-only `gitreads` counts (Read, Grep, Glob under .git) per session per row.
+  Every stop path now judges each call still waiting for its result before the sessions close,
+  as `scan` does (it had been skipped on a cap stop). `scan` judges calls from each session's
+  recorded cwd, as the live watch does, and both follow a lone `cd PATH` once it has run.
 
 ## 1.8.0 (2026-12-06)
 
