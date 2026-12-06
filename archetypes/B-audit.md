@@ -52,7 +52,7 @@ As you read, keep a running list of everything the docs say is PLANNED, DEFERRED
 Read each depth group with one read-only subagent each where your tools have them, in parallel;
 verify any finding you keep at its file:line yourself.
 STEP 1: <scope> inventory against the docs.
-STEP 2: source-control forensics: `git log --oneline --graph --decorate -50`, `git shortlog -sn -20`.
+STEP 2: git forensics: `git log --oneline --graph --decorate -50`, `git shortlog -sn -20`.
         Known state to confirm, not assume: <…>.
 STEP 3: classify every requirement as done / partial / missing / incorrect / placeholder-only /
         out-of-scope-present / blocked. Cite `path:line` for every claim. Invent no findings. Flag
