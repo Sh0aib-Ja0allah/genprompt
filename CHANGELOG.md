@@ -8,6 +8,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
   T's P ran `python -I …`, which no grant matches. Chosen over adding the flag forms to
   allowed-tools (16 grants per tool). prompt-engineer's load only.
+- 2026-12-06 · evals/realuse/standin_guard.py · New shape family cd_repo, for the Prompt Engineer
+  stand-in P only: a lone `cd "<repo>"` call naming the team's checkout by its absolute path, then
+  plain read-only git, as A7's git rule runs it. teamrun already starts P there, so P needs no cd. `cd` chained with anything, a cd anywhere else, `git -C`,
+  `--git-dir`, `--work-tree` and `GIT_DIR` stay denied. Eval harness only: no command's load moves.
 
 ## 1.8.0 (2026-12-06)
 

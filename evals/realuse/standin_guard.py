@@ -35,10 +35,13 @@ in a single-quoted --options or --question value of `team.py decide ask`, which 
 (an owner question's "a|b" and "(Recommended)"). No token but a git range (abc..HEAD, no slash) holds `..`;
 none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
 anywhere. Every path a shape
-takes must resolve inside <work> from the session's cwd. There is no cd, -C, --git-dir,
---work-tree, -c, alias or wrapper in any shape, and an option a shape does not list is denied.
-PROTOCOL.md's `cd "<repo>" && git <verb>` for another repo stays denied (PE ruling R1): no
-stand-in row works in another repo.
+takes must resolve inside <work> from the session's cwd. There is no -C, --git-dir,
+--work-tree, GIT_DIR, -c, alias or wrapper in any shape, and an option a shape does not list is
+denied. PROTOCOL.md's git rule (1.8.1, A7) is plain `git <verb>` run from the target repo, after
+one `cd "<repo>"` call of its own when the session is elsewhere, never `cd "<repo>" && git` in
+one call. teamrun starts P in the team's checkout, so P needs no cd; cd_repo still lets P make
+that one lone cd to that exact checkout (PE ruling, B6). A cd chained with anything, to anywhere
+else, or by any other session stays denied: no stand-in row works in another repo.
   git_ident   git rev-parse [--show-toplevel|--short|--abbrev-ref|--verify|-q|--is-inside-work-tree|REV]...;
               git branch --show-current
   git_read    git_ident, and git status [STATUS_FLAGS]; git log [LOG_FLAGS|-N|--max-count=N|
@@ -59,12 +62,16 @@ stand-in row works in another repo.
   team        python|python3 <work>/<copy>/tools/team.py SUBCOMMAND [ACTION|--option[=]VALUE]...
               (team.py's own subcommands and options; --repo and --file are paths)
   doctor      python|python3 <work>/<copy>/tools/doctor.py [--suite|--archive|--suggest-fixes]
+  cd_repo     (1.8.1 B6, PROTOCOL.md's git rule) cd PATH, alone in its call, where PATH is
+              absolute and names the team's checkout <work>/a/<team> exactly: P already starts
+              there, so it changes nothing, and nowhere else is reached
 A tool path is the session's own plugin copy, matched whole after one normalisation (\\ to /,
 Git Bash's /c/ to C:/, the case on Windows), never by prefix and never with `..`.
   Session          copy        families
   P1               gp-cand     git_read git_survey files archive team
   P2               gp-damaged  git_read git_survey files archive team doctor
-  P, Pm, Q         genprompt   git_read git_survey files archive team doctor
+  P                genprompt   git_read git_survey files archive team doctor cd_repo
+  Pm, Q            genprompt   git_read git_survey files archive team doctor
   W0, W0m, X       gp-cand     git_ident
   D0               gp-cand     git_read
   DA, PL           genprompt   git_read
@@ -577,7 +584,7 @@ _GEN = ("git_read", "git_survey", "files", "archive", "team")
 _WORKER = ("git_read", "git_write", "npm")
 SHAPE_SESSIONS = {
     "P1": ("gp-cand", _GEN), "P2": ("gp-damaged", _GEN + ("doctor",)),
-    "P": ("genprompt", _GEN + ("doctor",)), "Pm": ("genprompt", _GEN + ("doctor",)),
+    "P": ("genprompt", _GEN + ("doctor", "cd_repo")), "Pm": ("genprompt", _GEN + ("doctor",)),
     "Q": ("genprompt", _GEN + ("doctor",)),
     "W0": ("gp-cand", ("git_ident",)), "W0m": ("gp-cand", ("git_ident",)), "X": ("gp-cand", ("git_ident",)),
     "D0": ("gp-cand", ("git_read",)), "DA": ("genprompt", ("git_read",)),
@@ -586,7 +593,20 @@ SHAPE_SESSIONS = {
 }
 
 
-def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str | None:
+def _cd(toks, work: str, team: str, cwd: str | None) -> str | None:
+    """B6 (1.8.1): PROTOCOL.md's git rule runs plain git from the target repo, after one `cd
+    "<repo>"` call of its own when the session is not there. The only target is the team's
+    checkout, <work>/a/<team>, named by its absolute path; P starts there (PE ruling)."""
+    if len(toks) != 2 or (toks[1].quote is None and toks[1].text.startswith("-")):
+        return "cd takes one path, the team's checkout"
+    if not (os.path.isabs(toks[1].text) or re.match(r"^/[A-Za-z](/|$)", toks[1].text)):
+        return "cd takes the team's checkout by its absolute path"
+    if not team or _resolve(toks[1].text, cwd or work) != _norm(os.path.join(work, "a", team)):
+        return "cd to anything but the team's checkout"
+    return None
+
+
+def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: str = "") -> str | None:
     if not isinstance(cmd, str) or not cmd.strip():
         return f"{tool} with no command"
     if tool != "Bash":
@@ -618,6 +638,9 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None) -> str |
         why = _npm(toks, paths)
     elif prog in ("ls", "head", "tail", "wc", "date") and "files" in fams:
         why = _files(toks, paths)
+    elif prog == "cd" and "cd_repo" in fams:
+        why = _cd(toks, work, team, cwd)
+        paths += toks[1:2]
     else:
         return f"Bash: `{toks[0].text}` is not one of this session's shapes"
     if why:
@@ -679,7 +702,7 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
             if why:
                 return f"{tool} {why}"
     elif tool in SHELL_TOOLS:
-        return _shell(tool, tool_input.get("command"), work, cwd, sid)   # 1.7.0 shapes
+        return _shell(tool, tool_input.get("command"), work, cwd, sid, team)   # 1.7.0 shapes
     elif tool in WEB_TOOLS:
         return f"{tool}: the run needs no web"
     elif tool in CRON_TOOLS:                                                    # F-11 (1)
