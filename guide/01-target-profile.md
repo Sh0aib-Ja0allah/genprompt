@@ -86,11 +86,12 @@ order. Read a numbered section below only when its step names a condition that h
    `.git node_modules vendor .next .nuxt .svelte-kit .angular .turbo dist build out coverage .expo
    .dart_tool Pods bin obj target .gradle .idea .vs __pycache__ .venv venv test-results
    storage/framework`
-2. Ancestors. In every directory from the root's parent up to the drive root, check `CLAUDE.md`,
-   `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` (`ls` or Glob). They describe other
-   projects and govern this one only if its contract adopts them. User-level is `--where`'s
-   `user-level` word (`unreadable` without one). Never open, list or Glob the home's `.claude/`,
-   even as an ancestor, and never its path (it names the user's home).
+2. Ancestors. In every directory from the root's parent up to the drive root (the home's parent,
+   for a root under it), Read `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`
+   by exact path, a missing one is fine; never Glob, Grep or `ls` there (Glob recurses). They
+   describe other projects and govern this one only if its contract adopts them. User-level is
+   `--where`'s `user-level` word (`unreadable` without one). Never open, list or Glob the home's
+   `.claude/`, even as an ancestor, and never its path (it names the user's home).
    Record the literal result, e.g. `none found`.
 3. Contract. Root `CLAUDE.md` binds, with `.claude/CLAUDE.md`; a body that is only `@AGENTS.md`
    points at the contract. No `CLAUDE.md`: `AGENTS.md`. Neither: the contract is unstated. Mine
@@ -149,8 +150,9 @@ contract, the contract is *unstated*, never the ancestor's. The protocol's ances
 it found above the root, so the lock can say `Ancestors: none found` or name them as non-governing.
 
 The ancestor scan (moved here from PROTOCOL Step 2; it runs whenever the card is derived):
-- In every directory from the repo root's parent up to the drive root, check four names:
-  `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`. Use `ls` or Glob.
+- In every directory from the repo root's parent up to the drive root (the home's parent, for a
+  root under it), Read `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` by
+  exact path, a missing one is fine; never Glob, Grep or `ls` there (Glob recurses).
 - What you find describes other projects. It does not govern this one unless the repo's own
   contract explicitly adopts it.
 - The user-level contract is not an ancestor: Claude Code loads it into every session, including

@@ -472,6 +472,20 @@ class BuildShims(unittest.TestCase):
             flat = " ".join(f.read_text(encoding="utf-8").split())
             self.assertIn(rule, flat, f.name)
 
+    # A13 (1.8.2): Claude Code's Glob is recursive, so CP14's P1 ran the ancestor scan as a Glob
+    # at each ancestor and, at the drive root, listed every CLAUDE.md on the drive (the home and
+    # other projects included). The walk Reads exact paths and stops below the home.
+    def test_the_ancestor_walk_reads_exact_paths_never_a_glob(self):
+        derive = (ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8")
+        profile = (ROOT / "guide" / "01-target-profile.md").read_text(encoding="utf-8")
+        for name, text in (("derive.md", derive), ("01-target-profile.md", profile)):
+            flat = " ".join(text.split())
+            self.assertNotIn("`ls` or Glob", flat, name)
+            self.assertIn("up to the drive root (the home's parent, for a root under it), Read "
+                          "`CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` by exact "
+                          "path, a missing one is fine; never Glob, Grep or `ls` there (Glob recurses).",
+                          flat, name)
+
     # Honest card state (1.4.0): CP7 saw 4/15 card-less runs skip the derive and "card new" claimed
     # for cards never written (all --dry-run). No card -> derive and Write it every time; "new" only
     # when this run wrote it; --dry-run says "not written (--dry-run)".
