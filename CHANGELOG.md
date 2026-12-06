@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · evals/run.py, evals/README.md · Eval harness: a gated grader SKIPPED in a run leaves
+  the majority; all-SKIPPED gives a report-only SKIPPED, never PASS (6bea5f8, picked). A gated
+  judge the eval CLI skipped at its cost ceiling (`skippedPaidGraders`) is SKIPPED, not a FAIL
+  vote, and makes its case INCOMPLETE, a stop (CP13 plan ruling). The CLI's "nothing was
+  skipped" counts runs; the summary now names the skipped graders. structural.json keeps the
+  judge votes and each explained grader's reason (from the explain re-check: the CLI stores
+  none). No command's load moves.
 - 2026-12-06 · utilities/prompt-engineer.md (Setup 1) · The plugin-health check names the granted
   form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
   T's P ran `python -I …`, which no grant matches. Chosen over adding the flag forms to

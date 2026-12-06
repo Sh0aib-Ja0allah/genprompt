@@ -395,5 +395,106 @@ class AutoExplainTest(unittest.TestCase):
         self.assertEqual(ax.call_args.args[1], "haiku")
 
 
+class CeilingSkipTest(unittest.TestCase):
+    """B3 (1.8.1), CP13's plan ruling: a gated judge the cost ceiling skipped is SKIPPED, never a
+    FAIL vote, and its case is INCOMPLETE (no majority was formed). The eval CLI marks it
+    {"passed": false, "explanation": "skipped: cost ceiling"} with the run's skippedPaidGraders;
+    its "nothing was skipped" notice counts runs, not graders."""
+
+    # plan@6807c38's escalation run 2, as CP13 records it: judge $0, three rubrics skipped
+    RUN2 = {"score": 0.0, "costUsd": 1.1039, "judgeCostUsd": 0, "error": None, "skippedPaidGraders": True,
+            "graders": [{"name": g, "passed": False, "weight": 1, "explanation": "skipped: cost ceiling"}
+                        for g in ("rubric-grounding", "rubric-scope", "rubric-skepticism")]
+                       + [{"name": "archetype-label", "passed": True, "weight": 1, "explanation": "ok"}]}
+
+    def plan_row(self):
+        agg = {"cases": [{"name": "plan", "arms": {"with": [self.RUN2]}}]}
+        with tempfile.TemporaryDirectory() as d:
+            (r,) = er.post_grade(agg, Path(d), keep=False)
+        r["structural"] = row()["structural"]                  # the structural graders ran
+        return r
+
+    def test_the_cli_s_ceiling_mark_is_skipped_not_fail(self):
+        r = self.plan_row()
+        self.assertTrue(r["skipped_paid_graders"])
+        g = {x["name"]: x for x in r["eval_graders"]}
+        self.assertEqual(g["rubric-grounding"]["skipped"], "cost ceiling")
+        self.assertNotIn("skipped", g["archetype-label"])
+        self.assertIsNone(er.gated_verdicts(r)["rubric-grounding"])
+        self.assertEqual(er.ceiling_skipped(r), {"rubric-grounding", "rubric-scope"})
+        self.assertFalse(er.needs_escalation([r]))              # more runs are not this run's judge
+        # the same text without the run's flag stays a FAIL: only the CLI's own mark counts
+        plain = dict(self.RUN2, skippedPaidGraders=False)
+        agg = {"cases": [{"name": "plan", "arms": {"with": [plain]}}]}
+        with tempfile.TemporaryDirectory() as d:
+            (r2,) = er.post_grade(agg, Path(d), keep=False)
+        self.assertIs(er.gated_verdicts(r2)["rubric-grounding"], False)
+
+    def test_the_case_is_incomplete_not_fail(self):
+        # plan: run 1 FAIL (grounding), escalation run 1 PASS, run 2 skipped by the ceiling.
+        # Before B3 that counted FAIL, PASS, FAIL = FAIL.
+        rows = [row(case="plan", fail=("rubric-grounding",)), row(case="plan", run=2), self.plan_row()]
+        m = er.majority(rows)
+        self.assertEqual(m["rubric-grounding"], {"runs": ["FAIL", "PASS", "SKIPPED"], "verdict": "INCOMPLETE"})
+        self.assertEqual(m["rubric-scope"]["verdict"], "INCOMPLETE")
+        self.assertEqual(m["cites-real"]["verdict"], "PASS")
+        rep, _ = EscalateTest().run_escalate([rows[0]], rows[1:], args(case="plan"))
+        e = rep["cases"]["plan"]
+        self.assertEqual(e["final"]["rubric-grounding"], "INCOMPLETE")
+        self.assertIn("incomplete: the cost ceiling skipped rubric-scope, rubric-grounding", e["error"])
+        self.assertIn("a stop", e["error"])
+        self.assertEqual(e["flipped_to_pass"], [])
+
+    def test_the_summary_says_skipped_and_why(self):
+        text = er.summary([self.plan_row()], {})
+        self.assertIn("| rubric-grounding | eval | SKIPPED |", text)
+        self.assertIn("| archetype-label | eval | PASS |", text)
+        self.assertIn("SKIPPED by the cost ceiling: rubric-grounding, rubric-scope, rubric-skepticism", text)
+        self.assertIn('"nothing was skipped" counts runs', text)
+        self.assertNotIn("SKIPPED by the cost ceiling", er.summary([row()], {}))
+
+
+class ReasonsTest(unittest.TestCase):
+    """B3 (1.8.1): the results hold a reason for each explained grader, not only votes."""
+
+    def test_votes_are_kept_and_each_explained_grader_gets_its_reason(self):
+        agg = json.loads(json.dumps(ExplainTest.AGG))
+        agg["cases"][0]["arms"]["with"][0].update(score=0.5, costUsd=0.4, judgeCostUsd=0.05, error=None)
+        answers = iter(['```json\n{"verdict": "FAIL", "reason": "cites archive.py:558, not a repo file"}\n```',
+                        "no JSON here"])
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            AutoExplainTest()._dir(d, agg)
+            rows = er.post_grade(agg, d, keep=False)
+            self.assertEqual({g["name"]: g.get("judgeVotes") for g in rows[0]["eval_graders"]}["rubric-grounding"],
+                             [False, False, True])
+            (d / "structural.json").write_text(json.dumps(rows), encoding="utf-8")
+            agg_before = (d / "aggregate.json").read_text(encoding="utf-8")
+            with mock.patch.object(er.subprocess, "run", side_effect=lambda *a, **k: mock.Mock(
+                    stdout=json.dumps({"result": next(answers), "total_cost_usd": 0.01}))), \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                er.auto_explain(d, "haiku", 0.3, 1.0)
+            got = {g["name"]: g for g in json.loads((d / "structural.json").read_text(encoding="utf-8"))[0]["eval_graders"]}
+            self.assertEqual((d / "aggregate.json").read_text(encoding="utf-8"), agg_before)
+        self.assertEqual(got["rubric-grounding"]["reason"]["reason"], "cites archive.py:558, not a repo file")
+        self.assertEqual(got["rubric-grounding"]["reason"]["verdict"], "FAIL")
+        self.assertIn("explain re-check (haiku)", got["rubric-grounding"]["reason"]["source"])
+        self.assertEqual(got["rubric-scope"]["reason"], {"source": got["rubric-scope"]["reason"]["source"],
+                                                         "verdict": None, "reason": "no JSON here"})
+        self.assertNotIn("reason", got["rubric-skepticism"])     # not a target: no call, no reason
+        self.assertEqual(got["rubric-grounding"]["passed"], False)   # the verdict is untouched
+
+
+class ManifestPinTest(unittest.TestCase):
+    def test_c_2_prototype_is_the_only_non_team_spec_with_no_manifest_at_its_gated_path(self):
+        # Reviewer C-2 (B3): after 6bea5f8 a SKIPPED gates-exist leaves the majority. Pin which
+        # specs can produce it, so a new one with no package.json is a decision, not a surprise.
+        bc = er.build_cases
+        none = {name for name, spec in {**bc.SPEC, **bc.EXTRA}.items() if not spec.get("team")
+                and (Path(spec.get("package", ".")) / "package.json").as_posix()
+                not in bc.fixture_files(spec["variant"])}
+        self.assertEqual(none, {"prototype"})
+
+
 if __name__ == "__main__":
     unittest.main()
