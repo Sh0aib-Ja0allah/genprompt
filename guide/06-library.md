@@ -188,15 +188,11 @@ row reads `Send to     skipped (--dry-run)`.
    Send to     <name> [ref] · <mode> · <idle|busy> · ⚠ project <key | unknown>, not <repo key>
    ```
 4. **The yes.**
-   - Project matches and the user sends the lock's accept command (PROTOCOL Step 3; its `--go`
-     is not the `--go` below) to a lock that shows the `Send to` row: that is the yes for this
-     one send. A correction is not a yes: after the accept command for a corrected
-     lock, ask `Send to <name> [ref]? (yes/no)` and wait.
+   - Project matches: always ask `Send to <name> [ref]? (yes/no)` and wait: that exact line,
+     never a command to reply with. The accept command, `--go`, auto-go, `lock=auto` and
+     `lock=seen` confirm facts, never an outward action.
    - Project differs or is unknown: ask
      `Send the <repo key> prompt to <name>, whose project is <key | unknown>? (yes/no)` and wait.
-   - Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway with
-     `Send to <name> [ref]? (yes/no)` (or the mismatch question). They skip confirming facts,
-     never an outward action.
    - Every time you ask: first finish Step 6 on this turn, archived with `"sent": "copy"` (5) and
      printed, and only then ask. The question (either form) is the turn's last line, with nothing
      after it: the hook sends only on a `yes` to that line. The answer comes on a plain turn that
@@ -204,18 +200,18 @@ row reads `Send to     skipped (--dry-run)`.
    - Only an explicit `yes` sends. No answer, `no` or anything else: no send. The prompt is
      printed for copy/paste as always. A text equal to an earlier archived one still gets its
      own new file (5; §10.6 exit 3) and is printed in full.
-5. **Archive.** `sent` means "handed to SendMessage". The parts file gets `"sent": "<name>"` (the
-   bare session name, no `[ref]`) when the accept command was the yes, or `"sent": "copy"`
-   otherwise; without `--send`, no `sent` field. `flags` records `--send` without the name. Before
-   a question, also give `send_request` (the nonce in the hook's `genprompt send request:` line),
-   `send_to` (the bare name) and `send_from` (this session's name): archive.py stages the send,
-   and after a `yes` and the send, the hook rewrites `sent=copy` to the name itself.
+5. **Archive.** `sent` means "handed to SendMessage". The parts file gets `"sent": "copy"`;
+   without `--send`, no `sent` field. `flags` records `--send` without the name. Also give
+   `send_request` (the nonce in the hook's `genprompt send request:` line), `send_to` (the bare
+   session name, no `[ref]`) and `send_from` (this session's name): archive.py stages the send,
+   and after a `yes` and the send, the hook rewrites `sent=copy` to the bare name (with the
+   hooks off it stays `copy`).
 6. **Send**, after archive.py has written the file and Step 6 has printed. On a plain `yes`, the
    hook attaches the message under `genprompt send:`: send exactly that text, and make no other
-   call. With no text attached (the hooks off, or archive.py printed `not staged`), Read the
-   archived file and send its fenced prompt **verbatim**, never re-typed (a re-typed copy drops
-   fences). One SendMessage to the exact name, with `[ref]` only if names collide; the message is
-   exactly:
+   call. On a plain `yes` with no text attached (the hooks off, or archive.py printed
+   `not staged`), Read the archived file and send its fenced prompt **verbatim**, never re-typed
+   (a re-typed copy drops fences). One SendMessage to the exact name, with `[ref]` only if names
+   collide; the message is exactly:
    ````text
    genprompt prompt <archive file name> for <repo key> (paste-equivalent)
    First run `git rev-parse --show-toplevel`. If it is not <abs repo path> (same directory; slash
@@ -232,13 +228,11 @@ row reads `Send to     skipped (--dry-run)`.
    own user's permissions and contract.
 8. **Report the result** in one line: `Sent to <name> [ref]: in its inbox. A session in another
    permission mode holds it for its user's approval, so the worker may not have started.` Relay a
-   `[Cross-session delivery notice]` as it comes; never resend on your own. If the send didn't
-   happen or was turned away, `sent` must say `copy`: a staged send already does (the hook marks
-   the name only after SendMessage ran). Otherwise set `"sent": "copy"` in the parts file and re-run
-   archive.py with `--replace`: the harness refused the call, the user denied its permission
-   prompt, or a notice says it was refused or expired. That re-run, on a later plain turn, may ask
-   permission. The printed prompt is the fallback. The result line is this
-   chat's record of the target's name and `[ref]` for item 10.
+   `[Cross-session delivery notice]` as it comes; never resend on your own. `sent` stays `copy`
+   unless the hook marked the name after SendMessage ran. If a later notice says that send was
+   refused or expired, re-run archive.py with `--replace` (the parts file already says `copy`).
+   That re-run, on a later plain turn, may ask permission. The printed prompt is the fallback. The
+   result line is this chat's record of the target's name and `[ref]` for item 10.
 9. A headless generator (`claude -p`) exits after its turn and can't receive the report: paste it
    into `/genprompt:next` instead.
 10. **Reports that come back** (`:next --from <session>`, or any report arriving as a

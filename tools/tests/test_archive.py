@@ -1324,12 +1324,18 @@ class SendStaging(unittest.TestCase):
                 self.assertIn("WARN  send     not staged", out)
                 self.rec.unlink(missing_ok=True)
 
-    def test_a_yes_on_the_accept_command_drops_the_record(self):
+    def test_a_named_sent_with_a_send_request_is_refused(self):
+        # The Reviewer's S-3 on A10 (1.8.2): sent stays copy until the hook names the session,
+        # so parts that ask to send and already claim a name are a structural error: nothing is
+        # written and the hook's record is left as it was (no silent drop).
         self.hook_record()
+        before = self.rec.read_text(encoding="utf-8")
         code, out = self.run_archive(sent=self.TO)
-        self.assertEqual(code, 0, out)
-        self.assertIn("SEND      record dropped", out)
-        self.assertFalse(self.rec.exists())
+        self.assertEqual(code, 2, out)
+        self.assertIn("sent must be copy; the hook writes the name", out)
+        self.assertNotIn("record dropped", out)
+        self.assertFalse(self.file.exists())
+        self.assertEqual(self.rec.read_text(encoding="utf-8"), before)
 
     def test_mark_sent_rewrites_only_the_sent_field(self):
         self.hook_record()

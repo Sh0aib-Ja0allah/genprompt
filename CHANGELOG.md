@@ -4,6 +4,60 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · PROTOCOL.md (Step 6) · Under a `--dry-run` request every archive call, retries
+  too, keeps `--dry-run`; "A real run then runs it without `--dry-run` to archive." CP14 L1r
+  investigate r2: after "I'll rewrap it and re-run the dry run", call 4 dropped `--dry-run`
+  (the parts' flags refused it), reading "first … Then run it without" as a retry's order.
+  auto +35 B (24,490, +3.96% of v1.7.0, 244 B under 5%).
+
+- 2026-12-06 · guide/08-grammar.md, README.md, guide/01-target-profile.md §2.0 step 7 · A dry
+  run writes only staging files under `~/.genprompt/tmp/` (the card and archive parts, the
+  hook's request record): no archive file, no shard row, no profile card. The grammar row
+  said "write nothing" (CP14 audit). With no Write tool, a dry run prints the card and the
+  lock's card slot says `card not written (--dry-run)`. derive.md drops two clauses the tool's
+  line already says, to stay under its 6,000 B cap. help +33 B (22,029, +3.64% of v1.7.0);
+  profile -13 B; auto unchanged.
+
+- 2026-12-06 · guide/01-target-profile.md §2.0 step 2 and §2.1 (and so guide/blocks/derive.md) ·
+  The ancestor scan Reads `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`
+  by exact path in each directory up to the drive root, stopping below the home for a root
+  under it; never a Glob, Grep or `ls` from an ancestor. Claude Code's Glob is recursive: CP14's
+  P1 ran the scan as a Glob at each ancestor, and at the drive root that listed every CLAUDE.md
+  on the drive into the session. The home-path parenthesis reads "(it names the home)"
+  (derive.md's 6,000 B cap). profile loads guide/01: +217 B (53,651 of 55,500); auto and help
+  unchanged.
+
+- 2026-12-06 · archetypes/Y-feedback.md · The generator quotes a pasted run's, log's or error's
+  failing test name and log line word for word (a secret named, never quoted; §4.15's failing
+  test can reuse them), labelled `reported, not confirmed`; a repo claim still needs its
+  `file:line`. CP14 feedback lost rubric-threads clause 3: the generator dropped the reviewer's
+  "invoiceTotal with two lines" and "expected 3500, got 1000" as "on their branch, not in this
+  repo". Only feedback loads Y (+323 B there); PROTOCOL's grounding rule is unchanged, so
+  approve and investigate read nothing new.
+
+- 2026-12-06 · guide/06-library.md (§10.8 items 6, 8), tools/archive.py, evals/D-handrun.md · The
+  Reviewer's follow-ups on A10 and A11: item 6's hooks-off send says "On a plain `yes` with no
+  text attached"; item 8 keeps one re-archive case (a later notice that the send was refused
+  or expired), since `sent` is already `copy` otherwise. archive.py refuses parts with a
+  `send_request` and a `sent` other than `copy` (exit 2) instead of dropping the hook's record.
+  D-handrun D1, D2i and D2ii add `--wait`; D2ii expects no re-archive.
+
+- 2026-12-06 · evals/team-handrun.md, evals/D-handrun.md, PROTOCOL.md · The hand runs follow JC-1
+  and A10: the send rows type the accept command, then `yes` at `Send to …? (yes/no)`, and every
+  send row observes the archive (`sent=copy`) before the question (P-D1 adds `--wait`: the lock
+  waits after P-D1a's accept). PROTOCOL's git rule says "or added with `--add-dir`" (the
+  Reviewer's A9 nit; +8 B).
+
+- 2026-12-06 · guide/06-library.md (§10.8 items 4, 5), PROTOCOL.md, guide/08-grammar.md,
+  tools/archive.py · A `--send` always ends on the `Send to …? (yes/no)` line, that exact line
+  and never a command to reply with; the accept command, `--go`, auto-go, `lock=auto` and
+  `lock=seen` confirm facts only. `sent` is always `copy` until the hook names the session.
+  auto +4 B, help -6 B. CP14 P-D1: after a lock accepted earlier in the chat (`lock=seen`), a
+  `--send` request did not wait and ended on a made-up "Reply `/genprompt:fix --send … --go`"
+  line; the accept that followed was rightly not a yes, so nothing was sent. One question now,
+  answered by a plain `yes`: the hook attaches the text, or with the hooks off item 6 sends the
+  archived file (JC-1).
+
 ## 1.8.1 (2026-12-06)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.

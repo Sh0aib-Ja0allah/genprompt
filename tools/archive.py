@@ -522,6 +522,10 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
     for k in ("repo", "path", "follows", "flags", "via", "lock", "sent"):
         if isinstance(p.get(k), str) and (" | " in p[k] or "-->" in p[k] or "\n" in p[k]):
             out.append(f"{k} contains ' | ', '-->' or a newline, which would break the line-1 header")
+    if p.get("send_request") and p.get("sent") != doctor.SENT_COPY:
+        # S-3 (1.8.2): the send is staged for the yes, so `sent` cannot name a session yet
+        out.append(f"sent={p.get('sent')!r} with a send_request: sent must be copy; the hook writes "
+                   "the name after the yes and the send (§10.8 item 5)")
     return out
 
 
@@ -788,8 +792,8 @@ def read_send(home: Path, sid: str) -> dict | None:
 
 def stage_send(home: Path, p: dict, file: str) -> str:
     """The archive's line for a `send_request` in the parts: the session record with this nonce
-    gets the archived file and the names (sent=copy), or is dropped (a yes on the accept command
-    already set sent=<name>, and the generator sends on that turn itself)."""
+    gets the archived file and the names (sent=copy). Parts with a `send_request` and any other
+    `sent` never get here: structural_problems refuses them (§10.8 item 5; S-3, 1.8.2)."""
     nonce, name = str(p.get("send_request")), str(p.get("send_to") or "")
     for path in sorted(send_dir(home).glob("*.json")):
         try:
@@ -798,9 +802,6 @@ def stage_send(home: Path, p: dict, file: str) -> str:
             continue                                  # not this request's record
         if not isinstance(rec, dict) or rec.get("nonce") != nonce:
             continue
-        if p.get("sent") != doctor.SENT_COPY:
-            path.unlink(missing_ok=True)
-            return f"SEND      record dropped: sent={p.get('sent')} was set on the accept command"
         if rec.get("file") or not doctor.SENT_NAME_RE.match(name) \
                 or not doctor.SENT_NAME_RE.match(str(p.get("send_from") or "")) \
                 or time.time() - float(rec.get("at", 0)) > SEND_TTL_S:

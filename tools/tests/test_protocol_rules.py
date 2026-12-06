@@ -132,6 +132,48 @@ class GroundingIsTheRepo(unittest.TestCase):
         self.assertIn("first. Quote its output line for row 8.", proto)
         self.assertNotIn("Cite its line for row 8", proto)
 
+    # A12 part 3 (1.8.2), CP14 feedback, rubric-threads clause 3: the generator dropped the
+    # reviewer's pasted test name and log line as "on their branch, not in this repo". Pasted
+    # evidence is quoted as reported; it still grounds no repo claim. Only feedback loads Y, so
+    # approve and investigate (A5's cases) never read it as leave to cite anything new.
+    def test_pasted_evidence_is_quoted_as_reported(self):
+        y = " ".join((ROOT / "archetypes" / "Y-feedback.md").read_text(encoding="utf-8").split())
+        # The Reviewer's S-1/S-2/N-1 on e0efca17: the label, only the test name and log line
+        # (never the whole log), a secret named and never quoted, and the §4.15 reuse.
+        self.assertIn("- A pasted run, log or error (the reviewer's, a CI log): quote the failing test's "
+                      "name and its log line word for word (a secret in them is named, never quoted; "
+                      "§4.15's failing test can reuse that name and its expected value). It reports, "
+                      "labelled `reported, not confirmed`; a repo claim still needs its `file:line`.", y)
+        self.assertNotIn("quote it word for word as reported", y)
+        loaders = sorted(p.stem for p in (ROOT / "commands").glob("*.md")
+                         if "archetypes/Y-feedback.md" in p.read_text(encoding="utf-8"))
+        self.assertEqual(loaders, ["feedback"])
+
+
+class DryRunStaging(unittest.TestCase):
+    """A14 (1.8.2), CP14 audit: the grammar said a dry run writes nothing, but derive.md stages
+    `~/.genprompt/tmp/<key>.card.json` (and the archive parts file) on every dry run, and the
+    hook writes its request record there. The words name the staging files; a dry run with no
+    Write tool skips them and prints the card."""
+
+    def test_a_dry_run_writes_only_its_staging_files(self):
+        grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
+        self.assertIn("| `--dry-run` | Compose and print; write only staging files under "
+                      "`~/.genprompt/tmp/`: no archive file, no shard row, no profile card (for "
+                      "testing) |", grammar)
+        self.assertNotIn("but write nothing: no archive file", grammar)
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn("`--dry-run` (archive nothing; only staging files under `~/.genprompt/tmp/` "
+                      "are written, the hook's 15-minute request record among them)", readme)
+        for name in ("derive.md", "../01-target-profile.md"):
+            text = " ".join((ROOT / "guide" / "blocks" / name).read_text(encoding="utf-8").split())
+            # The Reviewer's S-1 on b9d52c6e: a separate sentence read as a ban on Write and
+            # left the lock's card slot undefined; it folds into the slot sentence.
+            self.assertIn("The lock's `card` slot is the tool's last line: `card new`, or `card not "
+                          "written (--dry-run)`, also on a dry run with no Write tool (print the card "
+                          "instead).", text, name)
+            self.assertNotIn("No Write tool on a dry run", text, name)
+
 
 if __name__ == "__main__":
     unittest.main()

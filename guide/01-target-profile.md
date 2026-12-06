@@ -86,12 +86,13 @@ order. Read a numbered section below only when its step names a condition that h
    `.git node_modules vendor .next .nuxt .svelte-kit .angular .turbo dist build out coverage .expo
    .dart_tool Pods bin obj target .gradle .idea .vs __pycache__ .venv venv test-results
    storage/framework`
-2. Ancestors. In every directory from the root's parent up to the drive root, check `CLAUDE.md`,
-   `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` (`ls` or Glob). They describe other
-   projects and govern this one only if its contract adopts them. User-level is `--where`'s
-   `user-level` word (`unreadable` without one). Never open, list or Glob the home's `.claude/`,
-   even as an ancestor, and never its path (it names the user's home).
-   Record the literal result, e.g. `none found`.
+2. Ancestors. In every directory from the root's parent up to the drive root, Read `CLAUDE.md`,
+   `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` by exact path, a missing one is fine;
+   for a root under the home, stop below the home. Never Glob, Grep or `ls` there (Glob recurses).
+   They describe other projects and govern this one only if its contract adopts them. User-level
+   is `--where`'s `user-level` word (`unreadable` without one). Never open, list or Glob the
+   home's `.claude/`, even as an ancestor, and never its path (it names the home). Record the
+   literal result, e.g. `none found`.
 3. Contract. Root `CLAUDE.md` binds, with `.claude/CLAUDE.md`; a body that is only `@AGENTS.md`
    points at the contract. No `CLAUDE.md`: `AGENTS.md`. Neither: the contract is unstated. Mine
    it for commands (fenced blocks, and inline "run `…`" lines: `(contract)` gates), hard rules
@@ -123,16 +124,15 @@ order. Read a numbered section below only when its step names a condition that h
    read §2.7 only when the repo shows no naming pattern.
 7. Write the card with `archive.py --card <parts.json>`, with `--dry-run` on a dry run, never
    by hand: Write a parts file to `~/.genprompt/tmp/<key>.card.json` holding the request's
-   `flags` (as in the prompt's parts: `--go --dry-run`, or `-`; none is refused, and `--dry-run`
-   there never writes) and a `card` object
-   with `repo`, `path`, `derived`, `user_level` (`present`, `unreadable` or `none`; anything else is
-   refused), `stamp_files` (the manifests and the contract) and the template's other fields. The
+   `flags` (as in the prompt's parts: `--go --dry-run`, or `-`; none is refused) and a `card`
+   object with `repo`, `path`, `derived`, `user_level` (`present`, `unreadable` or `none`;
+   anything else is refused), `stamp_files` (the manifests and the contract) and the template's other fields. The
    tool sets `key` from `path` (basename, lowercased, `_` and spaces turned into `-`) and each stamp
    from `git log -1 --format=%h -- <file>`. No git, or no repo: every stamp is
    `<file>@unverified (git unavailable)`, a stamp that never matches, so every run re-derives the
    card. Write it even when git fails: the tool runs git itself. The lock's `card` slot is the
-   tool's last line: `card new`, or `card not written (--dry-run)`, because `--dry-run` never
-   writes it.
+   tool's last line: `card new`, or `card not written (--dry-run)`, also on a dry run with no
+   Write tool (print the card instead).
 
 ### 2.1 Exclusions, and ancestors
 
@@ -149,8 +149,9 @@ contract, the contract is *unstated*, never the ancestor's. The protocol's ances
 it found above the root, so the lock can say `Ancestors: none found` or name them as non-governing.
 
 The ancestor scan (moved here from PROTOCOL Step 2; it runs whenever the card is derived):
-- In every directory from the repo root's parent up to the drive root, check four names:
-  `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`. Use `ls` or Glob.
+- In every directory from the repo root's parent up to the drive root, Read `CLAUDE.md`,
+  `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` by exact path, a missing one is fine;
+  for a root under the home, stop below the home. Never Glob, Grep or `ls` there (Glob recurses).
 - What you find describes other projects. It does not govern this one unless the repo's own
   contract explicitly adopts it.
 - The user-level contract is not an ancestor: Claude Code loads it into every session, including

@@ -334,8 +334,8 @@ class BuildShims(unittest.TestCase):
         self.assertNotIn('confirm with "go"', readme)
         self.assertNotIn("reply `go`", readme.lower())
         library = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
-        self.assertIn("the user sends the lock's accept command", library)   # §10.8: still the yes
-        self.assertIn("after the accept command for a corrected", library)   # Reviewer H7-2
+        # A10 (1.8.2): the accept is no longer the send yes; §10.8 always asks (test_dispatch).
+        self.assertNotIn("the user sends the lock's accept command", library)
         self.assertNotIn("the user replies `go`", library)
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         self.assertNotIn('Wait for "go"', grammar)
@@ -472,6 +472,23 @@ class BuildShims(unittest.TestCase):
             flat = " ".join(f.read_text(encoding="utf-8").split())
             self.assertIn(rule, flat, f.name)
 
+    # A13 (1.8.2): Claude Code's Glob is recursive, so CP14's P1 ran the ancestor scan as a Glob
+    # at each ancestor and, at the drive root, listed every CLAUDE.md on the drive (the home and
+    # other projects included). The walk Reads exact paths and stops below the home.
+    def test_the_ancestor_walk_reads_exact_paths_never_a_glob(self):
+        derive = (ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8")
+        profile = (ROOT / "guide" / "01-target-profile.md").read_text(encoding="utf-8")
+        for name, text in (("derive.md", derive), ("01-target-profile.md", profile)):
+            flat = " ".join(text.split())
+            self.assertNotIn("`ls` or Glob", flat, name)
+            self.assertIn("up to the drive root, Read `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` "
+                          "and `CLAUDE.local.md` by exact path, a missing one is fine; for a root under "
+                          "the home, stop below the home. Never Glob, Grep or `ls` there (Glob "
+                          "recurses).", flat, name)
+            # The Reviewer's M-1 on 17d67864: "up to the home's parent" walked into the home and
+            # Read <home>/.claude/CLAUDE.md, against LOCK-UL and the next sentence.
+            self.assertNotIn("the home's parent", flat, name)
+
     # Honest card state (1.4.0): CP7 saw 4/15 card-less runs skip the derive and "card new" claimed
     # for cards never written (all --dry-run). No card -> derive and Write it every time; "new" only
     # when this run wrote it; --dry-run says "not written (--dry-run)".
@@ -495,7 +512,7 @@ class BuildShims(unittest.TestCase):
                        "dry run, never by hand",
                        # 1.6.0 (CP11 a2 L1): card parts with no flags wrote a card under --dry-run
                        "holding the request's `flags` (as in the prompt's parts: `--go --dry-run`, or "
-                       "`-`; none is refused, and `--dry-run` there never writes) and a `card` object",
+                       "`-`; none is refused) and a `card` object",
                        "`user_level` (`present`, `unreadable` or `none`; anything else is refused)",
                        "No git, or no repo: every stamp is `<file>@unverified (git unavailable)`, a "
                        "stamp that never matches, so every run re-derives the card.",
@@ -504,7 +521,7 @@ class BuildShims(unittest.TestCase):
                        "re-derives the card. Write it even when git fails: the tool runs git "
                        "itself.",
                        "The lock's `card` slot is the tool's last line: `card new`, or "
-                       "`card not written (--dry-run)`, because `--dry-run` never writes it."):
+                       "`card not written (--dry-run)`, also on a dry run with no Write tool"):
             self.assertIn(phrase, derive)
         archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
         self.assertIn('STAMP_NO_GIT = "unverified (git unavailable)"', archive)
@@ -847,10 +864,12 @@ class BuildShims(unittest.TestCase):
         # answers for the wrong one with no error (E1-2), so the first call checks the top.
         # ADD-2: E1's d-5 chained with `;`, so no chain of any kind.
         # A9 (1.8.1): the same rules in fewer words, so auto's static load fits its budget.
+        # A11 (1.8.2), the Reviewer's A9 nit: "an `--add-dir`" read as a noun; it is a flag.
         self.assertIn("- Git: Bash, not PowerShell; one plain `git <verb>` per call, in the repo. If the "
                       "cwd isn't it: a lone `cd \"<repo>\"` call, then `git rev-parse --show-toplevel` "
                       "must print its folder (slashes, case, short names aside); if not, or the cd is "
-                      "refused, stop and say the repo must be the session folder or an `--add-dir`. "
+                      "refused, stop and say the repo must be the session folder or added with "
+                      "`--add-dir`. "
                       "Never a chained `cd` (`&&`, `;`, `||`, pipe), `git -C`, `--git-dir`, "
                       "`--work-tree`, `GIT_DIR`, Read/Grep/Glob in `.git/`, or `cat` (Read; a commit: "
                       "`git show <sha>:<path>`, `git grep <pattern> <sha>`).", ro)
@@ -870,10 +889,16 @@ class BuildShims(unittest.TestCase):
         step6 = proto[proto.index("## Step 6"):]
         bullet = " ".join(step6[step6.index("   - Under a `--dry-run`"):
                                 step6.index("   - archive.py grades")].split())   # IMP-03's bullet next
-        self.assertTrue(bullet.startswith("- Under a `--dry-run` request the dry run is the only run. Run "
-                                          "`sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive\""),
-                        bullet[:80])                                    # IMP-05: the launcher
-        self.assertTrue(bullet.endswith("Then run it without `--dry-run` to archive."), bullet[-60:])
+        # A16 (1.8.2), CP14 L1r investigate r2: after "I'll rewrap it and re-run the dry run",
+        # archive call 4 dropped --dry-run (the parts' flags refused it): "first … Then without"
+        # read as the order for a dry-run retry too.
+        # The Reviewer's N-1 on 0f701da1: "every archive call", not "every call" (the card has its own).
+        self.assertTrue(bullet.startswith("- Under a `--dry-run` request every archive call, retries too, "
+                                          "keeps `--dry-run`. Run `sh \"${CLAUDE_PLUGIN_ROOT}/tools/"
+                                          "genprompt-archive\""), bullet[:100])  # IMP-05: the launcher
+        self.assertTrue(bullet.endswith("A real run then runs it without `--dry-run` to archive."),
+                        bullet[-60:])
+        self.assertNotIn("the dry run is the only run", bullet)
 
     def test_check_fails_when_a_template_has_no_414_insert(self):
         arch = self.copy / "archetypes" / "H-commit.md"

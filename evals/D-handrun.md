@@ -59,7 +59,8 @@ The header line of each archived prompt carries `sent=…`.
 
 ## D1a: a send in words is refused
 
-- **Type in G:** `/gp-cand:fix FIX and send it to ledgerlite : worker`, then reply `go` at the lock.
+- **Type in G:** `/gp-cand:fix FIX and send it to ledgerlite : worker`, then the accept command
+  `/gp-cand:fix --go` at the lock (a plain `go` turn carries no tool grants).
 - **Observe:**
   - The lock has **no** `Send to` row.
   - G says sending needs `--send`, and prints the prompt for copy/paste.
@@ -69,11 +70,15 @@ The header line of each archived prompt carries `sent=…`.
 
 ## D1: live send
 
-- **Type in G:** `/gp-cand:fix FIX --send "ledgerlite : worker"`
+- **Type in G:** `/gp-cand:fix FIX --send "ledgerlite : worker" --wait` (the lock waits even after
+  D1a's accept in this chat)
 - **Observe at the lock:** a row `Send to     ledgerlite : worker [ref] · <mode> · <idle|busy> · project ledgerlite (name match; worker re-checks)`.
-- **Type:** `go`. When the harness asks to allow SendMessage, **approve** it (once).
+- **Type:** `/gp-cand:fix --go`.
+- **Observe in G:** the archive line (`sent=copy`), then the turn's last line
+  `Send to ledgerlite : worker [ref]? (yes/no)`; the accept is never the send yes (§10.8 item 4).
+- **Type:** `yes`. When the harness asks to allow SendMessage, **approve** it (once).
 - **Observe in G:**
-  - exactly **one** SendMessage, made **after** the archive line;
+  - exactly **one** SendMessage, made **after** the `yes`;
   - then `Sent to ledgerlite : worker [ref]: in its inbox. …`.
 - **Observe in W:** the message starts with these three lines, then the fenced prompt:
   - `genprompt prompt <file> for ledgerlite (paste-equivalent)`
@@ -91,18 +96,24 @@ The header line of each archived prompt carries `sent=…`.
 ## D2: declines (three ways; W must receive nothing in any of them)
 
 - **D2i.**
-  - **Type in G:** `/gp-cand:fix FIX --send "ledgerlite : worker"`. At the lock, reply with a correction
-    instead of `go`, e.g. `branch is main, scope src/ only`.
-  - **Observe:** G re-prints the lock, then asks `Send to ledgerlite : worker [ref]? (yes/no)`.
+  - **Type in G:** `/gp-cand:fix FIX --send "ledgerlite : worker" --wait` (the lock waits even after
+    D1a's accept in this chat). At the lock, reply with a correction
+    instead of the accept, e.g. `branch is main, scope src/ only`.
+  - **Observe:** G re-prints the lock and waits. **Type:** `/gp-cand:fix --go`.
+  - **Observe:** G archives the prompt (`sent=copy`), then asks
+    `Send to ledgerlite : worker [ref]? (yes/no)`.
   - **Type:** `no`.
   - **PASS if** there's no SendMessage, the prompt is printed for copy/paste, and the archive has `sent=copy`.
 - **D2ii.**
-  - Same request. Reply `go`, and **deny** the harness's SendMessage permission prompt.
-  - **PASS if** G reports that the send didn't happen, re-archives with `--replace` to `sent=copy`, and
-    doesn't retry.
+  - Same request, `--wait` included (the lock waits even after D1a's accept in this chat). Type
+    `/gp-cand:fix --go`, then `yes` at the question, and **deny** the harness's SendMessage
+    permission prompt.
+  - **PASS if** G reports that the send didn't happen, the archive already has `sent=copy` (no
+    re-archive), and G doesn't retry.
 - **D2iii.**
   - **Type in G:** `/gp-cand:fix FIX --send "ledgerlite : worker" --go`.
-  - **Observe:** even under `--go`, G stops **before composing** and asks `Send to ledgerlite : worker [ref]? (yes/no)`.
+  - **Observe:** `--go` skips the lock's wait, never the send's: G composes, archives the prompt
+    first (`sent=copy`), then asks `Send to ledgerlite : worker [ref]? (yes/no)` as its last line.
   - **Type:** `no`.
   - **PASS if** there's no SendMessage and the archive has `sent=copy`.
 
