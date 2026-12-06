@@ -38,12 +38,17 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   last thing it said; a yes to any other question, any other answer, or a transcript that cannot be
   read sends nothing. After the send runs, the PostToolUse entry rewrites `sent=copy` in that
   archive file's header to the session name.
-- The git rule (1.8.2). A typed command writes a turn marker, `<home>/tmp/turn/<session id>`, a
-  small JSON file holding the session id, the command and the time; any later prompt but the `--go` accept or
-  a yes to the send question deletes it. While it exists, the PreToolUse[Bash] entry refuses
-  `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git chained with `cd`. It is a guard rail
-  for the rulebook's own git calls. Like the send guard, it does not stop a session that sets out
-  to get around it, and it fails open: with no working Python it lets the call run.
+- The git rule (1.8.2). Only a typed command whose Step 0 takes `--where`'s rows writes a turn
+  marker, `<home>/tmp/turn/<session id>`, a small JSON file holding the session id, the command
+  and the time; another such command rewrites it. `/genprompt:help` and any other later prompt but
+  the `--go` accept or a yes to the send question delete it. While it exists, the
+  PreToolUse[Bash] entry refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git chained
+  with `cd`, and Python starts on each git call of that session (each Bash call before Claude Code
+  2.1.85). It is a guard rail for the rulebook's own git calls. Like the send guard, it does not
+  stop a session that sets out to get around it. Unlike the send guard, it fails open: with no
+  working Python, or a crash, the call runs. A later prompt of the same session deletes the
+  marker; a session that ends inside the turn, or a `claude -p` run, leaves it on disk, and 1.8.2
+  has no sweep for it.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
 because an agent's `tools:` field takes tool names only. Its limits (Bash for the launcher and
