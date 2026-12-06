@@ -141,8 +141,9 @@ Reply "/genprompt:<command> --go" to accept, or correct any line.
   and the ask before it runs, even under MODE or out of scope. Don't open `.env` or key files;
   name a secret's variable, never its value.
 - **Every instruction must rest on something you read.** Cite the target repo's `file:line` for
-  anything load-bearing (genprompt's own tools and rules ground nothing), and mark what you couldn't
-  check `[UNVERIFIED]`. **Never invent** a path, script, line number, SHA or count.
+  anything load-bearing (nothing under the genprompt root grounds a claim, unless it is the named
+  target), and mark what you couldn't check `[UNVERIFIED]`. **Never invent** a path, script, line
+  number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number

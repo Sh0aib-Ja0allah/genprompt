@@ -56,8 +56,11 @@ class GroundingIsTheRepo(unittest.TestCase):
 
     def test_grounding_cites_the_target_repo_only(self):
         proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
-        self.assertIn("Cite the target repo's `file:line` for anything load-bearing (genprompt's own "
-                      "tools and rules ground nothing)", proto)
+        self.assertIn("Cite the target repo's `file:line` for anything load-bearing (nothing under the "
+                      "genprompt root grounds a claim, unless it is the named target)", proto)
+        # The PE on 6486821: genprompt can be the named target (PROTOCOL's cwd rule), since this
+        # repo dogfoods it, so "genprompt's own tools and rules ground nothing" contradicted it.
+        self.assertNotIn("genprompt's own tools and rules ground nothing", proto)
         self.assertIn("first. Quote its output line for row 8.", proto)
         self.assertNotIn("Cite its line for row 8", proto)
 
