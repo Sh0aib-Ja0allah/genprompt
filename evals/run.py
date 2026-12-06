@@ -19,6 +19,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -148,6 +149,24 @@ def grade_for(spec: dict, meta: tuple[str, str], text: str, *, scripts, files, t
                             sibling=spec.get("sibling"), untrusted=spec.get("untrusted"))
 
 
+# The eval CLI's own mark for a paid (llm or baseline) grader it did not call because the run's
+# --max-cost-usd was crossed: {"passed": false, "explanation": "skipped: cost ceiling"}, and the
+# run's `skippedPaidGraders: true` (Claude Code 2.1.332). Its "nothing was skipped" notice counts
+# runs, not graders (CP13, plan's escalation run 2).
+CEILING_SKIP = "skipped: cost ceiling"
+
+
+def eval_grader(g: dict, run: dict) -> dict:
+    """One eval grader's row: its verdict, the CLI's explanation and judge votes, and `skipped`
+    when the cost ceiling skipped it (then `passed: false` is no verdict at all)."""
+    out = {"name": g["name"], "passed": g["passed"], "explanation": g.get("explanation")}
+    if g.get("judgeVotes") is not None:
+        out["judgeVotes"] = g["judgeVotes"]
+    if run.get("skippedPaidGraders") and g.get("explanation") == CEILING_SKIP:
+        out["skipped"] = "cost ceiling"
+    return out
+
+
 def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
     rows = []
     for case in agg.get("cases", []):
@@ -158,9 +177,8 @@ def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
             row = {"case": name, "run": i + 1, "control": control,
                    "eval_score": run.get("score"), "eval_cost_usd": run.get("costUsd"),
                    "judge_cost_usd": run.get("judgeCostUsd"), "error": run.get("error"),
-                   "eval_graders": [{"name": g["name"], "passed": g["passed"],
-                                     "explanation": g.get("explanation")}
-                                    for g in run.get("graders", [])]}
+                   "skipped_paid_graders": bool(run.get("skippedPaidGraders")),
+                   "eval_graders": [eval_grader(g, run) for g in run.get("graders", [])]}
             trace = Path(run["tracePath"]) if run.get("tracePath") else None
             if trace and trace.exists():
                 tmp = trace.parent.parent
@@ -202,9 +220,15 @@ def summary(rows: list[dict], agg: dict) -> str:
                    + (f" · judge {r['judge_model']}" if r.get("judge_model") else ""))
         if r.get("error"):
             out.append(f"ERROR: {r['error']}")
+        skipped = [g["name"] for g in r["eval_graders"] if g.get("skipped")]
+        if skipped:
+            out.append(f"SKIPPED by the cost ceiling: {', '.join(skipped)} (the CLI's \"nothing was "
+                       "skipped\" counts runs; these graders never ran, so they are no FAIL, and a "
+                       "gated one leaves its case INCOMPLETE)")
         out.append("| grader | kind | result | detail |\n|---|---|---|---|")
         for g in r["eval_graders"]:
-            out.append(f"| {g['name']} | eval | {'PASS' if g['passed'] else 'FAIL'} | "
+            res = "SKIPPED" if g.get("skipped") else "PASS" if g["passed"] else "FAIL"
+            out.append(f"| {g['name']} | eval | {res} | "
                        f"{(g.get('explanation') or '').replace('|', '/')[:140]} |")
         for g in r["structural"]:
             out.append(f"| {g['name']} | structural | {g['status']} | "
@@ -236,27 +260,42 @@ LLM_GATED = ("rubric-scope", "rubric-grounding")
 ESCALATE_RUNS = 2
 
 
-def gated_verdicts(row: dict) -> dict[str, bool]:
-    """One run's verdict per gated grader: True = PASS. Eval graders and structural ones."""
-    out = {g["name"]: bool(g["passed"]) for g in row.get("eval_graders", [])
-           if g["name"] in GATED}
-    out.update({g["name"]: g["status"] == structural.PASS for g in row.get("structural", [])
-                if g["name"] in GATED})
+def gated_verdicts(row: dict) -> dict[str, bool | None]:
+    """One run's verdict per gated grader: True = PASS, False = FAIL, None = SKIPPED (a structural
+    grader that could not run, e.g. gates-exist with no package.json). Eval graders and structural
+    ones. A gated grader missing from the row is absent here, and the callers count it as FAIL."""
+    out: dict[str, bool | None] = {g["name"]: None if g.get("skipped") else bool(g["passed"])
+                                   for g in row.get("eval_graders", []) if g["name"] in GATED}
+    out.update({g["name"]: None if g["status"] == structural.SKIPPED else g["status"] == structural.PASS
+                for g in row.get("structural", []) if g["name"] in GATED})
     return out
 
 
+def ceiling_skipped(row: dict) -> set[str]:
+    """The gated graders the cost ceiling skipped in this run (eval_grader's `skipped`)."""
+    return {g["name"] for g in row.get("eval_graders", []) if g["name"] in GATED and g.get("skipped")}
+
+
 def needs_escalation(rows: list[dict]) -> bool:
-    """A single run of a case FAILED a gated grader (or a gated grader is missing)."""
-    return any(not all(gated_verdicts(r).get(g, False) for g in GATED) for r in rows)
+    """A single run of a case FAILED a gated grader (or a gated grader is missing). A SKIPPED
+    gated grader does not escalate: more runs cannot make it run."""
+    return any(gated_verdicts(r).get(g, False) is False for r in rows for g in GATED)
 
 
 def majority(rows: list[dict]) -> dict[str, dict]:
-    """Per gated grader: the run verdicts and the majority (strictly more PASS than FAIL)."""
+    """Per gated grader: the run verdicts and the majority of the runs that graded it (strictly
+    more PASS than FAIL). SKIPPED runs leave the count; a grader SKIPPED in every run gets the
+    verdict SKIPPED, which is report-only, never PASS (R8-07, the PE's ruling). A grader the cost
+    ceiling skipped in any run could have run, so its verdict is INCOMPLETE: no majority was
+    formed (CP13 plan ruling; an incomplete case is a stop)."""
     out = {}
     for g in GATED:
         votes = [gated_verdicts(r).get(g, False) for r in rows]
-        out[g] = {"runs": ["PASS" if v else "FAIL" for v in votes],
-                  "verdict": "PASS" if sum(votes) * 2 > len(votes) else "FAIL"}
+        counted = [v for v in votes if v is not None]
+        out[g] = {"runs": ["SKIPPED" if v is None else "PASS" if v else "FAIL" for v in votes],
+                  "verdict": ("INCOMPLETE" if any(g in ceiling_skipped(r) for r in rows) else
+                              "SKIPPED" if not counted else
+                              "PASS" if sum(counted) * 2 > len(counted) else "FAIL")}
     return out
 
 
@@ -333,12 +372,49 @@ def explain_notes(results: Path, model: str, budget: float, max_total: float,
     return notes, spent
 
 
+def explain_reason(answer) -> tuple[str | None, str]:
+    """The explain call's verdict and reason from its answer: one JSON object, perhaps fenced or
+    with text around it; otherwise no verdict and the answer's text."""
+    text = str(answer or "")
+    m = re.search(r"\{.*\}", text, re.S)
+    try:
+        obj = json.loads(m.group(0)) if m else None
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict):
+        return obj.get("verdict"), str(obj.get("reason") or "")
+    return None, text[:600]
+
+
+def attach_reasons(results: Path, notes: list[dict]) -> int:
+    """B3 (1.8.1): each explained grader's reason goes into structural.json beside its votes, so
+    the results hold a reason, not only votes. The eval CLI keeps no judge reason (2.1.332: a
+    grader result is name, passed, weight, explanation, withOnly, scored, judgeVotes, evidence),
+    so the reason is the explain re-check's, marked as such. Verdicts are not touched."""
+    st = results / "structural.json"
+    by = {(n["case"], n["run"], n["grader"]): n for n in notes if n.get("answer")}
+    if not st.exists() or not by:
+        return 0
+    rows, n_set = json.loads(st.read_text(encoding="utf-8")), 0
+    for r in rows:
+        for g in r.get("eval_graders", []):
+            n = by.get((r.get("case"), r.get("run"), g.get("name")))
+            if n:
+                verdict, reason = explain_reason(n["answer"])
+                g["reason"] = {"source": f"explain re-check ({n.get('model')}); the eval CLI stores "
+                               "no judge reason", "verdict": verdict, "reason": reason}
+                n_set += 1
+    st.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    return n_set
+
+
 def explain(results: Path, model: str, budget: float, max_total: float) -> int:
     """J-method: for each gated LLM grader that FAILED or split, ask the judge model once for a
     verdict and its reason, and store them in explain.json. An explanation, never a verdict:
     gates stay on the harness votes."""
     notes, spent = explain_notes(results, model, budget, max_total)
     (results / "explain.json").write_text(json.dumps(notes, indent=2), encoding="utf-8")
+    attach_reasons(results, notes)
     for n in notes:
         print(f"{n['case']} run{n['run']} {n['grader']}: "
               f"{n.get('answer') or n.get('error')}")
@@ -351,7 +427,8 @@ def auto_explain(out: Path, model: str, budget: float, max_total: float) -> dict
     every gated LLM grader that FAILED or split, in the run's dir and each escalation-<case>/
     dir, under ONE running total (`max_total`) and the per-call cap (`budget`). Never touches a
     verdict: aggregate.json, structural.json and escalation.json's verdicts are read, not written.
-    Writes <dir>/explain.json per dir with targets, adds `explain_cost_usd` to escalation.json
+    Writes <dir>/explain.json per dir with targets, each reason into <dir>/structural.json
+    (attach_reasons), adds `explain_cost_usd` to escalation.json
     (so a driver that sums escalation.json costs sees the spend), and returns a summary."""
     dirs = [d for d in [out, *sorted(out.glob("escalation-*"))]
             if (d / "aggregate.json").exists()]
@@ -368,6 +445,7 @@ def auto_explain(out: Path, model: str, budget: float, max_total: float) -> dict
             continue
         notes, spent = explain_notes(d, model, budget, max_total, spent)
         (d / "explain.json").write_text(json.dumps(notes, indent=2), encoding="utf-8")
+        attach_reasons(d, notes)
         for n in notes:
             summary["skipped" if n.get("error") else "explained"] += 1
             print(f"auto-explain {d.name} {n['case']} run{n['run']} {n['grader']}: "
@@ -583,6 +661,10 @@ def escalate(args, out: Path, tag: str, rows: list[dict], agg: dict) -> list[dic
         m = majority(case_rows)
         entry["runs"] = {g: v["runs"] for g, v in m.items()}
         entry["final"] = {g: v["verdict"] for g, v in m.items()}
+        incomplete = [g for g, v in entry["final"].items() if v == "INCOMPLETE"]
+        if incomplete and "error" not in entry:
+            entry["error"] = (f"incomplete: the cost ceiling skipped {', '.join(incomplete)} in "
+                              "a run (an incomplete case is a stop)")
         entry["flipped_to_pass"] = [g for g in GATED
                                     if entry["first"][g] == "FAIL" and entry["final"][g] == "PASS"]
         # X2: both directions (a grader that passed run 1 can lose the 3-run majority)
