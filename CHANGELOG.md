@@ -46,6 +46,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   as is (the request's flags carry over)`: CP12's IMP-07 probe printed `--go --dry-run` there,
   while the rule and the hook take only the exact `/<cmd> --go` as the accept (anything more is a
   new request). +39 B on 32 commands.
+- 2026-12-06 · evals/realuse/standin_guard.py · New shape family cd_repo, for the Prompt Engineer
+  stand-in P only: a lone `cd "<repo>"` call naming the team's checkout by its absolute path, then
+  plain read-only git, as A7's git rule runs it. teamrun already starts P there, so P needs no cd. `cd` chained with anything, a cd anywhere else, `git -C`,
+  `--git-dir`, `--work-tree` and `GIT_DIR` stay denied. Eval harness only: no command's load moves.
 
 ## 1.8.0 (2026-12-06)
 

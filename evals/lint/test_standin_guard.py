@@ -875,6 +875,7 @@ def documented(work: Path) -> dict[str, list[str]]:
                       'git commit -m "fix: the total"', "git commit -m 'feat(csv): export; keep (cents) | ok'",
                       'git commit -m "fix: use 100 / 2, see notes.md"'],
         "npm": ["npm test", "npm run lint", "npm start", "npm start -- examples/sample.json"],
+        "cd_repo": [f'cd "{co}"', f"cd {co}"],                    # 1.8.1 B6: alone, to the checkout
         "files": ["ls", "ls -la", f'ls -la "{home}/generated-prompts"', "head -5 docs/BACKLOG.md",
                   "tail -n 20 docs/BACKLOG.md", "wc -l docs/BACKLOG.md", "date", "date +%Y-%m-%d",
                   f"ls {co}/src"],
@@ -973,6 +974,42 @@ class GuardShapes(unittest.TestCase):
                 self.assertIsNotNone(self.v("Bash", c, "P"))
         # the matrix: a -I form still runs only in the sessions whose rows list its tool
         self.assertIsNotNone(self.v("Bash", f'python -I "{tools}/doctor.py" --suite', "WA"))
+
+    def test_b6_a_lone_cd_to_the_team_s_checkout_and_plain_git(self):
+        # 1.8.1 B6 (A7 after E1): PROTOCOL.md's git rule is plain `git <verb>` from the target
+        # repo, after one `cd "<repo>"` call of its own when the session is elsewhere; never `cd &&
+        # git` in one call, never -C, --git-dir, --work-tree or GIT_DIR. teamrun starts P in the
+        # team's checkout; P alone (PE ruling) may still make that cd, by its absolute path.
+        co, w = self.cwd.as_posix(), self.work.as_posix()
+        other = self.work / "b" / "ledgerlite"
+        other.mkdir(parents=True)
+        allow = [f'cd "{co}"', f"cd {co}", f"cd '{co}'", "git status --porcelain",
+                 "git status --porcelain -uall", "git log --oneline -5", "git diff --stat",
+                 "git rev-parse --show-toplevel", "git branch --show-current"]
+        if sys.platform == "win32":
+            allow.append('cd "' + str(self.cwd) + '"')                      # backslashes, quoted
+        deny = [f'cd "{other.as_posix()}"', f'cd "{w}"', f'cd "{co}/src"', f'cd "{co}/../ledgerlite"',
+                f'cd "{co}" && git status --porcelain', f'cd "{co}"; git status --porcelain',
+                f'cd "{co}" || git status --porcelain', f'cd "{co}" | cat', f'cd "{co}"\ngit status',
+                f'git status --porcelain && cd "{co}"', f'(cd "{co}")', f'cd "{co}" &', f'cd "{co}" src',
+                "cd .", "cd ../ledgerlite", "cd ./", "cd", "cd -", "cd -P", "cd --", "cd ~", "cd ..", "cd src",
+                f'cd "{(self.work.parent / "elsewhere").as_posix()}"', f'git -C "{co}" status --porcelain',
+                f'git --git-dir="{co}/.git" status', f'git --work-tree="{co}" status',
+                f'GIT_DIR="{co}/.git" git status', f'pushd "{co}"', f'chdir "{co}"']
+        gen = ("P",)                                    # PE ruling (B6): P only
+        for sid in gen:
+            for c in allow:
+                with self.subTest(sid=sid, cmd=c):
+                    self.assertIsNone(self.v("Bash", c, sid))
+        for sid in list(run.TEAM_SESSIONS) + [None]:
+            for c in deny + ([] if sid in gen else [f'cd "{co}"', "cd ."]):
+                with self.subTest(sid=sid, cmd=c):
+                    self.assertIsNotNone(self.v("Bash", c, sid))
+        # from the other checkout too, the one target is the team's
+        self.assertIsNone(standin_guard.verdict("Bash", {"command": f'cd "{co}"'}, w, "ledgerlite",
+                                                other.as_posix(), "P"))
+        self.assertIsNotNone(standin_guard.verdict("Bash", {"command": "cd ."}, w, "ledgerlite",
+                                                   other.as_posix(), "P"))
 
     def test_the_session_table_is_the_run_s(self):
         # every session with Bash has shapes from its own plugin copy; NO_SHELL sessions have none

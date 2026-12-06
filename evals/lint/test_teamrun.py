@@ -2546,6 +2546,21 @@ class Plan(unittest.TestCase):
         self.assertIs(teamrun.fence_sha256, run.fence_sha256)
         self.assertIs(teamrun.FENCE_RE, run.REPEAT_FENCE_RE)
 
+    def test_b6_the_part_t_and_generator_sessions_start_in_the_team_s_checkout(self):
+        # 1.8.1 B6 (A7): plain `git <verb>` needs the session's cwd to be the target repo. Every
+        # Part T session, and every generator stand-in, starts in the team's checkout <work>/a/<team>:
+        # no `cd`, no --add-dir and no -C is needed for the team's own repo.
+        work = Path("w")
+        copies = {c: work / c for c in run.TEAM_COPIES}
+        repos = {s: work / s / run.TEAM for s in ("a", "b")}
+        part_t = set(teamrun.flow_sessions(teamrun.flow_of("T")))
+        self.assertIn("P", part_t)
+        for sid in part_t | {"P1", "P2", "Pm", "Q"}:
+            with self.subTest(sid=sid):
+                spec = teamrun.session_spec(sid, work, copies, repos, 0.1, ["claude"])
+                self.assertEqual(spec["cwd"], repos["a"])
+                self.assertNotIn("--add-dir", spec["argv"])
+
     def test_one_source_for_the_fixture(self):
         src = (EVALS / "realuse" / "teamrun.py").read_text(encoding="utf-8")
         for own in ("TEAM_SESSIONS =", "def stage(", "def fixture(", "def team_fixture("):
