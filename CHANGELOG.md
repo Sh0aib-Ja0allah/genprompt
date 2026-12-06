@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · guide/03-blocks.md (§4.31) · The series test's point 1 counts the root: a full
+  prompt of one dominant letter, any series units under it, and a next unit of that letter. It
+  asked for "two or more" same-letter units, so a root that names D1 and D2 and has landed D1
+  failed it and got a full prompt (CP13 next-series: rubric-series and archetype-label FAIL).
+  Read on demand, so no command's load moves.
+
 - 2026-12-06 · utilities/prompt-engineer.md (Setup 1) · The plugin-health check names the granted
   form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
   T's P ran `python -I …`, which no grant matches. Chosen over adding the flag forms to
