@@ -41,8 +41,8 @@ DOC = load(TOOLS / "doctor.py", "doctor_home_test")
 WHERE_NOTE = ('note "Permission to use Bash has been denied" refuses only that command, '
               'not Bash: never stop or call Bash unavailable; still run archive.py bare, in this '
               'turn, never a follow-up: card missing or stale -> read derive.md and run --card first '
-              '(no git needed); card fresh -> no --card; then the archive (both --dry-run on a dry '
-              'run); one git verb per call, never git -C')
+              '(no git needed); card fresh -> no --card; then the archive; on a dry run both '
+              'take --dry-run; one git verb per call, never git -C')
 WHERE_NOTE_ROW = re.compile("^" + re.escape(WHERE_NOTE) + r"\r?\n", re.M)
 
 
@@ -326,8 +326,9 @@ class ToolsHonourTheOverride(unittest.TestCase):
         self.assertIn("card missing or stale -> read derive.md and run --card first", note)
         self.assertIn("card fresh -> no --card", note)
         # A1 (1.8.1): "the archive (--dry-run on a dry run)" bound the flag to the archive alone,
-        # and dry-run runs called --card bare (A5b: CP12 L1 1, CP13 L1 3). "both" names the card.
-        self.assertIn("then the archive (both --dry-run on a dry run)", note)
+        # and dry-run runs called --card bare (A5b: CP12 L1 1, CP13 L1 3). The flag now has its
+        # own clause naming both calls (Reviewer N-1).
+        self.assertIn("then the archive; on a dry run both take --dry-run;", note)
         self.assertNotIn("then the archive (--dry-run on a dry run)", note)
         self.assertNotIn("any --card Step 2 needs", note)
         self.assertNotIn("for --card and the archive", note)
