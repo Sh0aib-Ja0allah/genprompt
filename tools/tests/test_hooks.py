@@ -683,6 +683,63 @@ class Hooks(unittest.TestCase):
         self.typed("/genprompt:fix y --go")                                 # a new request does
         self.assertFalse(json.loads(rec.read_text(encoding="utf-8"))["dry_run"])
 
+    def test_b7_the_record_is_written_before_a_slow_where_and_a_slow_git(self):
+        # B7 (1.8.1): the record was written after where_lines in the 3 s thread, so on a loaded
+        # machine (PE's B1 merge G6) the hook exited first and a typed --dry-run went unrecorded.
+        # Here where_lines sleeps 30 s and every subprocess.run in the hook's process sleeps 6 s
+        # first (a slow git). The record, both the dry mark and a real request's clear, must exist
+        # when the hook returns, and the hook's own span stays inside the 3 s where join + 1 s, so
+        # nothing on the record's path waited on git. H7's exact accept still writes nothing.
+        self.make_repo()
+        rec = self.home / "tmp" / "shop-front.request.json"
+        marks = self.tmp / "b7-marks.txt"
+        stub = ((ROOT / "tools" / "archive.py").read_text(encoding="utf-8") + "\n\n"
+                "import atexit as _atexit\nimport time as _time\n\n\n"
+                "def _b7_mark(tag):\n"
+                "    with open(" + repr(marks.as_posix()) + ", 'a', encoding='utf-8') as f:\n"
+                "        f.write(f'{tag} {_time.time()}\\n')\n\n\n"
+                "_b7_mark('start')\n_atexit.register(_b7_mark, 'exit')\n"
+                "_b7_run = subprocess.run\n\n\n"
+                "def _b7_slow_run(*a, **k):\n    _time.sleep(6)\n    return _b7_run(*a, **k)\n\n\n"
+                "subprocess.run = _b7_slow_run\n\n\n"
+                "def where_lines(cwd=None):\n    _time.sleep(30)\n    return ['home x']\n")
+        slow = self.full_copy("b7-slow-plugin", stub)
+        wait = load("gp_hook_b7", HOOKS / "gp_hook.py").WHERE_WAIT_S
+        for prompt, dry in (("/genprompt:fix x --dry-run", True), ("/genprompt:fix y", False),
+                            ("/genprompt:fix z --dry-run --go", True), ("/genprompt:fix --dry-run", True),
+                            ('/genprompt:fix x --repo "Shop_Front" --dry-run', True),
+                            ('/genprompt:fix x --repo "Shop_Front"', False)):
+            with self.subTest(prompt=prompt):
+                marks.write_text("", encoding="utf-8")
+                rec.unlink(missing_ok=True)
+                rc, out, err = self.typed(prompt, CLAUDE_PLUGIN_ROOT=slow.as_posix())
+                self.assertEqual((rc, out), (0, ""), err)                 # no rows: --where was cut
+                self.assertEqual(json.loads(rec.read_text(encoding="utf-8"))["dry_run"], dry)
+                at = dict(ln.split() for ln in marks.read_text(encoding="utf-8").splitlines())
+                self.assertLess(float(at["exit"]) - float(at["start"]), wait + 1, at)
+        # the exact accept (`/<cmd> --go`, R-1) leaves a dry record as it was, slow or not
+        self.typed("/genprompt:fix x --dry-run", CLAUDE_PLUGIN_ROOT=slow.as_posix())
+        before = rec.read_text(encoding="utf-8")
+        self.assertEqual(self.typed("/genprompt:fix --go", CLAUDE_PLUGIN_ROOT=slow.as_posix())[:2], (0, ""))
+        self.assertEqual(rec.read_text(encoding="utf-8"), before)
+
+    def test_b7_a_record_that_fails_is_said_and_never_blocks(self):
+        # a home the record cannot be written to: the prompt goes on with its rows, as before
+        self.make_repo()
+        blocked = self.tmp / "blocked-home"
+        blocked.write_text("a file where the home folder should be", encoding="utf-8")
+        rc, out, err = self.typed("/genprompt:fix x --dry-run", GENPROMPT_HOME=str(blocked))
+        self.assertEqual(rc, 0, err)
+        self.assertFalse((blocked / "tmp").exists())
+        # a stub whose mark_request raises: said on stderr, the rows still come
+        stub = ((ROOT / "tools" / "archive.py").read_text(encoding="utf-8") + "\n\n"
+                "def mark_request(cwd, dry, key=None):\n    raise OSError('disk full')\n")
+        broken = self.full_copy("b7-raise-plugin", stub)
+        rc, out, err = self.typed("/genprompt:fix x --dry-run", CLAUDE_PLUGIN_ROOT=broken.as_posix())
+        self.assertEqual(rc, 0, err)
+        self.assertIn("the --dry-run record was not written (OSError: disk full)", err)
+        self.assertTrue(self.context(out).startswith(self.where_header("fix")))
+
     def test_a_real_request_with_go_overwrites_a_dry_record(self):           # R-1 (Reviewer)
         # only H7's exact accept form (`/<cmd> --go`, nothing else) keeps the record
         self.make_repo()
