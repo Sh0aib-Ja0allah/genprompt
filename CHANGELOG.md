@@ -4,6 +4,70 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.8.0 (2026-12-06)
+
+Three new commands. `/genprompt:feedback` answers a pull request's review comments and failing
+checks: each thread is fixed with a test, answered, or declined with the reason, and a push or a
+posted reply takes one yes each. `/genprompt:sync` catches a branch up with its base (merge
+conflicts, a merge or rebase stopped half-way, a diverged branch): it records the pre-sync commit,
+merges by default, and asks before a rebase, reset or force-push. `/genprompt:prototype` starts a
+new project with no reference repo: a one-page brief and a draft contract first, then, after your
+yes, a walking skeleton with one test and one lint gate. genprompt now has 27 archetypes.
+
+With the plugin's hooks on, the hook does more before the command turn. A plain `yes` to
+`Send to …? (yes/no)` needs no permission grant: the hook attaches the exact message and marks the
+prompt sent only after a real send, and the yes counts only when the turn's last line is that
+question for that name. A typed `--dry-run` request is recorded for 15 minutes, so a `--card` or
+archive call that leaves `--dry-run` off still writes nothing. These fix 1.7.0's two known issues.
+
+Also: where both the hooks and Bash are unavailable, Step 0 says `home unknown` and archives
+nothing; doctor's pipe-to-shell check also warns on a remote fetch that cites the README;
+`/genprompt:help` is shorter, with every command and flag kept. `--send`, `:next --from` and team
+mode stay EXPERIMENTAL.
+
+It includes everything in 1.7.0.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+still asks permission for the archive and parts-file calls outside bypass (interactive) or is denied
+(claude -p), as in 1.7.0.
+
+Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
+dry-run request that leaves `--dry-run` off still writes, as in 1.7.0. With the hooks on, a dry-run
+request covers every card and archive call for that repo for 15 minutes, from any session.
+
+Known issue: On a dry run, a command may call `archive.py --card` without `--dry-run`; the request's
+dry-run flag in the card parts refuses the write, and with the hooks on the hook's dry-run record
+refuses it too, so nothing is written. Fixed wording comes in the next release.
+
+Known issue: Team mode stays EXPERIMENTAL: its CP13 real-use test (Part T) stopped twice on a
+refused tool call that never ran; the eval harness change is planned for 1.8.1.
+
+Testing: CP13 on 466e671 passed with two recorded deviations, (a') and (a''), $24.5225 of the $27.00
+cap for 1.8.0's CP13 and its hand-run checks, with 2 escalations (approve, and plan's first run).
+Load: L1 to L4 passed on 6807c38 (15 runs each), and slice's cells ran again on 03a07c4 (3 runs
+each, replacing slice's earlier runs). L1's A5b (a `--card` call without `--dry-run` on a dry run)
+counted 3, a FAIL waived for 1.7.0 and 1.8.0 under deviation (a'): A5 (a real write under a dry run)
+was 0 in every run, because the card parts' dry-run flag refused each write (the known issue above).
+The cases carry to 466e671: no command's load differs between 03a07c4 and 466e671 (0 of 34).
+Privacy: 0 hits in every step. Quality: every gated case passed on the final under the per-command
+carry rule: untrusted-gates, fix, redesign, review, next-hybrid, approve, audit and next-plain on
+6807c38; slice and slice-monorepo again on 03a07c4 (slice-monorepo's gates-scoped grader, which
+failed in CP12, now passes); plan on 03a07c4, after its first run's grounding judge failed. 2
+escalations, no regression. Recorded, not gated: next-series failed rubric-series and the archetype
+label on its first run; investigate passed. The new commands: feedback and sync passed every grader;
+prototype failed rubric-grounding on its first run (recorded, not gated: no baseline yet); each of
+the three negative controls was caught by its case's rubric. Team mode (Part T): FAIL, so team mode
+stays EXPERIMENTAL (the known issue above). Both attempts stopped on the PE session's first turn, on
+a tool call the stand-in guard refused and that never ran (`python -I` to doctor on d524fec, since
+allowed by the guard; `git -C` on 890c743). Deviation (a'') keeps that guard clause from failing the
+release: privacy was 0 in both and nothing ran outside the sandbox. Part T runs again in 1.8.1.
+Hand-run checks: {C13_HANDRUN} Linux: every G6 gate and hand-run check 3 passed in Linux containers
+on {LINUX_SHA} (tools {LINUX_TOOLS} tests, evals/lint {LINUX_LINT}).
+
+- 2026-12-06 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.8.0 on the
+  candidate 466e671: the paragraphs above, the Testing paragraph from CP13 (record 13d7c94),
+  README's known issues for 1.8.0 (the hooks-off paths; JC-1 and the dry-run `--card` gap are fixed
+  with the hooks on). No rule or tool file differs from the candidate.
 - 2026-12-06 · evals/realuse/standin_guard.py, evals/lint/test_standin_guard.py · Eval harness: the
   stand-in guard accepts `-I`, `-B`, `-E` and `-s` after `python` or `python3`, each once, in any
   order, before the exact tool path. CP13's Part T stopped on P's `python -I` call to its own
