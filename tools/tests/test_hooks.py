@@ -496,12 +496,25 @@ class Hooks(unittest.TestCase):
                 raise PermissionError("an os.replace in flight")
             return real(path, *a, **k)
         Path.read_text = flaky
+        # B2 (1.8.1): read_guard's 100 ms budget is wall time, and under a loaded G6 two 1 ms
+        # sleeps once took longer (g was None). The budget is the hook's to keep; this test checks
+        # the retry, so team.py gets a clock that moves 1 ms per look and a sleep that waits not.
+        class Clock:
+            now = 0.0
+
+            def monotonic(self):
+                self.now += 0.001
+                return self.now
+
+            def sleep(self, _s):
+                pass
         try:
-            _f, g, bad = hook.guard_file(reg)              # two refusals, then read inside 100 ms
-            self.assertEqual((g["key"], bad, calls["n"]), (self.guard["key"], False, 2))
-            calls["n"] = -10**9                            # never stops refusing
-            _f, g, bad = hook.guard_file(reg)
-            self.assertEqual((g, bad), (None, True))
+            with mock.patch.object(TEAM, "time", Clock()):
+                _f, g, bad = hook.guard_file(reg)          # two refusals, then read inside 100 ms
+                self.assertEqual((g["key"], bad, calls["n"]), (self.guard["key"], False, 2))
+                calls["n"] = -10**9                        # never stops refusing
+                _f, g, bad = hook.guard_file(reg)
+                self.assertEqual((g, bad), (None, True))
         finally:
             Path.read_text = real
         target.write_text("{not json", encoding="utf-8")

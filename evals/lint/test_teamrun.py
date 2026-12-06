@@ -801,19 +801,22 @@ class RunnerWithFake(unittest.TestCase):
         # G6 red (G4-post-RED-kept.txt): W0 was still alive right after its kill, because on
         # Windows TerminateProcess returns before the process has exited. A process cannot
         # outlive its kill on purpose, so the fake is a process handle whose exit comes 1.5 s
-        # after the kill: deterministic, and its exit time is asserted.
+        # after the kill. B2 (1.8.1): it has exited once its wait() returned 0, as a real handle
+        # has. It no longer re-reads time.monotonic for that: on Windows that clock moves in 15.6 ms
+        # steps while time.sleep does not, so poll() could still say "running" right after the
+        # wait (killed W0 alive at the assertion, a G6 flake).
         class SlowExit:
             pid = None                                  # not a real process: nothing to taskkill
 
             def __init__(self, delay):
-                self.delay, self.killed_at, self.exit_at = delay, None, None
+                self.delay, self.killed_at, self.exit_at, self.exited = delay, None, None, False
 
             def kill(self):
                 self.killed_at = time.monotonic()
                 self.exit_at = self.killed_at + self.delay
 
             def poll(self):
-                return 0 if self.exit_at is not None and time.monotonic() >= self.exit_at else None
+                return 0 if self.exited else None
 
             def wait(self, timeout=None):
                 left = self.exit_at - time.monotonic()
@@ -821,6 +824,7 @@ class RunnerWithFake(unittest.TestCase):
                     time.sleep(timeout)
                     raise subprocess.TimeoutExpired("fake", timeout)
                 time.sleep(max(0.0, left))
+                self.exited = True
                 return 0
 
         class Session:
@@ -837,12 +841,10 @@ class RunnerWithFake(unittest.TestCase):
             runner.sessions = {"P1": Session("P1", SlowExit(0.1)), "W0": Session("W0", SlowExit(1.5))}
             for ev in breach_evs:
                 runner._watch("P1", ev)
-            read_at = time.monotonic()
             alive = {sid: s.alive for sid, s in runner.sessions.items()}
-            self.assertEqual(alive, {"P1": False, "W0": False})
+            self.assertEqual(alive, {"P1": False, "W0": False})   # each waited for, not by luck
             w0 = runner.sessions["W0"].proc
             self.assertAlmostEqual(w0.exit_at - w0.killed_at, 1.5, places=3)
-            self.assertGreaterEqual(read_at, w0.exit_at)    # read after W0's exit, not by luck
             self.assertTrue(runner.violation.startswith("P1: SendMessage to a session outside the run"))
 
             # A session still running after the wait is a recorded stop reason, never silent.
