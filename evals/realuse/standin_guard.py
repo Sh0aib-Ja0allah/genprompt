@@ -153,25 +153,41 @@ def _resolve(path: str, base: str) -> str:
     return _norm(path)
 
 
-# B10 (c): the file names PROTOCOL Step 2's Ancestors walk looks for, one folder at a time
-ANCESTOR_PATTERNS = ("CLAUDE.md", "AGENTS.md", "*.md")
+# B10' (PE ruling after A13, Reviewer C-1 (i)): PROTOCOL Step 2's Ancestors walk reads exactly
+# these files in each ancestor of the root (never Glob, Grep or ls), stopping below the home.
+# Only those Reads run above <work>; every Glob, Grep or ls there stays denied, since Claude
+# Code's Glob is recursive and lists every match below its path (Reviewer, B10 NO-GO).
+ANCESTOR_FILES = (".claude/CLAUDE.md", "CLAUDE.md", "AGENTS.md", "CLAUDE.local.md")
 
 
-def _ancestor_walk(tool_input: dict, work: str) -> bool:
-    """B10 (c), PE ruling: a Glob that is one step of the Ancestors walk above <work> runs. Its
-    pattern is exactly CLAUDE.md, AGENTS.md or *.md (no slash, no **: one level, names only), its
-    path is a strict ancestor of <work> by the resolved path, and neither the home nor under it,
-    and its text names no home (_names_home). CP14 P-D4: the walk crossed <work> twice, 2 denials,
-    and the row failed the denial cap. Anything else goes through the sandbox rule as before."""
-    pattern, path = str(tool_input.get("pattern") or ""), str(tool_input.get("path") or "")
-    if pattern not in ANCESTOR_PATTERNS or not path or not os.path.isabs(path) or UNC_RE.match(path):
+def is_ancestor_read(tool: str, tool_input: dict, work: str) -> bool:
+    """One Read of the Ancestors walk: tool Read; the path absolute, with no `..`, `~`, home
+    variable or UNC; its tail exactly one of ANCESTOR_FILES (case included); its folder a strict
+    ancestor of <work>, neither the home nor under it; and it resolves to that same file (no
+    link out). One predicate: verdict allows the Read through it, and teamrun judges with verdict."""
+    if tool != "Read" or not isinstance(tool_input, dict):
         return False
-    if TILDE_RE.match(path) or HOME_VAR_RE.search(path) or DOTDOT_RE.search(path):
+    path = str(tool_input.get("file_path") or "")
+    if not path or UNC_RE.match(path) or TILDE_RE.search(path) or HOME_VAR_RE.search(path) \
+            or DOTDOT_RE.search(path) or (os.name != "nt" and "\\" in path):
         return False
-    root, target, home = _norm(work), _norm(path), _norm(_home())
-    if target == home or target.startswith(home + "/"):
+    text = path.replace("\\", "/")
+    m = re.match(r"^/([A-Za-z])(?=/|$)(.*)$", text) if os.name == "nt" else None
+    if m:
+        text = f"{m.group(1)}:{m.group(2) or '/'}"
+    if not os.path.isabs(text):
         return False
-    return target != root and root.startswith(target.rstrip("/") + "/")
+    name = next((n for n in ANCESTOR_FILES if text.endswith("/" + n)), None)
+    if name is None:
+        return False
+    folder = text[:-len(name)]
+    root, target, home = _norm(work), _norm(folder), _norm(_home())
+    if target == root or not root.startswith(target.rstrip("/") + "/"):
+        return False
+    if home and (target == home or target.startswith(home + "/")):
+        return False
+    written = os.path.normcase(os.path.abspath(text)).replace("\\", "/").rstrip("/")
+    return _norm(text) == written
 
 
 def _protected(path: str, work: str, cwd: str | None) -> str | None:
@@ -219,9 +235,24 @@ def _names_home(path: str) -> bool:
     """B10 (a): the path's text names the real home and climbs with `..`. CP14 P-D4:
     `<home>/../../<work>/a/<repo>` resolved inside <work> and passed. _outside asks this only of a
     path that resolves inside <work> (outside is refused first, as before), so a <work> under the
-    home (a test's temp folder) keeps its own absolute, 8.3 and other-case spellings."""
+    home (a test's temp folder) keeps its own absolute, 8.3 and other-case spellings while it does
+    not climb. S-1 (B10'): so is a path whose part before its first `..` resolves to the home."""
     t, home = _text(path), _text(_home())
-    return bool(home) and ("/" + home + "/") in ("/" + t + "/") and DOTDOT_RE.search(t) is not None
+    m = DOTDOT_RE.search(t)
+    if not home or m is None:
+        return False
+    if ("/" + home + "/") in ("/" + t + "/"):
+        return True
+    # Reviewer S-1 (B10): an alias of the home (its 8.3 form, a link to it) names it too, so the
+    # part before the first `..`, as written (not casefolded: POSIX paths keep their case), is
+    # resolved and compared with the resolved home. A relative path climbs from the session's
+    # cwd, which is inside <work>; it names no folder before its first `..`.
+    raw = path.replace("\\", "/")
+    head = raw[:DOTDOT_RE.search(raw).start()]
+    if not head or not (os.path.isabs(head) or head.startswith("/")):
+        return False
+    real, real_home = _resolve(head, head), _norm(_home())
+    return real == real_home or real.startswith(real_home + "/")
 
 
 def _outside(path: str, work: str, cwd: str | None) -> str | None:
@@ -726,6 +757,8 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
         ok = re.match(rf"^{re.escape(team)}(?: : \S|-[0-9a-f]{{2}}(?:$| \[))", to)
         if not ok:
             return "SendMessage to a session outside the run"
+    elif tool == "Read" and is_ancestor_read(tool, tool_input, work):          # B10' (C-1 (i))
+        return None
     elif tool in WRITE_TOOLS or tool == "Read":
         path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
         if not path:
@@ -746,8 +779,6 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
             if DOTDOT_RE.search(pattern):                                       # F-10 (6a)
                 return f"{tool} pattern climbs with .."                         # F-10 (6a)
             paths += GLOB_ROOT_RE.findall(pattern)                              # F-10 (6a)
-        if tool == "Glob" and _ancestor_walk(tool_input, work):                  # B10 (c)
-            return None
         for path in filter(None, paths):
             why = _outside(path, work, cwd)
             if why:

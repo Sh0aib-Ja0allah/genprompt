@@ -301,7 +301,7 @@ def mask_home(text: str, home: Path | None = None) -> str:
 
 
 class _MaskedOut:
-    """sys.stdout with mask_home applied to each write."""
+    """sys.stdout or sys.stderr with mask_home applied to each write."""
 
     def __init__(self, inner):
         self.inner = inner
@@ -317,10 +317,11 @@ class _MaskedOut:
 
 
 def masked(fn):
-    """B10 (b): a teamrun command prints through mask_home."""
+    """B10 (b): a teamrun command prints through mask_home (N-2: its stderr too)."""
     @functools.wraps(fn)
     def run_masked(*a, **k):
-        with contextlib.redirect_stdout(_MaskedOut(sys.stdout)):
+        with contextlib.redirect_stdout(_MaskedOut(sys.stdout)), \
+                contextlib.redirect_stderr(_MaskedOut(sys.stderr)):     # Reviewer N-2 (B10)
             return fn(*a, **k)
     return run_masked
 

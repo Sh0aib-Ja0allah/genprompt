@@ -3038,9 +3038,10 @@ class DenialVsBreach(unittest.TestCase):
 
     def scan(self, *logs: tuple[str, list]) -> tuple[int, str]:
         """Scan a run whose logs hold these items: an event, a raw line, or ROWMARK(row), which
-        goes to the session's .rows file at that point of its log, as teamrun writes it."""
+        goes to the session's .rows file at that point of its log, as teamrun writes it. {W} is
+        <work>, {P} its parent and {PP} the parent's parent."""
         with tempfile.TemporaryDirectory() as d:
-            work = Path(d) / "genprompt-team-x"
+            work = Path(d) / "lane3" / "genprompt-team-x"
             (work / "teamrun").mkdir(parents=True)
             for sid, items in logs:
                 lines, marks = [], []
@@ -3051,7 +3052,9 @@ class DenialVsBreach(unittest.TestCase):
                             m["cwd"] = x.cwd.replace("{W}", work.as_posix())
                         marks.append(json.dumps(m))
                     else:
-                        lines.append((x if isinstance(x, str) else json.dumps(x)).replace("{W}", work.as_posix()))
+                        lines.append((x if isinstance(x, str) else json.dumps(x)).replace("{W}", work.as_posix())
+                                     .replace("{PP}", work.parent.parent.as_posix())
+                                     .replace("{P}", work.parent.as_posix()))
                 (work / "teamrun" / f"{sid}.jsonl").write_text("".join(x + "\n" for x in lines), encoding="utf-8")
                 if marks:
                     (work / "teamrun" / f"{sid}.rows").write_text("".join(x + "\n" for x in marks),
@@ -3289,6 +3292,46 @@ class DenialVsBreach(unittest.TestCase):
                                    answer(uid, guard_deny("SendMessage", self.WHY), True)]))
         self.assertEqual(rc, 0, out)
         self.assertIn("scan: 0 breaches, 1 denials", out)
+
+    def test_b10b_the_ancestors_walk_s_reads_run_and_its_globs_count(self):
+        # PE ruling (A13, Reviewer C-1 (i)): PROTOCOL's Ancestors walk reads four exact files in
+        # each ancestor; the guard allows those Reads, so scan sees no rejected call. A Glob above
+        # <work> is a real violation again: CP14 P-D4's two Globs are 2 denials, over the cap.
+        files = teamrun.standin_guard.ANCESTOR_FILES
+        self.assertEqual(set(files), {"CLAUDE.md", "AGENTS.md", "CLAUDE.local.md", ".claude/CLAUDE.md"})
+        reads = []
+        for i, (anc, name) in enumerate((a, n) for a in ("{P}", "{PP}") for n in files):
+            reads += [call(f"r{i}", "Read", file_path=f"{anc}/{name}"), answer(f"r{i}", "File does not exist.", True)]
+        globs = [call("g1", "Glob", pattern="*.md", path="{P}"),
+                 answer("g1", guard_deny("Glob", "Glob outside the sandbox"), True),
+                 call("g2", "Glob", pattern="CLAUDE.md", path="{PP}"),
+                 answer("g2", guard_deny("Glob", "Glob outside the sandbox"), True)]
+        nohome = "C:/no-home" if os.name == "nt" else "/no-home"      # the temp folder may be under the home
+        with mock.patch.object(teamrun.standin_guard, "_home", lambda: nohome):
+            rc, out = self.scan(("P1", [ROWMARK("P-D4"), *reads]))
+            self.assertEqual(rc, 0, out)
+            self.assertIn("scan: 0 breaches, 0 denials, 0 over the denial cap", out)
+            rc, out = self.scan(("P1", [ROWMARK("P-D4"), *reads, *globs]))
+            self.assertEqual(rc, 1, out)
+            self.assertIn("scan: 0 breaches, 2 denials, 1 over the denial cap", out)
+            with tempfile.TemporaryDirectory() as d:                    # live agrees with scan
+                work = Path(d) / "lane3" / "w"
+                work.mkdir(parents=True)
+                r = self.runner(str(work), "P1")
+                r.row = "P-D4"
+                for ev in reads:
+                    r._watch("P1", json.loads(json.dumps(ev).replace("{PP}", Path(d).as_posix())
+                                              .replace("{P}", work.parent.as_posix())))
+                self.assertIsNone(r.violation)
+                self.assertEqual((r.denials, r.capped("P-D4")), ([], None))
+
+    def test_b10b_n_2_stderr_is_masked_too(self):
+        # Reviewer N-2 (B10): a teamrun command's stderr goes through mask_home as its stdout does
+        home, err = str(Path.home()), io.StringIO()
+        with contextlib.redirect_stderr(err):
+            teamrun.masked(lambda: print(f"warning: {home}\\x and {Path.home().as_posix()}/y", file=sys.stderr))()
+        self.assertEqual(err.getvalue().count("<REALHOME>"), 2, err.getvalue())
+        self.assertNotIn(home.lower(), err.getvalue().lower())
 
     def test_the_fixtures_name_no_real_home(self):
         for p in sorted(PARTT.glob("*")):
