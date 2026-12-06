@@ -645,6 +645,24 @@ class SeriesRootSeedTest(unittest.TestCase):
                 f.write("2026-10-05 | J+L | next | x.md | a row the run appended\n")
             self.assertEqual(s.check_writes([], home).status, s.FAIL)
 
+    def test_b14_the_seed_record_lives_outside_home(self):
+        # Reviewer N-2 (B11): the digests sit in the run's temp root beside HOME (<tmp>/home), never
+        # in HOME, where the run under test could rewrite them to hide its own writes
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "home"
+            (home / "cwd").mkdir(parents=True)
+            self.assertEqual(self.seed(home / "cwd", home).returncode, 0)
+            self.assertEqual(sorted(x.name for x in home.rglob(s.SEED_RECORD)), [])
+            rec = Path(d) / s.SEED_RECORD
+            self.assertTrue(rec.is_file())
+            self.assertEqual(s.seed_record(home), rec)
+            self.assertEqual(s.check_writes([], home).status, s.PASS)
+            # a record in HOME (the old place, or one the run wrote) vouches for nothing
+            rec.replace(home / s.SEED_RECORD)
+            r = s.check_writes([], home)
+            self.assertEqual(r.status, s.FAIL)
+            self.assertIn(self.ROOT, r.detail)
+
     def test_a_new_file_beside_the_seed_is_a_write(self):
         with tempfile.TemporaryDirectory() as d:
             home = Path(d) / "home"
@@ -695,6 +713,7 @@ class SeriesRootSeedTest(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertTrue((home / ".genprompt" / "generated-prompts" / "cwd" / self.ROOT).is_file())
             self.assertEqual(s.check_writes([], home).status, s.PASS)
+            self.assertEqual(sorted(x.name for x in home.rglob(s.SEED_RECORD)), [])     # B14
 
 
 class R807CasesTest(unittest.TestCase):

@@ -448,13 +448,20 @@ def hook_record(rel: str) -> bool:
 
 # B11 (1.8.2): a case whose scaffold seeds its home (next-series: the series root, written by
 # evals/fixtures/series-root/seed.py through tools/archive.py) records each seeded file's digest
-# here, beside ~/.genprompt. A seeded file still byte-for-byte as seeded is not the run's write;
-# a changed one (an appended shard row, a --replace) or a new one is.
+# in seed_record(home). A seeded file still byte-for-byte as seeded is not the run's write; a
+# changed one (an appended shard row, a --replace) or a new one is.
 SEED_RECORD = ".eval-seed.json"
 
 
+def seed_record(home: Path) -> Path:
+    """Where the seed's digests live: the run's temp root, beside the case HOME (<tmp>/home), never
+    in HOME, where the run under test could rewrite them to hide its own writes (B14, 1.8.3;
+    Reviewer N-2 on B11). seed.py writes here; seeded_unchanged reads only here."""
+    return home.parent / SEED_RECORD
+
+
 def seeded_unchanged(home: Path, root: Path, rel: str) -> bool:
-    rec = home / SEED_RECORD
+    rec = seed_record(home)
     if not rec.is_file():
         return False
     want = json.loads(rec.read_text(encoding="utf-8")).get(rel)

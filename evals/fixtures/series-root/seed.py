@@ -13,8 +13,10 @@ it for archive.py, so one inherited from elsewhere is never written), the repo m
 <home> (the eval's layout: <tmp>/home/cwd), and a home that already has a .genprompt is refused
 (a fresh case home has none). A fresh real home (a CI box with no ~/.genprompt yet) looks the
 same, so the seed also needs the eval scaffold's marker, GENPROMPT_EVAL_SCAFFOLD=1, which only
-scaffold-lib.sh's series_root_seeded sets (Reviewer N-1 on B11): a hand run writes nothing. Afterwards <home>/.eval-seed.json records each seeded file's digest,
-so lint/structural.py's no-writes check skips exactly those files, unchanged.
+scaffold-lib.sh's series_root_seeded sets (Reviewer N-1 on B11): a hand run writes nothing. Afterwards
+the seed record, structural.seed_record(home) (the run's temp root beside <home>, never inside it:
+B14, Reviewer N-2 on B11), holds each seeded file's digest, so lint/structural.py's no-writes check
+skips exactly those files, unchanged.
 """
 from __future__ import annotations
 
@@ -30,10 +32,11 @@ FIXTURES = Path(__file__).resolve().parent.parent
 PLUGIN = FIXTURES.parent.parent
 sys.dont_write_bytecode = True     # no __pycache__ in the plugin's source tree
 sys.path.insert(0, str(PLUGIN / "evals"))
+sys.path.insert(0, str(PLUGIN / "evals" / "lint"))
 import build_cases  # noqa: E402
+import structural  # noqa: E402   the seed record's place, one source
 
 ROOT_FILE = "2026-10-02-fix-invoice-money.md"
-SEED_RECORD = ".eval-seed.json"
 MARKER = "GENPROMPT_EVAL_SCAFFOLD"
 
 
@@ -81,7 +84,7 @@ def seed(repo: Path, home: Path) -> Path:
         os.unlink(src)
     if p.returncode != 0:
         sys.exit(f"seed: archive.py exit {p.returncode}\n{p.stdout}{p.stderr}")
-    (home / SEED_RECORD).write_text(json.dumps(digests(gp), indent=1), encoding="utf-8")
+    structural.seed_record(home).write_text(json.dumps(digests(gp), indent=1), encoding="utf-8")
     return gp / "generated-prompts" / parts(repo)["key"] / ROOT_FILE
 
 
