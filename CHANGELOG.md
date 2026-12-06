@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · evals/team-handrun.md, evals/D-handrun.md, PROTOCOL.md · The hand runs follow JC-1
+  and A10: the send rows type the accept command, then `yes` at `Send to …? (yes/no)`, and every
+  send row observes the archive (`sent=copy`) before the question (P-D1 adds `--wait`: the lock
+  waits after P-D1a's accept). PROTOCOL's git rule says "or added with `--add-dir`" (the
+  Reviewer's A9 nit; +8 B).
+
 - 2026-12-06 · guide/06-library.md (§10.8 items 4, 5), PROTOCOL.md, guide/08-grammar.md,
   tools/archive.py · A `--send` always ends on the `Send to …? (yes/no)` line, that exact line
   and never a command to reply with; the accept command, `--go`, auto-go, `lock=auto` and

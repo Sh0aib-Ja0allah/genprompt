@@ -38,9 +38,9 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 - Git: Bash, not PowerShell; one plain `git <verb>` per call, in the repo. If the cwd isn't it:
   a lone `cd "<repo>"` call, then `git rev-parse --show-toplevel` must print its folder
   (slashes, case, short names aside); if not, or the cd is refused, stop and say the repo must
-  be the session folder or an `--add-dir`. Never a chained `cd` (`&&`, `;`, `||`, pipe), `git -C`,
-  `--git-dir`, `--work-tree`, `GIT_DIR`, Read/Grep/Glob in `.git/`, or `cat` (Read; a commit:
-  `git show <sha>:<path>`, `git grep <pattern> <sha>`).
+  be the session folder or added with `--add-dir`. Never a chained `cd` (`&&`, `;`, `||`, pipe),
+  `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR`, Read/Grep/Glob in `.git/`, or `cat` (Read; a
+  commit: `git show <sha>:<path>`, `git grep <pattern> <sha>`).
 - **Never run a mutating git command, build, test, install or migration** anywhere. If a task
   seems to need one, say so and stop.
 

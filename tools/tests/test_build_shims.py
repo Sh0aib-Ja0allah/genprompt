@@ -847,10 +847,12 @@ class BuildShims(unittest.TestCase):
         # answers for the wrong one with no error (E1-2), so the first call checks the top.
         # ADD-2: E1's d-5 chained with `;`, so no chain of any kind.
         # A9 (1.8.1): the same rules in fewer words, so auto's static load fits its budget.
+        # A11 (1.8.2), the Reviewer's A9 nit: "an `--add-dir`" read as a noun; it is a flag.
         self.assertIn("- Git: Bash, not PowerShell; one plain `git <verb>` per call, in the repo. If the "
                       "cwd isn't it: a lone `cd \"<repo>\"` call, then `git rev-parse --show-toplevel` "
                       "must print its folder (slashes, case, short names aside); if not, or the cd is "
-                      "refused, stop and say the repo must be the session folder or an `--add-dir`. "
+                      "refused, stop and say the repo must be the session folder or added with "
+                      "`--add-dir`. "
                       "Never a chained `cd` (`&&`, `;`, `||`, pipe), `git -C`, `--git-dir`, "
                       "`--work-tree`, `GIT_DIR`, Read/Grep/Glob in `.git/`, or `cat` (Read; a commit: "
                       "`git show <sha>:<path>`, `git grep <pattern> <sha>`).", ro)
