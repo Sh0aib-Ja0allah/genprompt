@@ -28,6 +28,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   skipped" counts runs; the summary now names the skipped graders. structural.json keeps the
   judge votes and each explained grader's reason (from the explain re-check: the CLI stores
   none). No command's load moves.
+- 2026-12-06 · PROTOCOL.md (grounding, Step 6) · Grounding cites the target repo's `file:line`;
+  nothing under the genprompt root grounds a claim, unless it is the named target. Step 6 quotes
+  the archive dry run's output line for row 8 (was "Cite its line"). CP13's approve first run
+  cited `archive.py:558` as grounding and failed rubric-grounding; investigate cited `archive.py`
+  the same way.
+
 - 2026-12-06 · utilities/prompt-engineer.md (Setup 1) · The plugin-health check names the granted
   form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
   T's P ran `python -I …`, which no grant matches. Chosen over adding the flag forms to
