@@ -244,7 +244,10 @@ class Variants(unittest.TestCase):
                  "tmp/ledgerlite.request.json.123.tmp", "tmp/x.json", "teams/_registry/x.md",
                  # N-1: a nested dir, a non-json send file, the pattern after a prefix
                  "tmp/sub/x.request.json", "tmp/send/x.md", "generated-prompts/tmp/x.request.json",
-                 "teams/_registry/sub/x.json")
+                 "teams/_registry/sub/x.json",
+                 # N-1' (Reviewer, 1.8.1 B4): a send file in a nested dir. 612fabc said the send
+                 # mutant ([^/]+ -> .+) was killed; no row caught it until this one.
+                 "tmp/send/sub/x.json")
         for extra in ((), *((p,) for p in other)):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as home:
                 for rel in hook + extra:
