@@ -65,7 +65,8 @@ PARTS = {
     "key": "demo", "repo": "demo", "path": "C:/work/demo", "date": "2026-11-27",
     "archetype": "E", "slug": "demo-run-parked", "follows": PARENT,
     "task": f"short ruling: park the container run of {PARENT}",
-    "flags": "--send --short", "via": "continuation", "lock": "go", "sent": "demo : Worker D",
+    # A17 (1.8.3): §10.8 item 5, the parts carry copy; only the hook writes the name after the send
+    "flags": "--send --short", "via": "continuation", "lock": "go", "sent": "copy",
     "header_table": f"| Date | 2026-11-27 |\n| Archetype | E (short ruling, §4.29) |\n| Follows | {PARENT} |",
     "grounding": f"Grounding: the parent {PARENT} (sent to demo : Worker D).",
     "prompt": BLOCK,
