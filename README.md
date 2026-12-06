@@ -352,10 +352,11 @@ send leaves `sent=copy`.
 a typed command whose Step 0 starts with `--where` runs, the fifth hook holds it: it refuses a Bash
 call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call. The
 first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you type the command; your
-`--go` accept and a `yes` to the send question keep it; any other prompt deletes it. The entry runs
-only for a Bash call that runs git, alone or in a chain (Claude Code's per-hook `if`, 2.1.89 or later; an older
-version starts it on every Bash call, which is correct but slower). Outside such a turn the shell
-checks for the marker and exits; no interpreter starts.
+`--go` accept and a `yes` to the send question keep it; any other prompt deletes it. Which Bash
+calls start the entry depends on Claude Code's per-hook `if`: before 2.1.85 (no `if`), every Bash
+call, which is correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git in a chain is not
+checked; 2.1.89 or later, a git alone or in a chain. Outside such a turn the shell checks for the
+marker and exits; no interpreter starts.
 
 On every other prompt the hooks still start, check your genprompt home with the shell and exit,
 writing nothing to your repos or your genprompt home. No interpreter starts unless you typed such
