@@ -54,10 +54,16 @@ class TemplateWidth(unittest.TestCase):
     (no placeholder to fill) over 100 characters fails every such prompt's line-width check (CP13:
     audit's and review's report-only line-length FAILs). Every archetype, every fenced block, each
     line measured as the run emits it: guide/03-blocks.md §4.0's `<…>`, `[INSERT …]` and
-    `[generator: …]` are replaced or stripped, so they count as ""; a `{…}` stays and counts."""
+    `[generator: …]` are replaced or stripped, so they count as ""; a `{…}` stays and counts.
+    A18 (1.8.3), the Reviewer's A8 N-1/N-2: a span covers at most 3 lines (a stray `<` with a `>`
+    further on empties nothing), and a `<…>` conditional that holds a quoted literal (H-commit's
+    `<--verify only: "…">`, N-design's `<Spike only: "…">`) counts as its longest quoted
+    literal, the text the run emits when it is chosen."""
 
     FENCE = re.compile(r"^(`{3,})(\S*)\s*$")
-    FILLED = re.compile(r"<[^<>]*>|\[(?:INSERT|generator:)[^\]]*\]")  # may span lines
+    FILLED = re.compile(r"<[^<>\n]*(?:\n[^<>\n]*){0,2}>"
+                        r"|\[(?:INSERT|generator:)[^\]\n]*(?:\n[^\]\n]*){0,2}\]")  # <= 3 lines
+    QUOTED = re.compile(r'"([^"]*)"')
 
     @classmethod
     def blocks(cls, text: str) -> tuple[list[tuple[int, list[str]]], str | None]:
@@ -77,11 +83,19 @@ class TemplateWidth(unittest.TestCase):
         return out, fence
 
     @classmethod
+    def fill(cls, m: re.Match) -> str:
+        """A span as emitted: a `<…>` conditional's longest quoted literal, else ""; the span's
+        line breaks are kept, so the line count never changes."""
+        span = m.group()
+        best = max(cls.QUOTED.findall(span) if span.startswith("<") else [], key=len, default="")
+        return best + "\n" * (span.count("\n") - best.count("\n"))
+
+    @classmethod
     def emitted(cls, body: list[str]) -> list[str]:
-        """The body with every filled span emptied (inner `<…>` first); line count unchanged."""
+        """The body with every filled span emitted (inner `<…>` first); line count unchanged."""
         text, prev = "\n".join(body), None
         while prev != text:
-            prev, text = text, cls.FILLED.sub(lambda m: "\n" * m.group().count("\n"), text)
+            prev, text = text, cls.FILLED.sub(cls.fill, text)
         return text.split("\n")
 
     def test_block_lines_fit_100_as_emitted(self):
@@ -114,6 +128,20 @@ class TemplateWidth(unittest.TestCase):
         self.assertEqual(self.emitted(["a <b <c>> d [generator: e]", "[INSERT §4.1 f", "g] {h}"]),
                          ["a  d ", "", " {h}"])
         self.assertEqual(self.emitted(["x <multi", "line> y"]), ["x ", " y"])
+        # A18 (1.8.3), the Reviewer's A8 N-1: a span covers at most 3 lines, so a stray `<` whose
+        # `>` comes 4 lines on empties nothing (its lines stay measured); 3 lines still fill.
+        stray = ["x < y", "a", "b", "c > z"]
+        self.assertEqual(self.emitted(stray), stray)
+        self.assertEqual(self.emitted(["x <a", "b", "c> y"]), ["x ", "", " y"])
+        stray = ["[INSERT a", "b", "c", "d] e"]
+        self.assertEqual(self.emitted(stray), stray)
+        # N-2: a conditional `<…>` that holds a quoted literal emits it when chosen, so the
+        # longest quoted literal is measured; an [INSERT …] hint's quotes are not emitted.
+        self.assertEqual(self.emitted(['<If so: "' + "q" * 98 + '"> ok']), ["q" * 98 + " ok"])
+        self.assertEqual(self.emitted(['a <if: "one', 'two"> b']), ["a one", "two b"])
+        self.assertEqual(self.emitted(['<either "ab" or "abcd" or "abc">!']), ["abcd!"])
+        self.assertEqual(self.emitted(['<x: "<quoted rule>". <y>>']), [""])
+        self.assertEqual(self.emitted(['[INSERT §4.20: "long hint"] z']), [" z"])
 
 
 class GroundingIsTheRepo(unittest.TestCase):
