@@ -72,7 +72,7 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
   alias, genprompt falls back to `python`.
 
-**Known issues in 1.8.0**
+**Known issues in 1.8.1**
 - With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question still asks
   permission for the archive and parts-file calls outside bypass permission mode (interactive) or is
   denied (`claude -p`).
@@ -80,11 +80,22 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
   hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
   session.
-- On a dry run, a command may call `archive.py --card` without `--dry-run`; the request's dry-run
-  flag in the card parts refuses the write, and with the hooks on the hook's dry-run record refuses
-  it too, so nothing is written. Fixed wording comes in the next release.
-- Team mode stays EXPERIMENTAL: its CP13 real-use test (Part T) stopped twice on a refused tool call
-  that never ran; the eval harness change is planned for 1.8.1.
+- On a dry run, a command that fixes its prompt and retries may re-run the archive without
+  `--dry-run` (CP14 L1r: 1 of 15 runs); the dry-run flag in the request's parts refuses the write,
+  so nothing is written.
+- `--send` after a lock this chat already accepted: the new lock doesn't wait, and the generator may
+  print a reply command instead of asking `Send to <name>? (yes/no)`, so the send doesn't happen (it
+  fails closed; the archived prompt stays copy/paste). Workaround: add `--wait` to the `--send`
+  request, or paste the prompt. Fixed in the next release (the send always asks yes/no).
+- The generator may still try `git -C <repo>` despite the rule against it (3 of 4 CP14 hand runs
+  whose folder is the repo); in default mode Claude Code asks first or refuses it. In 1 of those 4
+  runs it also chained `cd` with read-only commands (such as `git log`), which Claude Code allows
+  when the folder is already the repo; nothing was written.
+- Team mode stays EXPERIMENTAL: its real-use test (Part T) did not pass in CP14 (its first row hit
+  the denial cap: the test's guard refused the protocol's ancestor scan and two `git log` forms).
+- The ancestor scan may run a file search from a parent folder, and that search reaches every folder
+  below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+  written or sent. Fixed in the next release (the scan reads exact file paths).
 
 ## Quick start
 
