@@ -61,8 +61,15 @@ stays EXPERIMENTAL (the known issue above). Both attempts stopped on the PE sess
 a tool call the stand-in guard refused and that never ran (`python -I` to doctor on d524fec, since
 allowed by the guard; `git -C` on 890c743). Deviation (a'') keeps that guard clause from failing the
 release: privacy was 0 in both and nothing ran outside the sandbox. Part T runs again in 1.8.1.
-Hand-run checks: {C13_HANDRUN} Linux: every G6 gate and hand-run check 3 passed in Linux containers
-on {LINUX_SHA} (tools {LINUX_TOOLS} tests, evals/lint {LINUX_LINT}).
+Hand-run checks: checks 1 (the installed plugin from a local beta marketplace: an update from 1.7.0
+to 1.8.0 and a fresh install, both loading from their versioned cache path, with every launcher call
+allowed), 2 (default permission mode: no Python 3 on PATH, and the accept turn
+`/genprompt:fix --go`, both with no refusal inside the plugin's grants) and 5 (the VS Code
+extension's own claude.exe 2.1.337) passed as automated approximations, not hand runs, on 466e671,
+for $0.3279; check 4 was not run (Git Bash sits at a fixed path on the only Windows PC); check 6,
+behaviour at scale, comes from the CP13 record (13d7c94): L1 to L4 passed at 15 runs each, L1 A5b
+under deviation (a'), A5 0 in every run. No hand-run check failed. Linux: every G6 gate and hand-run
+check 3 passed in Linux containers on b72a5cd (tools 679 tests, evals/lint 481).
 
 - 2026-12-06 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.8.0 on the
   candidate 466e671: the paragraphs above, the Testing paragraph from CP13 (record 13d7c94),
