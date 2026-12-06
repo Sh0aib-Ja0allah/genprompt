@@ -17,6 +17,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   refused twice). README's
   working-directory paragraph says the same. +320 B on 31 commands, prompt-engineer more.
 
+- 2026-12-06 · evals/lint/structural.py · Eval grader no-writes: the hook's own records under the
+  run's temp ~/.genprompt (a request record, a --send record, a team registration) are not the
+  command's writes, so a hook-on dry run no longer fails it. The whole path must match; a card,
+  an archived prompt, a by-repo row or a nested file still fails. No command's load moves.
 - 2026-12-06 · utilities/prompt-engineer.md (Setup 1) · The plugin-health check names the granted
   form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
   T's P ran `python -I …`, which no grant matches. Chosen over adding the flag forms to

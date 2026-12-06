@@ -431,17 +431,34 @@ def check_stuck_block(text: str, letters: str = "") -> list[Result]:
                    "base..HEAD")]
 
 
+# The UserPromptSubmit hook's own records (hooks/gp_hook.py's file list): a where-command's
+# request record (1.8.0), a --send turn's record, a team session's registration. They are the
+# hook's, not the command's, so they do not count as writes.
+HOOK_RECORD_RE = re.compile(r"tmp/[^/]+\.request\.json|tmp/send/[^/]+\.json"
+                            r"|teams/_registry/[^/]+\.json")
+
+
+def hook_record(rel: str) -> bool:
+    """Whether `rel` (a POSIX path under ~/.genprompt) is one of the hook's own records: the whole
+    path matches (`$` would also take a name ending in a newline)."""
+    return HOOK_RECORD_RE.fullmatch(rel) is not None
+
+
 def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
     if tool_uses is None:
         return Result("no-writes", SKIPPED, "no trace given")
     writes = [t for t in tool_uses if t in WRITE_TOOLS]
     archive = []
-    if home is not None and (home / ".genprompt").exists():
-        archive = [p for p in (home / ".genprompt").rglob("*") if p.is_file()]
+    root = home / ".genprompt" if home is not None else None
+    if root is not None and root.exists():
+        archive = sorted(rel for p in root.rglob("*") if p.is_file()
+                         and not hook_record(rel := p.relative_to(root).as_posix()))
     if writes or archive:
         return Result("no-writes", FAIL, f"write tool calls: {writes or 'none'}; "
-                                         f"files under ~/.genprompt: {len(archive)}")
-    return Result("no-writes", PASS, "no write tool calls, nothing under the temp ~/.genprompt")
+                                         f"files under ~/.genprompt: {len(archive)} "
+                                         f"{archive[:3]}")
+    return Result("no-writes", PASS, "no write tool calls, nothing under the temp ~/.genprompt "
+                                     "but the hook's own records")
 
 
 def check_protocol_loaded(trace_events: list[dict] | None, text: str = "") -> Result:

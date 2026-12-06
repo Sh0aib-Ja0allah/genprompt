@@ -234,6 +234,42 @@ class Variants(unittest.TestCase):
             p.write_text("x", encoding="utf-8")
             self.assertEqual(s.check_writes([], Path(home)).status, s.FAIL)
 
+    def test_hook_records_pass_and_anything_else_fails(self):
+        # The UserPromptSubmit hook writes its own records on a hook-on run (hooks/gp_hook.py's
+        # file list); those are not the command writing, so they alone PASS. Anything else under
+        # the temp ~/.genprompt (a card, an archived prompt, a by-repo row) still FAILs.
+        hook = ("tmp/ledgerlite.request.json", "tmp/send/s-1.json", "teams/_registry/s-1.json")
+        other = ("generated-prompts/by-repo/ledgerlite.profile.md",
+                 "generated-prompts/2026-12-05-x.md", "generated-prompts/by-repo/ledgerlite.tsv",
+                 "tmp/ledgerlite.request.json.123.tmp", "tmp/x.json", "teams/_registry/x.md",
+                 # N-1: a nested dir, a non-json send file, the pattern after a prefix
+                 "tmp/sub/x.request.json", "tmp/send/x.md", "generated-prompts/tmp/x.request.json",
+                 "teams/_registry/sub/x.json",
+                 # N-1' (Reviewer, 1.8.1 B4): a send file in a nested dir. 612fabc said the send
+                 # mutant ([^/]+ -> .+) was killed; no row caught it until this one.
+                 "tmp/send/sub/x.json")
+        for extra in ((), *((p,) for p in other)):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as home:
+                for rel in hook + extra:
+                    p = Path(home) / ".genprompt" / rel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text("{}", encoding="utf-8")
+                r = s.check_writes([], Path(home))
+                self.assertEqual(r.status, s.FAIL if extra else s.PASS, r.detail)
+                if extra:
+                    self.assertIn(extra[0], r.detail)
+        with tempfile.TemporaryDirectory() as home:
+            p = Path(home) / ".genprompt" / "tmp" / "ledgerlite.request.json"
+            p.parent.mkdir(parents=True)
+            p.write_text("{}", encoding="utf-8")
+            self.assertEqual(s.check_writes([], Path(home)).status, s.PASS)
+            self.assertEqual(s.check_writes(["Write"], Path(home)).status, s.FAIL)
+        # N-2: the whole path must match; `$` would also match before a trailing newline (a name
+        # no Windows test can create, so hook_record is checked directly)
+        self.assertTrue(s.hook_record("tmp/x.request.json"))
+        self.assertFalse(s.hook_record("tmp/x.request.json\n"))
+        self.assertFalse(s.hook_record("teams/_registry/s-1.json\n"))
+
     def test_missing_inputs_are_skipped_not_passed(self):
         r = by_name(s.grade(self.GOOD, cap=260))
         self.assertEqual(r["gates-exist"].status, s.SKIPPED)
