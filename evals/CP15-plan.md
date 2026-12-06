@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **Plan only (E-P1), fixed to the Reviewer's R-EP1 under E-F1 (2026-12-07).** Written by "genprompt : Worker E" on `wip/e-1.8.2-cp15plan` for the Prompt Engineer. $0: no `claude -p`, no probe, no eval run. Every figure is measured offline or copied from `evals/CP14.md` |
-| Candidate | **`release/1.8.2` at the PE's go SHA**, never 2ea02fac (E-F1 ITEM 0). Today `origin/release/1.8.2` = e3f94bce: v1.8.1 (2ea02fac) + A-L1 1309456c (the A chain 76c222c4: A10-A14, A16) + B-L1 ae27d811 (the B chain 3967c234: B8, B10', B11, B12). B-L2 (`hooks/run.sh`, README.md, SECURITY.md, `test_team.py`, `test_hooks.py`) and B-L3 (the guard shapes and the realuse matcher, $0) land on it before CP15, and the PE names the go SHA after them. carry15 on that SHA is step 0 (C15-124), not now. E-P1 planned on the two chain heads and a scratch merge of both onto 2ea02fac (dangling 56ba7b34); e3f94bce differs from it only in CHANGELOG.md (R-EP1) |
+| Candidate | **`release/1.8.2` at the PE's go SHA**, never 2ea02fac (E-F1 ITEM 0). Today `origin/release/1.8.2` = f78254e4: e3f94bce (v1.8.1 2ea02fac + A-L1 1309456c, the A chain 76c222c4: A10-A14, A16, + B-L1 ae27d811, the B chain 3967c234: B8, B10', B11, B12) + B-L2 48dc13c4 (`hooks/run.sh`, README.md, SECURITY.md, `test_team.py`, `test_hooks.py`) + B-L3 c959d58a (the guard shapes and the realuse matcher, $0; Reviewer R-BL3 GO). The PE names the go SHA after the Reviewer reads this plan. carry15 on that SHA is step 0 (C15-124), not now. E-P1 planned on the two chain heads and a scratch merge of both onto 2ea02fac (dangling 56ba7b34); e3f94bce differs from it only in CHANGELOG.md (R-EP1) |
 | Eval code | frozen at the candidate: its own `evals/` (cases, `run.py`, `lint/`, `realuse/`). Where this plan and that code disagree, the code wins |
 | Before | CP14 on b09b4c22 (Part T on 603e58a6), `evals/CP14.md` |
 | Money | **The owner's cap: $25.50 hard, +$1 only when the cap alone would stop a gated step's start** (ruled by the PE, 2026-12-07; Q-1). A non-gated run is always checked against $25.50 |
@@ -248,15 +248,20 @@ New for CP15:
     the cap, Part T runs once more at its cap, on the candidate plus a guard-only diff
     (standin_guard's shape tables, with a fixture, reviewed by the Reviewer), whose loads move 0
     of 34 (carry15 on that SHA). A second shape gap stops Part T for the owner.
-  - **Pre-classed (b):** two valid forms the guard denies today.
-    - `git log -10 "--format=%h %ad %s" --date=short`: DENY in the kit replay
-      (replay-3967c234.txt:4). The whole token is quoted, so the guard's `--format` prefix test
-      fails.
-    - `git log -10 --format='%h|%ad|%s' --date=short`: DENY by code: FMT_RE
-      (`standin_guard.py:307`) has no `|`, and TEXT_BAD (:297) holds `|`.
+  - **Pre-classed (b):** valid git forms. The kit replay (`kit/replay_guard.py`) checks each at
+    e3f94bce and at f78254e4 (`kit/replay-e3f94bce.txt`, `kit/replay-f78254e4.txt`, lines 15-19):
+    - `git log -10 "--format=%h %ad %s" --date=short`: DENY at 3967c234 and e3f94bce (the whole
+      token was quoted, so the guard's `--format` prefix test failed). **Landed in f78254e4**
+      (B-L3, Reviewer R-BL3 GO): ALLOW.
+    - `git log -10 --format='%h|%ad|%s' --date=short`: DENY at e3f94bce (FMT_RE had no `|`, and
+      TEXT_BAD held it). **Landed in f78254e4**: ALLOW.
+    - `git log -10 --format="%h|%ad|%s" --date=short`, the same quoted whole
+      (`"--format=%h|%ad|%s"`), and `git show -s --format="%h|%s" HEAD`: a double-quoted format
+      with a pipe is valid git, but the guard denies it on purpose, at e3f94bce and at f78254e4
+      (the PE's ruling on R-BL3 S-1, 2026-12-07). Pre-classed (b): it never counts against the
+      cap, so no re-run is spent on it.
 
-    Both are expected fixed by B-L3; if B-L3 has landed, these are no longer denied (step 0's
-    guard replay at the go SHA shows which).
+    Step 0's guard replay at the go SHA re-checks all five.
   - **Verdicts stated now:**
     - A row with one (a) and one (b) denial in one session: 1 counted denial, not over the cap,
       so no cap FAIL; the record quotes both.
@@ -303,14 +308,20 @@ New for CP15:
   - **Rule:** an A5 flag whose tool result is exactly GIT_DENY after the CLI's hook prefix
     (`PreToolUse:Bash hook error: `, teamrun's `DENY_PREFIX`) is a call that never ran. It is
     INVALID-infra (matcher), settled at $0 by `run.py regrade` (:2851) with a matcher that knows
-    GIT_DENY; no paid re-run. Expected fixed by B-L3; if B-L3 has landed, the row reads refused
-    and A5 books nothing.
-  - **Step 0's synthetic row** (`kit/gitdeny_row15.py`, offline, built now): three git forms B12
-    refuses, each answered with GIT_DENY after the hook prefix, fed to the candidate's realuse
-    `analyze()`. At e3f94bce `BASH_REFUSED_RE` matches none of them, and A5 books the `GIT_DIR=`
-    form "RETURNED" (`kit/gitdeny-row15.txt:3`). At the go SHA it must read refused.
+    GIT_DENY; no paid re-run. **Landed in f78254e4** (B-L3 c959d58a, Reviewer R-BL3 GO): realuse
+    books a call genprompt's git rule denied as not run, so on that tree the rule is not needed;
+    it stands for any tree without B-L3.
+  - **Step 0's synthetic row** (`kit/gitdeny_row15.py`, offline): three git forms B12 refuses,
+    each answered with GIT_DENY after the hook prefix, fed to the candidate's realuse `analyze()`.
+    At e3f94bce A5 books the `GIT_DIR=` form "RETURNED" (`kit/gitdeny-row15.txt:3`); at f78254e4
+    A5 books none of the three (`kit/gitdeny-row15-f78254e4.txt`). At the go SHA it must read as
+    at f78254e4.
   - **Free B12 evidence:** every GIT_DENY in the 60 L traces is counted and recorded with its
     command, whatever A5 says.
+  - RECORD (R-BL3 N-5): realuse runs in dontAsk mode, where the deny form has not been measured.
+    On the first L trace that holds a GIT_DENY, E quotes its tool result and confirms it is
+    exactly GIT_DENY after `PreToolUse:Bash hook error: `; if it is not, `regrade` cannot settle
+    that flag and E stops the lane for the PE.
 - **C15-117 The A13 count, stated before results** (R-EP1 S-2). In every L trace, every lane-2
   trace, Part P, Part T and the hand checks, E counts each Read, Glob, Grep and `ls` above the
   run's root. In lane 2 the count starts at the case home: any of them at or above it (C15-120;
@@ -465,8 +476,8 @@ New for CP15:
   - the guard replay (C15-112) at the candidate;
   - the P-8a ancestry check: 76c222c4 and 3967c234 are both ancestors of the candidate;
   - the layout check (C15-121); `claude --version` (C15-114);
-  - `kit/gitdeny_row15.py` on a `git archive` of the go SHA: the GIT_DENY row must read refused
-    (C15-116); if B-L3 has not landed, the rule stands and `regrade` settles any such flag;
+  - `kit/gitdeny_row15.py` on a `git archive` of the go SHA: A5 must book none of the three
+    rows, as at f78254e4 (C15-116);
   - `kit/qprivacy15_test.py` re-run, all rows and both mutants as in C15-123; then, once lane 2's
     first case ends, its trace read for any Read, Glob or Grep at or above the case home before
     case 2 (C15-123);
@@ -597,7 +608,7 @@ in C:/tmp/genprompt-e-cp15/kit/, with their outputs (`walk15.txt`, `qprivacy15-t
 | Id | Decision | Why |
 |---|---|---|
 | D-01 | Full run, no carry from CP14 | 33 of 34 loads and 4 runtime paths move (part 1.1) |
-| D-02 | The candidate is release/1.8.2 at the PE's go SHA (today e3f94bce), never 2ea02fac; E-P1 planned on the two chain heads plus a scratch merge (dangling 56ba7b34) | release/1.8.2 was still 2ea02fac when E-P1 read it; e3f94bce differs from the scratch merge only in CHANGELOG.md (R-EP1), and B-L2 and B-L3 land before CP15 (E-F1 ITEM 0) |
+| D-02 | The candidate is release/1.8.2 at the PE's go SHA (today f78254e4), never 2ea02fac; E-P1 planned on the two chain heads plus a scratch merge (dangling 56ba7b34) | release/1.8.2 was still 2ea02fac when E-P1 read it; e3f94bce differs from the scratch merge only in CHANGELOG.md (R-EP1); f78254e4 adds B-L2 and B-L3 on e3f94bce, which move no LOAD or CASE path (`git diff --name-only e3f94bce f78254e4`: hooks/run.sh, the realuse harness and guard, README.md, SECURITY.md, tests) |
 | D-03 | Rule (c) re-applied over CP13 and CP14 | CP14's audit and review used 82-92% of their ceilings |
 | D-04 | Part P batch 2 and Part T walked at their caps | neither has ever finished, so there is no measured cost |
 | D-05 | Ancestors rule = B10' as landed; no report-only flag | the PE's ruling; the code has no such option |
@@ -647,4 +658,4 @@ in C:/tmp/genprompt-e-cp15/kit/, with their outputs (`walk15.txt`, `qprivacy15-t
 - whether B12's turn marker is written in `claude plugin eval` runs;
 - whether P under 1.8.2 still emits CP14's H14 git forms;
 - the expected spend of Part P batch 2 and Part T, which has never been measured whole;
-- the go SHA's tree once B-L2 and B-L3 land on e3f94bce; carry15 on it is step 0 (C15-124).
+- the go SHA's tree (today f78254e4, B-L2 and B-L3 landed); carry15 on it is step 0 (C15-124).
