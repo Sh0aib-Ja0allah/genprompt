@@ -8,6 +8,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
   T's P ran `python -I …`, which no grant matches. Chosen over adding the flag forms to
   allowed-tools (16 grants per tool). prompt-engineer's load only.
+- 2026-12-06 · PROTOCOL.md (Write boundary, Step 2), guide/01-target-profile.md (derive.md),
+  tools/archive.py, tools/genprompt-archive · Every card cue names the dry-run form: the retry rule
+  says "the archive (both `--dry-run` on a dry run)", Step 2 "run `archive.py --card` (on a dry run
+  `--card --dry-run`, which writes nothing)", derive step 7 "with `--dry-run` on a dry run", and
+  the `--where` note "on a dry run both take --dry-run". Dry-run runs had called `--card` without
+  it (A5b: CP12 L1 1, CP13 L1 3; the parts' flags refused each write). Fixes 1.8.0's known issue.
 
 ## 1.8.0 (2026-12-06)
 

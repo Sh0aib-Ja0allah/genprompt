@@ -47,8 +47,8 @@ order. Read a numbered section below only when its step names a condition that h
    `git symbolic-ref refs/remotes/origin/HEAD`, else `origin/main` or `origin/master`, said to be
    inferred. `docnaming`: the pattern the repo's own docs show, else `docs/<kebab-topic>.md`;
    read §2.7 only when the repo shows no naming pattern.
-7. Write the card with `archive.py --card [--dry-run] <parts.json>` (`--dry-run` on a dry run),
-   never by hand: Write a parts file to `~/.genprompt/tmp/<key>.card.json` holding the request's
+7. Write the card with `archive.py --card <parts.json>`, with `--dry-run` on a dry run, never
+   by hand: Write a parts file to `~/.genprompt/tmp/<key>.card.json` holding the request's
    `flags` (as in the prompt's parts: `--go --dry-run`, or `-`; none is refused, and `--dry-run`
    there never writes) and a `card` object
    with `repo`, `path`, `derived`, `user_level` (`present`, `unreadable` or `none`; anything else is

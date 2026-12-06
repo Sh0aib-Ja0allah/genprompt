@@ -477,13 +477,16 @@ class BuildShims(unittest.TestCase):
                       "task: read `guide/blocks/derive.md`", flat)
         # card-by-tool (1.4.1): the card is written by archive.py --card, and its printed line is
         # what the lock says.
-        self.assertIn("derive the profile and write the card with `archive.py --card` (`--dry-run` "
-                      "never writes it)", flat)
+        # A1 R-1 (1.8.1): "write the card with" read as an order to write on a dry run too.
+        self.assertIn("derive the profile and run `archive.py --card` (on a dry run `--card "
+                      "--dry-run`, which writes nothing)", flat)
         self.assertIn("`new` only if this run wrote the card (archive.py printed `card new`).", flat)
         derive = " ".join((ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8").split())
         # F-L1-1 (1.5.0): step 7 shows the dry-run form, so a dry run never writes the card.
-        for phrase in ("Write the card with `archive.py --card [--dry-run] <parts.json>` "
-                       "(`--dry-run` on a dry run), never by hand",
+        # A1 N-2 (1.8.1): the optional-looking `[--dry-run]` and its parenthetical gave way.
+        self.assertNotIn("[--dry-run]", derive)
+        for phrase in ("Write the card with `archive.py --card <parts.json>`, with `--dry-run` on a "
+                       "dry run, never by hand",
                        # 1.6.0 (CP11 a2 L1): card parts with no flags wrote a card under --dry-run
                        "holding the request's `flags` (as in the prompt's parts: `--go --dry-run`, or "
                        "`-`; none is refused, and `--dry-run` there never writes) and a `card` object",
@@ -812,8 +815,18 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
                                   proto.index("**Every worker repo")].split())
-        self.assertIn("then still run `--card` if no fresh card, and the archive (`--dry-run` on a dry "
-                      "run).", boundary)
+        # A1 (1.8.1): "the archive (`--dry-run` on a dry run)" still read as the archive's flag
+        # alone: CP12 L1 slice r1 and CP13 L1 (investigate r1, slice r1, r2) called `--card` bare
+        # on a dry run (A5b; the parts' flags refused each write). "both" covers the card call.
+        self.assertIn("then still run `--card` if no fresh card, and the archive (both `--dry-run` "
+                      "on a dry run).", boundary)
+        self.assertNotIn("and the archive (`--dry-run` on a dry run)", boundary)
+        # A1 R-1 (Reviewer): Step 2's "write the card with `archive.py --card` (`--dry-run` never
+        # writes it)" read as an order to write, so a dry run dropped the flag: the A5b shape.
+        flat = " ".join(proto.split())
+        self.assertIn("derive the profile and run `archive.py --card` (on a dry run `--card "
+                      "--dry-run`, which writes nothing)", flat)
+        self.assertNotIn("write the card with `archive.py --card` (`--dry-run` never writes it)", flat)
 
     # The retry forms: one git verb per call, never chained with cat, never `git -C` (no shim
     # grants it; every `git -C` call in the CP9 probes was refused).

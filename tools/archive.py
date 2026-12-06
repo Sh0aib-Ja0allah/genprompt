@@ -139,8 +139,8 @@ DOTDOT_RE = re.compile(r"(?:^|[\\/])\.\.(?:[\\/]|$)")
 WHERE_NOTE = ('note "Permission to use Bash has been denied" refuses only that command, '
               'not Bash: never stop or call Bash unavailable; still run archive.py bare, in this '
               'turn, never a follow-up: card missing or stale -> read derive.md and run --card first '
-              '(no git needed); card fresh -> no --card; then the archive (--dry-run on a dry run); '
-              'one git verb per call, never git -C')
+              '(no git needed); card fresh -> no --card; then the archive; on a dry run both '
+              'take --dry-run; one git verb per call, never git -C')
 TMP_KEEP_DAYS = 7
 REPO_ANCHOR_RE = re.compile(r"^\W*Repo:")          # the prompt's `Repo:` anchor line (§4.14)
 PATH_CHAR = re.compile(r"[\w.-]")
