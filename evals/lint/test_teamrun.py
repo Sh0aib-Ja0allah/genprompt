@@ -2847,6 +2847,27 @@ class DenialVsBreach(unittest.TestCase):
         self.assertIn("BREACH  P2: " + self.WHY, out)
         self.assertIn("over the denial cap: P2 setup", out)
 
+    def test_reviewer_n_1_a_call_rejected_between_finish_and_close_is_still_judged(self):
+        # Reviewer N-1 (B6): finish() closes every book, then the sessions close; a rejected call
+        # read in between waits in its book. after_close() judges it, with no wait, after close()
+        # has drained the readers; cmd_run records it as the violation and in results.json.
+        with tempfile.TemporaryDirectory() as d:
+            r = self.runner(d, "P1", "W0")
+            r.finish()
+            self.assertIsNone(r.violation)
+            r._watch("W0", self.rejected("late"))
+            t = time.monotonic()
+            late = r.after_close()
+            self.assertLess(time.monotonic() - t, r.SETTLE)          # no settle wait: nothing can come
+            self.assertEqual(len(late), 1)
+            self.assertTrue(late[0].startswith("W0: " + self.WHY), late)
+            self.assertIn("no tool_result when its row closed", late[0])
+            self.assertEqual(r.after_close(), [])                  # judged once
+        src = inspect.getsource(teamrun.cmd_run)
+        self.assertLess(src.index("runner.close()"), src.index("runner.after_close()"))
+        self.assertLess(src.index("runner.after_close()"), src.index('"late_breaches": late'))
+        self.assertIn("runner.violation = late[0]", src)
+
     def test_reviewer_n_2_scan_judges_from_the_session_s_own_cwd(self):
         # Reviewer N-2: live judges each call from its session's cwd, scan from the cwd teamrun
         # records in <sid>.rows; a relative path gets one verdict in both.

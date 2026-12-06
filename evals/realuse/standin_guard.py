@@ -63,7 +63,8 @@ else, or by any other session stays denied: no stand-in row works in another rep
               (team.py's own subcommands and options; --repo and --file are paths)
   doctor      python|python3 <work>/<copy>/tools/doctor.py [--suite|--archive|--suggest-fixes]
   cd_repo     (1.8.1 B6, PROTOCOL.md's git rule) cd PATH, alone in its call, where PATH is
-              absolute and names the team's checkout <work>/a/<team> exactly: P already starts
+              absolute and names the team's checkout <work>/a/<team> (by its real path: case,
+              8.3 and link aliases of that same folder pass; nothing else): P already starts
               there, so it changes nothing, and nowhere else is reached
 A tool path is the session's own plugin copy, matched whole after one normalisation (\\ to /,
 Git Bash's /c/ to C:/, the case on Windows), never by prefix and never with `..`.
