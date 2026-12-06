@@ -358,9 +358,10 @@ call, which is correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git i
 checked; 2.1.89 or later, a git alone or in a chain. Outside such a turn the shell checks for the
 marker and exits; no interpreter starts.
 
-On every other prompt the hooks still start, check your genprompt home with the shell and exit,
-writing nothing to your repos or your genprompt home. No interpreter starts unless you typed such
-a command or a `prompt-engineer` command, or a send record of that session lives, or a session
+On every other prompt the hooks still start, check your genprompt home with the shell and exit.
+The first other prompt after a typed command deletes that session's turn marker; nothing else is
+written to your repos or your genprompt home. No interpreter starts unless you typed such a
+command or a `prompt-engineer` command, or a send record of that session lives, or a session
 sends a message while a team is registered on this machine, or while `GENPROMPT_HOME` is set to
 a form the shell cannot resolve (such as `~otheruser/...`); then the guard decides, and blocks
 the send if it cannot check.
