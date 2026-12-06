@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · PROTOCOL.md (Write boundary, read-only block, Steps 1, 2, 4, 6) · Same rules in
+  406 B fewer: the git paragraph re-worded, two restatements dropped ("Never edit the genprompt
+  root", the card conditions), the landed bullet points to the lock's `Last prompt` line, and
+  the interpretations reason left to the excerpts. 1.8.1's units put auto's static load 5.5%
+  over v1.7.0 (doctor WARN at 5%); it is now 24,443 B, +3.8%.
+
 - 2026-12-06 · PROTOCOL.md (read-only block), utilities/prompt-engineer.md, README.md · Git runs
   as plain `git <verb>` in the repo, after a lone `cd "<repo>"` when the cwd is not it, and then
   `git rev-parse --show-toplevel` must print the repo's folder, slashes, case and short names

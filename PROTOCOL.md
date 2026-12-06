@@ -26,10 +26,8 @@ Personal rules (`~/.genprompt/local-rules.md`, optional, written by `/genprompt:
 Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 
 **Write boundary (absolute).**
-- You may Write or Edit only inside `~/.genprompt/generated-prompts/` and `~/.genprompt/tmp/`
-  (the archive.py parts file).
+- You may Write or Edit only inside `~/.genprompt/generated-prompts/` and `~/.genprompt/tmp/`.
 - The one exception: after showing the diff, `/genprompt:learn` may edit `~/.genprompt/local-rules.md`.
-- Never edit the genprompt root.
 - Run `archive.py` as Step 0's launcher call shows, alone and bare (no `cd`, pipe or `&&`). A
   refused Bash call refuses that command, not Bash, whatever the message says: retry once (bare,
   or a read as below), then still run `--card` if no fresh card, and the archive (both
@@ -37,13 +35,12 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 
 **Every worker repo is read-only to you.**
 - Allowed: Read, Glob, Grep and read-only git.
-- Git runs in Bash (never PowerShell), one verb per call, as plain `git <verb>` in the repo: if
-  the cwd is not it, first a lone `cd "<repo>"` call, then `git rev-parse --show-toplevel`, which
-  must print the repo's folder (slashes, case and short names aside). A refused cd or another
-  folder: stop and say the repo must be the session folder or added with `--add-dir`. Never chain
-  `cd` with anything (`&&`, `;`, `||`, a pipe); never `git -C`, `--git-dir`, `--work-tree` or
-  `GIT_DIR`; never Read, Grep or Glob inside `.git/`. Never `cat` a file: Read it, or
-  `git show <sha>:<path>` for a commit (`git grep <pattern> <sha>` searches one).
+- Git: Bash, not PowerShell; one plain `git <verb>` per call, in the repo. If the cwd isn't it:
+  a lone `cd "<repo>"` call, then `git rev-parse --show-toplevel` must print its folder
+  (slashes, case, short names aside); if not, or the cd is refused, stop and say the repo must
+  be the session folder or an `--add-dir`. Never a chained `cd` (`&&`, `;`, `||`, pipe), `git -C`,
+  `--git-dir`, `--work-tree`, `GIT_DIR`, Read/Grep/Glob in `.git/`, or `cat` (Read; a commit:
+  `git show <sha>:<path>`, `git grep <pattern> <sha>`).
 - **Never run a mutating git command, build, test, install or migration** anywhere. If a task
   seems to need one, say so and stop.
 
@@ -63,8 +60,8 @@ Use the first rule that fires, and record which one fired:
    Source = `continuation`. The header is a claim: the lock still shows the real branch and HEAD.
 3. cwd: the working directory, if inside a git work tree or a no-git folder with a manifest.
    Source = `cwd`. A cwd inside the genprompt root or home never counts unless named explicitly.
-4. Ask: nothing named and no usable cwd repo.
-   Offer the five shards whose last data row is newest. Source = `ask`.
+4. Ask: nothing named and no usable cwd repo. Offer the five shards whose last data row is
+   newest. Source = `ask`.
 
 If rules 2 and 3 fire on different repos, use rule 2 and show the conflict in the lock, because a
 silent retarget sends the prompt to the wrong repo.
@@ -80,12 +77,12 @@ profile rules at all, when both hold:
 - every `stamp:` entry still matches `git log -1 --format=%h -- <file>`, and no stamped file is dirty
 - `derived:` is at most 90 days old
 
-Otherwise (card missing, stale or past 90 days), every time, however small the task: read
-`guide/blocks/derive.md` (§2.0 and the card template), derive the profile and run
-`archive.py --card` (on a dry run `--card --dry-run`, which writes nothing). It names the only
-cases that need the rest of §2, `stacks/stack-matrix.md` or `stacks/workspaces.md`. Don't assume a
-file exists. The lock's Stack line gives the card's age (today − `derived`, in days); `new` only if
-this run wrote the card (archive.py printed `card new`).
+Otherwise, however small the task: read `guide/blocks/derive.md` (§2.0 and the card template),
+derive the profile and run `archive.py --card` (on a dry run `--card --dry-run`, which writes
+nothing). It names the only cases that need the rest of §2, `stacks/stack-matrix.md` or
+`stacks/workspaces.md`. Don't assume a file exists. The lock's Stack line gives the card's age
+(today − `derived`, in days); `new` only if this run wrote the card (archive.py printed
+`card new`).
 
 Re-derive the gates every time, cache or not, from the manifest's real script keys, the contract's
 own commands and the tools you can prove present, because gates rot and a wrong gate is the most
@@ -153,11 +150,9 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
   `verified by artifact (<what you read>)` or `reported, not confirmed`. Gate commands always go
   to the worker.
-- Confirm the previous instruction landed (its commits or file changes) before
-  building on it, because an unpasted amendment leaves a false register:
-  `landed: yes|partial|no` on the lock's `Last prompt` line, with evidence (a `git log` SHA or a
-  file read at HEAD), naming the parts if partial. In an occupied tree (§4.27) only committed SHAs
-  count; with no prior prompt, omit `landed:`.
+- Confirm the previous instruction landed before building on it, because an unpasted amendment
+  leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or a file read at
+  HEAD). In an occupied tree (§4.27) only committed SHAs count; with no prior prompt, omit it.
 - Occupancy: a clean tree with no open MODE or roadmap prompt in the shard is `free`. Read §4.27
   only when the tree is dirty or the latest shard row is such a prompt with no commit after it.
 - Never assert volatile facts bare (SHAs you build on, quotas, daily counts, remote
@@ -189,8 +184,8 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
      `follows` (`-` if none; `--follows <file>` sets it, else infer it from the chain), `slug`,
      `task`, `header_table`, `grounding`, `prompt` (the whole fenced block, fences included),
      `self_check`, `rule` if there is a transferable rule, `landed` (the lock's `landed:` word for
-     the prompt this one follows, or `-`), and these three, exactly
-     (`archive.py` warns on a missing or unknown value):
+     the prompt this one follows, or `-`), and these three, exactly (`archive.py` warns on a
+     missing or unknown value):
      - `flags`: the request's flag names only, space-separated, in order (`--go --dry-run`;
        `--repo` and `--follows` without values), or `-`.
      - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
@@ -204,8 +199,7 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
    - No python: say so and mark row 22 FAIL.
 3. Print in chat, prompt first, in this order:
    1. the lock block, if `--go` skipped the wait
-   2. `Interpretations locked in (overridable)`, if any, because the user must see an
-      interpretation before pasting
+   2. `Interpretations locked in (overridable)`, if any
    3. the fenced prompt, in full
    4. one verdict line (exact forms below)
    5. the FAIL and N/A rows only, each with its reason (nothing, if every row passed)
