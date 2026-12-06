@@ -820,8 +820,23 @@ class BuildShims(unittest.TestCase):
     def test_git_runs_one_verb_per_call_and_never_git_c(self):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         ro = " ".join(proto[proto.index("**Every worker repo"):proto.index("Hooks and plugins")].split())
-        self.assertIn("one verb per call: `git <verb>`, or `cd \"<repo>\" && git <verb>` "
-                      "for another repo; never `git -C` or `cat`.", ro)
+        # A7 (1.8.1, E1 on Claude Code 2.1.332, default mode): `cd "<repo>" && git <verb>` in one
+        # call is refused with or without --add-dir, and a cd outside the working directories is
+        # refused, after which plain git answers for the wrong folder. Runs then read `.git/`
+        # files by hand. Git runs plain in the repo, after one separate cd when it is not the cwd.
+        # The Reviewer's ADD-1: a refused cd leaves the old cwd, and inside another repo plain git
+        # answers for the wrong one with no error (E1-2), so the first call checks the top.
+        # ADD-2: E1's d-5 chained with `;`, so no chain of any kind.
+        self.assertIn("one verb per call, as plain `git <verb>` in the repo: if the cwd is not it, "
+                      "first a lone `cd \"<repo>\"` call, then `git rev-parse --show-toplevel`, which "
+                      "must print the repo. A refused cd or another top: stop and say the repo must be "
+                      "the session folder or added with `--add-dir`. Never chain `cd` with anything "
+                      "(`&&`, `;`, `||`, a pipe); never `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` "
+                      "or `cat`; never read `.git/`.", ro)
+        self.assertNotIn('cd "<repo>" && git', proto)
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn("genprompt then makes one `cd \"<repo>\"` call and runs plain git.", readme)
+        self.assertNotIn("Claude Code asks you to approve each `cd <repo> && git …`", readme)
         self.assertNotIn("git -C", load_build_shims().allowed_tools(()))
 
     # 1.4.1: Step 6's archive bullet opens with the --dry-run exception, so a dry-run request never
@@ -985,6 +1000,10 @@ class TeamKind(unittest.TestCase):
                       "interpreter flag (the grant is exact)", spec)
         self.assertIn('Bash(python "${CLAUDE_PLUGIN_ROOT}/tools/doctor.py":*)', self.fm)
         self.assertNotIn("plugin health: `tools/doctor.py --suite`", spec)
+        # Reviewer N-1 on A3: the only archive grant is the launcher; E1 d-5's P ran `python
+        # .../tools/archive.py --card --dry-run` twice and both were refused. The card names it.
+        self.assertIn('write it with `sh "<genprompt root>/tools/genprompt-archive" --card`', spec)
+        self.assertNotIn("`tools/archive.py --card`", spec)
 
     def test_team_shim_has_where_step0(self):
         # T-21: the team kind resolves the home through archive.py --where, as emitters do.

@@ -138,14 +138,13 @@ The first answer is always a **TARGET LOCK**: the repo, branch, stack, contract,
 questions, all derived from the repo. Accept it with the command plus `--go` (or correct a line)
 and you get the prompt. Copy it into a second Claude Code chat opened on the same repo.
 
-Opening Claude Code inside the target repo is the smooth path: its read-only git commands are
-pre-approved there. With `--repo` pointing at another folder, Claude Code asks you to approve each
-`cd <repo> && git …`. That is Claude Code's own safety check for running git in a directory other
-than the one you opened. Make the repo a working directory once: `/add-dir <path>` in the
-session, `claude --add-dir <path>` when you start, or the settings key
-`permissions.additionalDirectories`. These should stop those prompts. In a headless `claude -p`
-run, pass `--add-dir <path>` yourself. (Per Claude Code's `--help` and the binary; not yet run in
-a paid session.)
+Opening Claude Code inside the target repo is the smooth path: genprompt runs plain read-only git
+there. With `--repo` pointing at another folder, make that repo a working directory first:
+`/add-dir <path>` in the session, `claude --add-dir <path>` when you start (also for a headless
+`claude -p` run), or the settings key `permissions.additionalDirectories`. genprompt then makes
+one `cd "<repo>"` call and runs plain git. Claude Code refuses a `cd` outside the working
+directories and a `cd <repo> && git …` in one call, so without the folder genprompt stops and
+says so (measured on Claude Code 2.1.332, default mode).
 
 ## Commands
 
