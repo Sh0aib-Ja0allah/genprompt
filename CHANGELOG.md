@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · utilities/prompt-engineer.md (Setup 1) · The plugin-health check names the granted
+  form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
+  T's P ran `python -I …`, which no grant matches. Chosen over adding the flag forms to
+  allowed-tools (16 grants per tool). prompt-engineer's load only.
+
 ## 1.8.0 (2026-12-06)
 
 Three new commands. `/genprompt:feedback` answers a pull request's review comments and failing

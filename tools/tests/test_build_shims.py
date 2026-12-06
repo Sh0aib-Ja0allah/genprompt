@@ -976,6 +976,16 @@ class TeamKind(unittest.TestCase):
         for never in ("SendMessage", "AskUserQuestion", "Cron"):        # D-9
             self.assertNotIn(never, self.fm, never)
 
+    def test_plugin_health_names_the_granted_form(self):
+        # A3 (1.8.1): CP13 Part T's P ran `python -I <root>/tools/doctor.py --suite`, a form no
+        # grant matches (the grants are exact, flag-free). The rule names the granted form and
+        # rules out a flag, instead of 16 flag grants per tool on prompt-engineer's load.
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn('plugin health: `python "<genprompt root>/tools/doctor.py" --suite`, no '
+                      "interpreter flag (the grant is exact)", spec)
+        self.assertIn('Bash(python "${CLAUDE_PLUGIN_ROOT}/tools/doctor.py":*)', self.fm)
+        self.assertNotIn("plugin health: `tools/doctor.py --suite`", spec)
+
     def test_team_shim_has_where_step0(self):
         # T-21: the team kind resolves the home through archive.py --where, as emitters do.
         self.assertIn(self.bs.HOOK_SENTENCE, self.text)                       # HC-p (1.7.0)
