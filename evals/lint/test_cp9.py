@@ -425,10 +425,9 @@ class BudgetTest(unittest.TestCase):
                              "+ 252, and CP11's medians are not the tag's medians")
 
         # v1.7.0 (R8-01, 1.8.0): the v1.7.0 bytes (static_bytes on a git archive of the tag;
-        # doctor's floors once R8-01 re-pins to v1.7.0) + the card-less extra are CP12's L1 medians
-        # The sums are CP12's L1 medians (f164b39) + 1 B: the tag carries cardcue2 (d127769, +1 B in
-        # PROTOCOL), so its bytes and the medians move together and the extra stays 6,141.
-        # slice + 270 B more: gatescope (b6ccf42) adds them to D-slice.md before the tag.
+        # doctor's floors once R8-01 re-pins to v1.7.0) + the card-less extra are CP12's L1 medians.
+        # The sums are the CP12 restart L1 medians on 98c099a (cardcue2 included), extra 6,141 on
+        # all five; slice's adds the 270 B of gatescope (b6ccf42), which the tag carries.
         v170 = floors if ref == "v1.7.0" else {"slice": 35480, "fix": 36245, "redesign": 34697,
                                                "plan": 32014, "investigate": 37585}
         self.assertEqual({c: v170[c] + run.CARDLESS_EXTRA["v1.7.0"] for c in self.CASES},

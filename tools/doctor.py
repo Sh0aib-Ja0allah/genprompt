@@ -427,7 +427,7 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
-# measured at v1.7.0, the tagged commit (98c099a), slice at gatescope b6ccf42 (+270 B),
+# measured at v1.7.0, the tagged commit (c5e50ec),
 # with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.

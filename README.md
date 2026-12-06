@@ -72,6 +72,20 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
   alias, genprompt falls back to `python`.
 
+**Known issues in 1.8.0**
+- With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question still asks
+  permission for the archive and parts-file calls outside bypass permission mode (interactive) or is
+  denied (`claude -p`).
+- With the hooks off, or from a Skill-tool call, a `--card` or archive call under a dry-run request
+  that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
+  hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
+  session.
+- On a dry run, a command may call `archive.py --card` without `--dry-run`; the request's dry-run
+  flag in the card parts refuses the write, and with the hooks on the hook's dry-run record refuses
+  it too, so nothing is written. Fixed wording comes in the next release.
+- Team mode stays EXPERIMENTAL: its CP13 real-use test (Part T) stopped twice on a refused tool call
+  that never ran; the eval harness change is planned for 1.8.1.
+
 ## Quick start
 
 **Start here:** `/genprompt:auto <what you want>`, typed in Claude Code opened in the repo you want
