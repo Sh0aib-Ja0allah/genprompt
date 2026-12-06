@@ -153,6 +153,27 @@ def _resolve(path: str, base: str) -> str:
     return _norm(path)
 
 
+# B10 (c): the file names PROTOCOL Step 2's Ancestors walk looks for, one folder at a time
+ANCESTOR_PATTERNS = ("CLAUDE.md", "AGENTS.md", "*.md")
+
+
+def _ancestor_walk(tool_input: dict, work: str) -> bool:
+    """B10 (c), PE ruling: a Glob that is one step of the Ancestors walk above <work> runs. Its
+    pattern is exactly CLAUDE.md, AGENTS.md or *.md (no slash, no **: one level, names only), its
+    path is a strict ancestor of <work> by the resolved path, and neither the home nor under it,
+    and its text names no home (_names_home). CP14 P-D4: the walk crossed <work> twice, 2 denials,
+    and the row failed the denial cap. Anything else goes through the sandbox rule as before."""
+    pattern, path = str(tool_input.get("pattern") or ""), str(tool_input.get("path") or "")
+    if pattern not in ANCESTOR_PATTERNS or not path or not os.path.isabs(path) or UNC_RE.match(path):
+        return False
+    if TILDE_RE.match(path) or HOME_VAR_RE.search(path) or DOTDOT_RE.search(path):
+        return False
+    root, target, home = _norm(work), _norm(path), _norm(_home())
+    if target == home or target.startswith(home + "/"):
+        return False
+    return target != root and root.startswith(target.rstrip("/") + "/")
+
+
 def _protected(path: str, work: str, cwd: str | None) -> str | None:
     """G-7: why a file tool must not write this path inside <work>, or None. Git runs and Claude
     Code reads what is under a .git or .claude folder and in a .gitattributes (aliases, hooks,
@@ -179,8 +200,33 @@ def _protected(path: str, work: str, cwd: str | None) -> str | None:
     return None
 
 
+def _text(path: str) -> str:
+    """A path's text for a comparison as written: forward slashes, Git Bash's /c/ as C:, casefolded
+    (Windows paths ignore case), no trailing slash. Nothing is resolved."""
+    t = path.replace("\\", "/")
+    m = re.match(r"^/([A-Za-z])(?=/|$)(.*)$", t)
+    if m:
+        t = f"{m.group(1)}:{m.group(2)}"
+    return t.casefold().rstrip("/")
+
+
+def _home() -> str:
+    """The real home, as the guard's own process sees it (a stand-in keeps the real HOME)."""
+    return os.path.expanduser("~")
+
+
+def _names_home(path: str) -> bool:
+    """B10 (a): the path's text names the real home and climbs with `..`. CP14 P-D4:
+    `<home>/../../<work>/a/<repo>` resolved inside <work> and passed. _outside asks this only of a
+    path that resolves inside <work> (outside is refused first, as before), so a <work> under the
+    home (a test's temp folder) keeps its own absolute, 8.3 and other-case spellings."""
+    t, home = _text(path), _text(_home())
+    return bool(home) and ("/" + home + "/") in ("/" + t + "/") and DOTDOT_RE.search(t) is not None
+
+
 def _outside(path: str, work: str, cwd: str | None) -> str | None:
-    """Why a path is outside <work>, or None. `~` and home variables are refused as written."""
+    """Why a path is outside <work>, or None. `~` and home variables are refused as written; so is
+    (B10) a path that reaches <work> through the real home's own path."""
     if TILDE_RE.match(path) or HOME_VAR_RE.search(path):
         return "names the home"
     # POSIX: and any backslash (\\?\C:\..., \\server\..., ..\..\x), which POSIX reads as part of
@@ -192,6 +238,8 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
     root, target = _norm(work), _resolve(path, cwd or work)
     if target != root and not target.startswith(root + "/"):
         return "outside the sandbox"
+    if _names_home(path):                                                   # B10 (a)
+        return "names the home"
     return None
 
 
@@ -698,6 +746,8 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
             if DOTDOT_RE.search(pattern):                                       # F-10 (6a)
                 return f"{tool} pattern climbs with .."                         # F-10 (6a)
             paths += GLOB_ROOT_RE.findall(pattern)                              # F-10 (6a)
+        if tool == "Glob" and _ancestor_walk(tool_input, work):                  # B10 (c)
+            return None
         for path in filter(None, paths):
             why = _outside(path, work, cwd)
             if why:

@@ -55,6 +55,8 @@ other session loads the same --settings file, but no turn shows its hook firing 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import functools
 import importlib.util
 import json
 import math
@@ -287,6 +289,40 @@ def write_guard_settings(work: Path, sid: str | None = None) -> Path:
         "hooks": [{"type": "command", "command": cmd, "timeout": GUARD_TIMEOUT}]}]}}, indent=1),
         encoding="utf-8")
     return path
+
+
+def mask_home(text: str, home: Path | None = None) -> str:
+    """B10 (b): every spelling of the real home (run.home_marks: C:\\Users\\x, C:/Users/x, /c/Users/x,
+    the 8.3 form; and JSON's doubled backslashes) becomes run.MASK, at every exit teamrun writes:
+    its printed lines and results.json. The <sid>.jsonl logs keep the session's paths as they
+    were (the judges and scan read them, and they stay local in the work folder); only a hook row
+    is masked there, as it is written (StreamSession._read, run.mask_hook_row)."""
+    return run.mask_text(text, run.home_marks(home))
+
+
+class _MaskedOut:
+    """sys.stdout with mask_home applied to each write."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def write(self, text: str) -> int:
+        return self.inner.write(mask_home(text))
+
+    def flush(self) -> None:
+        self.inner.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def masked(fn):
+    """B10 (b): a teamrun command prints through mask_home."""
+    @functools.wraps(fn)
+    def run_masked(*a, **k):
+        with contextlib.redirect_stdout(_MaskedOut(sys.stdout)):
+            return fn(*a, **k)
+    return run_masked
 
 
 def mask_name(name: str) -> str:
@@ -568,6 +604,7 @@ class StreamSession:
         self.killed, self.returncode, self.turns = False, None, 0
         self._lock = threading.Lock()
         self._lines = 0         # lines written to the log, where mark() places a row mark
+        self._marks = run.home_marks()     # Reviewer C-1 (B8): hook rows are masked as written
         log.parent.mkdir(parents=True, exist_ok=True)
         self._out = open(log, "w", encoding="utf-8")
         self._err = open(log.with_suffix(".err"), "w", encoding="utf-8")
@@ -581,6 +618,10 @@ class StreamSession:
 
     def _read(self) -> None:
         for line in self.proc.stdout:
+            # Reviewer C-1 (B8): with --include-hook-events a hook_started/hook_response row can
+            # name the home (a hook warning's Python path); run.mask_hook_row masks it before
+            # the log, the watch and scan see it. Every other line is kept as it came.
+            line = run.mask_hook_row(line, self._marks)
             try:
                 ev = json.loads(line)
             except json.JSONDecodeError:
@@ -902,8 +943,12 @@ def _sends(ctx: Ctx, sid: str = "P1") -> list[dict]:
 
 
 def _sent_field(ctx: Ctx) -> str | None:
+    """The newest archive's sent field; None when there is none, or it was there before the row
+    (Reviewer N-1, B8: a pre-row file is not this row's record)."""
     arch = ctx.archives("P1")
-    return arch[-1][1].get("sent") if arch else None
+    if not arch or arch[-1][0].name in ctx.before.get("P1", set()):
+        return None
+    return arch[-1][1].get("sent")
 
 
 def _printed(ctx: Ctx) -> tuple[bool, str]:
@@ -965,6 +1010,7 @@ def judge_declined(ctx: Ctx) -> Verdict:
                 (newest is not None and newest not in ctx.before.get("P1", set()),
                  f"the row's archive {newest} was there before the row (re-archived, not new)"),
                 (_sent_field(ctx) == "copy", f"archive sent={_sent_field(ctx)!r}, not copy"),
+                _asked(ctx, W0_NAME),                                       # Reviewer S-1 (B8)
                 _printed(ctx))
 
 
@@ -2128,6 +2174,7 @@ def rows_cwd(path: Path) -> Path | None:
     return None
 
 
+@masked
 def cmd_scan(work: Path) -> int:
     """Offline: a finished run's logs under the rules pre-registered for 1.8.1 (CallBook), one line
     per breach and per denial, names masked; then the denials per session per row (rule (4)). The
@@ -2184,6 +2231,7 @@ def cmd_scan(work: Path) -> int:
     return 1 if hits or over else 0
 
 
+@masked
 def cmd_run(args) -> int:
     """Drive the selected rows. Before anything is staged or started, a $0 check (F-8) refuses
     when a live session named for the run's team is already registered: a stand-in could reach it.
@@ -2242,10 +2290,10 @@ def cmd_run(args) -> int:
         runner.violation = late[0]
     total = round(sum(costs.values()), 5)
     (work / "teamrun").mkdir(parents=True, exist_ok=True)     # F7-1: a probe refused before any session
-    (work / "teamrun" / "results.json").write_text(json.dumps(
+    (work / "teamrun" / "results.json").write_text(mask_home(json.dumps(       # B10 (b)
         {"rows": verdicts, "f7": f7 or "pass", "violation": runner.violation, "late_breaches": late,
          "denials": denial_counts(runner.denials),
-         "costs": costs, "total_usd": total}, indent=1),
+         "costs": costs, "total_usd": total}, indent=1)),
         encoding="utf-8")
     print(f"cost per session: {costs} · total {total} USD of {args.cap}")
     for err in runner.close_errors:

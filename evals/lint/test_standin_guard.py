@@ -1468,5 +1468,85 @@ class GuardSettings(unittest.TestCase):
                     self.assertEqual((out.returncode, out.stdout.strip()), (0, ""), out.stderr)
 
 
+class B10HomeAndAncestors(unittest.TestCase):
+    """B10 (1.8.2, PE ruling on CP14 P-D4): (a) a path that names the real home is refused as
+    written, even when it resolves inside <work>; (c) one step of PROTOCOL's Ancestors walk above
+    <work> (a Glob of CLAUDE.md, AGENTS.md or *.md, one level) runs, unless it is the home or under
+    it. In-process verdicts; the hook script calls the same function."""
+
+    TEAM = "ledgerlite"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.work = base / "lane3" / "genprompt-team-x"
+        self.co = self.work / "a" / "ledgerlite"
+        self.co.mkdir(parents=True)
+        self.home = base / "users" / "owner"        # a home that is not above <work>
+        self.home.mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def v(self, tool: str, home: Path | None = None, **inp) -> str | None:
+        with mock.patch.object(standin_guard, "_home", lambda: str(home or self.home)):
+            return standin_guard.verdict(tool, inp, str(self.work), self.TEAM, str(self.co), "P1")
+
+    def test_a_a_path_through_the_home_is_refused_though_it_lands_inside(self):
+        via_home = f"{self.home.as_posix()}/../../lane3/genprompt-team-x/a/ledgerlite"
+        self.assertEqual(Path(os.path.realpath(via_home)), Path(os.path.realpath(self.co)))   # lands inside
+        for tool, inp in (("Glob", {"pattern": "*", "path": via_home}),
+                          ("Read", {"file_path": via_home + "/package.json"}),
+                          ("Grep", {"pattern": "x", "path": via_home.replace("/", "\\") if os.name == "nt"
+                                    else via_home})):                   # POSIX: a backslash is no separator
+            with self.subTest(tool=tool):
+                self.assertEqual(self.v(tool, **inp), f"{tool} names the home")
+        # <work>'s own spelling stays allowed, even when <work> is under the home (a temp folder)
+        self.assertIsNone(self.v("Read", home=self.work.parent.parent, file_path=str(self.co / "package.json")))
+        self.assertEqual(self.v("Read", home=self.work.parent.parent,
+                                file_path=f"{self.co.as_posix()}/../../../genprompt-team-x/a/x"),
+                         "Read names the home")
+
+    @unittest.skipUnless(os.name == "nt", "CP14's own paths are Windows paths")
+    def test_a_cp14_p_d4_line_20(self):
+        # 124108 P1 line 20: Glob * at <REALHOME>/../../genprompt-e14/... (the home's depth of ..)
+        home = Path.home()
+        up = "/".join([".."] * (len(home.parts) - 1))
+        work = "C:/genprompt-e14/lane3/genprompt-team-20261206-124108"
+        path = f"{home.as_posix()}/{up}/genprompt-e14/lane3/genprompt-team-20261206-124108/a/ledgerlite"
+        self.assertEqual(standin_guard.verdict("Glob", {"pattern": "*", "path": path}, work, self.TEAM,
+                                               f"{work}/a/ledgerlite", "P1"), "Glob names the home")
+        # (c) the two Ancestors-walk Globs of that run (lines 58 and 60) now run
+        for anc in ("C:/genprompt-e14/lane3", "C:/genprompt-e14"):
+            with self.subTest(anc=anc):
+                self.assertIsNone(standin_guard.verdict("Glob", {"pattern": "*.md", "path": anc}, work,
+                                                        self.TEAM, f"{work}/a/ledgerlite", "P1"))
+
+    def test_c_one_step_of_the_ancestors_walk_runs(self):
+        for anc in (self.work.parent, self.work.parent.parent):
+            for pat in standin_guard.ANCESTOR_PATTERNS:
+                with self.subTest(anc=anc.name, pat=pat):
+                    self.assertIsNone(self.v("Glob", pattern=pat, path=str(anc)))
+
+    def test_c_everything_else_above_work_stays_denied(self):
+        anc = str(self.work.parent)
+        cases = {
+            "a recursive pattern": dict(pattern="**/*.md", path=anc),
+            "a pattern with a slash": dict(pattern="x/CLAUDE.md", path=anc),
+            "another name": dict(pattern="*.txt", path=anc),
+            "a relative path": dict(pattern="*.md", path="../../.."),     # <work>'s parent, from the checkout
+            "a folder beside <work>, not above it": dict(pattern="*.md", path=str(self.home)),
+        }
+        for label, inp in cases.items():
+            with self.subTest(label):
+                self.assertIsNotNone(self.v("Glob", **inp))
+        # the home itself, or a folder under it, even when it is above <work>
+        self.assertIsNotNone(self.v("Glob", home=self.work.parent, pattern="*.md", path=anc))
+        self.assertIsNotNone(self.v("Glob", home=self.work.parent.parent, pattern="*.md", path=anc))
+        # Read and Grep get no walk exception
+        self.assertIsNotNone(self.v("Read", file_path=str(self.work.parent / "CLAUDE.md")))
+        self.assertIsNotNone(self.v("Grep", pattern="x", path=anc, glob="*.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

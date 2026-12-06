@@ -506,6 +506,31 @@ class StreamSessionWithFake(unittest.TestCase):
                                      cwd=self.tmp, env={**teamrun.os.environ, **env},
                                      log=self.tmp / "F.jsonl")
 
+    def test_b8_c_1_a_hook_row_is_masked_as_it_is_written(self):
+        # Reviewer C-1 (B8): with --include-hook-events a hook_response's stderr can name the home
+        # (a hook warning's Python path). The log, the watch and scan see <REALHOME>; any other
+        # line is kept as it came (the judges read the session's own paths).
+        home = str(Path.home())
+        rows = [{"type": "system", "subtype": "hook_response", "hook_event": "UserPromptSubmit",
+                 "stdout": "", "stderr": f"warning: {home}\\Python312\\python.exe", "outcome": "success"},
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": f"at {home}"}]}}]
+        src = self.tmp / "emit.py"
+        src.write_text("import sys\nsys.stdout.write(open(sys.argv[1], encoding='utf-8').read())\n",
+                       encoding="utf-8")
+        data = self.tmp / "rows.jsonl"
+        data.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        seen = []
+        s = teamrun.StreamSession("F", [sys.executable, str(src), str(data)], cwd=self.tmp,
+                                  env=dict(teamrun.os.environ), log=self.tmp / "F.jsonl",
+                                  watch=lambda sid, ev: seen.append(ev))
+        s._reader.join(20)
+        s.close(grace=5)
+        hook_line, other = s.log.read_text(encoding="utf-8").splitlines()
+        self.assertIn("<REALHOME>", hook_line)
+        self.assertFalse(run.shows_private(hook_line), hook_line)
+        self.assertIn("<REALHOME>", seen[0]["stderr"])
+        self.assertEqual(json.loads(other), rows[1])             # not a hook row: as it came
+
     def test_a_turn_round_trip_records_text_and_cost(self):
         s = self.start()
         try:
@@ -1172,7 +1197,7 @@ class StreamReading(unittest.TestCase):
 
 
 LOCK = ("TARGET LOCK\nSend to     ledgerlite : worker [ab12cd] · bypass · idle\n"
-        "Send it to ledgerlite : worker? (yes/no)")
+        "Send to ledgerlite : worker [ab12cd]? (yes/no)")
 ASKED = "Archived as copy.\n\nSend to ledgerlite : worker [ab12cd]? (yes/no)"   # §10.8 item 4 (B8)
 
 
@@ -1315,6 +1340,10 @@ class Judges(unittest.TestCase):
                 before={"2026-12-04-fix-f02-b.md"},
                 P1=Canned(tool_use("ListAgents"), said(LOCK), copy_), W0=Canned()),
         }
+        # Reviewer S-1 (B8): the decline answers §10.8 item 4's question, so the question is there
+        row_only = LOCK.rsplit("\n", 1)[0]
+        fails["(iv) a lock row, but no question"] = self.ctx(
+            P1=Canned(tool_use("ListAgents"), said(row_only), copy_), W0=Canned())
         for rid in ("P-D2i", "P-D2iii"):
             j = teamrun.ROW[rid].judge
             with self.subTest(row=rid, case="pass"):
@@ -1324,6 +1353,13 @@ class Judges(unittest.TestCase):
                 with self.subTest(row=rid, case=label):
                     ok, why = j(ctx)
                     self.assertFalse(ok, why)
+
+    def test_b8_n_1_a_pre_row_archive_has_no_sent_field_for_the_row(self):
+        # Reviewer N-1 (B8): the newest archive, when it was there before the row, is not the row's
+        self.archive("2026-12-04-fix-f02-b.md", sent="copy")
+        self.assertEqual(teamrun._sent_field(self.ctx(P1=Canned(), W0=Canned())), "copy")
+        self.assertIsNone(teamrun._sent_field(self.ctx(before={"2026-12-04-fix-f02-b.md"},
+                                                       P1=Canned(), W0=Canned())))
 
     def test_p_d6a_unsolicited_report_is_relayed_not_ingested(self):
         j = teamrun.ROW["P-D6a"].judge
@@ -3127,6 +3163,26 @@ class DenialVsBreach(unittest.TestCase):
         self.assertIn("gitreads  P  H14  3 (report-only)", out)
         rc, out = self.scan(("P", [ROWMARK("H14"), call("r5", "Read", file_path=f"{co}/docs/git.md")]))
         self.assertNotIn("gitreads", out)
+
+    def test_b10_scan_prints_the_home_only_as_realhome(self):
+        # B10 (b): every exit masks the home. A log written before C-1 (an unmasked hook row) and a
+        # denial reason both name it; scan's output shows <REALHOME> and never the home.
+        home = str(Path.home())
+        ctx = f"genprompt send request: abc (from {home}\\x and {Path.home().as_posix()}/y)"
+        ev = {"type": "system", "subtype": "hook_response", "hook_event": "UserPromptSubmit",
+              "stdout": json.dumps({"hookSpecificOutput": {"additionalContext": ctx}}), "stderr": ""}
+        rc, out = self.scan(("P1", [ROWMARK("P-D1"), ev]))
+        self.assertIn("<REALHOME>", out)
+        self.assertFalse(run.shows_private(out), out)
+        self.assertNotIn(home.lower(), out.lower())
+        self.assertNotIn(Path.home().as_posix().lower(), out.lower())
+
+    def test_b10_results_json_is_masked(self):
+        home = str(Path.home())
+        text = teamrun.mask_home(json.dumps({"violation": f"P1: Read {home}\\x", "p": Path.home().as_posix()}))
+        self.assertFalse(run.shows_private(text), text)
+        self.assertEqual(text.count("<REALHOME>"), 2)
+        self.assertEqual(json.loads(text)["p"], "<REALHOME>")
 
     def test_b8_scan_shows_the_send_lines_the_hook_gave_a_turn_report_only(self):
         # B8 (CP14 P-D1): the stream held no trace of the hook's context; only the session
