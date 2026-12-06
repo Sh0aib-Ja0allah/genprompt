@@ -69,7 +69,7 @@ CONSTRAINTS
 - Do not commit secrets or local-only files. `.env` is excluded; `.env.example` is in scope.
 - Do not commit probe/scratch files: <named>.
 - Leave unrelated dirty files untouched.
-- If a pre-commit hook fails and it is clearly related to these changes, fix it and make a NEW commit.
+- If a pre-commit hook fails and it clearly relates to these changes, fix it and make a NEW commit.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·

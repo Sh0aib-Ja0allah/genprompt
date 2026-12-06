@@ -46,8 +46,8 @@ since <date>: sha subject>, <…>.
 [INSERT §4.8 MODE: standing approval for local triage and the local fix only]
 [INSERT §4.23 APPROVAL PER ACTION: revert/deploy/data repair/config on <env>]
 
-STEP 1: TRIAGE: reproduce locally (the exact steps/data). If you cannot reproduce it, say so and list
-        what you need from me.
+STEP 1: TRIAGE: reproduce locally (the exact steps/data). If you cannot reproduce it, say so and
+        list what you need from me.
 STEP 2: MITIGATE: propose the fastest safe mitigation (flag, revert {sha}, config). Prepare it; ask
         before any live action.
 STEP 3: ROOT CAUSE: [INSERT §4.9 mechanism → chain → consequence], with path:line.

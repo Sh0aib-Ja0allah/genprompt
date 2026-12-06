@@ -79,6 +79,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   stand-in P only: a lone `cd "<repo>"` call naming the team's checkout by its absolute path, then
   plain read-only git, as A7's git rule runs it. teamrun already starts P there, so P needs no cd. `cd` chained with anything, a cd anywhere else, `git -C`,
   `--git-dir`, `--work-tree` and `GIT_DIR` stay denied. Eval harness only: no command's load moves.
+- 2026-12-06 · archetypes/ (H, I, P, Q, R, T, U, V) · The 15 prompt-block lines over 100
+  characters as emitted now fit, same meaning (shortened, or re-wrapped at a word): every prompt
+  copied them over the width (CP13's report-only line-length FAILs). The width test parses every
+  archetype's fences and measures each line with §4.0's `<…>`, `[INSERT …]` and `[generator: …]`
+  emptied; a `{…}` stays, so P-review's `{sha}` line was re-worded too.
+
 - 2026-12-06 · archetypes/B-audit.md · STEP 2 reads "git forensics" (was "source-control
   forensics"): the line was 101 characters with nothing to fill, so every audit prompt copied a
   line over the 100-character width (CP13's report-only line-length FAIL). −11 B on audit.

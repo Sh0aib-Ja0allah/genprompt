@@ -1,6 +1,7 @@
 """PROTOCOL.md rules pinned by their exact text, outside the shim tests (test_build_shims.py)."""
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -48,18 +49,71 @@ class SliceGateScope(unittest.TestCase):
         self.assertEqual(loaders, ["slice"])
 
 
-class AuditTemplateWidth(unittest.TestCase):
-    """A4 (1.8.1): audit runs copy B-audit's prompt block line for line, so a literal line (no
-    placeholder to fill) over 100 characters fails every audit prompt's line-width check (CP13:
-    audit's report-only line-length FAIL)."""
+class TemplateWidth(unittest.TestCase):
+    """A4 and A8 (1.8.1): runs copy an archetype's prompt block line for line, so a literal line
+    (no placeholder to fill) over 100 characters fails every such prompt's line-width check (CP13:
+    audit's and review's report-only line-length FAILs). Every archetype, every fenced block, each
+    line measured as the run emits it: guide/03-blocks.md §4.0's `<…>`, `[INSERT …]` and
+    `[generator: …]` are replaced or stripped, so they count as ""; a `{…}` stays and counts."""
 
-    def test_audit_block_lines_with_no_placeholder_fit_100(self):
-        import re
-        text = (ROOT / "archetypes" / "B-audit.md").read_text(encoding="utf-8")
-        block = text.split("```", 2)[1]
-        long = [ln for ln in block.splitlines() if len(ln) > 100 and not re.search(r"[<{\[]", ln)]
-        self.assertEqual(long, [])
-        self.assertIn("STEP 2: git forensics: `git log --oneline --graph --decorate -50`", block)
+    FENCE = re.compile(r"^(`{3,})(\S*)\s*$")
+    FILLED = re.compile(r"<[^<>]*>|\[(?:INSERT|generator:)[^\]]*\]")  # may span lines
+
+    @classmethod
+    def blocks(cls, text: str) -> tuple[list[tuple[int, list[str]]], str | None]:
+        """(opening line, body lines) per block, and the fence left open at the end, if any. A block
+        closes only on a bare fence of its own width, so a 4-backtick block holds ``` fences."""
+        out, fence, start, body = [], None, 0, []
+        for i, line in enumerate(text.split("\n"), 1):
+            m = cls.FENCE.match(line)
+            if fence is None:
+                if m:
+                    fence, start, body = m.group(1), i, []
+            elif m and m.group(1) == fence and not m.group(2):
+                out.append((start, body))
+                fence = None
+            else:
+                body.append(line)
+        return out, fence
+
+    @classmethod
+    def emitted(cls, body: list[str]) -> list[str]:
+        """The body with every filled span emptied (inner `<…>` first); line count unchanged."""
+        text, prev = "\n".join(body), None
+        while prev != text:
+            prev, text = text, cls.FILLED.sub(lambda m: "\n" * m.group().count("\n"), text)
+        return text.split("\n")
+
+    def test_block_lines_fit_100_as_emitted(self):
+        long, missing = [], []
+        for path in sorted((ROOT / "archetypes").glob("*.md")):
+            if path.name == "README.md":  # the index: no template
+                continue
+            text = path.read_text(encoding="utf-8")
+            found, still_open = self.blocks(text)
+            lines = text.split("\n")
+            head = lines.index("## Template") + 1
+            first = next(i for i in range(head + 1, len(lines) + 1) if lines[i - 1].strip())
+            if still_open or not found or found[0][0] != first or not found[0][1]:
+                missing.append(f"{path.name}:{first}")
+            for start, body in found:
+                long += [f"{path.name}:{start + 1 + k}:{len(line)}"
+                         for k, line in enumerate(self.emitted(body)) if len(line) > 100]
+        self.assertEqual(missing, [], "no template block opens on these lines")
+        self.assertFalse(long, "emitted lines over 100 (file:line:length):\n" + "\n".join(long))
+        audit = (ROOT / "archetypes" / "B-audit.md").read_text(encoding="utf-8")
+        self.assertIn("STEP 2: git forensics: `git log --oneline --graph --decorate -50`", audit)
+
+    def test_the_parser_and_the_measure(self):
+        line = "x" * 101
+        found, still_open = self.blocks(f"````text\n{line}\n```bash\nls\n```\n````\nafter\n")
+        self.assertEqual(found, [(1, [line, "```bash", "ls", "```"])])
+        self.assertIsNone(still_open)
+        self.assertEqual(self.blocks(f"```text\n{line}\n")[1], "```")
+        self.assertEqual(self.blocks(f"{line}\n"), ([], None))
+        self.assertEqual(self.emitted(["a <b <c>> d [generator: e]", "[INSERT §4.1 f", "g] {h}"]),
+                         ["a  d ", "", " {h}"])
+        self.assertEqual(self.emitted(["x <multi", "line> y"]), ["x ", " y"])
 
 
 class GroundingIsTheRepo(unittest.TestCase):

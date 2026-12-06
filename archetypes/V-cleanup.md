@@ -46,7 +46,8 @@ CANDIDATES (references I found; you must re-check before deleting):
  migrations (append-only: never delete an applied migration)]
 [INSERT §4.10 DECISIONS: <inert feature X stays; flag default; what is out of scope>]
 
-STEP 1: list every deletion/change with its reference check. Report, then proceed (MODE) or wait (gate).
+STEP 1: list every deletion/change with its reference check. Report, then proceed (MODE) or wait
+        (gate).
 STEP 2: apply in small commits: one concern per commit.
 STEP 3: prove the invariant.
 
