@@ -6,10 +6,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 - 2026-12-06 · guide/01-target-profile.md §2.0 step 2 and §2.1 (and so guide/blocks/derive.md) ·
   The ancestor scan Reads `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`
-  by exact path in each directory up to the drive root, or the home's parent if the root is
-  under the home; never a Glob, Grep or `ls` from an ancestor. Claude Code's Glob is
+  by exact path in each directory up to the drive root, stopping below the home for a root
+  under it; never a Glob, Grep or `ls` from an ancestor. Claude Code's Glob is
   recursive: CP14's P1 ran the scan as a Glob at each ancestor, and at the drive root that
-  listed every CLAUDE.md on the drive into the session. profile loads guide/01: +210 B (53,644
+  listed every CLAUDE.md on the drive into the session. profile loads guide/01: +217 B (53,651
   of 55,500); auto and help unchanged.
 
 - 2026-12-06 · archetypes/Y-feedback.md · A pasted run, log or error (the reviewer's, a CI log)

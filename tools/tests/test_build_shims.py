@@ -481,10 +481,13 @@ class BuildShims(unittest.TestCase):
         for name, text in (("derive.md", derive), ("01-target-profile.md", profile)):
             flat = " ".join(text.split())
             self.assertNotIn("`ls` or Glob", flat, name)
-            self.assertIn("up to the drive root (the home's parent, for a root under it), Read "
-                          "`CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` by exact "
-                          "path, a missing one is fine; never Glob, Grep or `ls` there (Glob recurses).",
-                          flat, name)
+            self.assertIn("up to the drive root, Read `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` "
+                          "and `CLAUDE.local.md` by exact path, a missing one is fine; for a root under "
+                          "the home, stop below the home. Never Glob, Grep or `ls` there (Glob "
+                          "recurses).", flat, name)
+            # The Reviewer's M-1 on 17d67864: "up to the home's parent" walked into the home and
+            # Read <home>/.claude/CLAUDE.md, against LOCK-UL and the next sentence.
+            self.assertNotIn("the home's parent", flat, name)
 
     # Honest card state (1.4.0): CP7 saw 4/15 card-less runs skip the derive and "card new" claimed
     # for cards never written (all --dry-run). No card -> derive and Write it every time; "new" only

@@ -12,13 +12,13 @@ order. Read a numbered section below only when its step names a condition that h
    `.git node_modules vendor .next .nuxt .svelte-kit .angular .turbo dist build out coverage .expo
    .dart_tool Pods bin obj target .gradle .idea .vs __pycache__ .venv venv test-results
    storage/framework`
-2. Ancestors. In every directory from the root's parent up to the drive root (the home's parent,
-   for a root under it), Read `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`
-   by exact path, a missing one is fine; never Glob, Grep or `ls` there (Glob recurses). They
-   describe other projects and govern this one only if its contract adopts them. User-level is
-   `--where`'s `user-level` word (`unreadable` without one). Never open, list or Glob the home's
-   `.claude/`, even as an ancestor, and never its path (it names the user's home).
-   Record the literal result, e.g. `none found`.
+2. Ancestors. In every directory from the root's parent up to the drive root, Read `CLAUDE.md`,
+   `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` by exact path, a missing one is fine;
+   for a root under the home, stop below the home. Never Glob, Grep or `ls` there (Glob recurses).
+   They describe other projects and govern this one only if its contract adopts them. User-level
+   is `--where`'s `user-level` word (`unreadable` without one). Never open, list or Glob the
+   home's `.claude/`, even as an ancestor, and never its path (it names the home). Record the
+   literal result, e.g. `none found`.
 3. Contract. Root `CLAUDE.md` binds, with `.claude/CLAUDE.md`; a body that is only `@AGENTS.md`
    points at the contract. No `CLAUDE.md`: `AGENTS.md`. Neither: the contract is unstated. Mine
    it for commands (fenced blocks, and inline "run `…`" lines: `(contract)` gates), hard rules
