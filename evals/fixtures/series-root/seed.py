@@ -16,7 +16,8 @@ same, so the seed also needs the eval scaffold's marker, GENPROMPT_EVAL_SCAFFOLD
 scaffold-lib.sh's series_root_seeded sets (Reviewer N-1 on B11): a hand run writes nothing. Afterwards
 the seed record, structural.seed_record(home) (the run's temp root beside <home>, never inside it:
 B14, Reviewer N-2 on B11), holds each seeded file's digest, so lint/structural.py's no-writes check
-skips exactly those files, unchanged.
+skips exactly those files, unchanged. Since that record goes to <home>'s parent, the home must be
+the eval's <tmp>/home or sit below the temp dir (B15, Reviewer N-1 on B14).
 """
 from __future__ import annotations
 
@@ -64,12 +65,23 @@ def digests(root: Path) -> dict[str, str]:
             for p in sorted(root.rglob("*")) if p.is_file()}
 
 
+def scratch_home(home: Path) -> bool:
+    """Whether home.parent may take the seed record: the eval's layout names the home "home"
+    (<tmp>/home), or its parent is below the temp dir (not the temp root, which other runs share).
+    A real home's parent (/home, C:/Users) is neither. home is resolved."""
+    tmp = Path(tempfile.gettempdir()).resolve()
+    return home.name == "home" or tmp in home.parent.parents
+
+
 def seed(repo: Path, home: Path) -> Path:
     if os.environ.get(MARKER) != "1":
         sys.exit(f"seed: {MARKER}=1 is not set (only the eval scaffold runs this seed): nothing written")
     repo, home = repo.resolve(), home.resolve()
     if home == repo or home not in repo.parents:
         sys.exit(f"seed: the repo is not inside the case home ({repo.name}): nothing written")
+    if not scratch_home(home):
+        sys.exit(f"seed: the home ({home.name}) is not the eval's <tmp>/home and not below the temp "
+                 "dir: nothing written")
     gp = home / ".genprompt"
     if gp.exists():
         sys.exit("seed: the home already has a .genprompt (not a fresh case home): nothing written")
