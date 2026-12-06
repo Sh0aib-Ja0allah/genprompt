@@ -11,6 +11,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   fails and the run stops. Any other result, or no result once the row closes, is a breach, which
   kills the run. `scan` reports denials per session per row. The guard is no less strict. No
   command's load moves.
+- 2026-12-06 · evals/realuse/teamrun.py, evals/fixtures/teamrun-partt/ · The denial rule is checked
+  against two live hook denies (bypass and default mode, Claude Code 2.1.332). When the CLI writes
+  tool_result_meta, a denial also needs it to name the hook and a permission rule; the deny text
+  is still required. Every paid run's F-7 probe now fails unless its deny passes the same rule.
+  `scan` adds report-only `gitreads` counts (Read, Grep, Glob under .git) per session per row.
+  Every stop path now judges each call still waiting for its result before the sessions close,
+  as `scan` does (it had been skipped on a cap stop). `scan` judges calls from each session's
+  recorded cwd, as the live watch does, and both follow a lone `cd PATH` once it has run.
 
 ## 1.8.0 (2026-12-06)
 
