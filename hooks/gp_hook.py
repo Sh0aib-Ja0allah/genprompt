@@ -214,9 +214,41 @@ def where_context(prompt: str, cwd: object) -> str | None:
             + "\n".join(rows[0]))
 
 
+# B-183 (R-BL1 S-4): a marker older than this, by its mtime, is a turn that never ended (a session
+# that stopped inside it, or a `claude -p` run): git_rule ignores and deletes it, and each marker
+# write sweeps them. One typed command's turn writes one prompt: an eval case gets 1200 s
+# (evals/build_cases.py TIMEOUT) and the graded runs took 102-180 s (evals/CP9.md, CP10.md, CP11.md).
+# 3600 s is three eval timeouts. The send turn's yes restarts the age (mark_turn), so the time the
+# owner takes to answer `Send to ...?` never lapses the rule inside the send turn.
+TURN_LIFE_S = 3600
+
+
 def turn_marker(home: Path, sid: str) -> Path | None:
     """<home>/tmp/turn/<session id>, or None for an id that is not a plain file name."""
     return home / "tmp" / "turn" / sid if SID_RE.fullmatch(sid) else None
+
+
+def turn_expired(marker: Path) -> bool:
+    """Whether a turn marker is past TURN_LIFE_S (its mtime); an expired one is deleted. A marker
+    that cannot be read or deleted is said on stderr and counts as expired: the git rule fails open."""
+    try:
+        if time.time() - marker.stat().st_mtime <= TURN_LIFE_S:
+            return False
+        marker.unlink(missing_ok=True)
+    except OSError as e:
+        print(f"genprompt hook: an old turn marker was not deleted ({type(e).__name__}: {e})", file=sys.stderr)
+    return True
+
+
+def sweep_turns(folder: Path) -> None:
+    """Delete the expired markers in tmp/turn: plain files (no links, no folders) named as a session
+    id. Errors are said on stderr and never block the prompt."""
+    try:
+        for p in folder.iterdir():
+            if SID_RE.fullmatch(p.name) and not p.is_symlink() and p.is_file():
+                turn_expired(p)
+    except OSError as e:
+        print(f"genprompt hook: the turn markers were not swept ({type(e).__name__}: {e})", file=sys.stderr)
 
 
 def split_heredocs(command: str) -> tuple[str, list[str]]:
@@ -400,7 +432,7 @@ def git_rule(home: Path, data: dict) -> int:
     It reads nothing of the team registration and imports no archive.py: the marker's stat comes
     first, and team.py loads only for the off switch once a marker is there."""
     marker = turn_marker(home, str(data.get("session_id", "")))
-    if marker is None or not marker.is_file():
+    if marker is None or not marker.is_file() or turn_expired(marker):
         return 0
     team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
     if team.guard_off(home):
@@ -596,7 +628,13 @@ class Hook:
         try:
             if cmd is not None:
                 write_atomic(marker, {"v": 1, "session_id": self.sid, "cmd": cmd, "at": stamp(now())})
-            elif not self.said_yes:
+                sweep_turns(marker.parent)              # other sessions' ended turns (B-183)
+            elif self.said_yes:
+                try:
+                    os.utime(marker)                    # the send turn's age starts at the yes (B-183)
+                except FileNotFoundError:
+                    pass                                # swept while the owner thought: nothing to keep
+            else:
                 marker.unlink(missing_ok=True)
         except OSError as e:
             print(f"genprompt hook: the turn marker was not updated ({type(e).__name__}: {e})", file=sys.stderr)

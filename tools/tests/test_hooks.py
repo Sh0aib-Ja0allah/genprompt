@@ -1423,6 +1423,68 @@ class Hooks(unittest.TestCase):
         self.assertEqual(sorted(x.name for x in turn.iterdir()) if turn.exists() else [], [])
         self.assertFalse((self.home / "tmp" / "evil").exists())
 
+    # --- B-183 (1.8.3): the turn marker's life ------------------------------------------------
+    @staticmethod
+    def age(path: Path, seconds: float) -> None:
+        t = time.time() - seconds
+        os.utime(path, (t, t))
+
+    def test_b183_an_aged_marker_is_ignored_and_deleted(self):
+        # R-BL1 S-4: a session that ends inside its turn, or a `claude -p` run, left its marker for
+        # good, and git_rule denied while it existed, at any age
+        gp = self.gp()
+        home = self.tmp / "py-home"
+        marker = gp.turn_marker(home, "s-x")
+        marker.parent.mkdir(parents=True)
+        data = {"session_id": "s-x", "tool_name": "Bash", "tool_input": {"command": "git -C /x status"}}
+        with mock.patch.object(gp, "out") as said:
+            marker.write_text("{}", encoding="utf-8")                  # as :1413's marker: no "at"
+            self.age(marker, 2 * 86400)
+            self.assertEqual(gp.git_rule(home, data), 0)
+            said.assert_not_called()
+            self.assertFalse(marker.exists())
+            marker.write_text("{}", encoding="utf-8")
+            self.age(marker, gp.TURN_LIFE_S - 60)
+            self.assertEqual(gp.git_rule(home, data), 0)
+            said.assert_called_once()
+            self.assertTrue(marker.is_file())
+        # the same through the hook
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.age(self.turn(), gp.TURN_LIFE_S - 60)
+        self.assert_git_denied(self.bash("git -C /x status"))
+        self.assertTrue(self.turn().is_file())
+        self.age(self.turn(), gp.TURN_LIFE_S + 60)
+        self.assertEqual(self.bash("git -C /x status"), (0, "", ""))
+        self.assertFalse(self.turn().exists())
+        # the yes that keeps the marker for the send turn restarts its age
+        self.typed("/genprompt:fix x")
+        self.staged()
+        self.age(self.turn(), gp.TURN_LIFE_S - 60)
+        rc, out, err = self.typed("yes", transcript=self.asked())
+        self.assertIn('one SendMessage to "', self.context(out), err)
+        self.assertLess(time.time() - self.turn().stat().st_mtime, 60)
+        self.assert_git_denied(self.bash("git -C /x status"))
+
+    def test_b183_a_marker_write_sweeps_aged_markers(self):
+        self.make_repo()
+        turn = self.home / "tmp" / "turn"
+        turn.mkdir(parents=True)
+        old, fresh, folder, odd = turn / "s-old", turn / "s-other", turn / "s-dir", turn / "not a sid"
+        for p in (old, fresh, odd):
+            p.write_text("{}", encoding="utf-8")
+        folder.mkdir()
+        for p in (old, folder, odd):
+            self.age(p, 2 * 86400)
+        self.age(fresh, 60)
+        rc, _, err = self.typed("/genprompt:fix x")
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(self.turn().is_file())
+        self.assertFalse(old.exists())
+        for p in (fresh, folder, odd):
+            with self.subTest(kept=p.name):
+                self.assertTrue(p.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
