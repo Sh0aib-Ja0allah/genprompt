@@ -3101,6 +3101,16 @@ class DenialVsBreach(unittest.TestCase):
         call_, res = (json.loads(x) for x in self.fixture("live-cli-refusal-S.jsonl"))
         return call_, res
 
+    def test_b9_n_1_a_closed_row_forgets_its_pending_names(self):
+        # Reviewer N-1 (B9): close() drops a waiting call's name with the call, so a long run's
+        # book holds no names of calls it already judged.
+        call_, _res = self.b9_live()
+        book = teamrun.CallBook("S")
+        book.see(call_, "H5", Path("w"), None, "S")
+        self.assertEqual(len(book._names), 1)
+        self.assertEqual([k for k, _r, _w in book.close("H5")], [teamrun.BREACH])
+        self.assertEqual(book._names, {})
+
     def test_b9_the_cli_s_refusal_of_a_tool_off_for_the_session_is_a_denial(self):
         call_, res = self.b9_live()
         self.assertIn("Bash", teamrun.tools_off("S").split(","))           # the launch list, not the stream

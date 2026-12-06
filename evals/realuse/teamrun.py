@@ -499,6 +499,8 @@ class CallBook:
         """The row (every row: None) closes: a call still waiting is a breach (O-1)."""
         with self._lock:
             gone = [uid for uid, (r, _s, _w) in self.pending.items() if row is None or r == row]
+            for uid in gone:
+                self._names.pop(uid, None)          # Reviewer N-1 (B9)
             return [(BREACH, r, f"{shown} (no tool_result when its row closed: nothing shows the hook stopped it)")
                     for r, shown, _w in (self.pending.pop(uid) for uid in gone)]
 
