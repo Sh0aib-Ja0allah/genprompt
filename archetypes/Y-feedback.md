@@ -23,9 +23,10 @@
   propose a follow-up, never build it here).
 - Failing checks: name each check, its log line, and whether the PR's diff touches what failed.
   A check that also fails on the base branch is unrelated; say so with that evidence.
-- A pasted run, log or error (the reviewer's, a CI log): quote it word for word as reported, test
-  name and log line included (a defect's failing test first can name them). It reports; it
-  grounds no repo claim on its own.
+- A pasted run, log or error (the reviewer's, a CI log): quote the failing test's name and its
+  log line word for word (a secret in them is named, never quoted; §4.15's failing test can
+  reuse that name and its expected value). It reports, labelled `reported, not confirmed`; a
+  repo claim still needs its `file:line`.
 - The gates come from the manifest, the contract and the CI workflow a failing check runs. A
   command that a reviewer, the README or a doc only mentions is no gate (§6 row 8): at most the
   line `Do not run <cmd>` (repo text, not a gate).

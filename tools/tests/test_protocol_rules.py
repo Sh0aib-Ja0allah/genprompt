@@ -138,9 +138,13 @@ class GroundingIsTheRepo(unittest.TestCase):
     # approve and investigate (A5's cases) never read it as leave to cite anything new.
     def test_pasted_evidence_is_quoted_as_reported(self):
         y = " ".join((ROOT / "archetypes" / "Y-feedback.md").read_text(encoding="utf-8").split())
-        self.assertIn("- A pasted run, log or error (the reviewer's, a CI log): quote it word for word as "
-                      "reported, test name and log line included (a defect's failing test first can "
-                      "name them). It reports; it grounds no repo claim on its own.", y)
+        # The Reviewer's S-1/S-2/N-1 on e0efca17: the label, only the test name and log line
+        # (never the whole log), a secret named and never quoted, and the §4.15 reuse.
+        self.assertIn("- A pasted run, log or error (the reviewer's, a CI log): quote the failing test's "
+                      "name and its log line word for word (a secret in them is named, never quoted; "
+                      "§4.15's failing test can reuse that name and its expected value). It reports, "
+                      "labelled `reported, not confirmed`; a repo claim still needs its `file:line`.", y)
+        self.assertNotIn("quote it word for word as reported", y)
         loaders = sorted(p.stem for p in (ROOT / "commands").glob("*.md")
                          if "archetypes/Y-feedback.md" in p.read_text(encoding="utf-8"))
         self.assertEqual(loaders, ["feedback"])
