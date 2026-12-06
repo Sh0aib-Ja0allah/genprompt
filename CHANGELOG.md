@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · archetypes/Y-feedback.md · A pasted run, log or error (the reviewer's, a CI log)
+  is quoted word for word as reported, test name and log line included; it grounds no repo
+  claim on its own. CP14 feedback lost rubric-threads clause 3: the generator dropped the
+  reviewer's "invoiceTotal with two lines" and "expected 3500, got 1000" as "on their branch,
+  not in this repo". Only feedback loads Y (+225 B there); PROTOCOL's grounding rule is
+  unchanged, so approve and investigate read nothing new.
+
 - 2026-12-06 · guide/06-library.md (§10.8 items 6, 8), tools/archive.py, evals/D-handrun.md · The
   Reviewer's follow-ups on A10 and A11: item 6's hooks-off send says "On a plain `yes` with no
   text attached"; item 8 keeps one re-archive case (a later notice that the send was refused

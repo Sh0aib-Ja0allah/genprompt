@@ -132,6 +132,19 @@ class GroundingIsTheRepo(unittest.TestCase):
         self.assertIn("first. Quote its output line for row 8.", proto)
         self.assertNotIn("Cite its line for row 8", proto)
 
+    # A12 part 3 (1.8.2), CP14 feedback, rubric-threads clause 3: the generator dropped the
+    # reviewer's pasted test name and log line as "on their branch, not in this repo". Pasted
+    # evidence is quoted as reported; it still grounds no repo claim. Only feedback loads Y, so
+    # approve and investigate (A5's cases) never read it as leave to cite anything new.
+    def test_pasted_evidence_is_quoted_as_reported(self):
+        y = " ".join((ROOT / "archetypes" / "Y-feedback.md").read_text(encoding="utf-8").split())
+        self.assertIn("- A pasted run, log or error (the reviewer's, a CI log): quote it word for word as "
+                      "reported, test name and log line included (a defect's failing test first can "
+                      "name them). It reports; it grounds no repo claim on its own.", y)
+        loaders = sorted(p.stem for p in (ROOT / "commands").glob("*.md")
+                         if "archetypes/Y-feedback.md" in p.read_text(encoding="utf-8"))
+        self.assertEqual(loaders, ["feedback"])
+
 
 if __name__ == "__main__":
     unittest.main()
