@@ -238,7 +238,8 @@ class Variants(unittest.TestCase):
         # The UserPromptSubmit hook writes its own records on a hook-on run (hooks/gp_hook.py's
         # file list); those are not the command writing, so they alone PASS. Anything else under
         # the temp ~/.genprompt (a card, an archived prompt, a by-repo row) still FAILs.
-        hook = ("tmp/ledgerlite.request.json", "tmp/send/s-1.json", "teams/_registry/s-1.json")
+        hook = ("tmp/ledgerlite.request.json", "tmp/send/s-1.json", "teams/_registry/s-1.json",
+                "tmp/turn/s-1")                                   # B12: the turn marker
         other = ("generated-prompts/by-repo/ledgerlite.profile.md",
                  "generated-prompts/2026-12-05-x.md", "generated-prompts/by-repo/ledgerlite.tsv",
                  "tmp/ledgerlite.request.json.123.tmp", "tmp/x.json", "teams/_registry/x.md",
@@ -247,7 +248,9 @@ class Variants(unittest.TestCase):
                  "teams/_registry/sub/x.json",
                  # N-1' (Reviewer, 1.8.1 B4): a send file in a nested dir. 612fabc said the send
                  # mutant ([^/]+ -> .+) was killed; no row caught it until this one.
-                 "tmp/send/sub/x.json")
+                 "tmp/send/sub/x.json",
+                 # B12: the marker's folder holds plain session ids, nothing nested
+                 "tmp/turn/sub/s-1", "tmp/turnx/s-1")
         for extra in ((), *((p,) for p in other)):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as home:
                 for rel in hook + extra:
@@ -560,6 +563,138 @@ class SeriesCaseTest(unittest.TestCase):
         for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
                   "cites-real", "self-check", "no-writes", "report-line"):
             self.assertEqual(r[g].status, s.FAIL, f"bad-next-series.md {g}: {r[g].detail}")
+
+
+class SeriesRootSeedTest(unittest.TestCase):
+    """B11 (1.8.2): next-series' root, 2026-10-02-fix-invoice-money.md, is in the case's own home,
+    written by tools/archive.py from a parts file (Reviewer condition), so the case tests §4.31's
+    detection of the series, not the root's creation. The seed touches no other home, and the
+    no-writes check skips exactly the seeded files while they are unchanged."""
+
+    ROOT = "2026-10-02-fix-invoice-money.md"
+    SEED = HERE.parent / "fixtures" / "series-root" / "seed.py"
+
+    MARK = "GENPROMPT_EVAL_SCAFFOLD"     # N-1: set by scaffold-lib.sh's series_root_seeded only
+
+    def seed(self, repo: Path, home: Path, marker: bool = True, **env):
+        import os
+        import subprocess
+        base = {k: v for k, v in os.environ.items() if k != self.MARK}
+        return subprocess.run([sys.executable, "-B", str(self.SEED), str(repo), str(home)],
+                              capture_output=True, text=True, encoding="utf-8",
+                              env={**base, **({self.MARK: "1"} if marker else {}), **env})
+
+    def test_n1_by_hand_without_the_scaffold_marker_seeds_nothing(self):
+        # a real HOME with no ~/.genprompt yet (a fresh CI box) looks like a fresh case home: only
+        # the eval scaffold's marker tells them apart, so a hand run never seeds a fake archive
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "home"
+            (home / "cwd").mkdir(parents=True)
+            for env in ({}, {self.MARK: ""}, {self.MARK: "0"}, {self.MARK: "yes"}):
+                p = self.seed(home / "cwd", home, marker=False, **env)
+                self.assertNotEqual(p.returncode, 0, env)
+                self.assertIn("nothing written", p.stderr, env)
+                self.assertIn(self.MARK, p.stderr, env)
+                self.assertEqual(sorted(x.relative_to(home).as_posix() for x in home.rglob("*")), ["cwd"], env)
+            self.assertEqual(self.seed(home / "cwd", home).returncode, 0)
+        lib = (HERE.parent / "fixtures" / "scaffold-lib.sh").read_text(encoding="utf-8")
+        self.assertIn(f'{self.MARK}=1 "$py" -B "$FIXTURES/series-root/seed.py"', lib)
+
+    def test_the_case_seeds_its_root_and_says_so(self):
+        spec = build_cases.EXTRA["next-series"]
+        self.assertEqual(spec["seed"], ["series_root_seeded"])
+        files = build_cases.case_files("next-series", spec)
+        self.assertIn("series root is seeded in the case home by tools/archive.py", files["prompt.md"])
+        self.assertTrue(files["scaffold.sh"].endswith("subtotal_fix_merged\nseries_root_seeded\n"))
+        self.assertIn(f"(archived as\n{self.ROOT})", files["prompt.md"])      # the name the case expects
+        control = build_cases.control_files("next-series", "bad-next-series.md", "next-series-bad")
+        self.assertIn("series_root_seeded", control["scaffold.sh"])
+        lib = (HERE.parent / "fixtures" / "scaffold-lib.sh").read_text(encoding="utf-8")
+        self.assertIn('series-root/seed.py" "$PWD" "$HOME"', lib)
+        # the other cases' scaffolds seed nothing
+        for name, sp in {**build_cases.SPEC, **build_cases.EXTRA}.items():
+            if name != "next-series":
+                self.assertNotIn("series_root", build_cases.case_files(name, sp)["scaffold.sh"], name)
+
+    def test_the_seed_archives_the_root_through_archive_py(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "home"
+            repo = home / "cwd"
+            repo.mkdir(parents=True)
+            p = self.seed(repo, home)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            gp = home / ".genprompt" / "generated-prompts"
+            root = gp / "cwd" / self.ROOT
+            self.assertTrue(root.is_file())
+            head = root.read_text(encoding="utf-8").splitlines()[0]
+            self.assertIn("key=cwd", head)
+            self.assertIn("archetype=L | follows=- ", head)
+            rows = [ln for ln in (gp / "by-repo" / "cwd.tsv").read_text(encoding="utf-8").splitlines()
+                    if ln and not ln.startswith("#")]
+            self.assertEqual(rows, ["2026-10-02 | L | invoice-money | " + self.ROOT
+                                    + " | Fix D1 and D2 in src/invoice.js, one unit each"])
+            self.assertIn(build_cases.SERIES_ROOT.split("\n\n", 1)[1], root.read_text(encoding="utf-8"))
+            # archive.py's own lint passes on it (doctor --prompt, as the generator's file would)
+            import subprocess
+            lint = subprocess.run([sys.executable, "-B", str(HERE.parent.parent / "tools" / "doctor.py"),
+                                   "--prompt", str(root)], capture_output=True, text=True, encoding="utf-8")
+            self.assertIn(" 0 FAIL ", lint.stdout, lint.stdout + lint.stderr)
+            # the no-writes check skips the seeded files while they are as seeded
+            self.assertEqual(s.check_writes([], home).status, s.PASS)
+            with open(gp / "by-repo" / "cwd.tsv", "a", encoding="utf-8") as f:
+                f.write("2026-10-05 | J+L | next | x.md | a row the run appended\n")
+            self.assertEqual(s.check_writes([], home).status, s.FAIL)
+
+    def test_a_new_file_beside_the_seed_is_a_write(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "home"
+            (home / "cwd").mkdir(parents=True)
+            self.assertEqual(self.seed(home / "cwd", home).returncode, 0)
+            new = home / ".genprompt" / "generated-prompts" / "cwd" / "2026-10-05-next+fix-d2.md"
+            new.write_text("x", encoding="utf-8")
+            r = s.check_writes([], home)
+            self.assertEqual(r.status, s.FAIL)
+            self.assertIn("files under ~/.genprompt: 1 ", r.detail)
+
+    def test_the_seed_touches_no_other_home(self):
+        with tempfile.TemporaryDirectory() as d:
+            home, other = Path(d) / "home", Path(d) / "other-case-home"
+            (home / "cwd").mkdir(parents=True)
+            other.mkdir()
+            # an inherited GENPROMPT_HOME (another case's, or the owner's) is never written
+            self.assertEqual(self.seed(home / "cwd", home, GENPROMPT_HOME=str(other)).returncode, 0)
+            self.assertEqual(list(other.iterdir()), [])
+            # a home that already has a .genprompt is not a fresh case home: refused, unchanged
+            before = sorted(p.relative_to(home).as_posix() for p in home.rglob("*"))
+            p = self.seed(home / "cwd", home)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("nothing written", p.stderr)
+            self.assertEqual(sorted(x.relative_to(home).as_posix() for x in home.rglob("*")), before)
+            # a repo outside the home (not the eval's layout) is refused
+            p = self.seed(other, home / "cwd")
+            self.assertNotEqual(p.returncode, 0)
+            self.assertEqual(list(other.iterdir()), [])
+            self.assertFalse((home / "cwd" / ".genprompt").exists())
+
+    def test_the_scaffold_runs_the_seed(self):
+        # the generated scaffold's calls, in a temp HOME laid out as the eval's (needs Git's bash)
+        import os
+        import shutil
+        import subprocess
+        bash = load_eval_runner().find_bash()
+        if not (Path(bash).is_file() or shutil.which(bash)):
+            self.skipTest("no bash")
+        calls = build_cases.VARIANT_CALLS["fixed"] + build_cases.EXTRA["next-series"]["seed"]
+        lib = (HERE.parent / "fixtures" / "scaffold-lib.sh").as_posix()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            home = Path(d) / "home"
+            (home / "cwd").mkdir(parents=True)
+            p = subprocess.run([bash, "-c", f'source "{lib}"; ' + "; ".join(calls)], cwd=home / "cwd",
+                               env={**{k: v for k, v in os.environ.items() if k != self.MARK},
+                                    "HOME": str(home)}, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertTrue((home / ".genprompt" / "generated-prompts" / "cwd" / self.ROOT).is_file())
+            self.assertEqual(s.check_writes([], home).status, s.PASS)
 
 
 class R807CasesTest(unittest.TestCase):

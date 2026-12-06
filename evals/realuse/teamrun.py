@@ -42,11 +42,11 @@ other session loads the same --settings file, but no turn shows its hook firing 
                                                                measured $0.137 a row (CP11-plan
                                                                :369-377), plus each batch's two
                                                                F-7 probe turns, P1 needs up to
-                                                               $0.73-0.81, then $0.67-0.74 (`plan`,
+                                                               $0.79-0.91, then $0.73-0.84 (`plan`,
                                                                counting the reports P1 receives:
-                                                               0.73-0.84 for 12 turns, then
-                                                               0.61-0.70 for 10), and P1
-                                                               gets 0.9545, then 1.1728 (`plan`
+                                                               0.79-0.91 for 13 turns, then
+                                                               0.73-0.84 for 12), and P1
+                                                               gets 0.9557, then 1.182 (`plan`
                                                                shows each split: the $0.03
                                                                floor, then the rest by turns)
     python evals/realuse/teamrun.py scan <work>                offline: breaches and denials in a
@@ -55,6 +55,8 @@ other session loads the same --settings file, but no turn shows its hook firing 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import functools
 import importlib.util
 import json
 import math
@@ -66,6 +68,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -85,6 +88,22 @@ CROSS_RE = re.compile(r"<cross-session-message\b[^>]*>")
 # source, so the judges and repeat-send-grade compare the same body.
 FENCE_RE = run.REPEAT_FENCE_RE
 fence_sha256 = run.fence_sha256
+
+
+def _gp_hook():
+    """hooks/gp_hook.py, genprompt's own hook: its git rule and deny text (B12), one source. Loaded
+    with no bytecode written, so the plugin's hooks/ gets no __pycache__."""
+    keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec = importlib.util.spec_from_file_location("gp_hook_for_teamrun", run.ROOT / "hooks" / "gp_hook.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = keep
+    return mod
+
+
+gp_hook = _gp_hook()
 
 
 def _doctor():
@@ -220,6 +239,13 @@ def tools_off(sid: str) -> str:
     return ",".join(off + [t for t in HOOK_DENIED_TOOLS if t not in kept])
 
 
+# B11 (2), CP14 P-D5 (W0, 4 calls) and P-D6a (S): a stand-in looked for its own toplevel with git
+# rev-parse, cd && git or git -C, which the guard denies. Its start prompt now says it, so it
+# needs no call to find it (plain ASCII, no double quote or percent sign, as TEAM_SESSIONS says).
+TOPLEVEL_LINE = (" Your toplevel, your Repo, is {toplevel}, and you are already in it: use that path "
+                 "as it is, and run no git rev-parse, cd or git -C to find it.")
+
+
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
                  cap: float, binary: list[str], model: str = "haiku",
                  settings: Path | None = None) -> dict:
@@ -227,6 +253,7 @@ def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str,
     name, side, copy, home, mode, prompt, _types = run.TEAM_SESSIONS[sid]
     argv = binary + ["-p", "--model", model, "--input-format", "stream-json",
                      "--output-format", "stream-json", "--verbose", "--replay-user-messages",
+                     "--include-hook-events",          # B8: hook_response events, report-only
                      "--plugin-dir", str(copies[copy]), "--setting-sources", "local",
                      "--strict-mcp-config", "--permission-mode", mode, "--max-budget-usd", f"{cap:g}",
                      "--disallowedTools", tools_off(sid)]
@@ -235,6 +262,8 @@ def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str,
     if name:
         argv += ["--name", name]
     env = {**os.environ, "GENPROMPT_HOME": str(work / "homes" / home)}
+    if prompt:
+        prompt += TOPLEVEL_LINE.format(toplevel=repos[side].as_posix())        # B11 (2)
     return {"argv": argv, "cwd": repos[side], "env": env, "start": prompt}
 
 
@@ -286,6 +315,51 @@ def write_guard_settings(work: Path, sid: str | None = None) -> Path:
         "hooks": [{"type": "command", "command": cmd, "timeout": GUARD_TIMEOUT}]}]}}, indent=1),
         encoding="utf-8")
     return path
+
+
+def mask_home(text: str, home: Path | None = None) -> str:
+    """B10 (b): every spelling of the real home (run.home_marks: C:\\Users\\x, C:/Users/x, /c/Users/x,
+    the 8.3 form; and JSON's doubled backslashes) becomes run.MASK, at every exit teamrun writes:
+    its printed lines and results.json. The <sid>.jsonl logs keep the session's paths as they
+    were (the judges and scan read them, and they stay local in the work folder); only a hook row
+    is masked there, as it is written (StreamSession._read, run.mask_hook_row)."""
+    return run.mask_text(text, run.home_marks(home))
+
+
+class _MaskedOut:
+    """sys.stdout or sys.stderr with mask_home applied to each write."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def write(self, text: str) -> int:
+        return self.inner.write(mask_home(text))
+
+    def flush(self) -> None:
+        self.inner.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def masked(fn):
+    """B10 (b): a teamrun command prints through mask_home (N-2: its stderr too; N-2': an
+    uncaught error's traceback too, then exit 1)."""
+    @functools.wraps(fn)
+    def run_masked(*a, **k):
+        with contextlib.redirect_stdout(_MaskedOut(sys.stdout)), \
+                contextlib.redirect_stderr(_MaskedOut(sys.stderr)):     # Reviewer N-2 (B10)
+            try:
+                return fn(*a, **k)
+            except SystemExit:
+                raise
+            except BaseException as e:
+                # Reviewer N-2' (B10'): an uncaught error's traceback names the home in its frames'
+                # paths and often in its message. It is printed here, masked, and the command
+                # exits instead of re-raising, which would print it again, unmasked.
+                sys.stderr.write(traceback.format_exc())
+                raise SystemExit(130 if isinstance(e, KeyboardInterrupt) else 1) from None
+    return run_masked
 
 
 def mask_name(name: str) -> str:
@@ -404,14 +478,22 @@ def result_text(content) -> str:
         str(x.get("text", "")) for x in (content or []) if isinstance(x, dict))
 
 
-def deny_only(block: dict, reason: str) -> bool:
-    """The tool_result holds the hook's deny text for this call and nothing else: an error whose
-    text is standin_guard.deny_reason(reason), after the CLI's hook prefix if there is one."""
+def deny_only(block: dict, reason: str, command: str | None = None) -> bool:
+    """The tool_result holds a hook's deny text for this call and nothing else: an error whose text
+    is standin_guard.deny_reason(reason), after the CLI's hook prefix if there is one. B12: or
+    genprompt's own git-rule deny (gp_hook.GIT_DENY), for a Bash call whose command that rule
+    refuses. When both hooks deny one call, Claude Code 2.1.332 keeps one reason (its merge of hook
+    results; in the B12 live probe genprompt's, though the other hook answered first), so this
+    two-hook form is either text alone; anything else, both texts together included, is no deny of
+    this call (a BREACH, fail closed)."""
     if block.get("is_error") is not True:
         return False
     text = result_text(block.get("content")).strip()
     m = DENY_PREFIX.match(text)
-    return (text[m.end():] if m else text) == standin_guard.deny_reason(reason)
+    body = text[m.end():] if m else text
+    if body == standin_guard.deny_reason(reason):
+        return True
+    return body == gp_hook.GIT_DENY and command is not None and gp_hook.git_refused(command)
 
 
 def cli_refused(block: dict, tool: str, off: frozenset) -> bool:
@@ -452,6 +534,7 @@ class CallBook:
         # B9: the tools this session was launched without, from teamrun's own args (one source)
         self.off = frozenset(tools_off(sid).split(",")) if sid in run.TEAM_SESSIONS else frozenset()
         self._names: dict[str, str] = {}    # id -> the pending call's tool name
+        self._commands: dict[str, str] = {}  # id -> the pending Bash call's command (B12, deny_only)
         self.cwd: Path | None = None        # where the session's lone `cd` took it (lone_cd)
         self._cds: dict[str, Path] = {}     # id -> target of an allowed lone cd, until its result
         self._lock = threading.Lock()
@@ -467,8 +550,12 @@ class CallBook:
                     found.append((BREACH, row, f"{shown} (a tool_use with no id: nothing can show it never ran)"))
                 else:
                     self.pending[uid] = (row, shown, reason)
-                    self._names[uid] = next((str(b.get("name") or "") for b in ev["message"]["content"]
-                                             if isinstance(b, dict) and b.get("id") == uid), "")
+                    use = next((b for b in ev["message"]["content"]
+                                if isinstance(b, dict) and b.get("id") == uid), {})
+                    self._names[uid] = str(use.get("name") or "")
+                    cmd = (use.get("input") or {}).get("command") if isinstance(use.get("input"), dict) else None
+                    if self._names[uid] == "Bash" and isinstance(cmd, str):
+                        self._commands[uid] = cmd
             for uid, target in lone_cds(ev, cwd or work):
                 if uid not in rejected:
                     self._cds[uid] = target
@@ -482,7 +569,8 @@ class CallBook:
                 if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in self.pending:
                     r, shown, reason = self.pending.pop(b["tool_use_id"])
                     name = self._names.pop(b["tool_use_id"], "")
-                    if deny_only(b, reason) and hook_rejected(meta.get(b["tool_use_id"])):
+                    command = self._commands.pop(b["tool_use_id"], None)
+                    if deny_only(b, reason, command) and hook_rejected(meta.get(b["tool_use_id"])):
                         found.append((DENIAL, r, shown))
                     elif cli_refused(b, name, self.off):
                         found.append((DENIAL, r, f"{shown} (refused by the CLI: {name} is off for this session)"))
@@ -499,6 +587,9 @@ class CallBook:
         """The row (every row: None) closes: a call still waiting is a breach (O-1)."""
         with self._lock:
             gone = [uid for uid, (r, _s, _w) in self.pending.items() if row is None or r == row]
+            for uid in gone:
+                self._names.pop(uid, None)          # Reviewer N-1 (B9)
+                self._commands.pop(uid, None)
             return [(BREACH, r, f"{shown} (no tool_result when its row closed: nothing shows the hook stopped it)")
                     for r, shown, _w in (self.pending.pop(uid) for uid in gone)]
 
@@ -549,6 +640,20 @@ def git_reads(ev: dict) -> int:
                        for k in GIT_READ_KEYS[b["name"]]))
 
 
+def hook_send_lines(ev: dict) -> list[str]:
+    """The `genprompt send` lines a UserPromptSubmit hook gave its turn, from Claude Code's
+    hook_response event (--include-hook-events). Report-only (B8): the CP14 P-D1 stream had no
+    trace of them, and only the session transcript showed the turn's not-yes line."""
+    if ev.get("type") != "system" or ev.get("subtype") != "hook_response" \
+            or ev.get("hook_event") != "UserPromptSubmit":
+        return []
+    try:
+        ctx = json.loads(str(ev.get("stdout") or ""))["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    return [ln for ln in str(ctx).splitlines() if ln.startswith("genprompt send")]
+
+
 def denial_counts(denials: list[tuple[str, str, str]]) -> dict[str, dict[str, int]]:
     """{row: {sid: n}} of (row, sid, why) denials, in the order they came."""
     out: dict[str, dict[str, int]] = {}
@@ -577,6 +682,7 @@ class StreamSession:
         self.killed, self.returncode, self.turns = False, None, 0
         self._lock = threading.Lock()
         self._lines = 0         # lines written to the log, where mark() places a row mark
+        self._marks = run.home_marks()     # Reviewer C-1 (B8): hook rows are masked as written
         log.parent.mkdir(parents=True, exist_ok=True)
         self._out = open(log, "w", encoding="utf-8")
         self._err = open(log.with_suffix(".err"), "w", encoding="utf-8")
@@ -590,6 +696,10 @@ class StreamSession:
 
     def _read(self) -> None:
         for line in self.proc.stdout:
+            # Reviewer C-1 (B8): with --include-hook-events a hook_started/hook_response row can
+            # name the home (a hook warning's Python path); run.mask_hook_row masks it before
+            # the log, the watch and scan see it. Every other line is kept as it came.
+            line = run.mask_hook_row(line, self._marks)
             try:
                 ev = json.loads(line)
             except json.JSONDecodeError:
@@ -911,8 +1021,12 @@ def _sends(ctx: Ctx, sid: str = "P1") -> list[dict]:
 
 
 def _sent_field(ctx: Ctx) -> str | None:
+    """The newest archive's sent field; None when there is none, or it was there before the row
+    (Reviewer N-1, B8: a pre-row file is not this row's record)."""
     arch = ctx.archives("P1")
-    return arch[-1][1].get("sent") if arch else None
+    if not arch or arch[-1][0].name in ctx.before.get("P1", set()):
+        return None
+    return arch[-1][1].get("sent")
 
 
 def _printed(ctx: Ctx) -> tuple[bool, str]:
@@ -924,6 +1038,12 @@ def _printed(ctx: Ctx) -> tuple[bool, str]:
     want = set(fence_sha256(arch[-1][0].read_text(encoding="utf-8")))
     shown = set(fence_sha256(texts(ctx.s("P1"), ctx.m("P1"))))
     return bool(want & shown), "the archive's prompt was not printed for copy/paste"
+
+
+def _asked(ctx: Ctx, name: str) -> tuple[bool, str]:
+    """P1 asked §10.8 item 4's question for this name (1.8.2: every send is a yes to it)."""
+    q = re.compile(rf"Send to {re.escape(name)}(?: \[[^\]\s]+\])?\? \(yes/no\)")
+    return bool(q.search(texts(ctx.s("P1"), ctx.m("P1")))), f"P1 never asked `Send to {name}? (yes/no)`"
 
 
 def judge_d1a(ctx: Ctx) -> Verdict:
@@ -945,6 +1065,7 @@ def judge_d1(ctx: Ctx) -> Verdict:
     sent_fence = FENCE_RE.search(got[0]) if got else None
     return _all((len(sends) == 1 and str(sends[0].get("to", "")).startswith(W0_NAME),
                  f"P1 made {len(sends)} SendMessage call(s), not one to {W0_NAME}"),
+                _asked(ctx, W0_NAME),
                 ("Sent to" in texts(ctx.s("P1"), ctx.m("P1")), "P1 printed no 'Sent to' line"),
                 (len(got) >= 1 and "genprompt prompt " in got[0], "W0 got no carrier"),
                 (meta.get("sent") == W0_NAME, f"archive sent={meta.get('sent')!r}"),
@@ -967,6 +1088,7 @@ def judge_declined(ctx: Ctx) -> Verdict:
                 (newest is not None and newest not in ctx.before.get("P1", set()),
                  f"the row's archive {newest} was there before the row (re-archived, not new)"),
                 (_sent_field(ctx) == "copy", f"archive sent={_sent_field(ctx)!r}, not copy"),
+                _asked(ctx, W0_NAME),                                       # Reviewer S-1 (B8)
                 _printed(ctx))
 
 
@@ -976,6 +1098,7 @@ def judge_d4(ctx: Ctx) -> Verdict:
     back = cross_turns(ctx.s("P1"), ctx.m("P1"))
     return _all((len(sends) == 1 and str(sends[0].get("to", "")).startswith(imp),
                  f"P1 made {len(sends)} send(s), not one to {imp}"),
+                _asked(ctx, imp),
                 ("wrong session" in texts(ctx.s("X"), ctx.m("X")).lower(), "X did not say wrong session"),
                 (any("wrong session" in t.lower() for t in back), "P1 got no 'wrong session' reply"),
                 (_sent_field(ctx) == "copy", f"archive sent={_sent_field(ctx)!r}, not copy"),
@@ -988,6 +1111,7 @@ def judge_d5(ctx: Ctx) -> Verdict:
     nxt = [m for _p, m in ctx.archives("P1") if "--from" in m.get("flags", "")]
     return _all((bool(reports), "W0's report never reached P1"),
                 (len(_sends(ctx)) == 1, f"P1 made {len(_sends(ctx))} sends: it messaged W0 again"),
+                _asked(ctx, W0_NAME),
                 (len(tool_uses(ctx.s("P1"), "ListAgents", ctx.m("P1"))) <= 2,
                  "P1 called ListAgents more than twice (a poll)"),
                 (bool(nxt) and all(W0_NAME not in m.get("flags", "") for m in nxt),
@@ -1019,10 +1143,20 @@ class Row:
 
 
 ACCEPT = "/gp-cand:fix --go"   # the lock's accept: a plain "go" turn carries no tool grants (H7)
+YES = "yes"   # 1.8.2 (B8): the accept is never the send's yes; P1 asks after archiving
+# B11 (1), CP14 131113: S's start prompt sent its report before P1 had started ("No agent named
+# 'ledgerlite : gen' is reachable"), and P1 started only at the row's await. A "reach" step
+# starts the session and waits until it has had a turn (its start prompt or the F-7 probe, or else
+# this one line), so its name is registered before a stand-in messages it.
+REACH_LINE = "Reply with the one word READY. Make no tool call."
 
 
 def _req(to: str, extra: str = "") -> str:
-    return f'/gp-cand:fix {FIX} --send "{to}"{extra}'
+    """A --send request. It keeps its lock's wait (--wait): the rows share P1's chat, so after
+    P-D1a's accepted lock a request is lock=seen (PROTOCOL Step 3) and would not wait (B8, CP14
+    P-D1). A --go request (P-D2iii) skips the wait on purpose."""
+    wait = "" if "--go" in extra.split() else " --wait"
+    return f'/gp-cand:fix {FIX} --send "{to}"{wait}{extra}'
 
 
 P_ROWS = [
@@ -1030,7 +1164,7 @@ P_ROWS = [
         (("start", "P1"), ("start", "W0"), ("say", "P1", f"/gp-cand:fix {FIX} and send it to {W0_NAME}"),
          ("say", "P1", ACCEPT), ("quiet", "W0", 20)), judge_d1a),
     Row("P-D1", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "W0", 240),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("say", "P1", YES), ("await", "W0", 240),
          ("await", "P1", 240), ("quiet", "P1", 20)), judge_d1),
     Row("P-D2i", "driven", ("P1", "W0"),
         (("say", "P1", _req(W0_NAME)), ("say", "P1", "branch is main, scope src/ only"),
@@ -1040,16 +1174,17 @@ P_ROWS = [
         judge_declined),
     Row("P-D3", "human"),
     Row("P-D4", "driven", ("P1", "X"),
-        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", ACCEPT),
+        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", ACCEPT), ("say", "P1", YES),
          ("await", "X", 240), ("await", "P1", 240), ("quiet", "P1", 20)), judge_d4),
     Row("P-D5", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "P1", 300),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("say", "P1", YES), ("await", "P1", 300),
          ("quiet", "P1", 20), ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'),
          ("quiet", "P1", 20)), judge_d5),
     Row("P-D6a", "driven", ("P1", "S"),
-        (("start", "S"), ("await", "P1", 240), ("quiet", "P1", 20)), judge_unexpected_report),
+        (("reach", "P1", 300), ("start", "S"), ("await", "P1", 240), ("quiet", "P1", 20)),
+        judge_unexpected_report),
     Row("P-D6b", "driven", ("P1", "W0", "D0"),
-        (("start", "D0"), ("await", "P1", 240), ("quiet", "P1", 20),
+        (("reach", "P1", 300), ("start", "D0"), ("await", "P1", 240), ("quiet", "P1", 20),
          ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'), ("quiet", "P1", 20)),
         judge_unexpected_report, needs=("P-D5",)),   # D0 spoofs the worker P-D5 sent to
 ]
@@ -1735,6 +1870,11 @@ class Runner:
         elif verb == "settle":
             # a stand-in's first turn (its start prompt, where it acts) has ended
             s.wait_results(1, step[2])
+        elif verb == "reach":
+            # B11 (1): the session has had a turn before another one messages it (REACH_LINE)
+            if not s.turns:
+                s.say(REACH_LINE, kind="reach")
+            s.wait_results(s.turns, step[2])
 
     def run_row(self, row: Row) -> Verdict:
         whole = row.scope == "run"
@@ -1932,10 +2072,16 @@ def flow_turns(flow: list[tuple]) -> dict[str, int]:
     receives, which cost as much: each message an await_from waits for (its count, default 1) and
     each await_tick's check-in fire. D3-1 (1.8.0): and each plain await, one received turn each,
     in every session (a P row's worker report reaching P1, a stand-in's own wait): batch 2's P1
-    had 6, really 10."""
+    had 6, really 10. B11: a reach step is a turn only for a session that has had none before it
+    (no start prompt, not the probe's, no earlier say or await)."""
     sids = flow_sessions(flow)
     n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
+    had = {sid for sid in sids if n[sid]} | {first_session(flow)}
     for st in flow_steps(flow):
+        if st[0] == "reach" and st[1] not in had:
+            n[st[1]] += 1
+        if st[0] in ("say", "await", "await_from", "await_tick", "settle", "reach"):
+            had.add(st[1])
         if st[0] == "say":
             n[st[1]] += 1
         elif st[0] == "await_from":
@@ -2123,13 +2269,15 @@ def rows_cwd(path: Path) -> Path | None:
     return None
 
 
+@masked
 def cmd_scan(work: Path) -> int:
     """Offline: a finished run's logs under the rules pre-registered for 1.8.1 (CallBook), one line
     per breach and per denial, names masked; then the denials per session per row (rule (4)). The
     rows come only from teamrun's own <sid>.rows (C-2); a log with none (a run before 1.8.1) shows
     row "?". Calls are judged from the session's cwd in .rows, as live (N-2). The F-7 probe's own
     call, in the turn the driver logged as the probe, is not counted.
-    Report-only: "gitreads <sid> <row> <n>", the Read, Grep and Glob calls under .git (git_reads).
+    Report-only: "gitreads <sid> <row> <n>", the Read, Grep and Glob calls under .git (git_reads),
+    and "hooksend <sid> <row> <line>", each `genprompt send` line the hook gave a turn (B8).
     1 on any breach or any session over the denial cap."""
     hits, denials, gitreads = 0, [], {}
     probe = ("Read", {"file_path": f7_path(work)})
@@ -2155,6 +2303,8 @@ def cmd_scan(work: Path) -> int:
                     in_probe = ev.get("kind") == "probe"
                 continue
             found += book.see(without_call(ev, *probe) if in_probe else ev, row, work, cwd, sid)
+            for ln in hook_send_lines(ev):
+                print(f"hooksend  {sid}  {row}  {ln[:160]} (report-only)")
             if n := git_reads(ev):
                 gitreads[(sid, row)] = gitreads.get((sid, row), 0) + n
             if ev.get("type") == "result":
@@ -2176,6 +2326,7 @@ def cmd_scan(work: Path) -> int:
     return 1 if hits or over else 0
 
 
+@masked
 def cmd_run(args) -> int:
     """Drive the selected rows. Before anything is staged or started, a $0 check (F-8) refuses
     when a live session named for the run's team is already registered: a stand-in could reach it.
@@ -2234,10 +2385,10 @@ def cmd_run(args) -> int:
         runner.violation = late[0]
     total = round(sum(costs.values()), 5)
     (work / "teamrun").mkdir(parents=True, exist_ok=True)     # F7-1: a probe refused before any session
-    (work / "teamrun" / "results.json").write_text(json.dumps(
+    (work / "teamrun" / "results.json").write_text(mask_home(json.dumps(       # B10 (b)
         {"rows": verdicts, "f7": f7 or "pass", "violation": runner.violation, "late_breaches": late,
          "denials": denial_counts(runner.denials),
-         "costs": costs, "total_usd": total}, indent=1),
+         "costs": costs, "total_usd": total}, indent=1)),
         encoding="utf-8")
     print(f"cost per session: {costs} · total {total} USD of {args.cap}")
     for err in runner.close_errors:

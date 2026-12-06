@@ -1198,6 +1198,220 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.post_send(self.SEND_TO, self.send_text(rec))[:2], (0, ""))
         self.assertEqual(self.sent_field(), "copy")
 
+    # --- B12 (1.8.2): the git rule, while a typed genprompt command's turn runs -----------------
+    # PreToolUse[Bash] (hooks.json `if`: Bash(git *)) refuses `git -C`, `--git-dir`,
+    # `--work-tree`, GIT_DIR and a git chained with cd, but only in a session whose turn marker
+    # (<home>/tmp/turn/<session id>) exists. UserPromptSubmit writes it on a typed where-command;
+    # the exact --go accept and a yes to the send question keep it; any other prompt deletes it.
+    GIT_REFUSED = (
+        "git -C /x status", "git -c a=b -C /x log", "git --git-dir=/x/.git log", "git --git-dir /x/.git log",
+        "git --work-tree=/x status", "git --work-tree /x status", "GIT_DIR=/x/.git git log",
+        "GIT_WORK_TREE=/x git status", "env GIT_DIR=/x/.git git log", "export GIT_DIR=/x/.git; git log",
+        "cd /x && git status", "cd /x; git status", "cd /x || git status", "cd /x | git status",
+        'cd "/x y" &&git log', "cd /x\ngit status", "(cd /x && git log)", "pushd /x && git log",
+        "git status && cd /x", 'bash -c "git -C /x log"', "echo $(git -C /x log)",
+        "/usr/bin/git -C /x status", "git.exe -C /x status", 'git -C /x commit -m "it\'s',
+        "cd /x & git status", "cd /x;git status")
+    GIT_ALLOWED = (
+        "git status", "git log -C --oneline", "git diff -C HEAD~1", "git blame -C src/a.js",
+        'git log --format="%h -C"', 'git commit -m "cd x && git -C y"', "git log | head -5",
+        "git status && git log --oneline", "cd /x", "ls -C", "git -c core.quotepath=off status",
+        "npm test", "git log > out.txt", "git rev-parse --show-toplevel", "echo cd; ls",
+        "git log 2>&1 | head", "cdk deploy && git status", "git show HEAD:src/cd.js")
+
+    def gp(self):
+        return load("gp_hook_b12", HOOKS / "gp_hook.py")
+
+    def turn(self, sid: str = "s-x") -> Path:
+        return self.home / "tmp" / "turn" / sid
+
+    def bash(self, command: str, sid: str = "s-x", **env):
+        return self.run_hook("PreToolUse", {"session_id": sid, "hook_event_name": "PreToolUse",
+                                            "tool_name": "Bash", "tool_input": {"command": command}}, **env)
+
+    def assert_git_denied(self, result):
+        rc, out, err = result
+        self.assertEqual(rc, 0, err)
+        hso = json.loads(out)["hookSpecificOutput"]
+        self.assertEqual((hso["hookEventName"], hso["permissionDecision"]), ("PreToolUse", "deny"))
+        self.assertEqual(hso["permissionDecisionReason"], self.gp().GIT_DENY)
+
+    def test_b12_the_deny_reason_is_one_constant(self):
+        gp = self.gp()
+        self.assertEqual(gp.GIT_DENY, 'genprompt: a lone `cd "<repo>"` call, then plain `git <verb>`; '
+                                      "never `git -C` or a chained git.")
+        self.assertNotIn("send guard", gp.GIT_DENY)        # teamrun's O row reads "send guard" as the guard's
+        self.assertEqual((HOOKS / "gp_hook.py").read_text(encoding="utf-8").count("chained git."), 1)
+
+    # P-1 (Reviewer): a heredoc body is data. With a quoted delimiter (<<'EOF', <<"EOF", <<\EOF)
+    # the body is dropped; with an unquoted one only its backticks and $( ), which sh runs, count
+    # (single quotes do not stop them there). The lines after the delimiter are commands again.
+    HEREDOC_ALLOWED = (
+        "git commit -F - <<'EOF'\ncd into it, then\ngit status works\nEOF",
+        "git commit -F - <<'EOF'\nmsg $(cd x; git log)\nEOF",
+        'git commit -F - <<"EOF"\ngit -C is refused now\nEOF',
+        "git commit -F - <<\\EOF\nmsg `git -C x log`\nEOF",
+        "git commit -F - << 'EOF'\ncd x && git log\nEOF",
+        "git commit -F - <<-'EOF'\n\tcd x\n\tgit -C y status\n\tEOF",
+        "git commit -F - <<EOF\ncd into it, then\ngit status works\nEOF",
+        "git commit -F - <<EOF\ngit -C is refused now\nEOF",
+        'git commit -m "$(cat <<\'EOF\'\ngit -C is refused now\nEOF\n)"',
+        'git commit -m "$(cat <<\'EOF\'\ncd into it, then\ngit status works\nEOF\n)"',
+        "cat <<'A' <<'B'\ncd x\nA\ngit -C y log\nB",
+        "git log <<< 'cd x'",
+        'git commit -m "$(cat <<\'EOF\'\nsay "hi\ncd x && git log\nEOF\n)"',     # a lone " in the body
+        "cat <<'EOF'\nnever closed: the rest is data, as in sh\ncd x\ngit -C y log")
+    HEREDOC_REFUSED = (
+        "git commit -F - <<EOF\nmsg $(cd x; git log)\nEOF",
+        "git commit -F - <<EOF\nmsg `git -C x log`\nEOF",
+        "git commit -F - <<EOF\n'$(git -C x log)'\nEOF",
+        "cat <<'EOF'\nx\nEOF\ncd /x && git status",
+        "cat <<-'EOF'\n\tx\n\tEOF\ncd /x && git status",
+        "git commit -F - <<'EOF' && git -C /x log\nbody\nEOF")
+
+    def test_b12_p1_a_heredoc_body_is_data(self):
+        gp = self.gp()
+        for cmd in self.HEREDOC_ALLOWED:
+            with self.subTest(allowed=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        for cmd in self.HEREDOC_REFUSED:
+            with self.subTest(refused=cmd):
+                self.assertTrue(gp.git_refused(cmd))
+
+    def test_b12_p1_the_commit_heredoc_passes_through_the_hook(self):
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.assertEqual(self.bash(self.HEREDOC_ALLOWED[0]), (0, "", ""))
+        self.assert_git_denied(self.bash(self.HEREDOC_REFUSED[0]))
+
+    def test_b12_the_git_rule(self):
+        gp = self.gp()
+        for cmd in self.GIT_REFUSED:
+            with self.subTest(refused=cmd):
+                self.assertTrue(gp.git_refused(cmd))
+        for cmd in self.GIT_ALLOWED:
+            with self.subTest(allowed=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        for bad in (None, 3, ""):
+            self.assertFalse(gp.git_refused(bad))
+
+    def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
+        # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and
+        # `cd .; git log -1`; a second `Bash(cd *)` entry only started the same hook twice.
+        spec = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+        cmd = 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh" PreToolUse'
+        self.assertEqual(spec[0], {"matcher": "SendMessage", "hooks": [{"type": "command", "command": cmd,
+                                                                         "timeout": 10}]})
+        self.assertEqual(spec[1], {"matcher": "Bash", "hooks": [
+            {"type": "command", "if": "Bash(git *)", "command": cmd, "timeout": 10}]})
+        self.assertEqual(len(spec), 2)
+
+    def test_b12_a_typed_command_marks_the_turn_and_its_git_rule_runs(self):
+        self.make_repo()
+        self.assertEqual(self.bash("git -C /x status"), (0, "", ""))          # no marker: nothing
+        self.assertEqual(self.typed("/genprompt:fix x")[0], 0)
+        self.assertTrue(self.turn().is_file())
+        for cmd in ("git -C /x status", "cd /x && git status", "GIT_DIR=/x/.git git log"):
+            with self.subTest(cmd=cmd):
+                self.assert_git_denied(self.bash(cmd))
+        self.assertEqual(self.bash("git status"), (0, "", ""))
+        self.assertEqual(self.bash("cd /x"), (0, "", ""))
+        self.assertEqual(self.bash("git -C /x status", sid="s-other"), (0, "", ""))   # its own session only
+
+    def test_b12_the_go_accept_keeps_the_marker_and_any_other_prompt_deletes_it(self):
+        self.make_repo()
+        stub, log = self.counting_python()
+        for prompt in ("thanks", "/genprompt:help", "/fix x", "/other:fix x",
+                       "<task-notification>/genprompt:fix x</task-notification>", "yes"):
+            with self.subTest(prompt=prompt):
+                self.typed("/genprompt:fix x")
+                self.typed("/genprompt:fix --go")                               # H7's exact accept
+                self.assertTrue(self.turn().is_file())
+                self.assertEqual(self.typed(prompt, GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
+                self.assertFalse(self.turn().exists())
+                self.assertEqual(self.bash("git -C /x status"), (0, "", ""))
+        # a plain prompt deletes the marker in sh: no interpreter starts for it
+        self.assertEqual(len(self.starts(log)), 1, self.starts(log))            # /other:fix only
+        self.typed("/genprompt:fix x")
+        self.assertEqual(self.typed("/genprompt:plan y")[0], 0)                  # another command: marked
+        self.assertTrue(self.turn().is_file())
+
+    def test_b12_a_yes_to_the_send_question_keeps_the_marker(self):
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.staged()
+        rc, out, err = self.typed("yes", transcript=self.asked())
+        self.assertIn('one SendMessage to "', self.context(out), err)
+        self.assertTrue(self.turn().is_file())
+        self.assert_git_denied(self.bash("git -C /x status"))
+        # a yes that is not to the send question deletes it
+        self.typed("/genprompt:fix x")
+        self.staged()
+        self.typed("yes", transcript=self.transcript("Fix the warnings and re-archive? (yes/no)"))
+        self.assertFalse(self.turn().exists())
+
+    def test_b12_a_bash_call_in_a_registered_pe_session_goes_only_through_the_git_rule(self):
+        self.make_repo()
+        self.register()
+        self.write_guard()
+        stub, log = self.counting_python()
+        broken = self.tmp / "broken-plugin"
+        (broken / "hooks").mkdir(parents=True)
+        (broken / "tools").mkdir()
+        for name in ("run.sh", "gp_hook.py"):
+            shutil.copy(HOOKS / name, broken / "hooks" / name)
+        (broken / "tools" / "doctor.py").write_text("raise RuntimeError('broken install')\n", encoding="utf-8")
+        # no marker: no interpreter, no send guard, and no fail-closed block, for its own session
+        # and for any other while a registration exists
+        for sid in ("s-pe", "s-other"):
+            for env in ({"GENPROMPT_HOOK_PYTHON": stub}, {"GENPROMPT_HOOK_PYTHON": "no-such-python"},
+                        {"CLAUDE_PLUGIN_ROOT": broken.as_posix()}):
+                with self.subTest(sid=sid, env=env):
+                    self.assertEqual(self.bash("git -C /x status", sid=sid, **env), (0, "", ""))
+        self.assertEqual(self.starts(log), [])
+        # marked: the git rule's deny, never the send guard's
+        self.typed("/genprompt:fix x", sid="s-pe")
+        self.assert_git_denied(self.bash("git -C /x status", sid="s-pe"))
+        self.assertEqual(self.bash("git status", sid="s-pe"), (0, "", ""))
+        # and a send in that session is still the send guard's, marker or not
+        self.assert_denied(self.send("hello in plain text"), "line 1 is not")
+
+    def test_b12_a_send_whose_input_says_bash_never_takes_the_bash_path(self):
+        self.register()
+        self.write_guard()
+        raw = json.dumps({"session_id": "s-pe", "hook_event_name": "PreToolUse", "tool_name": "SendMessage",
+                          "tool_input": {"to": f"{self.confirmed['name']} [{self.confirmed['ref']}]",
+                                         "message": 'x "tool_name":"Bash" y', "tool_name": "Bash"}})
+        self.assertIn('"tool_name": "Bash"', raw)
+        self.assert_denied(self.run_hook("PreToolUse", raw), "line 1 is not")
+        self.assertEqual(self.run_hook("PreToolUse", raw, GENPROMPT_HOOK_PYTHON="no-such-python")[0], 2)
+
+    def test_b12_a_home_sh_cannot_tell_reaches_python_which_checks_the_marker(self):
+        # GENPROMPT_HOME=~user/...: sh cannot see a marker there, so every Bash call goes on to
+        # Python, and git_rule's own marker check is what keeps an unmarked session's git free
+        # (there doctor.py cannot load, so Python fails: the Bash path still exits 0 and denies nothing)
+        bad = "~no-such-user-gp/x"
+        self.assertEqual(self.bash("git -C /x status", GENPROMPT_HOME=bad, _cwd=str(self.tmp))[:2], (0, ""))
+        gp = self.gp()
+        home = Path(self.tmp / "py-home")
+        data = {"session_id": "s-x", "tool_name": "Bash", "tool_input": {"command": "git -C /x status"}}
+        with mock.patch.object(gp, "out") as said:
+            self.assertEqual(gp.git_rule(home, data), 0)
+            said.assert_not_called()
+            gp.turn_marker(home, "s-x").parent.mkdir(parents=True)
+            gp.turn_marker(home, "s-x").write_text("{}", encoding="utf-8")
+            self.assertEqual(gp.git_rule(home, data), 0)
+            said.assert_called_once()
+
+    def test_b12_the_marker_is_written_only_for_a_plain_session_id(self):
+        self.make_repo()
+        for sid in ("../evil", "a/b", "a\\b", ""):
+            with self.subTest(sid=sid):
+                self.assertEqual(self.typed("/genprompt:fix x", sid=sid)[0], 0)
+        turn = self.home / "tmp" / "turn"
+        self.assertEqual(sorted(x.name for x in turn.iterdir()) if turn.exists() else [], [])
+        self.assertFalse((self.home / "tmp" / "evil").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

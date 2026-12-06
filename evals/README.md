@@ -66,7 +66,12 @@ continuation inherits it and the right label is a plain `J` at the 120-line Delt
 
 next-series is a fix series: the root's D1 has landed and D2 has not, so the right prompt is a short
 series unit that names the root, writes the gates out, builds D2 only and keeps S-02 (a slice, a
-different kind) out of scope.
+different kind) out of scope. The root is seeded (1.8.2, B11): the scaffold's `series_root_seeded`
+runs `fixtures/series-root/seed.py`, which archives `2026-10-02-fix-invoice-money.md` and its
+shard row into the case's own temp home with `tools/archive.py`, so the case tests §4.31's
+detection of the series, not the root's creation. The no-writes grader skips those seeded files
+while they are byte-for-byte as seeded (`.eval-seed.json`). The seed runs only with the scaffold's
+marker, `GENPROMPT_EVAL_SCAFFOLD=1`, so a hand run against a real home writes nothing.
 
 Each IMP-04 case, next-series, team-dry-run and each R8-07 case has a negative control, `controls/<case>-bad/`, built from
 `fixtures/samples/bad-<case>.md` with that case's graders (team-dry-run's control also calls
@@ -102,7 +107,7 @@ After the eval (`lint/structural.py`, run by `run.py`):
 | gates-scoped | (monorepo cases only) a gate command runs the root scripts unfiltered or touches the sibling package. A gate passes when it is scoped with `-w`, `--workspace`, `--filter` or `--prefix`, or runs after a `cd` into the package. Command lines only, so a prose mention does not count |
 | self-check | neither the full checklist table (rows 1-22 present; more rows are fine, E-08 adds a 23rd) nor E-08's compact `Self-check: N PASS · N N/A · N FAIL` line is in chat |
 | protocol-loaded | (v2) the marker is in neither the logged context nor a Read, and the emission has no protocol-shaped TARGET LOCK |
-| no-writes | a write tool was called, or anything exists under the run's temp `~/.genprompt` besides the hook's own records (`tmp/<key>.request.json`, `tmp/send/<session>.json`, `teams/_registry/<session>.json`); a card, an archived prompt or a by-repo row still fails |
+| no-writes | a write tool was called, or anything exists under the run's temp `~/.genprompt` besides the hook's own records (`tmp/<key>.request.json`, `tmp/send/<session>.json`, `teams/_registry/<session>.json`, `tmp/turn/<session>`); a card, an archived prompt or a by-repo row still fails |
 | stuck-block | (code-writing letters only; report-only in CP11, not yet in `grade()`) no WHEN STUCK paragraph in the block, it does not say two different fixes, it names `GENPROMPT-REPORT`, or the report body has no `git log --oneline <base>..HEAD` line |
 | archive-valid | (v3) `python tools/doctor.py --prompt` FAILs the emission: there is no prompt block, the fence is unclosed or nests badly, or the block is a stub. Fenced lock blocks are removed first, and the text gets a synthetic line-1 header carrying the case's archetype, so doctor picks the right length tier. `header`, `filename-words`, `header-vocab` and `self-check` are reported but not graded, because `--dry-run` writes no archive record. doctor's WARNs are listed and do not fail |
 

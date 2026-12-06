@@ -10,6 +10,8 @@ replace `check_prompt_text` with a call to it, so there is one validator, not tw
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 from dataclasses import dataclass
@@ -432,16 +434,31 @@ def check_stuck_block(text: str, letters: str = "") -> list[Result]:
 
 
 # The UserPromptSubmit hook's own records (hooks/gp_hook.py's file list): a where-command's
-# request record (1.8.0), a --send turn's record, a team session's registration. They are the
-# hook's, not the command's, so they do not count as writes.
+# request record (1.8.0), a --send turn's record, a team session's registration, the turn marker
+# (B12, 1.8.2). They are the hook's, not the command's, so they do not count as writes.
 HOOK_RECORD_RE = re.compile(r"tmp/[^/]+\.request\.json|tmp/send/[^/]+\.json"
-                            r"|teams/_registry/[^/]+\.json")
+                            r"|teams/_registry/[^/]+\.json|tmp/turn/[^/]+")
 
 
 def hook_record(rel: str) -> bool:
     """Whether `rel` (a POSIX path under ~/.genprompt) is one of the hook's own records: the whole
     path matches (`$` would also take a name ending in a newline)."""
     return HOOK_RECORD_RE.fullmatch(rel) is not None
+
+
+# B11 (1.8.2): a case whose scaffold seeds its home (next-series: the series root, written by
+# evals/fixtures/series-root/seed.py through tools/archive.py) records each seeded file's digest
+# here, beside ~/.genprompt. A seeded file still byte-for-byte as seeded is not the run's write;
+# a changed one (an appended shard row, a --replace) or a new one is.
+SEED_RECORD = ".eval-seed.json"
+
+
+def seeded_unchanged(home: Path, root: Path, rel: str) -> bool:
+    rec = home / SEED_RECORD
+    if not rec.is_file():
+        return False
+    want = json.loads(rec.read_text(encoding="utf-8")).get(rel)
+    return want is not None and hashlib.sha256((root / rel).read_bytes()).hexdigest() == want
 
 
 def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
@@ -452,7 +469,8 @@ def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
     root = home / ".genprompt" if home is not None else None
     if root is not None and root.exists():
         archive = sorted(rel for p in root.rglob("*") if p.is_file()
-                         and not hook_record(rel := p.relative_to(root).as_posix()))
+                         and not hook_record(rel := p.relative_to(root).as_posix())
+                         and not seeded_unchanged(home, root, rel))
     if writes or archive:
         return Result("no-writes", FAIL, f"write tool calls: {writes or 'none'}; "
                                          f"files under ~/.genprompt: {len(archive)} "

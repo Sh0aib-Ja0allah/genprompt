@@ -16,6 +16,8 @@ Files, under the genprompt home (doctor.genprompt_home()):
                                       (archive.mark_request; 1.8.0)
   tmp/send/<session id>.json          the --send turn's record: nonce, then the staged file and
                                       names, then the yes (archive.read_send; JC-1, 1.8.0)
+  tmp/turn/<session id>               the turn marker: a typed where-command's turn runs (B12,
+                                      1.8.2); PreToolUse[Bash] runs the git rule only while it exists
 The carrier, the guard reader, the stop files, the address form and the registration life come
 from tools/team.py, so each has one definition.
 """
@@ -45,6 +47,22 @@ DRY_RUN = re.compile(r"(?:^|\s)--dry-run(?:\s|$)")
 # guide/08-grammar.md's flags that take a value (the next word)
 VALUE_FLAGS = ("--repo", "--follows", "--send", "--split", "--from", "--team")
 LINE1 = re.compile(r"^genprompt prompt (\S+\.md) for (\S+) \(paste-equivalent\)$")
+
+# --- B12 (1.8.2): PROTOCOL.md's git rule, held by PreToolUse[Bash] while a typed command's turn runs
+GIT_DENY = 'genprompt: a lone `cd "<repo>"` call, then plain `git <verb>`; never `git -C` or a chained git.'
+SID_RE = re.compile(r"[A-Za-z0-9._-]{1,128}")       # a marker's file name; any other id gets none
+GIT_ENV = ("GIT_DIR=", "GIT_WORK_TREE=")
+GIT_PLACE = ("-C", "--git-dir", "--work-tree")      # git's own options that pick another repo
+GIT_VALUE_OPTS = ("-c", "--namespace", "--super-prefix", "--config-env")   # these take the next word
+CD_WORDS = ("cd", "pushd")
+WRAPPERS = ("env", "command", "builtin", "exec", "nohup", "time", "nice", "sudo", "xargs")
+SHELLS = ("sh", "bash", "dash", "zsh")
+SHELL_PUNCT = ";&|()<>\n"
+ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+LOOSE_PLACE = re.compile(r"(?:^|\s)(?:-C|--git-dir|--work-tree)(?=[\s=]|$)|GIT_DIR=|GIT_WORK_TREE=")
+LOOSE_CD = re.compile(r"(?:^|[\s;&|(])(?:cd|pushd)(?=\s|$)")
+# P-1 (Reviewer): a heredoc's operator and its delimiter word: <<EOF, <<-EOF, <<'EOF', <<"EOF", <<\EOF
+HEREDOC_OP = re.compile(r"<<(?P<dash>-?)[ \t]*(?P<bs>\\?)(?P<q>['\"]?)(?P<word>[A-Za-z0-9_.-]+)(?P=q)")
 
 
 def plugin_name() -> str:
@@ -196,6 +214,203 @@ def where_context(prompt: str, cwd: object) -> str | None:
             + "\n".join(rows[0]))
 
 
+def turn_marker(home: Path, sid: str) -> Path | None:
+    """<home>/tmp/turn/<session id>, or None for an id that is not a plain file name."""
+    return home / "tmp" / "turn" / sid if SID_RE.fullmatch(sid) else None
+
+
+def split_heredocs(command: str) -> tuple[str, list[str]]:
+    """(the command with every heredoc body taken out, the bodies whose delimiter is unquoted).
+    A body is data (P-1): with a quoted delimiter sh expands nothing in it; with an unquoted one it
+    runs only the body's backticks and $( ) (substitutions(body, quotes=False)). The scan follows
+    sh's nesting, so the commit form `git commit -m "$(cat <<'EOF' ... EOF )"` is found inside its
+    double quotes. A body with no closing line runs to the end, as in sh."""
+    out: list[str] = []
+    live: list[str] = []
+    pending: list[tuple[str, bool, bool]] = []      # (delimiter, quoted, <<- strips tabs)
+    stack: list[str] = []                           # '"' a double quote, "(" a $( ), "`" backticks
+    i, n = 0, len(command)
+    while i < n:
+        c = command[i]
+        top = stack[-1] if stack else ""
+        if c == "\n" and pending:
+            out.append(c)
+            i += 1
+            for word, quoted, tabs in pending:
+                body = []
+                while i < n:
+                    j = command.find("\n", i)
+                    j = n if j < 0 else j
+                    line, i = command[i:j], j + 1
+                    if (line.lstrip("\t") if tabs else line) == word:
+                        break
+                    body.append(line)
+                if not quoted:
+                    live.append("\n".join(body))
+            pending = []
+            continue
+        if c == "\\":
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        if top == '"':
+            if c == '"':
+                stack.pop()
+            elif command.startswith("$(", i):
+                stack.append("(")
+                out.append("$(")
+                i += 2
+                continue
+            elif c == "`":
+                stack.append("`")
+            out.append(c)
+            i += 1
+            continue
+        if c == "'":
+            j = command.find("'", i + 1)
+            j = n - 1 if j < 0 else j
+            out.append(command[i:j + 1])
+            i = j + 1
+            continue
+        if c == '"':
+            stack.append('"')
+        elif command.startswith("$(", i):
+            stack.append("(")
+            out.append("$(")
+            i += 2
+            continue
+        elif c == "`":
+            if top == "`":
+                stack.pop()
+            else:
+                stack.append("`")
+        elif c == ")" and top == "(":
+            stack.pop()
+        elif command.startswith("<<", i) and not command.startswith("<<<", i):
+            m = HEREDOC_OP.match(command, i)
+            if m:
+                pending.append((m["word"], bool(m["q"] or m["bs"]), m["dash"] == "-"))
+                out.append(m.group(0))
+                i = m.end()
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out), live
+
+
+def substitutions(command: str, quotes: bool = True) -> list[str]:
+    """The commands inside `...` and $(...) that sh would run. With quotes (a command line), none
+    inside single quotes; without (an unquoted heredoc body, where quotes are plain text), all.
+    An unclosed one runs to the end of the text."""
+    found, i, n = [], 0, len(command)
+    while i < n:
+        c = command[i]
+        if c == "\\":
+            i += 2
+        elif c == "'" and quotes:
+            j = command.find("'", i + 1)
+            i = n if j < 0 else j + 1
+        elif c == "`":
+            j = i + 1
+            while j < n and command[j] != "`":
+                j += 2 if command[j] == "\\" else 1
+            found.append(command[i + 1:j])
+            i = j + 1
+        elif command.startswith("$(", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                depth += {"(": 1, ")": -1}.get(command[j], 0)
+                j += 1
+            found.append(command[i + 2:j - 1 if not depth else j])
+            i = j
+        else:
+            i += 1
+    return found
+
+
+def shell_segments(command: str) -> list[list[str]]:
+    """The simple commands of a Bash line, each as its words, split at ; & | && || ( ) and line
+    breaks; a redirection and its target are dropped. ValueError for an unbalanced quote."""
+    lex = shlex.shlex(command, posix=True, punctuation_chars=SHELL_PUNCT)
+    lex.whitespace = " \t\r"                       # a line break separates commands, as in sh
+    lex.whitespace_split = True
+    lex.commenters = ""                             # a `#` inside a word is no comment in sh
+    segs: list[list[str]] = [[]]
+    redirect = False
+    for tok in lex:
+        if redirect:
+            redirect = False
+        elif tok and all(c in SHELL_PUNCT for c in tok):
+            if tok[0] in "<>" or tok in ("&>", "&>>"):
+                redirect = True
+            else:
+                segs.append([])
+        else:
+            segs[-1].append(tok)
+    return [s for s in segs if s]
+
+
+def git_refused(command: object) -> bool:
+    """Whether a Bash command breaks the git rule: git with -C, --git-dir or --work-tree before its
+    verb, GIT_DIR or GIT_WORK_TREE set for it, or git and cd (or pushd) in one call, chained or
+    nested. git's own options after the verb (`git log -C`) are another thing and pass. A line
+    sh would not parse (an unbalanced quote) is read loosely, and refused on any sign."""
+    if not isinstance(command, str) or not command.strip():
+        return False
+    command, bodies = split_heredocs(command)        # P-1: a heredoc body is data
+    if any(git_refused(sub) for body in bodies for sub in substitutions(body, quotes=False)):
+        return True
+    try:
+        segs = shell_segments(command)
+    except ValueError:
+        loose = re.search(r"\bgit\b", command) is not None
+        return loose and bool(LOOSE_PLACE.search(command) or LOOSE_CD.search(command))
+    has_git = has_cd = env = False
+    for words in segs:
+        i = 0
+        while i < len(words) and (ASSIGN.match(words[i]) or words[i] in WRAPPERS
+                                  or (i and words[i - 1] in WRAPPERS and words[i].startswith("-"))):
+            env = env or words[i].startswith(GIT_ENV)
+            i += 1
+        if i >= len(words):
+            continue
+        name = re.split(r"[\\/]", words[i])[-1].lower()
+        name = name[:-4] if name.endswith(".exe") else name
+        rest = words[i + 1:]
+        if name in SHELLS and "-c" in rest and rest.index("-c") + 1 < len(rest):
+            if git_refused(rest[rest.index("-c") + 1]):
+                return True
+        elif name in CD_WORDS:
+            has_cd = True
+        elif name in ("export", "declare", "typeset"):
+            env = env or any(w.startswith(GIT_ENV) for w in rest)
+        elif name == "git":
+            has_git = True
+            j = 0
+            while j < len(rest) and rest[j].startswith("-"):
+                w = rest[j]
+                if w in GIT_PLACE or w.startswith(("--git-dir=", "--work-tree=")):
+                    return True
+                j += 2 if w in GIT_VALUE_OPTS else 1
+    return has_git and (env or has_cd)
+
+
+def git_rule(home: Path, data: dict) -> int:
+    """PreToolUse[Bash] (B12): the git rule's deny, only in a session whose turn marker exists.
+    It reads nothing of the team registration and imports no archive.py: the marker's stat comes
+    first, and team.py loads only for the off switch once a marker is there."""
+    marker = turn_marker(home, str(data.get("session_id", "")))
+    if marker is None or not marker.is_file():
+        return 0
+    team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
+    if team.guard_off(home):
+        return 0
+    if git_refused((data.get("tool_input") or {}).get("command")):
+        out({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                    "permissionDecisionReason": GIT_DENY}})
+    return 0
+
+
 TRANSCRIPT_TAIL = 512 * 1024    # J-5: one archived prompt plus its question fits many times over
 
 
@@ -296,6 +511,7 @@ class Hook:
     def __init__(self, team, home: Path, data: dict):
         self.team, self.home, self.data = team, home, data
         self.sid = str(data.get("session_id", ""))
+        self.said_yes = False                     # send_turn took a yes to the send question (B12)
         self.reg_path = self.team.registry_dir(home) / f"{self.sid}.json"
 
     def registration(self) -> dict | None:
@@ -347,8 +563,10 @@ class Hook:
     def user_prompt(self) -> int:
         prompt = str(self.data.get("prompt", ""))
         if prompt.lstrip().startswith("<"):           # a turn nobody typed: never act on it
+            self.mark_turn(prompt)                    # (it is another turn: the marker goes)
             return 0
         send = self.send_turn(prompt)
+        self.mark_turn(prompt)
         where = where_context(prompt, self.data.get("cwd"))
         where = "\n\n".join(x for x in (send, where) if x) or None
         hso = {"additionalContext": where} if where else {}
@@ -365,6 +583,23 @@ class Hook:
         if hso:
             out({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", **hso}})
         return 0
+
+    # --- B12 (1.8.2): the turn marker ----------------------------------------------------------
+    def mark_turn(self, prompt: str) -> None:
+        """A typed where-command (its exact --go accept included) writes this session's turn
+        marker; a yes the send turn took (send_turn) keeps it; any other prompt deletes it. A
+        marker that cannot be written or deleted is said on stderr and never blocks the prompt."""
+        marker = turn_marker(self.home, self.sid)
+        if marker is None:
+            return
+        cmd = typed_where_cmd(prompt) if not prompt.lstrip().startswith("<") else None
+        try:
+            if cmd is not None:
+                write_atomic(marker, {"v": 1, "session_id": self.sid, "cmd": cmd, "at": stamp(now())})
+            elif not self.said_yes:
+                marker.unlink(missing_ok=True)
+        except OSError as e:
+            print(f"genprompt hook: the turn marker was not updated ({type(e).__name__}: {e})", file=sys.stderr)
 
     # --- JC-1 (1.8.0): the plain `yes` to `Send to …? (yes/no)` -------------------------------
     def send_turn(self, prompt: str) -> str | None:
@@ -389,6 +624,7 @@ class Hook:
                 text = self.send_text(rec) if yes else None
                 if text is not None:
                     arc.write_json_atomic(path, {**rec, "yes_at": time.time(), "text": text})
+                    self.said_yes = True
                     return (f"genprompt send: the owner said yes to `Send to {rec['send_to']}?`. Make one "
                             f'SendMessage to "{rec["send_to"]}" with exactly the text below, then print '
                             f"guide/06-library.md §10.8 item 8's result line:\n{text}")
@@ -486,7 +722,7 @@ class Hook:
         return 0
 
     def pre_tool_use(self) -> int:
-        if self.data.get("tool_name") != "SendMessage":
+        if self.data.get("tool_name") != "SendMessage":   # Bash goes to git_rule before a Hook exists
             return 0
         reg = self.registration()
         if reg is None:
@@ -598,8 +834,10 @@ def main(argv: list[str]) -> int:
         reconfigure(encoding="utf-8")
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     doctor = load("genprompt_doctor_for_hook", ROOT / "tools" / "doctor.py")
-    team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
     home = doctor.genprompt_home()
+    if ev == "PreToolUse" and data.get("tool_name") == "Bash":
+        return git_rule(home, data)                   # B12: never the send guard or a registration
+    team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
     # run.sh honours the home's switch only when it can tell Python's home; otherwise it lands
     # here, and the switch counts under the home Python uses (BU-46), as the status tables say.
     if team.guard_off(home):

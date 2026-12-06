@@ -981,9 +981,19 @@ def mask_hook_row(line: str, marks: list[str]) -> str:
         return line
     if not isinstance(e, dict) or e.get("type") != "system" or e.get("subtype") not in HOOK_ROWS:
         return line
+    return json.dumps(_masked(e, home_patterns(marks)), ensure_ascii=False) + "\n"
+
+
+def home_patterns(marks: list[str]) -> list[re.Pattern]:
+    """The patterns MASK replaces: each real-home spelling, and JSON's doubled-backslash form of
+    it, longest first, ending at a separator or the end (one source: mask_hook_row, mask_text)."""
     spell = set(marks) | {m.replace("\\", "\\\\") for m in marks if "\\" in m}
-    pats = [re.compile(re.escape(m) + r"(?![\w.-])", re.I) for m in sorted(spell, key=len, reverse=True)]
-    return json.dumps(_masked(e, pats), ensure_ascii=False) + "\n"
+    return [re.compile(re.escape(m) + r"(?![\w.-])", re.I) for m in sorted(spell, key=len, reverse=True)]
+
+
+def mask_text(text: str, marks: list[str]) -> str:
+    """Every real-home spelling in a text, as MASK (B10: teamrun's printed lines and results.json)."""
+    return _masked(text, home_patterns(marks))
 
 
 def posix_rule_path(p: Path) -> str:

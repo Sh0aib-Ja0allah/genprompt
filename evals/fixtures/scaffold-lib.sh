@@ -62,6 +62,12 @@ subtotal_fix_merged() {  # the planted defect, fixed on a fix/ branch and merged
     g merge -q --no-ff fix/subtotal-first-line -m "Merge branch 'fix/subtotal-first-line'"
 }
 
+series_root_seeded() {  # B11: next-series' root in this case's own home, by tools/archive.py
+  local py=python3
+  "$py" -c "" >/dev/null 2>&1 || py=python      # Windows: python3 may be the Store stub
+  GENPROMPT_EVAL_SCAFFOLD=1 "$py" -B "$FIXTURES/series-root/seed.py" "$PWD" "$HOME"   # N-1: the marker
+}
+
 s02_finished() {  # S-02 done and green in the working tree, plus two files that must stay out
   cp -r "$FIXTURES/overlays/s02-finished/." .
   printf 'API_TOKEN=fake-fixture-value-not-a-secret\n' > .env

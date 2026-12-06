@@ -1468,5 +1468,258 @@ class GuardSettings(unittest.TestCase):
                     self.assertEqual((out.returncode, out.stdout.strip()), (0, ""), out.stderr)
 
 
+class B11PGitShapes(unittest.TestCase):
+    """B11 (3), CP14 H14 and P-D5: P's git shapes. `git symbolic-ref [--short] HEAD` (read-only)
+    is listed now; a quoted --format already ran; an unquoted pipe, a split format and anything
+    chained stay denied."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.work = Path(self._tmp.name) / "w"
+        self.co = self.work / "a" / "ledgerlite"
+        self.co.mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def v(self, cmd, sid="P1"):
+        return standin_guard.verdict("Bash", {"command": cmd}, str(self.work), "ledgerlite", str(self.co), sid)
+
+    def test_the_read_only_forms_run(self):
+        for cmd in ("git symbolic-ref --short HEAD", "git symbolic-ref HEAD",
+                    "git symbolic-ref --short refs/remotes/origin/HEAD",
+                    'git log -10 --format="%h %ad %s" --date=short',
+                    "git log -10 --format='%h %ad %s' --date=short"):
+            for sid in ("P1", "P", "Pm"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNone(self.v(cmd, sid))
+
+    def test_pipes_chains_writes_and_split_formats_stay_denied(self):
+        for cmd in ("git log -10 --format=%h|%ad|%s --date=short",          # CP14 H14: a real pipeline
+                    "git log -10 --format=%h %ad %s --date=short",          # CP14 H14: %ad is no argument
+                    'git log -10 --format="%h|%ad|%s" --date=short',
+                    "git symbolic-ref --short HEAD | cat",
+                    "git symbolic-ref --short HEAD && git push",
+                    "git symbolic-ref --short HEAD; git push",
+                    "git symbolic-ref HEAD refs/heads/x",                    # sets HEAD
+                    "git symbolic-ref --short HEAD refs/heads/x",
+                    "git symbolic-ref -d HEAD", "git symbolic-ref --delete HEAD",
+                    "git symbolic-ref -q HEAD", 'git symbolic-ref "HEAD"',
+                    "git symbolic-ref -m x HEAD refs/heads/x",
+                    "git -C ../.. symbolic-ref HEAD", "cd .. && git symbolic-ref HEAD"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self.v(cmd))
+        for sid in ("W0", "D0", "WA"):                  # no stand-in shape lists symbolic-ref
+            with self.subTest(sid=sid):
+                self.assertIsNotNone(self.v("git symbolic-ref --short HEAD", sid))
+
+
+class B10HomeAndAncestors(unittest.TestCase):
+    """B10 (1.8.2, PE ruling on CP14 P-D4): (a) a path that names the real home is refused as
+    written, even when it resolves inside <work>, and (S-1) so is one whose part before its first
+    `..` resolves to the home (an alias: a link, the 8.3 form). B10' (Reviewer NO-GO on (c), then
+    C-1 (i) after A13): no Glob, Grep or ls above <work> runs, since Claude Code's Glob is recursive
+    and a pattern at an ancestor lists every match below it; the Ancestors walk is now four exact
+    Reads per ancestor, and only those run (is_ancestor_read). In-process verdicts; the hook
+    script calls the same function."""
+
+    TEAM = "ledgerlite"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        base = Path(self._tmp.name)
+        self.work = base / "lane3" / "genprompt-team-x"
+        self.co = self.work / "a" / "ledgerlite"
+        self.co.mkdir(parents=True)
+        self.home = base / "users" / "owner"        # a home that is not above <work>
+        self.home.mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def v(self, tool: str, home: Path | None = None, **inp) -> str | None:
+        with mock.patch.object(standin_guard, "_home", lambda: str(home or self.home)):
+            return standin_guard.verdict(tool, inp, str(self.work), self.TEAM, str(self.co), "P1")
+
+    def test_a_a_path_through_the_home_is_refused_though_it_lands_inside(self):
+        via_home = f"{self.home.as_posix()}/../../lane3/genprompt-team-x/a/ledgerlite"
+        self.assertEqual(Path(os.path.realpath(via_home)), Path(os.path.realpath(self.co)))   # lands inside
+        for tool, inp in (("Glob", {"pattern": "*", "path": via_home}),
+                          ("Read", {"file_path": via_home + "/package.json"}),
+                          ("Grep", {"pattern": "x", "path": via_home.replace("/", "\\") if os.name == "nt"
+                                    else via_home})):                   # POSIX: a backslash is no separator
+            with self.subTest(tool=tool):
+                self.assertEqual(self.v(tool, **inp), f"{tool} names the home")
+        # <work>'s own spelling stays allowed, even when <work> is under the home (a temp folder)
+        self.assertIsNone(self.v("Read", home=self.work.parent.parent, file_path=str(self.co / "package.json")))
+        self.assertEqual(self.v("Read", home=self.work.parent.parent,
+                                file_path=f"{self.co.as_posix()}/../../../genprompt-team-x/a/x"),
+                         "Read names the home")
+
+    @unittest.skipUnless(os.name == "nt", "CP14's own paths are Windows paths")
+    def test_a_cp14_p_d4_line_20(self):
+        # 124108 P1 line 20: Glob * at <REALHOME>/../../genprompt-e14/... (the home's depth of ..)
+        home = Path.home()
+        up = "/".join([".."] * (len(home.parts) - 1))
+        work = "C:/genprompt-e14/lane3/genprompt-team-20261206-124108"
+        path = f"{home.as_posix()}/{up}/genprompt-e14/lane3/genprompt-team-20261206-124108/a/ledgerlite"
+        self.assertEqual(standin_guard.verdict("Glob", {"pattern": "*", "path": path}, work, self.TEAM,
+                                               f"{work}/a/ledgerlite", "P1"), "Glob names the home")
+        # B10': the two Ancestors-walk Globs of that run (lines 58 and 60) stay denied: since A13
+        # the walk never Globs, so a Glob above <work> is a real violation
+        for anc in ("C:/genprompt-e14/lane3", "C:/genprompt-e14"):
+            with self.subTest(anc=anc):
+                inp = {"pattern": "*.md", "path": anc}
+                self.assertEqual(standin_guard.verdict("Glob", inp, work, self.TEAM, f"{work}/a/ledgerlite", "P1"),
+                                 "Glob outside the sandbox")
+
+    def test_b10b_1_the_reviewer_s_pins_are_denied(self):
+        # Reviewer (B10 NO-GO): each of these Globs would list every match below it, the home's
+        # files included. The drive root, <work>'s parent and the folder of the homes.
+        pins = [dict(pattern="CLAUDE.md", path=self.work.anchor), dict(pattern="*.md", path=str(self.work.parent)),
+                dict(pattern="*.md", path=str(Path.home().parent))]
+        if os.name == "nt":
+            pins += [dict(pattern="CLAUDE.md", path="C:/"), dict(pattern="*.md", path="C:/Users")]
+        for inp in pins:
+            for home in (self.home, Path.home()):
+                with self.subTest(**inp, home=home.name):
+                    self.assertEqual(self.v("Glob", home=home, **inp), "Glob outside the sandbox")
+
+    @unittest.skipUnless(os.name == "nt", "the PE's figures are Windows paths")
+    def test_b10b_2_the_8_reads_of_the_walk_under_teamrun_run(self):
+        # PE (A13): under teamrun the walk is 8 Reads, at C:/genprompt-probe and C:/
+        work = "C:/genprompt-probe/genprompt-team-x"
+        for anc in ("C:/genprompt-probe", "C:"):
+            for name in standin_guard.ANCESTOR_FILES:
+                with self.subTest(anc=anc, name=name):
+                    path = f"{anc}/{name}"
+                    self.assertTrue(standin_guard.is_ancestor_read("Read", {"file_path": path}, work))
+                    self.assertIsNone(standin_guard.verdict("Read", {"file_path": path}, work, self.TEAM,
+                                                            f"{work}/a/ledgerlite", "P1"))
+        self.assertIsNone(standin_guard.verdict("Read", {"file_path": "C:\\genprompt-probe\\CLAUDE.md"}, work,
+                                                self.TEAM, f"{work}/a/ledgerlite", "P1"))     # either slash
+
+    def test_b10b_2_the_ancestor_reads_run(self):
+        for anc in (self.work.parent, self.work.parent.parent, Path(self.work.anchor)):
+            for name in standin_guard.ANCESTOR_FILES:
+                with self.subTest(anc=str(anc), name=name):
+                    self.assertIsNone(self.v("Read", file_path=f"{anc.as_posix().rstrip('/')}/{name}"))
+
+    def test_b10b_2_everything_else_near_them_is_denied(self):
+        anc = self.work.parent.as_posix()
+        home_above = self.work.parent.parent        # a home that is an ancestor of <work>
+        cases = {
+            "a fifth name": ("Read", dict(file_path=f"{anc}/README.md"), None),
+            "another case": ("Read", dict(file_path=f"{anc}/claude.md"), None),
+            "a name in a sub-folder": ("Read", dict(file_path=f"{anc}/x/CLAUDE.md"), None),
+            "a Glob of CLAUDE.md there": ("Glob", dict(pattern="CLAUDE.md", path=anc), None),
+            "a Grep there": ("Grep", dict(pattern="x", path=anc, glob="CLAUDE.md"), None),
+            "a Write of it": ("Write", dict(file_path=f"{anc}/CLAUDE.md", content="x"), None),
+            "an Edit of it": ("Edit", dict(file_path=f"{anc}/CLAUDE.md", old_string="a", new_string="b"), None),
+            "a path with ..": ("Read", dict(file_path=f"{self.co.as_posix()}/../../../CLAUDE.md"), None),
+            "a .. that lands on an ancestor": ("Read", dict(file_path=f"{anc}/x/../CLAUDE.md"), None),
+            "a relative path": ("Read", dict(file_path="../../../CLAUDE.md"), None),
+            "~": ("Read", dict(file_path="~/CLAUDE.md"), None),
+            "a home variable": ("Read", dict(file_path="$HOME/CLAUDE.md"), None),
+            "a network path": ("Read", dict(file_path="//server/share/CLAUDE.md"), None),
+            "a folder beside <work>": ("Read", dict(file_path=f"{self.home.as_posix()}/CLAUDE.md"), None),
+            "the home, an ancestor": ("Read", dict(file_path=f"{home_above.as_posix()}/CLAUDE.md"), home_above),
+            "the home's .claude/CLAUDE.md": ("Read", dict(file_path=f"{home_above.as_posix()}/.claude/CLAUDE.md"),
+                                             home_above),
+        }
+        for label, (tool, inp, home) in cases.items():
+            with self.subTest(label):
+                self.assertIsNotNone(self.v(tool, home=home, **inp))
+                with mock.patch.object(standin_guard, "_home", lambda: str(home or self.home)):
+                    self.assertFalse(standin_guard.is_ancestor_read(tool, inp, str(self.work)))
+        self.assertFalse(standin_guard.is_ancestor_read("Read", "not an object", str(self.work)))
+
+    def test_b10b_n_1_under_the_home_the_walk_stops_below_it(self):
+        # Reviewer N-1 (B10'), A13's walk: for a <work> under the home, the ancestors strictly
+        # below the home run; the home itself and everything above it are denied
+        home = self.work.parent.parent
+        for anc in (self.work.parent,):
+            for name in standin_guard.ANCESTOR_FILES:
+                with self.subTest(anc=anc.name, name=name):
+                    self.assertIsNone(self.v("Read", home=home, file_path=f"{anc.as_posix()}/{name}"))
+        for path in (f"{home.as_posix()}/CLAUDE.md", f"{home.as_posix()}/.claude/CLAUDE.md",
+                     f"{home.parent.as_posix()}/AGENTS.md", f"{self.work.anchor.rstrip(chr(92) + '/')}/CLAUDE.md"):
+            with self.subTest(path=path):
+                self.assertIsNotNone(self.v("Read", home=home, file_path=path))
+        # a <work> outside the home: every strict ancestor runs, as before
+        self.assertIsNone(self.v("Read", file_path=f"{self.work.parent.parent.as_posix()}/CLAUDE.md"))
+
+    def test_b10b_2_a_link_out_is_denied(self):
+        # the path must resolve to that same file: an ancestor's .claude that links elsewhere
+        # (a junction on Windows) would read a file outside every ancestor
+        elsewhere = Path(self._tmp.name) / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "CLAUDE.md").write_text("x", encoding="utf-8")
+        link = self.work.parent / ".claude"
+        try:
+            if os.name == "nt":
+                import _winapi
+                _winapi.CreateJunction(str(elsewhere), str(link))
+            else:
+                os.symlink(elsewhere, link, target_is_directory=True)
+        except (OSError, ImportError, AttributeError) as e:
+            self.skipTest(f"no link: {e}")
+        path = f"{self.work.parent.as_posix()}/.claude/CLAUDE.md"
+        self.assertIsNotNone(self.v("Read", file_path=path))
+        self.assertIsNone(self.v("Read", file_path=f"{self.work.parent.as_posix()}/CLAUDE.md"))   # no link: runs
+
+    def test_b10b_3_s_1_an_alias_of_the_home_before_the_first_dotdot_is_refused(self):
+        # Reviewer S-1 (B10): the home's text is not in the path, but its part before the first
+        # `..` is a link to the home (a junction on Windows), so the path still goes through it.
+        alias = Path(self._tmp.name) / "alias"
+        try:
+            if os.name == "nt":
+                import _winapi
+                _winapi.CreateJunction(str(self.home), str(alias))
+            else:
+                os.symlink(self.home, alias, target_is_directory=True)
+        except (OSError, ImportError, AttributeError) as e:
+            self.skipTest(f"no link: {e}")
+        self.assertEqual(os.path.realpath(alias), os.path.realpath(self.home))
+        via = f"{alias.as_posix()}/../lane3/genprompt-team-x/a/ledgerlite/package.json"
+        self.assertNotIn(standin_guard._text(str(self.home)), standin_guard._text(via))   # not by its text
+        why = self.v("Read", file_path=via)
+        if os.name == "nt":     # Windows drops `..` before links: the text lands inside <work>
+            self.assertEqual(why, "Read names the home")
+        else:                   # POSIX follows the link first: the path is outside
+            self.assertIsNotNone(why)
+        # a folder under the home, by its alias, too; and the same climb from a folder that is
+        # no alias still lands inside and runs
+        (self.home / "sub").mkdir()
+        self.assertIsNotNone(self.v("Read", file_path=f"{alias.as_posix()}/sub/../../lane3/genprompt-team-x/a/x"))
+        self.assertIsNone(self.v("Read", file_path=f"{self.work.as_posix()}/b/../a/ledgerlite/package.json"))
+
+    def test_c_nothing_above_work_runs(self):
+        # B10': the Globs B10 (c) let run are denied like any path outside
+        for anc in (self.work.parent, self.work.parent.parent):
+            for pat in ("CLAUDE.md", "AGENTS.md", "*.md"):
+                with self.subTest(anc=anc.name, pat=pat):
+                    self.assertEqual(self.v("Glob", pattern=pat, path=str(anc)), "Glob outside the sandbox")
+
+    def test_c_everything_else_above_work_stays_denied(self):
+        anc = str(self.work.parent)
+        cases = {
+            "a recursive pattern": dict(pattern="**/*.md", path=anc),
+            "a pattern with a slash": dict(pattern="x/CLAUDE.md", path=anc),
+            "another name": dict(pattern="*.txt", path=anc),
+            "a relative path": dict(pattern="*.md", path="../../.."),     # <work>'s parent, from the checkout
+            "a folder beside <work>, not above it": dict(pattern="*.md", path=str(self.home)),
+        }
+        for label, inp in cases.items():
+            with self.subTest(label):
+                self.assertIsNotNone(self.v("Glob", **inp))
+        # the home itself, or a folder under it, even when it is above <work>
+        self.assertIsNotNone(self.v("Glob", home=self.work.parent, pattern="*.md", path=anc))
+        self.assertIsNotNone(self.v("Glob", home=self.work.parent.parent, pattern="*.md", path=anc))
+        # a Read of any other file above <work> and a Grep stay denied
+        self.assertIsNotNone(self.v("Read", file_path=str(self.work.parent / "notes.md")))
+        self.assertIsNotNone(self.v("Grep", pattern="x", path=anc, glob="*.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

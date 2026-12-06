@@ -30,7 +30,7 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   (`~/.genprompt/`, or `GENPROMPT_HOME`). genprompt's rules never name them to the model, and every
   team status table shows `Guard: OFF` while one is on, or while the Prompt Engineer's registration
   is missing.
-- The send turn (`--send`, outside team mode too). The hooks have four entries. A typed command
+- The send turn (`--send`, outside team mode too). The hooks have five entries. A typed command
   with `--send` writes a send record, `<home>/tmp/send/<session id>.json`, that lives 2 hours at
   most; while it lives, Python starts on every prompt in that session. After the command archives
   the prompt and asks `Send to <name> [ref]? (yes/no)`, a plain `yes` gets the exact archived
@@ -38,6 +38,12 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   last thing it said; a yes to any other question, any other answer, or a transcript that cannot be
   read sends nothing. After the send runs, the PostToolUse entry rewrites `sent=copy` in that
   archive file's header to the session name.
+- The git rule (1.8.2). A typed command writes a turn marker, `<home>/tmp/turn/<session id>`, a
+  small JSON file holding the session id, the command and the time; any later prompt but the `--go` accept or
+  a yes to the send question deletes it. While it exists, the PreToolUse[Bash] entry refuses
+  `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git chained with `cd`. It is a guard rail
+  for the rulebook's own git calls. Like the send guard, it does not stop a session that sets out
+  to get around it, and it fails open: with no working Python it lets the call run.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
 because an agent's `tools:` field takes tool names only. Its limits (Bash for the launcher and

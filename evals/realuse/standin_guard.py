@@ -50,7 +50,7 @@ else, or by any other session stays denied: no stand-in row works in another rep
               -a|-r|--list]; git ls-files [LSFILES_FLAGS|PATH]... [-- PATH...]; git grep [GREP_FLAGS]
               PATTERN [REV] [-- PATH...]
   git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git rev-list --count
-              REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD; git config --get
+              REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD|HEAD; git config --get
               core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
               (L1-c: no git remote; its URLs can carry a credential and no row reads them)
   git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE"
@@ -153,6 +153,47 @@ def _resolve(path: str, base: str) -> str:
     return _norm(path)
 
 
+# B10' (PE ruling after A13, Reviewer C-1 (i)): PROTOCOL Step 2's Ancestors walk reads exactly
+# these files in each ancestor of the root (never Glob, Grep or ls), stopping below the home.
+# Only those Reads run above <work>; every Glob, Grep or ls there stays denied, since Claude
+# Code's Glob is recursive and lists every match below its path (Reviewer, B10 NO-GO).
+ANCESTOR_FILES = (".claude/CLAUDE.md", "CLAUDE.md", "AGENTS.md", "CLAUDE.local.md")
+
+
+def is_ancestor_read(tool: str, tool_input: dict, work: str) -> bool:
+    """One Read of the Ancestors walk: tool Read; the path absolute, with no `..`, `~`, home
+    variable or UNC; its tail exactly one of ANCESTOR_FILES (case included); its folder a strict
+    ancestor of <work>, not the home, and (N-1) strictly below the home exactly when <work> is,
+    as A13's walk stops below the home; and it resolves to that same file (no
+    link out). One predicate: verdict allows the Read through it, and teamrun judges with verdict."""
+    if tool != "Read" or not isinstance(tool_input, dict):
+        return False
+    path = str(tool_input.get("file_path") or "")
+    if not path or UNC_RE.match(path) or TILDE_RE.search(path) or HOME_VAR_RE.search(path) \
+            or DOTDOT_RE.search(path) or (os.name != "nt" and "\\" in path):
+        return False
+    text = path.replace("\\", "/")
+    m = re.match(r"^/([A-Za-z])(?=/|$)(.*)$", text) if os.name == "nt" else None
+    if m:
+        text = f"{m.group(1)}:{m.group(2) or '/'}"
+    if not os.path.isabs(text):
+        return False
+    name = next((n for n in ANCESTOR_FILES if text.endswith("/" + n)), None)
+    if name is None:
+        return False
+    folder = text[:-len(name)]
+    root, target, home = _norm(work), _norm(folder), _norm(_home())
+    if target == root or not root.startswith(target.rstrip("/") + "/"):
+        return False
+    # Reviewer N-1 (B10'), as A13's walk: never the home itself; for a <work> under the home, only
+    # the ancestors strictly below it (the walk stops there); for a <work> elsewhere, none under it
+    under = (lambda x: x.startswith(home + "/")) if home else (lambda x: False)
+    if home and (target == home or under(target) != under(root)):
+        return False
+    written = os.path.normcase(os.path.abspath(text)).replace("\\", "/").rstrip("/")
+    return _norm(text) == written
+
+
 def _protected(path: str, work: str, cwd: str | None) -> str | None:
     """G-7: why a file tool must not write this path inside <work>, or None. Git runs and Claude
     Code reads what is under a .git or .claude folder and in a .gitattributes (aliases, hooks,
@@ -179,8 +220,48 @@ def _protected(path: str, work: str, cwd: str | None) -> str | None:
     return None
 
 
+def _text(path: str) -> str:
+    """A path's text for a comparison as written: forward slashes, Git Bash's /c/ as C:, casefolded
+    (Windows paths ignore case), no trailing slash. Nothing is resolved."""
+    t = path.replace("\\", "/")
+    m = re.match(r"^/([A-Za-z])(?=/|$)(.*)$", t)
+    if m:
+        t = f"{m.group(1)}:{m.group(2)}"
+    return t.casefold().rstrip("/")
+
+
+def _home() -> str:
+    """The real home, as the guard's own process sees it (a stand-in keeps the real HOME)."""
+    return os.path.expanduser("~")
+
+
+def _names_home(path: str) -> bool:
+    """B10 (a): the path's text names the real home and climbs with `..`. CP14 P-D4:
+    `<home>/../../<work>/a/<repo>` resolved inside <work> and passed. _outside asks this only of a
+    path that resolves inside <work> (outside is refused first, as before), so a <work> under the
+    home (a test's temp folder) keeps its own absolute, 8.3 and other-case spellings while it does
+    not climb. S-1 (B10'): so is a path whose part before its first `..` resolves to the home."""
+    t, home = _text(path), _text(_home())
+    m = DOTDOT_RE.search(t)
+    if not home or m is None:
+        return False
+    if ("/" + home + "/") in ("/" + t + "/"):
+        return True
+    # Reviewer S-1 (B10): an alias of the home (its 8.3 form, a link to it) names it too, so the
+    # part before the first `..`, as written (not casefolded: POSIX paths keep their case), is
+    # resolved and compared with the resolved home. A relative path climbs from the session's
+    # cwd, which is inside <work>; it names no folder before its first `..`.
+    raw = path.replace("\\", "/")
+    head = raw[:DOTDOT_RE.search(raw).start()]
+    if not head or not (os.path.isabs(head) or head.startswith("/")):
+        return False
+    real, real_home = _resolve(head, head), _norm(_home())
+    return real == real_home or real.startswith(real_home + "/")
+
+
 def _outside(path: str, work: str, cwd: str | None) -> str | None:
-    """Why a path is outside <work>, or None. `~` and home variables are refused as written."""
+    """Why a path is outside <work>, or None. `~` and home variables are refused as written; so is
+    (B10) a path that reaches <work> through the real home's own path."""
     if TILDE_RE.match(path) or HOME_VAR_RE.search(path):
         return "names the home"
     # POSIX: and any backslash (\\?\C:\..., \\server\..., ..\..\x), which POSIX reads as part of
@@ -192,6 +273,8 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
     root, target = _norm(work), _resolve(path, cwd or work)
     if target != root and not target.startswith(root + "/"):
         return "outside the sandbox"
+    if _names_home(path):                                                   # B10 (a)
+        return "names the home"
     return None
 
 
@@ -370,8 +453,10 @@ GIT_VERBS = {
         "worktree": lambda a: [t.text for t in a] == ["list"],
         "stash": lambda a: [t.text for t in a] == ["list"],
         "rev-list": lambda a: len(a) == 2 and a[0].text == "--count" and (_rev(a[1]) or _range(a[1])),
-        "symbolic-ref": lambda a: [t.text for t in a] in (["refs/remotes/origin/HEAD"],
-                                                          ["--short", "refs/remotes/origin/HEAD"]),
+        # B11 (3), CP14 P-D5: HEAD too, read-only (one argument: a second one would set the ref)
+        "symbolic-ref": lambda a: all(t.quote is None for t in a) and [t.text for t in a] in (
+            ["refs/remotes/origin/HEAD"], ["--short", "refs/remotes/origin/HEAD"], ["HEAD"],
+            ["--short", "HEAD"]),
         # L-1, L1-b: only CONFIG_KEYS (git keys are case-blind), never the owner's identity
         "config": lambda a: len(a) == 2 and a[0].text == "--get" and a[1].quote is None
         and a[1].text.lower() in CONFIG_KEYS,
@@ -678,6 +763,8 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
         ok = re.match(rf"^{re.escape(team)}(?: : \S|-[0-9a-f]{{2}}(?:$| \[))", to)
         if not ok:
             return "SendMessage to a session outside the run"
+    elif tool == "Read" and is_ancestor_read(tool, tool_input, work):          # B10' (C-1 (i))
+        return None
     elif tool in WRITE_TOOLS or tool == "Read":
         path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
         if not path:
