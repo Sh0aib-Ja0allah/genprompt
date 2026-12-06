@@ -1324,11 +1324,12 @@ class SendStaging(unittest.TestCase):
                 self.assertIn("WARN  send     not staged", out)
                 self.rec.unlink(missing_ok=True)
 
-    def test_a_yes_on_the_accept_command_drops_the_record(self):
+    def test_a_named_sent_drops_the_record(self):
         self.hook_record()
         code, out = self.run_archive(sent=self.TO)
         self.assertEqual(code, 0, out)
         self.assertIn("SEND      record dropped", out)
+        self.assertIn("it stays copy until the yes", out)
         self.assertFalse(self.rec.exists())
 
     def test_mark_sent_rewrites_only_the_sent_field(self):

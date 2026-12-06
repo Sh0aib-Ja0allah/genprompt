@@ -334,8 +334,8 @@ class BuildShims(unittest.TestCase):
         self.assertNotIn('confirm with "go"', readme)
         self.assertNotIn("reply `go`", readme.lower())
         library = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
-        self.assertIn("the user sends the lock's accept command", library)   # §10.8: still the yes
-        self.assertIn("after the accept command for a corrected", library)   # Reviewer H7-2
+        # A10 (1.8.2): the accept is no longer the send yes; §10.8 always asks (test_dispatch).
+        self.assertNotIn("the user sends the lock's accept command", library)
         self.assertNotIn("the user replies `go`", library)
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         self.assertNotIn('Wait for "go"', grammar)

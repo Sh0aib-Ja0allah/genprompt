@@ -788,8 +788,8 @@ def read_send(home: Path, sid: str) -> dict | None:
 
 def stage_send(home: Path, p: dict, file: str) -> str:
     """The archive's line for a `send_request` in the parts: the session record with this nonce
-    gets the archived file and the names (sent=copy), or is dropped (a yes on the accept command
-    already set sent=<name>, and the generator sends on that turn itself)."""
+    gets the archived file and the names (sent=copy), or is dropped when the parts already name a
+    session in `sent`: it stays copy until the yes (§10.8 item 5; A10, 1.8.2)."""
     nonce, name = str(p.get("send_request")), str(p.get("send_to") or "")
     for path in sorted(send_dir(home).glob("*.json")):
         try:
@@ -800,7 +800,8 @@ def stage_send(home: Path, p: dict, file: str) -> str:
             continue
         if p.get("sent") != doctor.SENT_COPY:
             path.unlink(missing_ok=True)
-            return f"SEND      record dropped: sent={p.get('sent')} was set on the accept command"
+            return (f"SEND      record dropped: sent={p.get('sent')} is not copy; it stays copy until "
+                    "the yes (§10.8 item 5)")
         if rec.get("file") or not doctor.SENT_NAME_RE.match(name) \
                 or not doctor.SENT_NAME_RE.match(str(p.get("send_from") or "")) \
                 or time.time() - float(rec.get("at", 0)) > SEND_TTL_S:

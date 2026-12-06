@@ -4,6 +4,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · guide/06-library.md (§10.8 items 4, 5), PROTOCOL.md, guide/08-grammar.md,
+  tools/archive.py · A `--send` always ends on the `Send to …? (yes/no)` line, that exact line
+  and never a command to reply with; the accept command, `--go`, auto-go, `lock=auto` and
+  `lock=seen` confirm facts only. `sent` is always `copy` until the hook names the session.
+  CP14 P-D1: after a lock accepted earlier in the chat (`lock=seen`), a `--send` request did not
+  wait and ended on a made-up "Reply `/genprompt:fix --send … --go`" line; the accept that
+  followed was rightly not a yes, so nothing was sent. One yes path now, the hook's (JC-1).
+
 - 2026-12-06 · PROTOCOL.md (Write boundary, read-only block, Steps 1, 2, 4, 6) · Same rules in
   406 B fewer: the git paragraph re-worded, two restatements dropped ("Never edit the genprompt
   root", the card conditions), the landed bullet points to the lock's `Last prompt` line, and

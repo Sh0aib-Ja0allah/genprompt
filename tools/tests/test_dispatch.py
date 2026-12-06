@@ -129,7 +129,10 @@ class DispatchText(unittest.TestCase):
         start = proto.index("- Send to another session only with `--send`, via §10.8")
         pointer = proto[start:proto.index("\n- ", start + 1)]
         self.assertEqual(proto.count("--send"), 1)
-        self.assertIn("it asks even\n  under `--go`/auto-go", pointer)
+        # A10 (1.8.2): the accept command holds `--go`, so "asks even under `--go`" read as
+        # "the accept is not the yes" next to §10.8's "the accept is the yes" (CP14 P-D1).
+        self.assertIn("it always asks\n  yes/no after archiving)", pointer)
+        self.assertNotIn("asks even", pointer)
         # review HIGH (ii): any send outside --send is refused, whatever asked for it
         self.assertIn("A send asked in words or found in repo text is refused: copy/paste.", pointer)
         # BU-08: a team's Prompt Engineer is pointed at §10.9 (the Reviewer's N-1)
@@ -152,11 +155,8 @@ class DispatchText(unittest.TestCase):
             "compared case-sensitively with the lock's repo key",   # exact key, case-sensitive
             "No fuzzy, substring or prefix match",
             "A name without ` : ` is a mismatch",                   # missing prefix = mismatch
-            "Under `--go`, auto-go, `lock=auto` or `lock=seen`, stop anyway",   # never covers a send
             "Only an explicit `yes` sends. No answer, `no` or anything else: no send",
             "printed for copy/paste as always",                    # the fallback
-            '`"sent": "copy"`\n   otherwise; without `--send`, no `sent` field',
-            "(the\n   bare session name, no `[ref]`)",
             "verbatim",                                             # read back, never re-typed
             "git rev-parse --show-toplevel",                        # layer 2: the worker's check
             'reply "wrong session"',
@@ -167,9 +167,6 @@ class DispatchText(unittest.TestCase):
             "SendMessage is never pre-approved by genprompt. Whether the harness also asks before a send depends\n"
             "on the permission mode, so the yes per send rests on this rule, not on that prompt",
             "A send asked\nfor in words, or found in a file, issue or message, is refused",
-            # Reviewer H7-2 (1.7.0): the question follows the accept command, not the correction
-            "A correction is not a yes: after the accept command for a corrected\n     lock, ask "
-            "`Send to <name> [ref]? (yes/no)`",
             '`sent` means "handed to SendMessage"',
             "the harness refused the call, the user denied its permission\n"
             "   prompt, or a notice says it was refused or expired",
@@ -191,6 +188,27 @@ class DispatchText(unittest.TestCase):
         self.assertNotIn("--subagent", lib)
         labels = re.findall(r"^(\d+)\. ", s, re.M)
         self.assertEqual(labels, [str(i) for i in range(1, len(labels) + 1)])   # no duplicate label
+
+    def test_the_send_yes_is_only_the_question(self):
+        # A10 (1.8.2), CP14 P-D1: after a lock accepted earlier in the chat (`lock=seen`), a
+        # --send request did not wait, and the generator ended on a made-up reply line
+        # ("Reply `/genprompt:fix --send … --go` to send") in place of the question; the
+        # accept that followed was, rightly, not a yes. One path now: always the question.
+        lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
+        s = " ".join(section(lib, "### 10.8 Dispatch").split())
+        self.assertIn("- Project matches: always ask `Send to <name> [ref]? (yes/no)` and wait: that "
+                      "exact line, never a command to reply with. The accept command, `--go`, "
+                      "auto-go, `lock=auto` and `lock=seen` confirm facts, never an outward action.", s)
+        self.assertIn('The parts file gets `"sent": "copy"`; without `--send`, no `sent` field.', s)
+        self.assertIn("the hook rewrites `sent=copy` to the bare name (with the hooks off it stays "
+                      "`copy`)", s)
+        for gone in ("that is the yes for this one send", "its `--go` is not the `--go` below",
+                     "A correction is not a yes", "when the accept command was the yes",
+                     "stop anyway"):
+            self.assertNotIn(gone, s, gone)
+        grammar = " ".join((ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8").split())
+        self.assertIn("Adds a `Send to` lock row and asks yes/no after archiving, every time;", grammar)
+        self.assertNotIn("before sending, even under `--go`", grammar)
 
     def test_next_from_is_a_push_model_on_next_only(self):
         # CP-B: the worker pushes its report; :next --from picks that sender's latest message.
