@@ -829,10 +829,15 @@ class BuildShims(unittest.TestCase):
         # ADD-2: E1's d-5 chained with `;`, so no chain of any kind.
         self.assertIn("one verb per call, as plain `git <verb>` in the repo: if the cwd is not it, "
                       "first a lone `cd \"<repo>\"` call, then `git rev-parse --show-toplevel`, which "
-                      "must print the repo. A refused cd or another top: stop and say the repo must be "
-                      "the session folder or added with `--add-dir`. Never chain `cd` with anything "
-                      "(`&&`, `;`, `||`, a pipe); never `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` "
-                      "or `cat`; never read `.git/`.", ro)
+                      "must print the repo's folder (slashes, case and short names aside). A refused cd "
+                      "or another folder: stop and say the repo must be the session folder or added "
+                      "with `--add-dir`. Never chain `cd` with anything (`&&`, `;`, `||`, a pipe); "
+                      "never `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`; never Read, Grep or "
+                      "Glob inside `.git/`. Never `cat` a file: Read it, or `git show <sha>:<path>` for "
+                      "a commit (`git grep <pattern> <sha>` searches one).", ro)
+        # Reviewer N-2: rev-parse prints a forward-slash absolute path, so a literal compare
+        # with a name, a backslash path, another case or an 8.3 form would stop falsely.
+        self.assertNotIn("which must print the repo.", ro)
         self.assertNotIn('cd "<repo>" && git', proto)
         readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
         self.assertIn("genprompt then makes one `cd \"<repo>\"` call and runs plain git.", readme)
@@ -1002,7 +1007,8 @@ class TeamKind(unittest.TestCase):
         self.assertNotIn("plugin health: `tools/doctor.py --suite`", spec)
         # Reviewer N-1 on A3: the only archive grant is the launcher; E1 d-5's P ran `python
         # .../tools/archive.py --card --dry-run` twice and both were refused. The card names it.
-        self.assertIn('write it with `sh "<genprompt root>/tools/genprompt-archive" --card`', spec)
+        self.assertIn('write it with `sh "<genprompt root>/tools/genprompt-archive" --card`, with '
+                      "`--dry-run` on a dry run", spec)                 # Reviewer N-3, as R-1
         self.assertNotIn("`tools/archive.py --card`", spec)
 
     def test_team_shim_has_where_step0(self):

@@ -39,10 +39,11 @@ Step 0) add to this suite and win where they conflict; the TARGET LOCK says so.
 - Allowed: Read, Glob, Grep and read-only git.
 - Git runs in Bash (never PowerShell), one verb per call, as plain `git <verb>` in the repo: if
   the cwd is not it, first a lone `cd "<repo>"` call, then `git rev-parse --show-toplevel`, which
-  must print the repo. A refused cd or another top: stop and say the repo must be the session
-  folder or added with `--add-dir`. Never chain `cd` with anything (`&&`, `;`, `||`, a pipe);
-  never `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` or `cat`; never read `.git/`. A commit:
-  `git show <sha>:<path>`, `git grep <pattern> <sha>`.
+  must print the repo's folder (slashes, case and short names aside). A refused cd or another
+  folder: stop and say the repo must be the session folder or added with `--add-dir`. Never chain
+  `cd` with anything (`&&`, `;`, `||`, a pipe); never `git -C`, `--git-dir`, `--work-tree` or
+  `GIT_DIR`; never Read, Grep or Glob inside `.git/`. Never `cat` a file: Read it, or
+  `git show <sha>:<path>` for a commit (`git grep <pattern> <sha>` searches one).
 - **Never run a mutating git command, build, test, install or migration** anywhere. If a task
   seems to need one, say so and stop.
 
