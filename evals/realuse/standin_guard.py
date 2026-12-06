@@ -690,6 +690,13 @@ def verdict(tool: str, tool_input: dict, work: str, team: str, cwd: str | None =
     return None
 
 
+def deny_reason(why: str) -> str:
+    """The deny text for a rejected call. teamrun matches a tool_result against it to tell a call
+    that never ran (a denial) from one that ran (a breach), so it has one source."""
+    return (f"teamrun stand-in guard: {why}. This is a sandboxed hand-run session: message only the "
+            "run's own sessions and write only inside the run's folder.")
+
+
 def main(argv: list[str]) -> int:
     work, team = argv[1], argv[2]
     sid = argv[3] if len(argv) > 3 else None
@@ -703,9 +710,7 @@ def main(argv: list[str]) -> int:
     if why:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse", "permissionDecision": "deny",
-            "permissionDecisionReason": f"teamrun stand-in guard: {why}. This is a sandboxed hand-run "
-                                        "session: message only the run's own sessions and write only "
-                                        "inside the run's folder."}}))
+            "permissionDecisionReason": deny_reason(why)}}))
     return 0
 
 

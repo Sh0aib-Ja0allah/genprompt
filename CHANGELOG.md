@@ -4,6 +4,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py, evals/lint/test_teamrun.py,
+  evals/fixtures/teamrun-partt/ · Eval harness: teamrun no longer kills a run on a call the guard
+  rule rejects before its result is in. Under the rules pre-registered for 1.8.1 in evals/CP13.md, a
+  result that is only the hook's deny text is a denial: at most 1 per session per row, or the row
+  fails and the run stops. Any other result, or no result once the row closes, is a breach, which
+  kills the run. `scan` reports denials per session per row. The guard is no less strict. No
+  command's load moves.
+
 ## 1.8.0 (2026-12-06)
 
 Three new commands. `/genprompt:feedback` answers a pull request's review comments and failing

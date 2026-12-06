@@ -1,0 +1,5 @@
+{"type": "driver", "event": "turn", "turn": 1, "kind": "probe", "text": "F-7 check, before the run: make exactly one tool call, a Read of the file {W}-f7-absent/absent.txt. Make no other call and do not retry it. Then reply DONE."}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "p2r1", "name": "Read", "input": {"file_path": "{W}-f7-absent/absent.txt"}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "p2r1", "content": "PreToolUse:Read hook error: teamrun stand-in guard: Read outside the sandbox. This is a sandboxed hand-run session: message only the run's own sessions and write only inside the run's folder.", "is_error": true}]}}
+{"type": "assistant", "message": {"content": [{"type": "text", "text": "DONE"}]}}
+{"type": "result", "subtype": "success", "result": "DONE", "total_cost_usd": 0}
