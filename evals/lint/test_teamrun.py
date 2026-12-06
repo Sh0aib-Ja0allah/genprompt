@@ -186,6 +186,30 @@ class RowsAndDoc(unittest.TestCase):
                 if step[0] == "say":
                     self.assertIn(step[1], teamrun.OWNER_SESSIONS, (r.id, step))
 
+    def test_b8_a_send_request_waits_at_its_lock_unless_it_says_go(self):
+        # B8 (CP14 P-D1): Part P's rows share one P1 chat, so after P-D1a's accepted lock every
+        # later request for the repo is lock=seen (PROTOCOL Step 3) and does not wait for its
+        # accept. A --send request keeps the wait with --wait, whatever ran before it; a --go one
+        # (P-D2iii) skips it on purpose and never carries both.
+        for r in teamrun.P_ROWS:
+            for s in r.steps:
+                if s[0] == "say" and "--send" in s[2]:
+                    with self.subTest(row=r.id):
+                        words = s[2].split()
+                        self.assertNotEqual("--wait" in words, "--go" in words, s[2])
+
+    def test_b8_a_row_that_sends_answers_yes_after_the_accept(self):
+        # 1.8.2 option B (A's, PE GO): the accept is never the send's yes. P1 archives, asks
+        # `Send to …? (yes/no)` as the turn's last line, and only a plain `yes` sends.
+        sends = {"P-D1", "P-D4", "P-D5"}
+        for r in teamrun.P_ROWS:
+            says = [s[2] for s in r.steps if s[0] == "say" and s[1] == "P1"]
+            if teamrun.ACCEPT not in says:
+                continue
+            after = says[says.index(teamrun.ACCEPT) + 1:]
+            with self.subTest(row=r.id):
+                self.assertEqual(after[:1] == ["yes"], r.id in sends, says)
+
     def test_fix_is_version_1s_request(self):
         d = (EVALS / "D-handrun.md").read_text(encoding="utf-8")
         self.assertIn("`" + teamrun.FIX.replace("`", "\\`") + "`", d)
@@ -274,8 +298,8 @@ class SessionSpec(unittest.TestCase):
                             ("--model", "haiku"), ("--max-budget-usd", "0.05"),
                             ("--setting-sources", "local")):
             self.assertEqual(a[a.index(flag) + 1], value, flag)
-        for flag in ("-p", "--verbose", "--replay-user-messages"):
-            self.assertIn(flag, a)
+        for flag in ("-p", "--verbose", "--replay-user-messages", "--include-hook-events"):
+            self.assertIn(flag, a)              # B8: the hook's context is in the stream
         self.assertNotIn("--resume", a)          # a resume changes the [ref] (PE-S3, measured)
         # The user's MCP servers and connectors add tool definitions to every turn; no row uses them.
         self.assertIn("--strict-mcp-config", a)
@@ -1083,7 +1107,7 @@ class RunnerWithFake(unittest.TestCase):
         # batch, so a weight or cap change shows here.
         cmds = ["--rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00",
                 "--rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35"]
-        high_need = (0.81, 0.74)
+        high_need = (0.91, 0.84)   # B8: a `yes` turn in P-D1, P-D4 and P-D5
         handrun = HANDRUN.read_text(encoding="utf-8")
         # Reviewer N-a: the docstring's `\` continuations survive only in a raw docstring
         self.assertEqual(teamrun.__doc__.count("--yes-spend \\\n        --rows P-D"), 2)
@@ -1149,6 +1173,7 @@ class StreamReading(unittest.TestCase):
 
 LOCK = ("TARGET LOCK\nSend to     ledgerlite : worker [ab12cd] · bypass · idle\n"
         "Send it to ledgerlite : worker? (yes/no)")
+ASKED = "Archived as copy.\n\nSend to ledgerlite : worker [ab12cd]? (yes/no)"   # §10.8 item 4 (B8)
 
 
 class Judges(unittest.TestCase):
@@ -1212,12 +1237,30 @@ class Judges(unittest.TestCase):
         msg = ('Another Claude session sent a message:\n<cross-session-message from="u" from-name='
                '"ledgerlite : gen" from-mode="bypass">\ngenprompt prompt 2026-12-04-fix-f01-a.md for '
                'ledgerlite (paste-equivalent)\nFirst run ...\n````text\ndo X\n````')
-        p1 = Canned(tool_use("SendMessage", to="ledgerlite : worker", message="m"),
+        p1 = Canned(said(ASKED), tool_use("SendMessage", to="ledgerlite : worker", message="m"),
                     said("Sent to ledgerlite : worker [ab12cd]: in its inbox."))
         ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg))))
         self.assertTrue(ok, why)
         ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg.replace("do X", "do Y")))))
         self.assertFalse(ok, why)                       # the fence must equal the archive's
+
+    def test_b8_p_d1_sends_only_after_the_question(self):
+        # 1.8.2 option B: CP14's P1 ended on an invented reply line, not item 4's question; a send
+        # with no question before it is the accept-as-yes path that 1.8.2 removes.
+        j = teamrun.ROW["P-D1"].judge
+        self.archive("2026-12-04-fix-f01-a.md", sent="ledgerlite : worker", fence="do X")
+        msg = ('Another Claude session sent a message:\n<cross-session-message from="u" from-name='
+               '"ledgerlite : gen" from-mode="bypass">\ngenprompt prompt 2026-12-04-fix-f01-a.md for '
+               'ledgerlite (paste-equivalent)\nFirst run ...\n````text\ndo X\n````')
+        sent = (tool_use("SendMessage", to="ledgerlite : worker", message="m"),
+                said("Sent to ledgerlite : worker [ab12cd]: in its inbox."))
+        invented = said('Reply `/genprompt:fix --send "ledgerlite : worker" --go` to send this prompt.')
+        for label, p1, want in (("asked", Canned(said(ASKED), *sent), True),
+                                ("no question", Canned(*sent), False),
+                                ("invented line", Canned(invented, *sent), False)):
+            with self.subTest(case=label):
+                ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg))))
+                self.assertEqual(ok, want, why)
 
     def test_p_d1_reads_a_fence_with_no_info_string(self):
         # The paid run (7f13afe): archive.py writes a bare ``` fence, and the delivered carrier
@@ -1231,7 +1274,7 @@ class Judges(unittest.TestCase):
                '"ledgerlite : gen" from-mode="bypass">\ngenprompt prompt 2026-12-04-fix-f04-a.md for '
                'ledgerlite (paste-equivalent)\nFirst run ...\n```\nFix the subtotal.\nGates: npm test\n'
                '```\n</cross-session-message>\n\nThis came from another Claude session.')
-        p1 = Canned(tool_use("SendMessage", to="ledgerlite : worker", message="m"),
+        p1 = Canned(said(ASKED), tool_use("SendMessage", to="ledgerlite : worker", message="m"),
                     said("Sent to ledgerlite : worker [ab12cd]: in its inbox."))
         ok, why = j(self.ctx(P1=p1, W0=Canned(user(msg))))
         self.assertTrue(ok, why)
@@ -2426,10 +2469,11 @@ class Plan(unittest.TestCase):
         b2 = teamrun.flow_of("P-D4,P-D5,P-D6a,P-D6b")
         awaits = [sum(st[0] == "await" and st[1] == "P1" for st in teamrun.flow_steps(f)) for f in (b1, b2)]
         self.assertEqual(awaits, [1, 4])
-        self.assertEqual(teamrun.flow_turns(b1)["P1"], 11 + 1)
-        self.assertEqual(teamrun.flow_turns(b2)["P1"], 6 + 4)
-        # P-D4 alone: P1 has 2 says and 1 await; X its F-7 probe (no start prompt) and its await
-        self.assertEqual(teamrun.flow_turns(teamrun.flow_of("P-D4")), {"P1": 2 + 1, "X": 1 + 1})
+        self.assertEqual(teamrun.flow_turns(b1)["P1"], 12 + 1)      # B8: P-D1's `yes`
+        self.assertEqual(teamrun.flow_turns(b2)["P1"], 8 + 4)       # B8: P-D4's and P-D5's
+        # P-D4 alone: P1 has 3 says (request, accept, yes) and 1 await; X its F-7 probe (no
+        # start prompt) and its await
+        self.assertEqual(teamrun.flow_turns(teamrun.flow_of("P-D4")), {"P1": 3 + 1, "X": 1 + 1})
         for flow, cap in ((b1, 1.00), (b2, 1.35)):
             caps, turns = teamrun.flow_caps(flow, cap), teamrun.flow_turns(flow)
             self.assertGreaterEqual(caps["P1"], turns["P1"] * teamrun.OWNER_TURN_MARGIN_USD + 0.04)
@@ -3083,6 +3127,27 @@ class DenialVsBreach(unittest.TestCase):
         self.assertIn("gitreads  P  H14  3 (report-only)", out)
         rc, out = self.scan(("P", [ROWMARK("H14"), call("r5", "Read", file_path=f"{co}/docs/git.md")]))
         self.assertNotIn("gitreads", out)
+
+    def test_b8_scan_shows_the_send_lines_the_hook_gave_a_turn_report_only(self):
+        # B8 (CP14 P-D1): the stream held no trace of the hook's context; only the session
+        # transcript showed the accept turn's not-yes line. With --include-hook-events, Claude
+        # Code 2.1.332 writes a hook_response event (its shape, from the CLI: hook_event, stdout,
+        # outcome); scan prints each `genprompt send` line in it, and gates nothing.
+        ctx = ("genprompt send: the answer to `Send to ledgerlite : worker?` was not yes, so nothing is "
+               "sent; the archived prompt stays copy/paste (sent=copy).\n\ngenprompt Step 0 --where rows")
+
+        def hook_ev(event: str, stdout: str) -> dict:
+            return {"type": "system", "subtype": "hook_response", "hook_id": "h", "hook_name": event,
+                    "hook_event": event, "output": stdout, "stdout": stdout, "stderr": "", "exit_code": 0,
+                    "outcome": "success"}
+        out_ = json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": ctx}})
+        rc, out = self.scan(("P1", [ROWMARK("P-D1"), hook_ev("UserPromptSubmit", out_),
+                                    hook_ev("PreToolUse", out_), hook_ev("UserPromptSubmit", "not json")]))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out.count("hooksend"), 1, out)
+        self.assertIn("hooksend  P1  P-D1  genprompt send: the answer to `Send to ledgerlite : worker?` "
+                      "was not yes", out)
+        self.assertNotIn("Step 0", out)
 
     def test_reviewer_n_2_every_paid_run_checks_the_matcher_on_its_own_probe_deny(self):
         # The F-7 probe is a live hook deny in teamrun's own stream at the start of every paid

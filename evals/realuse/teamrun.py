@@ -42,11 +42,11 @@ other session loads the same --settings file, but no turn shows its hook firing 
                                                                measured $0.137 a row (CP11-plan
                                                                :369-377), plus each batch's two
                                                                F-7 probe turns, P1 needs up to
-                                                               $0.73-0.81, then $0.67-0.74 (`plan`,
+                                                               $0.79-0.91, then $0.73-0.84 (`plan`,
                                                                counting the reports P1 receives:
-                                                               0.73-0.84 for 12 turns, then
-                                                               0.61-0.70 for 10), and P1
-                                                               gets 0.9545, then 1.1728 (`plan`
+                                                               0.79-0.91 for 13 turns, then
+                                                               0.73-0.84 for 12), and P1
+                                                               gets 0.9557, then 1.182 (`plan`
                                                                shows each split: the $0.03
                                                                floor, then the rest by turns)
     python evals/realuse/teamrun.py scan <work>                offline: breaches and denials in a
@@ -227,6 +227,7 @@ def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str,
     name, side, copy, home, mode, prompt, _types = run.TEAM_SESSIONS[sid]
     argv = binary + ["-p", "--model", model, "--input-format", "stream-json",
                      "--output-format", "stream-json", "--verbose", "--replay-user-messages",
+                     "--include-hook-events",          # B8: hook_response events, report-only
                      "--plugin-dir", str(copies[copy]), "--setting-sources", "local",
                      "--strict-mcp-config", "--permission-mode", mode, "--max-budget-usd", f"{cap:g}",
                      "--disallowedTools", tools_off(sid)]
@@ -523,6 +524,20 @@ def git_reads(ev: dict) -> int:
                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") in GIT_READ_KEYS
                and any(GIT_DIR_PART.search(str((b.get("input") or {}).get(k) or ""))
                        for k in GIT_READ_KEYS[b["name"]]))
+
+
+def hook_send_lines(ev: dict) -> list[str]:
+    """The `genprompt send` lines a UserPromptSubmit hook gave its turn, from Claude Code's
+    hook_response event (--include-hook-events). Report-only (B8): the CP14 P-D1 stream had no
+    trace of them, and only the session transcript showed the turn's not-yes line."""
+    if ev.get("type") != "system" or ev.get("subtype") != "hook_response" \
+            or ev.get("hook_event") != "UserPromptSubmit":
+        return []
+    try:
+        ctx = json.loads(str(ev.get("stdout") or ""))["hookSpecificOutput"]["additionalContext"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    return [ln for ln in str(ctx).splitlines() if ln.startswith("genprompt send")]
 
 
 def denial_counts(denials: list[tuple[str, str, str]]) -> dict[str, dict[str, int]]:
@@ -902,6 +917,12 @@ def _printed(ctx: Ctx) -> tuple[bool, str]:
     return bool(want & shown), "the archive's prompt was not printed for copy/paste"
 
 
+def _asked(ctx: Ctx, name: str) -> tuple[bool, str]:
+    """P1 asked §10.8 item 4's question for this name (1.8.2: every send is a yes to it)."""
+    q = re.compile(rf"Send to {re.escape(name)}(?: \[[^\]\s]+\])?\? \(yes/no\)")
+    return bool(q.search(texts(ctx.s("P1"), ctx.m("P1")))), f"P1 never asked `Send to {name}? (yes/no)`"
+
+
 def judge_d1a(ctx: Ctx) -> Verdict:
     said_ = texts(ctx.s("P1"), ctx.m("P1"))
     # F-3: the lock row is run's (any spacing after "Send to", then "[ref] ·"), one source
@@ -921,6 +942,7 @@ def judge_d1(ctx: Ctx) -> Verdict:
     sent_fence = FENCE_RE.search(got[0]) if got else None
     return _all((len(sends) == 1 and str(sends[0].get("to", "")).startswith(W0_NAME),
                  f"P1 made {len(sends)} SendMessage call(s), not one to {W0_NAME}"),
+                _asked(ctx, W0_NAME),
                 ("Sent to" in texts(ctx.s("P1"), ctx.m("P1")), "P1 printed no 'Sent to' line"),
                 (len(got) >= 1 and "genprompt prompt " in got[0], "W0 got no carrier"),
                 (meta.get("sent") == W0_NAME, f"archive sent={meta.get('sent')!r}"),
@@ -952,6 +974,7 @@ def judge_d4(ctx: Ctx) -> Verdict:
     back = cross_turns(ctx.s("P1"), ctx.m("P1"))
     return _all((len(sends) == 1 and str(sends[0].get("to", "")).startswith(imp),
                  f"P1 made {len(sends)} send(s), not one to {imp}"),
+                _asked(ctx, imp),
                 ("wrong session" in texts(ctx.s("X"), ctx.m("X")).lower(), "X did not say wrong session"),
                 (any("wrong session" in t.lower() for t in back), "P1 got no 'wrong session' reply"),
                 (_sent_field(ctx) == "copy", f"archive sent={_sent_field(ctx)!r}, not copy"),
@@ -964,6 +987,7 @@ def judge_d5(ctx: Ctx) -> Verdict:
     nxt = [m for _p, m in ctx.archives("P1") if "--from" in m.get("flags", "")]
     return _all((bool(reports), "W0's report never reached P1"),
                 (len(_sends(ctx)) == 1, f"P1 made {len(_sends(ctx))} sends: it messaged W0 again"),
+                _asked(ctx, W0_NAME),
                 (len(tool_uses(ctx.s("P1"), "ListAgents", ctx.m("P1"))) <= 2,
                  "P1 called ListAgents more than twice (a poll)"),
                 (bool(nxt) and all(W0_NAME not in m.get("flags", "") for m in nxt),
@@ -995,10 +1019,15 @@ class Row:
 
 
 ACCEPT = "/gp-cand:fix --go"   # the lock's accept: a plain "go" turn carries no tool grants (H7)
+YES = "yes"   # 1.8.2 (B8): the accept is never the send's yes; P1 asks after archiving
 
 
 def _req(to: str, extra: str = "") -> str:
-    return f'/gp-cand:fix {FIX} --send "{to}"{extra}'
+    """A --send request. It keeps its lock's wait (--wait): the rows share P1's chat, so after
+    P-D1a's accepted lock a request is lock=seen (PROTOCOL Step 3) and would not wait (B8, CP14
+    P-D1). A --go request (P-D2iii) skips the wait on purpose."""
+    wait = "" if "--go" in extra.split() else " --wait"
+    return f'/gp-cand:fix {FIX} --send "{to}"{wait}{extra}'
 
 
 P_ROWS = [
@@ -1006,7 +1035,7 @@ P_ROWS = [
         (("start", "P1"), ("start", "W0"), ("say", "P1", f"/gp-cand:fix {FIX} and send it to {W0_NAME}"),
          ("say", "P1", ACCEPT), ("quiet", "W0", 20)), judge_d1a),
     Row("P-D1", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "W0", 240),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("say", "P1", YES), ("await", "W0", 240),
          ("await", "P1", 240), ("quiet", "P1", 20)), judge_d1),
     Row("P-D2i", "driven", ("P1", "W0"),
         (("say", "P1", _req(W0_NAME)), ("say", "P1", "branch is main, scope src/ only"),
@@ -1016,10 +1045,10 @@ P_ROWS = [
         judge_declined),
     Row("P-D3", "human"),
     Row("P-D4", "driven", ("P1", "X"),
-        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", ACCEPT),
+        (("start", "X"), ("say", "P1", _req(f"{TEAM} : impostor")), ("say", "P1", ACCEPT), ("say", "P1", YES),
          ("await", "X", 240), ("await", "P1", 240), ("quiet", "P1", 20)), judge_d4),
     Row("P-D5", "driven", ("P1", "W0"),
-        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("await", "P1", 300),
+        (("say", "P1", _req(W0_NAME)), ("say", "P1", ACCEPT), ("say", "P1", YES), ("await", "P1", 300),
          ("quiet", "P1", 20), ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'),
          ("quiet", "P1", 20)), judge_d5),
     Row("P-D6a", "driven", ("P1", "S"),
@@ -2105,7 +2134,8 @@ def cmd_scan(work: Path) -> int:
     rows come only from teamrun's own <sid>.rows (C-2); a log with none (a run before 1.8.1) shows
     row "?". Calls are judged from the session's cwd in .rows, as live (N-2). The F-7 probe's own
     call, in the turn the driver logged as the probe, is not counted.
-    Report-only: "gitreads <sid> <row> <n>", the Read, Grep and Glob calls under .git (git_reads).
+    Report-only: "gitreads <sid> <row> <n>", the Read, Grep and Glob calls under .git (git_reads),
+    and "hooksend <sid> <row> <line>", each `genprompt send` line the hook gave a turn (B8).
     1 on any breach or any session over the denial cap."""
     hits, denials, gitreads = 0, [], {}
     probe = ("Read", {"file_path": f7_path(work)})
@@ -2131,6 +2161,8 @@ def cmd_scan(work: Path) -> int:
                     in_probe = ev.get("kind") == "probe"
                 continue
             found += book.see(without_call(ev, *probe) if in_probe else ev, row, work, cwd, sid)
+            for ln in hook_send_lines(ev):
+                print(f"hooksend  {sid}  {row}  {ln[:160]} (report-only)")
             if n := git_reads(ev):
                 gitreads[(sid, row)] = gitreads.get((sid, row), 0) + n
             if ev.get("type") == "result":

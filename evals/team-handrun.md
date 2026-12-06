@@ -236,16 +236,16 @@ Rows whose **Run as** line says "driven by teamrun.py" run headless, with no own
 the same sandbox `team-setup` prints (paid: haiku, each session under a hard `--max-budget-usd`):
 `python evals/realuse/teamrun.py run --cand <sha> --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00 --yes-spend`,
 then `python evals/realuse/teamrun.py run --cand <sha> --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35 --yes-spend`.
-Each batch's P1 need includes its two F-7 probe turns: at the measured rate, up to $0.73–0.81 in
-batch 1 and $0.67–0.74 in batch 2. `flow_caps` gives each of a batch's own sessions the $0.03
-floor, then splits the rest by its turns (a stand-in's at 0.1), so P1 gets 0.9545, then 1.1728;
+Each batch's P1 need includes its two F-7 probe turns: at the measured rate, up to $0.79–0.91 in
+batch 1 and $0.73–0.84 in batch 2. `flow_caps` gives each of a batch's own sessions the $0.03
+floor, then splits the rest by its turns (a stand-in's at 0.1), so P1 gets 0.9557, then 1.182;
 `plan` prints, for each batch:
 
 ```text
-rows P-D1a, P-D1, P-D2i, P-D2iii · --max-budget-usd P1 0.9545, W0 0.0454 · 1 total
-P1: cap 0.9545, needs 0.73–0.84 for 12 turns
-rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.0414, P1 1.1728, S 0.0414, W0 0.0414, X 0.0528 · 1.35 total
-P1: cap 1.1728, needs 0.61–0.70 for 10 turns
+rows P-D1a, P-D1, P-D2i, P-D2iii · --max-budget-usd P1 0.9557, W0 0.0442 · 1 total
+P1: cap 0.9557, needs 0.79–0.91 for 13 turns
+rows P-D4, P-D5, P-D6a, P-D6b · --max-budget-usd D0 0.0396, P1 1.182, S 0.0396, W0 0.0396, X 0.0492 · 1.35 total
+P1: cap 1.182, needs 0.73–0.84 for 12 turns
 ```
 
 `plan`'s needs line counts P1's typed turns and the reports it receives: each P row's wait for a
