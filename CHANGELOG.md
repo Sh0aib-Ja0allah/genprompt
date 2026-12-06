@@ -15,18 +15,19 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - 2026-12-06 · guide/01-target-profile.md §2.0 step 2 and §2.1 (and so guide/blocks/derive.md) ·
   The ancestor scan Reads `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`
   by exact path in each directory up to the drive root, stopping below the home for a root
-  under it; never a Glob, Grep or `ls` from an ancestor. Claude Code's Glob is
-  recursive: CP14's P1 ran the scan as a Glob at each ancestor, and at the drive root that
-  listed every CLAUDE.md on the drive into the session. profile loads guide/01: +217 B (53,651
-  of 55,500); auto and help unchanged.
+  under it; never a Glob, Grep or `ls` from an ancestor. Claude Code's Glob is recursive: CP14's
+  P1 ran the scan as a Glob at each ancestor, and at the drive root that listed every CLAUDE.md
+  on the drive into the session. The home-path parenthesis reads "(it names the home)"
+  (derive.md's 6,000 B cap). profile loads guide/01: +217 B (53,651 of 55,500); auto and help
+  unchanged.
 
-- 2026-12-06 · archetypes/Y-feedback.md · A pasted run, log or error (the reviewer's, a CI log)
-  gives its failing test's name and log line word for word (a secret named, never quoted),
-  labelled `reported, not confirmed`; a repo claim still needs its `file:line`. CP14 feedback
-  lost rubric-threads clause 3: the generator dropped the reviewer's "invoiceTotal with two
-  lines" and "expected 3500, got 1000" as "on their branch, not in this repo". Only feedback
-  loads Y (+323 B there); PROTOCOL's grounding rule is unchanged, so approve and investigate
-  read nothing new.
+- 2026-12-06 · archetypes/Y-feedback.md · The generator quotes a pasted run's, log's or error's
+  failing test name and log line word for word (a secret named, never quoted; §4.15's failing
+  test can reuse them), labelled `reported, not confirmed`; a repo claim still needs its
+  `file:line`. CP14 feedback lost rubric-threads clause 3: the generator dropped the reviewer's
+  "invoiceTotal with two lines" and "expected 3500, got 1000" as "on their branch, not in this
+  repo". Only feedback loads Y (+323 B there); PROTOCOL's grounding rule is unchanged, so
+  approve and investigate read nothing new.
 
 - 2026-12-06 · guide/06-library.md (§10.8 items 6, 8), tools/archive.py, evals/D-handrun.md · The
   Reviewer's follow-ups on A10 and A11: item 6's hooks-off send says "On a plain `yes` with no
@@ -45,9 +46,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   tools/archive.py · A `--send` always ends on the `Send to …? (yes/no)` line, that exact line
   and never a command to reply with; the accept command, `--go`, auto-go, `lock=auto` and
   `lock=seen` confirm facts only. `sent` is always `copy` until the hook names the session.
-  CP14 P-D1: after a lock accepted earlier in the chat (`lock=seen`), a `--send` request did not
-  wait and ended on a made-up "Reply `/genprompt:fix --send … --go`" line; the accept that
-  followed was rightly not a yes, so nothing was sent. One yes path now, the hook's (JC-1).
+  auto +4 B, help -6 B. CP14 P-D1: after a lock accepted earlier in the chat (`lock=seen`), a
+  `--send` request did not wait and ended on a made-up "Reply `/genprompt:fix --send … --go`"
+  line; the accept that followed was rightly not a yes, so nothing was sent. One question now,
+  answered by a plain `yes`: the hook attaches the text, or with the hooks off item 6 sends the
+  archived file (JC-1).
 
 - 2026-12-06 · PROTOCOL.md (Write boundary, read-only block, Steps 1, 2, 4, 6) · Same rules in
   406 B fewer: the git paragraph re-worded, two restatements dropped ("Never edit the genprompt
