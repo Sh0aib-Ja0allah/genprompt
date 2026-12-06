@@ -979,6 +979,20 @@ class BuildShims(unittest.TestCase):
         for p in sorted((ROOT / "guide" / "blocks").glob("*.md")):
             self.assertNotIn("### 4.31", p.read_text(encoding="utf-8"), p.name)
 
+    def test_series_test_counts_the_root_and_the_next_unit(self):
+        # A6 (1.8.1): point 1 asked for "a chain whose last two or more units carry the same
+        # letter", so a root fix prompt with D1 landed and D2 next failed it, and the generator
+        # wrote a full L prompt (CP13 next-series: rubric-series FAIL 3/3, archetype-label FAIL,
+        # the case expects `J+L` series form after one landed unit of the root).
+        blocks = " ".join((ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8").split())
+        # The Reviewer's S-1: "then any series units" admitted zero, so one finished root passed.
+        self.assertIn("walks (by `follows`) to the root: a full prompt of one dominant letter (`X`, or "
+                      "`J+X`), then one or more series units under it, or none yet when the root "
+                      "names its units one at a time (D1, D2 …) and has landed one; and the next "
+                      "unit has that letter too.", blocks)
+        self.assertNotIn("last two or more units", blocks)
+        self.assertNotIn("then any series units", blocks)
+
     def test_no_when_stuck_text_holds_genprompt_report(self):
         # IMP-14 T1: check_report_line reads the first block line holding the string, so a WHEN
         # STUCK text that held it would hide the real report line (design-IMP-13-14 §3).

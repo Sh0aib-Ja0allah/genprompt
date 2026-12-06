@@ -39,6 +39,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   the archive dry run's output line for row 8 (was "Cite its line"). CP13's approve first run
   cited `archive.py:558` as grounding and failed rubric-grounding; investigate cited `archive.py`
   the same way.
+- 2026-12-06 · guide/03-blocks.md (§4.31) · The series test's point 1 counts the root: a full
+  prompt of one dominant letter, then one or more series units under it (none yet only when the
+  root names its units one at a time and has landed one), and a next unit of that letter. It
+  asked for "two or more" same-letter units, so a root that names D1 and D2 and has landed D1
+  failed it and got a full prompt (CP13 next-series: rubric-series and archetype-label FAIL).
+  Read on demand, so no command's load moves.
 
 - 2026-12-06 · utilities/prompt-engineer.md (Setup 1) · The plugin-health check names the granted
   form, `python "<genprompt root>/tools/doctor.py" --suite`, with no interpreter flag: CP13 Part
