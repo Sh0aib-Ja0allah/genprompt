@@ -479,8 +479,8 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         step2 = proto[proto.index("## Step 2"):proto.index("## Step 3")]
         flat = " ".join(step2.split())
-        self.assertIn("Otherwise (card missing, stale or past 90 days), every time, however small the "
-                      "task: read `guide/blocks/derive.md`", flat)
+        # A9 (1.8.1, the auto budget): the parenthesis restated the two conditions above it.
+        self.assertIn("Otherwise, however small the task: read `guide/blocks/derive.md`", flat)
         # card-by-tool (1.4.1): the card is written by archive.py --card, and its printed line is
         # what the lock says.
         # A1 R-1 (1.8.1): "write the card with" read as an order to write on a dry run too.
@@ -846,14 +846,14 @@ class BuildShims(unittest.TestCase):
         # The Reviewer's ADD-1: a refused cd leaves the old cwd, and inside another repo plain git
         # answers for the wrong one with no error (E1-2), so the first call checks the top.
         # ADD-2: E1's d-5 chained with `;`, so no chain of any kind.
-        self.assertIn("one verb per call, as plain `git <verb>` in the repo: if the cwd is not it, "
-                      "first a lone `cd \"<repo>\"` call, then `git rev-parse --show-toplevel`, which "
-                      "must print the repo's folder (slashes, case and short names aside). A refused cd "
-                      "or another folder: stop and say the repo must be the session folder or added "
-                      "with `--add-dir`. Never chain `cd` with anything (`&&`, `;`, `||`, a pipe); "
-                      "never `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`; never Read, Grep or "
-                      "Glob inside `.git/`. Never `cat` a file: Read it, or `git show <sha>:<path>` for "
-                      "a commit (`git grep <pattern> <sha>` searches one).", ro)
+        # A9 (1.8.1): the same rules in fewer words, so auto's static load fits its budget.
+        self.assertIn("- Git: Bash, not PowerShell; one plain `git <verb>` per call, in the repo. If the "
+                      "cwd isn't it: a lone `cd \"<repo>\"` call, then `git rev-parse --show-toplevel` "
+                      "must print its folder (slashes, case, short names aside); if not, or the cd is "
+                      "refused, stop and say the repo must be the session folder or an `--add-dir`. "
+                      "Never a chained `cd` (`&&`, `;`, `||`, pipe), `git -C`, `--git-dir`, "
+                      "`--work-tree`, `GIT_DIR`, Read/Grep/Glob in `.git/`, or `cat` (Read; a commit: "
+                      "`git show <sha>:<path>`, `git grep <pattern> <sha>`).", ro)
         # Reviewer N-2: rev-parse prints a forward-slash absolute path, so a literal compare
         # with a name, a backslash path, another case or an 8.3 form would stop falsely.
         self.assertNotIn("which must print the repo.", ro)
