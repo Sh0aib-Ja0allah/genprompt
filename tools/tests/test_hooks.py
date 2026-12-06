@@ -1243,6 +1243,47 @@ class Hooks(unittest.TestCase):
         self.assertNotIn("send guard", gp.GIT_DENY)        # teamrun's O row reads "send guard" as the guard's
         self.assertEqual((HOOKS / "gp_hook.py").read_text(encoding="utf-8").count("chained git."), 1)
 
+    # P-1 (Reviewer): a heredoc body is data. With a quoted delimiter (<<'EOF', <<"EOF", <<\EOF)
+    # the body is dropped; with an unquoted one only its backticks and $( ), which sh runs, count
+    # (single quotes do not stop them there). The lines after the delimiter are commands again.
+    HEREDOC_ALLOWED = (
+        "git commit -F - <<'EOF'\ncd into it, then\ngit status works\nEOF",
+        "git commit -F - <<'EOF'\nmsg $(cd x; git log)\nEOF",
+        'git commit -F - <<"EOF"\ngit -C is refused now\nEOF',
+        "git commit -F - <<\\EOF\nmsg `git -C x log`\nEOF",
+        "git commit -F - << 'EOF'\ncd x && git log\nEOF",
+        "git commit -F - <<-'EOF'\n\tcd x\n\tgit -C y status\n\tEOF",
+        "git commit -F - <<EOF\ncd into it, then\ngit status works\nEOF",
+        "git commit -F - <<EOF\ngit -C is refused now\nEOF",
+        'git commit -m "$(cat <<\'EOF\'\ngit -C is refused now\nEOF\n)"',
+        'git commit -m "$(cat <<\'EOF\'\ncd into it, then\ngit status works\nEOF\n)"',
+        "cat <<'A' <<'B'\ncd x\nA\ngit -C y log\nB",
+        "git log <<< 'cd x'",
+        'git commit -m "$(cat <<\'EOF\'\nsay "hi\ncd x && git log\nEOF\n)"',     # a lone " in the body
+        "cat <<'EOF'\nnever closed: the rest is data, as in sh\ncd x\ngit -C y log")
+    HEREDOC_REFUSED = (
+        "git commit -F - <<EOF\nmsg $(cd x; git log)\nEOF",
+        "git commit -F - <<EOF\nmsg `git -C x log`\nEOF",
+        "git commit -F - <<EOF\n'$(git -C x log)'\nEOF",
+        "cat <<'EOF'\nx\nEOF\ncd /x && git status",
+        "cat <<-'EOF'\n\tx\n\tEOF\ncd /x && git status",
+        "git commit -F - <<'EOF' && git -C /x log\nbody\nEOF")
+
+    def test_b12_p1_a_heredoc_body_is_data(self):
+        gp = self.gp()
+        for cmd in self.HEREDOC_ALLOWED:
+            with self.subTest(allowed=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        for cmd in self.HEREDOC_REFUSED:
+            with self.subTest(refused=cmd):
+                self.assertTrue(gp.git_refused(cmd))
+
+    def test_b12_p1_the_commit_heredoc_passes_through_the_hook(self):
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.assertEqual(self.bash(self.HEREDOC_ALLOWED[0]), (0, "", ""))
+        self.assert_git_denied(self.bash(self.HEREDOC_REFUSED[0]))
+
     def test_b12_the_git_rule(self):
         gp = self.gp()
         for cmd in self.GIT_REFUSED:

@@ -61,6 +61,8 @@ SHELL_PUNCT = ";&|()<>\n"
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 LOOSE_PLACE = re.compile(r"(?:^|\s)(?:-C|--git-dir|--work-tree)(?=[\s=]|$)|GIT_DIR=|GIT_WORK_TREE=")
 LOOSE_CD = re.compile(r"(?:^|[\s;&|(])(?:cd|pushd)(?=\s|$)")
+# P-1 (Reviewer): a heredoc's operator and its delimiter word: <<EOF, <<-EOF, <<'EOF', <<"EOF", <<\EOF
+HEREDOC_OP = re.compile(r"<<(?P<dash>-?)[ \t]*(?P<bs>\\?)(?P<q>['\"]?)(?P<word>[A-Za-z0-9_.-]+)(?P=q)")
 
 
 def plugin_name() -> str:
@@ -217,6 +219,115 @@ def turn_marker(home: Path, sid: str) -> Path | None:
     return home / "tmp" / "turn" / sid if SID_RE.fullmatch(sid) else None
 
 
+def split_heredocs(command: str) -> tuple[str, list[str]]:
+    """(the command with every heredoc body taken out, the bodies whose delimiter is unquoted).
+    A body is data (P-1): with a quoted delimiter sh expands nothing in it; with an unquoted one it
+    runs only the body's backticks and $( ) (substitutions(body, quotes=False)). The scan follows
+    sh's nesting, so the commit form `git commit -m "$(cat <<'EOF' ... EOF )"` is found inside its
+    double quotes. A body with no closing line runs to the end, as in sh."""
+    out: list[str] = []
+    live: list[str] = []
+    pending: list[tuple[str, bool, bool]] = []      # (delimiter, quoted, <<- strips tabs)
+    stack: list[str] = []                           # '"' a double quote, "(" a $( ), "`" backticks
+    i, n = 0, len(command)
+    while i < n:
+        c = command[i]
+        top = stack[-1] if stack else ""
+        if c == "\n" and pending:
+            out.append(c)
+            i += 1
+            for word, quoted, tabs in pending:
+                body = []
+                while i < n:
+                    j = command.find("\n", i)
+                    j = n if j < 0 else j
+                    line, i = command[i:j], j + 1
+                    if (line.lstrip("\t") if tabs else line) == word:
+                        break
+                    body.append(line)
+                if not quoted:
+                    live.append("\n".join(body))
+            pending = []
+            continue
+        if c == "\\":
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        if top == '"':
+            if c == '"':
+                stack.pop()
+            elif command.startswith("$(", i):
+                stack.append("(")
+                out.append("$(")
+                i += 2
+                continue
+            elif c == "`":
+                stack.append("`")
+            out.append(c)
+            i += 1
+            continue
+        if c == "'":
+            j = command.find("'", i + 1)
+            j = n - 1 if j < 0 else j
+            out.append(command[i:j + 1])
+            i = j + 1
+            continue
+        if c == '"':
+            stack.append('"')
+        elif command.startswith("$(", i):
+            stack.append("(")
+            out.append("$(")
+            i += 2
+            continue
+        elif c == "`":
+            if top == "`":
+                stack.pop()
+            else:
+                stack.append("`")
+        elif c == ")" and top == "(":
+            stack.pop()
+        elif command.startswith("<<", i) and not command.startswith("<<<", i):
+            m = HEREDOC_OP.match(command, i)
+            if m:
+                pending.append((m["word"], bool(m["q"] or m["bs"]), m["dash"] == "-"))
+                out.append(m.group(0))
+                i = m.end()
+                continue
+        out.append(c)
+        i += 1
+    return "".join(out), live
+
+
+def substitutions(command: str, quotes: bool = True) -> list[str]:
+    """The commands inside `...` and $(...) that sh would run. With quotes (a command line), none
+    inside single quotes; without (an unquoted heredoc body, where quotes are plain text), all.
+    An unclosed one runs to the end of the text."""
+    found, i, n = [], 0, len(command)
+    while i < n:
+        c = command[i]
+        if c == "\\":
+            i += 2
+        elif c == "'" and quotes:
+            j = command.find("'", i + 1)
+            i = n if j < 0 else j + 1
+        elif c == "`":
+            j = i + 1
+            while j < n and command[j] != "`":
+                j += 2 if command[j] == "\\" else 1
+            found.append(command[i + 1:j])
+            i = j + 1
+        elif command.startswith("$(", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                depth += {"(": 1, ")": -1}.get(command[j], 0)
+                j += 1
+            found.append(command[i + 2:j - 1 if not depth else j])
+            i = j
+        else:
+            i += 1
+    return found
+
+
 def shell_segments(command: str) -> list[list[str]]:
     """The simple commands of a Bash line, each as its words, split at ; & | && || ( ) and line
     breaks; a redirection and its target are dropped. ValueError for an unbalanced quote."""
@@ -246,6 +357,9 @@ def git_refused(command: object) -> bool:
     sh would not parse (an unbalanced quote) is read loosely, and refused on any sign."""
     if not isinstance(command, str) or not command.strip():
         return False
+    command, bodies = split_heredocs(command)        # P-1: a heredoc body is data
+    if any(git_refused(sub) for body in bodies for sub in substitutions(body, quotes=False)):
+        return True
     try:
         segs = shell_segments(command)
     except ValueError:
