@@ -131,8 +131,8 @@ order. Read a numbered section below only when its step names a condition that h
    from `git log -1 --format=%h -- <file>`. No git, or no repo: every stamp is
    `<file>@unverified (git unavailable)`, a stamp that never matches, so every run re-derives the
    card. Write it even when git fails: the tool runs git itself. The lock's `card` slot is the
-   tool's last line: `card new`, or `card not written (--dry-run)`. No Write tool on a dry run:
-   skip the parts file and print the card.
+   tool's last line: `card new`, or `card not written (--dry-run)`, also on a dry run with no
+   Write tool (print the card instead).
 
 ### 2.1 Exclusions, and ancestors
 

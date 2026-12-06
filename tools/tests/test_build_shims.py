@@ -521,7 +521,7 @@ class BuildShims(unittest.TestCase):
                        "re-derives the card. Write it even when git fails: the tool runs git "
                        "itself.",
                        "The lock's `card` slot is the tool's last line: `card new`, or "
-                       "`card not written (--dry-run)`."):
+                       "`card not written (--dry-run)`, also on a dry run with no Write tool"):
             self.assertIn(phrase, derive)
         archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
         self.assertIn('STAMP_NO_GIT = "unverified (git unavailable)"', archive)

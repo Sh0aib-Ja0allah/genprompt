@@ -7,9 +7,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - 2026-12-06 · guide/08-grammar.md, README.md, guide/01-target-profile.md §2.0 step 7 · A dry
   run writes only staging files under `~/.genprompt/tmp/` (the card and archive parts, the
   hook's request record): no archive file, no shard row, no profile card. The grammar row
-  said "write nothing" (CP14 audit). With no Write tool, a dry run skips the parts file and
-  prints the card. derive.md drops two clauses the tool's line already says, to stay under
-  its 6,000 B cap. help +33 B (22,029, +3.64% of v1.7.0); profile -8 B; auto unchanged.
+  said "write nothing" (CP14 audit). With no Write tool, a dry run prints the card and the
+  lock's card slot says `card not written (--dry-run)`. derive.md drops two clauses the tool's
+  line already says, to stay under its 6,000 B cap. help +33 B (22,029, +3.64% of v1.7.0);
+  profile -13 B; auto unchanged.
 
 - 2026-12-06 · guide/01-target-profile.md §2.0 step 2 and §2.1 (and so guide/blocks/derive.md) ·
   The ancestor scan Reads `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`

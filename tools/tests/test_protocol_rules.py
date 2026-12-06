@@ -167,8 +167,12 @@ class DryRunStaging(unittest.TestCase):
                       "are written, the hook's 15-minute request record among them)", readme)
         for name in ("derive.md", "../01-target-profile.md"):
             text = " ".join((ROOT / "guide" / "blocks" / name).read_text(encoding="utf-8").split())
-            self.assertIn("`card not written (--dry-run)`. No Write tool on a dry run: skip the "
-                          "parts file and print the card.", text, name)
+            # The Reviewer's S-1 on b9d52c6e: a separate sentence read as a ban on Write and
+            # left the lock's card slot undefined; it folds into the slot sentence.
+            self.assertIn("The lock's `card` slot is the tool's last line: `card new`, or `card not "
+                          "written (--dry-run)`, also on a dry run with no Write tool (print the card "
+                          "instead).", text, name)
+            self.assertNotIn("No Write tool on a dry run", text, name)
 
 
 if __name__ == "__main__":
