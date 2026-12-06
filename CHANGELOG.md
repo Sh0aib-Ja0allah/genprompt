@@ -5,9 +5,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 ## Unreleased
 
 - 2026-12-06 · PROTOCOL.md (the lock) · The accept line reads `Reply "/genprompt:<command> --go"
-  as is (flags carry)`: CP12's IMP-07 probe printed `--go --dry-run` there, while the rule and the
-  hook take only the exact `/<cmd> --go` as the accept (anything more is a new request). +20 B on
-  32 commands.
+  as is (the request's flags carry over)`: CP12's IMP-07 probe printed `--go --dry-run` there,
+  while the rule and the hook take only the exact `/<cmd> --go` as the accept (anything more is a
+  new request). +39 B on 32 commands.
 
 ## 1.8.0 (2026-12-06)
 

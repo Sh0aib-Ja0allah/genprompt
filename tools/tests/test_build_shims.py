@@ -319,9 +319,11 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         # A2 (1.8.1): CP12's IMP-07 T1 printed "Reply `/genprompt:fix --go --dry-run`": the pending
         # flags copied into the accept line. The hook knows only the exact `/<cmd> --go` as the
-        # accept (R-1, J4-a); anything more is a new request. "as is (flags carry)" says both.
-        self.assertIn('Reply "/genprompt:<command> --go" as is (flags carry) to accept, or correct any '
-                      'line.', proto)
+        # accept (R-1, J4-a); anything more is a new request. "as is" says both. Reviewer N-1:
+        # "(flags carry)" alone could read "carry your flags into the reply", CP12's misreading.
+        self.assertIn('Reply "/genprompt:<command> --go" as is (the request\'s flags carry over) to '
+                      'accept, or correct any line.', proto)
+        self.assertNotIn("(flags carry)", proto)
         self.assertNotIn('Reply "go"', proto)
         for words in ("the same command with nothing but `--go`", "`lock=accepted`", "the pending request's flags",
                       "re-print the accept line", "print the corrected lock and wait"):
