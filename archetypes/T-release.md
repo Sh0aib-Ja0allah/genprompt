@@ -54,13 +54,14 @@ PART A: PREPARE (no outward action):
  - tag + push the tag   - push to the deploy branch / trigger the pipeline   - run migrations on <env>
  - cache/config/queue commands on <env>   - store submission   - DNS/SSL changes   - admin user creation]
 
-PART B: EXECUTE: one approved action at a time, then its verification, then the next approval request.
-PART C: SMOKE + REPORT: run the smoke plan and report the results; state the rollback trigger if it fails.
+PART B: EXECUTE: one approved action at a time, then its verification, then the next approval ask.
+PART C: SMOKE + REPORT: run the smoke plan and report the results; state the rollback trigger if
+        it fails.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO: credentials, DNS, store accounts: list what I must do]
 [INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·
  Prompt · Gates · Status]
-REPORT: each action with its approval, its command, its output summary and its verification. Final state.
+REPORT: each action with its approval, command, output summary and verification. Final state.
 Start with Part A now. Do not take any action from the approval list until I say yes to that action.
 ```

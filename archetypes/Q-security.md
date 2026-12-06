@@ -44,8 +44,8 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: a guard is real only once a refused request proves it]
 Task: security review of <scope>, then fix what is safe to fix now.
-HARD LINES: local only; never touch production or any remote system; never print secret values; never
-weaken a control to pass a test.
+HARD LINES: local only; never touch production or any remote system; never print secret values;
+never weaken a control to pass a test.
 
 ATTACK SURFACE, as I read it (verify, then extend):
 - <route group / panel / upload / webhook>: reachable by <roles>; guarded by <file:line>

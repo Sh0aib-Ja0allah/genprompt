@@ -38,7 +38,7 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 <[INSERT §4.20 STEP 0 dependency check], if a prior artifact is required>
 
 Read `<backlog doc>` and implement it fully, every item across its workstreams, in priority order,
-as reviewable vertical slices, until it is done or genuinely blocked on something only I can provide.
+as reviewable vertical slices, until it is done or truly blocked on something only I can provide.
 
 [INSERT §4.8 MODE FOR THIS SESSION]
 Keep a task list with your task tool: one item per part, updated at each boundary.

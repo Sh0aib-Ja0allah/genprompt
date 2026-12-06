@@ -61,7 +61,7 @@ severity-ranked findings register and a verdict. You change nothing.
  range pinned); the tree state (expected drift if occupied)]
 [INSERT §4.27 OCCUPIED TREE, if the occupancy check fired]
 
-WHAT THE RANGE CLAIMS. Read each full message (`git log -1 --format=%B {sha}`) and hold the code to it:
+WHAT THE RANGE CLAIMS. Read each full message (`git log -1 --format=%B {sha}`); hold the code to it:
 - <sha>  <claim, with any claimed numbers>                    (brief: <file> | no brief)
 - <sha>  <claim>
 Briefs are read-only context: <archive paths>. Hold <commit(s)> to <brief>'s "<do not fake / acceptance>" list.
@@ -91,7 +91,8 @@ vacuity shapes this repo has shipped before: <shapes, if any>.
 
 [INSERT §4.25 FINDINGS register, with the Commit column and file:line@<head>]
 [INSERT §4.20 epistemics: "You were asked to find problems, so you will be tempted to find some.
- Evidence at file:line is what separates a finding from a suspicion." Retire leads in FALSE POSITIVES]
+ Evidence at file:line is what separates a finding from a suspicion."
+ Retire leads in FALSE POSITIVES]
 
 GATES: run them only if HEAD is <head_sha> and the tree is clean. Otherwise write "not run: {reason}".
     <literal gate>   <- (script|contract|derived[, no baseline]) <source>
@@ -101,7 +102,7 @@ Side effects (the only writes they may make): <build output, caches, test DB>.
 Baseline (reported at <head_sha>): <numbers>. Expected delta: unchanged, because a review changes
 nothing. Report actual numbers, never just "passes".
 
-Read-only. You may only: Read/Glob/Grep (not on dirty range files); run read-only git (log, show, diff,
+Read-only. You may only: Read/Glob/Grep (not dirty range files); run read-only git (log, show, diff,
 status, rev-parse, ls-files, grep); run the gates above under their condition; use <contract-mandated
 tools>; and <write `<review doc path>` | report in chat only>. Do not edit, stage, stash, commit, branch,
 create a worktree, push, or start a server.
@@ -112,18 +113,18 @@ OUT OF SCOPE: any fix (a `:fix` prompt consumes this register); <paths outside t
  need a running server; gates while the tree is occupied]
 
 VERDICT: ship / fix first (list the ids) / rethink (why).
-HAND-OFF: the FIX-NOW ids, ordered, each with file:line, ready for a `:fix` prompt. Flag any that touch
-a file with uncommitted changes.
+HAND-OFF: the FIX-NOW ids, ordered, each with file:line, ready for a `:fix` prompt. Flag any that
+touch a file with uncommitted changes.
 
 [INSERT §4.14 DEFINITION OF DONE: the register, FALSE POSITIVES, verdict and hand-off, nothing
  edited; report header line: GENPROMPT-REPORT · Repo · Branch · HEAD · Prompt · Gates · Status]
 REPORT: the range (SHAs); the files read in full, as diff only, or skipped, with reasons; the lenses
 applied and dropped; the register and FALSE POSITIVES; the gate numbers or "not run" and why; every
-numeric claim in the messages, labelled verified by artifact / reported, not confirmed / contradicted
-(<id>); the verdict and hand-off.
-Negative confirmations: no file edited, created, staged or stashed; no commit, branch, worktree or push;
-no server started; no ⚠ command run; `git status --porcelain -uall` at the end differs from the start
-only in <the live session's paths | nothing>.
+numeric claim in the messages, labelled verified by artifact / reported, not confirmed /
+contradicted (<id>); the verdict and hand-off.
+Negative confirmations: no file edited, created, staged or stashed; no commit, branch, worktree or
+push; no server started; no ⚠ command run; `git status --porcelain -uall` at the end differs from
+the start only in <the live session's paths | nothing>.
 
 Begin with the VERIFY block, then <the first file>.
 ````

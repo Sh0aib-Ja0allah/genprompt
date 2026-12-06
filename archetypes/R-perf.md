@@ -50,7 +50,8 @@ STEP 2: present the plan: the changes in order of expected gain / risk.
 [INSERT §4.19 approval gate, or §4.8 MODE]
 STEP 3: one change at a time; re-measure after each; keep it only if it wins; revert if not.
         Behaviour must not change: [INSERT §4.10: <what must stay identical>].
-STEP 4: final table: metric | before | after | delta, per change, plus rejected changes with their numbers.
+STEP 4: final table: metric | before | after | delta, per change, plus rejected changes with
+        their numbers.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
