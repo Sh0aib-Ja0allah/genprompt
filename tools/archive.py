@@ -447,7 +447,8 @@ def mark_request(cwd: Path | None, dry: bool, key: str | None = None) -> bool:
         return False
     rec = request_file(home, key)
     tmp = rec.with_name(f"{rec.name}.{os.getpid()}.tmp")
-    # C-4: a hook thread cut off mid-write (the 3 s join) leaves its temp file; sweep any older
+    # C-4: a hook cut off mid-write leaves its temp file (since 1.8.1 B7 the hook writes before its
+    # 3 s --where join, so only Claude Code's 10 s hook timeout or a crash cuts it); sweep any older
     # than a minute, so a writer still at work keeps its own.
     now = dt.datetime.now().timestamp()
     for old in rec.parent.glob("*.request.json.*.tmp"):

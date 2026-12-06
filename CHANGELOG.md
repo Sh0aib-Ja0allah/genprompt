@@ -10,6 +10,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   the interpretations reason left to the excerpts. 1.8.1's units put auto's static load 5.5%
   over v1.7.0 (doctor WARN at 5%); it is now 24,443 B, +3.8%.
 
+- 2026-12-06 · hooks/gp_hook.py, tools/archive.py · Fixed: under load, a typed --dry-run could go
+  unrecorded, so a later --card or archive call that left --dry-run off could still write. The
+  hook wrote its request record after the --where preload, inside the preload's 3 s wait; a slow
+  --where ended the hook first. It now writes the record (or a real request's clear) first and
+  waits for it; it starts no process for that. Then the --where preload runs as before. A record
+  that cannot be written is said on stderr and never blocks the prompt. Runtime change only: no
+  command's load moves.
 - 2026-12-06 · PROTOCOL.md (read-only block), utilities/prompt-engineer.md, README.md · Git runs
   as plain `git <verb>` in the repo, after a lone `cd "<repo>"` when the cwd is not it, and then
   `git rev-parse --show-toplevel` must print the repo's folder, slashes, case and short names

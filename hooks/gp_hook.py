@@ -134,37 +134,58 @@ def typed_where_cmd(prompt: str) -> str | None:
     return m[2]
 
 
+def mark_typed_request(archive, prompt: str, cwd: object) -> None:
+    """Unit 4 (1.8.0): record the typed request's --dry-run word, which archive.py's card and
+    archive calls honour. B7 (1.8.1): this runs before --where and is waited for. In 1.8.0 it ran
+    after where_lines in the 3 s thread, so a slow --where (a loaded machine) left the hook before
+    the record was written: a typed --dry-run went unrecorded, and a real request's clear was lost
+    the same way. Nothing here starts a process: cwd_key finds the work tree by walking up to a
+    `.git` entry, and repo_target only stats the value. So the step is bounded by the file system,
+    inside the hook's own 10 s limit (hooks.json). Only H7's exact accept (`/<cmd> --go`) is no new
+    request and leaves the record alone (R-1). A `--repo X` request records X's key, not the
+    cwd's (R-2): an existing path (from the cwd) by its git top, as --where and the card key it;
+    else X as a name (F-1)."""
+    mark = getattr(archive, "mark_request", None)
+    text, run = request_flags(prompt)
+    if mark is None or not (text or run != ["--go"]):
+        return
+    here = Path(str(cwd)) if cwd else Path.cwd()
+    dry = "--dry-run" in run
+    value = repo_value(prompt, run) if "--repo" in run else None
+    if "--repo" not in run:
+        mark(here, dry)
+    elif value is not None:
+        folder, key = repo_target(here, value, archive.card_key)
+        mark(folder, dry, key)
+    elif not dry:
+        # F1-a: an unreadable value on a real request still clears the cwd's dry record
+        # (a False record never makes anything dry); a dry one writes nothing
+        mark(here, False)
+
+
 def where_context(prompt: str, cwd: object) -> str | None:
     """Step 0's --where rows for a typed where-command (typed_where_cmd), under a header naming
-    that command; None otherwise. archive.where_lines runs in a daemon thread: past WHERE_WAIT_S
-    nothing is attached and Step 0 runs --where itself."""
+    that command; None otherwise. The request's record is written first (mark_typed_request);
+    then archive.where_lines runs in a daemon thread: past WHERE_WAIT_S nothing is attached and
+    Step 0 runs --where itself. A failure of either never blocks the prompt."""
     cmd = typed_where_cmd(prompt)
     if cmd is None:
         return None
+    try:
+        archive = load("genprompt_archive_for_hook", ROOT / "tools" / "archive.py")
+    except Exception as e:  # noqa: BLE001  a broken copy never blocks: Step 0 runs --where itself
+        print(f"genprompt hook: tools/archive.py did not load ({type(e).__name__}); no --where rows "
+              "and no --dry-run record", file=sys.stderr)
+        return None
+    try:
+        mark_typed_request(archive, prompt, cwd)
+    except Exception as e:  # noqa: BLE001  the prompt goes on; say the record is missing
+        print(f"genprompt hook: the --dry-run record was not written ({type(e).__name__}: {e})",
+              file=sys.stderr)
     rows: list[list[str]] = []
 
     def work() -> None:
-        archive = load("genprompt_archive_for_hook", ROOT / "tools" / "archive.py")
         rows.append(archive.where_lines(Path(str(cwd)) if cwd else None))
-        # Unit 4 (1.8.0): the typed request's --dry-run word, which archive.py's card and archive
-        # calls honour. Only H7's exact accept (`/<cmd> --go`) is no new request and leaves the
-        # record alone (R-1). A `--repo X` request records X's key, not the cwd's (R-2): an existing
-        # path (from the cwd) by its git top, as --where and the card key it; else X as a name (F-1).
-        mark = getattr(archive, "mark_request", None)
-        text, run = request_flags(prompt)
-        here = Path(str(cwd)) if cwd else Path.cwd()
-        if mark is not None and (text or run != ["--go"]):
-            dry = "--dry-run" in run
-            value = repo_value(prompt, run) if "--repo" in run else None
-            if "--repo" not in run:
-                mark(here, dry)
-            elif value is not None:
-                folder, key = repo_target(here, value, archive.card_key)
-                mark(folder, dry, key)
-            elif not dry:
-                # F1-a: an unreadable value on a real request still clears the cwd's dry record
-                # (a False record never makes anything dry); a dry one writes nothing
-                mark(here, False)
 
     t = threading.Thread(target=work, daemon=True)
     t.start()
