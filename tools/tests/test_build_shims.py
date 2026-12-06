@@ -892,8 +892,9 @@ class BuildShims(unittest.TestCase):
         # A16 (1.8.2), CP14 L1r investigate r2: after "I'll rewrap it and re-run the dry run",
         # archive call 4 dropped --dry-run (the parts' flags refused it): "first … Then without"
         # read as the order for a dry-run retry too.
-        self.assertTrue(bullet.startswith("- Under a `--dry-run` request every call, retries too, keeps "
-                                          "`--dry-run`. Run `sh \"${CLAUDE_PLUGIN_ROOT}/tools/"
+        # The Reviewer's N-1 on 0f701da1: "every archive call", not "every call" (the card has its own).
+        self.assertTrue(bullet.startswith("- Under a `--dry-run` request every archive call, retries too, "
+                                          "keeps `--dry-run`. Run `sh \"${CLAUDE_PLUGIN_ROOT}/tools/"
                                           "genprompt-archive\""), bullet[:100])  # IMP-05: the launcher
         self.assertTrue(bullet.endswith("A real run then runs it without `--dry-run` to archive."),
                         bullet[-60:])

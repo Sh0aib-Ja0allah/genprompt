@@ -8,7 +8,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   too, keeps `--dry-run`; "A real run then runs it without `--dry-run` to archive." CP14 L1r
   investigate r2: after "I'll rewrap it and re-run the dry run", call 4 dropped `--dry-run`
   (the parts' flags refused it), reading "first … Then run it without" as a retry's order.
-  auto +27 B (24,482, +3.93% of v1.7.0, 252 B under 5%).
+  auto +35 B (24,490, +3.96% of v1.7.0, 244 B under 5%).
 
 - 2026-12-06 · guide/08-grammar.md, README.md, guide/01-target-profile.md §2.0 step 7 · A dry
   run writes only staging files under `~/.genprompt/tmp/` (the card and archive parts, the
