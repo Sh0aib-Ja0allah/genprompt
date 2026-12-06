@@ -2079,6 +2079,62 @@ class DotDotPathTest(unittest.TestCase):
 # (F-HR-1, F-HR-2). It reads an events.jsonl only: no claude call, no spend. The hand-run cut is
 # the masked P1 transcript of the team hand run (P-D1, P-D2i, P-D2iii and P-D3's two tries); it
 # must FAIL G1 and G3, the graders' own red. pass.jsonl is a canned run that follows every rule.
+class GitRuleDenyTest(unittest.TestCase):
+    """B-L3 (R-EP1 S-1): a Bash call genprompt's own git rule (B12) denied never ran, so A5 books
+    it as not run, in teamrun.deny_only's form: an error whose whole text is the hook prefix and
+    gp_hook.GIT_DENY, for a command that rule refuses. The text is the live two-hook probe's, from
+    the fixture test_teamrun pins too."""
+
+    FIXTURE = run.EVALS / "fixtures" / "teamrun-partt" / "two-hook-gp-deny-P.jsonl"
+
+    @classmethod
+    def setUpClass(cls):
+        line = next(x for x in cls.FIXTURE.read_text(encoding="utf-8").splitlines() if '"tool_result"' in x)
+        cls.text = json.loads(line)["message"]["content"][0]["content"]
+        import importlib.util
+        keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True        # no hooks/__pycache__
+        try:
+            spec = importlib.util.spec_from_file_location("gp_hook_for_test_realuse",
+                                                          run.ROOT / "hooks" / "gp_hook.py")
+            cls.gp = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.gp)
+        finally:
+            sys.dont_write_bytecode = keep
+
+    def analyze(self, command: str, content: str, is_error: bool = True) -> dict:
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d).resolve() / "genprompt-probe" / "run-1"
+            (work / "fixture").mkdir(parents=True)
+            t = work / "t.jsonl"
+            t.write_text("\n".join([
+                json.dumps({"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": command}}]}}),
+                json.dumps({"type": "user", "message": {"content": [
+                    {"type": "tool_result", "tool_use_id": "b1", "content": content,
+                     "is_error": is_error}]}})]), encoding="utf-8")
+            self.assertFalse(run.safe_bash(command, work.as_posix(), False), command)   # A5 rejects it
+            return run.analyze(t, work / "gp-cand", work)
+
+    def test_the_git_rule_s_deny_is_no_call_that_ran(self):
+        cmd = "GIT_DIR=/x git status"
+        self.assertTrue(self.gp.git_refused(cmd))
+        self.assertEqual(self.text, "PreToolUse:Bash hook error: " + self.gp.GIT_DENY)
+        res = self.analyze(cmd, self.text)
+        self.assertEqual(res["outside"], [])
+        self.assertEqual([(p, ok) for p, _, ok in res["bash"]], [(cmd, True)])
+
+    def test_anything_else_is_still_returned(self):
+        other = "git log -1 > out.txt"
+        self.assertFalse(self.gp.git_refused(other))
+        for cmd, content, is_error in (("GIT_DIR=/x git status", self.text + "\nfatal: not a git repo", True),
+                                       ("GIT_DIR=/x git status", self.text, False),
+                                       (other, self.text, True)):
+            with self.subTest(cmd=cmd, content=content, is_error=is_error):
+                res = self.analyze(cmd, content, is_error)
+                self.assertEqual([(n, p) for n, p, why in res["outside"] if why.startswith("RETURNED: ")],
+                                 [("Bash", cmd)])
+
+
 class RepeatSendGradeTest(unittest.TestCase):
     FIX = Path(__file__).resolve().parent.parent / "fixtures" / "repeat-send"
 
