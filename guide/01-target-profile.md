@@ -124,16 +124,15 @@ order. Read a numbered section below only when its step names a condition that h
    read §2.7 only when the repo shows no naming pattern.
 7. Write the card with `archive.py --card <parts.json>`, with `--dry-run` on a dry run, never
    by hand: Write a parts file to `~/.genprompt/tmp/<key>.card.json` holding the request's
-   `flags` (as in the prompt's parts: `--go --dry-run`, or `-`; none is refused, and `--dry-run`
-   there never writes) and a `card` object
-   with `repo`, `path`, `derived`, `user_level` (`present`, `unreadable` or `none`; anything else is
-   refused), `stamp_files` (the manifests and the contract) and the template's other fields. The
+   `flags` (as in the prompt's parts: `--go --dry-run`, or `-`; none is refused) and a `card`
+   object with `repo`, `path`, `derived`, `user_level` (`present`, `unreadable` or `none`;
+   anything else is refused), `stamp_files` (the manifests and the contract) and the template's other fields. The
    tool sets `key` from `path` (basename, lowercased, `_` and spaces turned into `-`) and each stamp
    from `git log -1 --format=%h -- <file>`. No git, or no repo: every stamp is
    `<file>@unverified (git unavailable)`, a stamp that never matches, so every run re-derives the
    card. Write it even when git fails: the tool runs git itself. The lock's `card` slot is the
-   tool's last line: `card new`, or `card not written (--dry-run)`, because `--dry-run` never
-   writes it.
+   tool's last line: `card new`, or `card not written (--dry-run)`. No Write tool on a dry run:
+   skip the parts file and print the card.
 
 ### 2.1 Exclusions, and ancestors
 

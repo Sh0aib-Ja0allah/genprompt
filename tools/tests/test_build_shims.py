@@ -512,7 +512,7 @@ class BuildShims(unittest.TestCase):
                        "dry run, never by hand",
                        # 1.6.0 (CP11 a2 L1): card parts with no flags wrote a card under --dry-run
                        "holding the request's `flags` (as in the prompt's parts: `--go --dry-run`, or "
-                       "`-`; none is refused, and `--dry-run` there never writes) and a `card` object",
+                       "`-`; none is refused) and a `card` object",
                        "`user_level` (`present`, `unreadable` or `none`; anything else is refused)",
                        "No git, or no repo: every stamp is `<file>@unverified (git unavailable)`, a "
                        "stamp that never matches, so every run re-derives the card.",
@@ -521,7 +521,7 @@ class BuildShims(unittest.TestCase):
                        "re-derives the card. Write it even when git fails: the tool runs git "
                        "itself.",
                        "The lock's `card` slot is the tool's last line: `card new`, or "
-                       "`card not written (--dry-run)`, because `--dry-run` never writes it."):
+                       "`card not written (--dry-run)`."):
             self.assertIn(phrase, derive)
         archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
         self.assertIn('STAMP_NO_GIT = "unverified (git unavailable)"', archive)

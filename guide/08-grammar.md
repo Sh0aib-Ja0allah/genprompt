@@ -79,7 +79,7 @@ it in the TARGET LOCK.
 | `--go` | Skip the TARGET LOCK wait (the lock facts are still printed at the top) |
 | `--wait` | Wait for the accept command (`/genprompt:<command> --go`) at the TARGET LOCK even when this chat already accepted a lock for the repo |
 | `--attended` / `--unattended` | Force an approval gate (§4.19) or a MODE block (§4.8). Code-writing archetypes only: read-only ones (audit, plan, commit, onboard, design, review, docs) do not offer it |
-| `--dry-run` | Compose and print, but write nothing: no archive file, no shard row, no profile card (for testing) |
+| `--dry-run` | Compose and print; write only staging files under `~/.genprompt/tmp/`: no archive file, no shard row, no profile card (for testing) |
 | `--brief` | Retired in 1.7.0: accepted and recorded in flags, changes nothing; every prompt meets the content floor (§4.21) |
 | `--follows <file>` | Set the chain link explicitly, when it cannot be inferred |
 | `--send <session>` | Opt-in: also send the archived prompt to that Claude session (the exact name from ListAgents, byte for byte; quote a name with spaces: `--send "genprompt : Worker B"`). Adds a `Send to` lock row and asks yes/no after archiving, every time; a project mismatch is named. Copy/paste stays the default (§10.8) |

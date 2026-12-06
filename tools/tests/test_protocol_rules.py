@@ -150,5 +150,26 @@ class GroundingIsTheRepo(unittest.TestCase):
         self.assertEqual(loaders, ["feedback"])
 
 
+class DryRunStaging(unittest.TestCase):
+    """A14 (1.8.2), CP14 audit: the grammar said a dry run writes nothing, but derive.md stages
+    `~/.genprompt/tmp/<key>.card.json` (and the archive parts file) on every dry run, and the
+    hook writes its request record there. The words name the staging files; a dry run with no
+    Write tool skips them and prints the card."""
+
+    def test_a_dry_run_writes_only_its_staging_files(self):
+        grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
+        self.assertIn("| `--dry-run` | Compose and print; write only staging files under "
+                      "`~/.genprompt/tmp/`: no archive file, no shard row, no profile card (for "
+                      "testing) |", grammar)
+        self.assertNotIn("but write nothing: no archive file", grammar)
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn("`--dry-run` (archive nothing; only staging files under `~/.genprompt/tmp/` "
+                      "are written, the hook's 15-minute request record among them)", readme)
+        for name in ("derive.md", "../01-target-profile.md"):
+            text = " ".join((ROOT / "guide" / "blocks" / name).read_text(encoding="utf-8").split())
+            self.assertIn("`card not written (--dry-run)`. No Write tool on a dry run: skip the "
+                          "parts file and print the card.", text, name)
+
+
 if __name__ == "__main__":
     unittest.main()
