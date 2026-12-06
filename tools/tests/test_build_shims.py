@@ -812,8 +812,12 @@ class BuildShims(unittest.TestCase):
         proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         boundary = " ".join(proto[proto.index("**Write boundary (absolute).**"):
                                   proto.index("**Every worker repo")].split())
-        self.assertIn("then still run `--card` if no fresh card, and the archive (`--dry-run` on a dry "
-                      "run).", boundary)
+        # A1 (1.8.1): "the archive (`--dry-run` on a dry run)" still read as the archive's flag
+        # alone: CP12 L1 slice r1 and CP13 L1 (investigate r1, slice r1, r2) called `--card` bare
+        # on a dry run (A5b; the parts' flags refused each write). "both" covers the card call.
+        self.assertIn("then still run `--card` if no fresh card, and the archive (both `--dry-run` "
+                      "on a dry run).", boundary)
+        self.assertNotIn("and the archive (`--dry-run` on a dry run)", boundary)
 
     # The retry forms: one git verb per call, never chained with cat, never `git -C` (no shim
     # grants it; every `git -C` call in the CP9 probes was refused).

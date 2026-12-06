@@ -4,6 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · PROTOCOL.md (Write boundary), tools/archive.py, tools/genprompt-archive · The
+  retry rule and the `--where` note say "the archive (both `--dry-run` on a dry run)": the flag
+  read as the archive's alone, and dry-run runs called `--card` without it (A5b: CP12 L1 1, CP13
+  L1 3; the parts' flags refused each write). Fixes 1.8.0's known issue. +5 B on 32 commands.
+
 ## 1.8.0 (2026-12-06)
 
 Three new commands. `/genprompt:feedback` answers a pull request's review comments and failing
