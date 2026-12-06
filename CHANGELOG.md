@@ -42,6 +42,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   Every stop path now judges each call still waiting for its result before the sessions close,
   as `scan` does (it had been skipped on a cap stop). `scan` judges calls from each session's
   recorded cwd, as the live watch does, and both follow a lone `cd PATH` once it has run.
+- 2026-12-06 · PROTOCOL.md (the lock) · The accept line reads `Reply "/genprompt:<command> --go"
+  as is (the request's flags carry over)`: CP12's IMP-07 probe printed `--go --dry-run` there,
+  while the rule and the hook take only the exact `/<cmd> --go` as the accept (anything more is a
+  new request). +39 B on 32 commands.
 
 ## 1.8.0 (2026-12-06)
 
