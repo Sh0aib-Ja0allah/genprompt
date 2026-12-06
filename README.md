@@ -86,7 +86,7 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
 - `--send` after a lock this chat already accepted: the new lock doesn't wait, and the generator may
   print a reply command instead of asking `Send to <name>? (yes/no)`, so the send doesn't happen (it
   fails closed; the archived prompt stays copy/paste). Workaround: add `--wait` to the `--send`
-  request, or paste the prompt. Fixed in the next release (the send always asks yes/no).
+  request, or paste the prompt.
 - The generator may still try `git -C <repo>` despite the rule against it (3 of 4 CP14 hand runs
   whose folder is the repo); in default mode Claude Code asks first or refuses it. In 1 of those 4
   runs it also chained `cd` with read-only commands (such as `git log`), which Claude Code allows
@@ -95,7 +95,7 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   the denial cap: the test's guard refused the protocol's ancestor scan and two `git log` forms).
 - The ancestor scan may run a file search from a parent folder, and that search reaches every folder
   below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
-  written or sent. Fixed in the next release (the scan reads exact file paths).
+  written or sent.
 
 ## Quick start
 

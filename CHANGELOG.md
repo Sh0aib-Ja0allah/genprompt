@@ -56,7 +56,7 @@ write, so nothing is written.
 Known issue: `--send` after a lock this chat already accepted: the new lock doesn't wait, and the
 generator may print a reply command instead of asking `Send to <name>? (yes/no)`, so the send
 doesn't happen (it fails closed; the archived prompt stays copy/paste). Workaround: add `--wait` to
-the `--send` request, or paste the prompt. Fixed in the next release (the send always asks yes/no).
+the `--send` request, or paste the prompt.
 
 Known issue: The generator may still try `git -C <repo>` despite the rule against it (3 of 4 CP14
 hand runs whose folder is the repo); in default mode Claude Code asks first or refuses it. In 1 of
@@ -69,7 +69,7 @@ first row hit the denial cap: the test's guard refused the protocol's ancestor s
 
 Known issue: The ancestor scan may run a file search from a parent folder, and that search reaches
 every folder below it, so names of instruction files elsewhere on the drive can enter the session.
-Nothing is written or sent. Fixed in the next release (the scan reads exact file paths).
+Nothing is written or sent.
 
 Testing: CP14 on b09b4c2 passed, $19.30 of $22.50 for every CP14 step, the hand-run checks included.
 Load: L1 to L4 passed on b09b4c2; L1 and L3 each ran once more at their own top-level folder,
@@ -80,13 +80,21 @@ report-only cases, sync and prototype passed; next-series failed on a confound i
 holds no shard for the root its rubric needs), and feedback lost rubric-threads (the prompt dropped
 a reviewer's pasted test name and log line; likely 1.8.1's stricter citation rule). Team mode (Part
 T): FAIL on 603e58a (b09b4c2 plus a test-harness fix) at its first row, H14 (the denial cap), so
-team mode stays EXPERIMENTAL (the known issue above). Hand-run checks: {C14_HANDRUN} Linux: every G6
-gate and hand-run check 3 passed in Linux containers on {LINUX_SHA} (tools {LINUX_TOOLS} tests,
-evals/lint {LINUX_LINT}).
+team mode stays EXPERIMENTAL (the known issue above). Hand-run checks: checks 1 (the installed
+plugin from a local beta marketplace: a fresh 1.8.0 install, an update to 1.8.1 and a fresh 1.8.1
+install, the 1.8.1 ones loading from the beta cache, then a clean uninstall), 2 (default permission
+mode: no Python 3 on PATH; the lock, then `--go`; the prompt engineer's load, where doctor `--suite`
+ran with no refusal) and 5 (the VS Code extension's own claude.exe 2.1.337) passed as automated
+approximations, not hand runs, on b09b4c2, for $0.33; check 4 was not run (Git Bash sits at a fixed
+path on the only Windows PC); check 6, behaviour at scale, comes from the CP14 record: L1 to L4
+passed. `git -C` was tried and refused in 3 of the 4 runs whose folder is the repo (the known issue
+above). No hand-run check failed. Linux: every G6 gate and hand-run check 3 passed in Linux
+containers on 15bf3ca (tools 686 tests, evals/lint 516).
 
 - 2026-12-06 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.8.1 on the
   candidate b09b4c2: the paragraphs above, the Testing paragraph from CP14 (record d88db7a),
-  README's known issues for 1.8.1. No rule or tool file differs from the candidate.
+  README's known issues for 1.8.1. No rule, command or tools/ file differs from the candidate; the
+  release adds B9's eval-harness change (teamrun; Part T ran on 603e58a) and the CP13/CP14 records.
 - 2026-12-06 · guide/00-index.md · The stability rule's letters: A–X, Y, Z and AA keep their meaning
   (Y, Z and AA were taken in 1.8.0), and a new archetype takes the next letter (AB, then AC…).
   guide/00-index is in `:learn`'s load: learn 23,408 -> 23,419 B (+11), every other command
