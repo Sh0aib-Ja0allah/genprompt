@@ -1605,6 +1605,12 @@ class Runner:
         violation."""
         self.close_bucket(None)
 
+    def after_close(self) -> list[str]:
+        """Reviewer N-1 (B6): once close() has drained the readers, a call rejected in the short
+        window between finish() and close() is still judged: every book closes once more, with no
+        wait (the sessions are gone, no result can come). Each breach, as "<sid>: <why>"."""
+        return [f"{sid}: {why}" for sid, book in list(self.books.items()) for _k, _r, why in book.close(None)]
+
     def capped(self, row: str) -> str | None:
         """Rule (3): a session with a 2nd denial in this row (a call still waiting for its result
         counts: it ends as a denial or a breach), or None."""
@@ -2197,10 +2203,15 @@ def cmd_run(args) -> int:
             print(line)
     finally:
         costs = runner.close()
+    late = runner.after_close()                                 # N-1: the finish-to-close window
+    for why in late:
+        print(f"BREACH after the sessions closed: {why}")
+    if late and not runner.violation:
+        runner.violation = late[0]
     total = round(sum(costs.values()), 5)
     (work / "teamrun").mkdir(parents=True, exist_ok=True)     # F7-1: a probe refused before any session
     (work / "teamrun" / "results.json").write_text(json.dumps(
-        {"rows": verdicts, "f7": f7 or "pass", "violation": runner.violation,
+        {"rows": verdicts, "f7": f7 or "pass", "violation": runner.violation, "late_breaches": late,
          "denials": denial_counts(runner.denials),
          "costs": costs, "total_usd": total}, indent=1),
         encoding="utf-8")
