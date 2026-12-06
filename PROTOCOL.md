@@ -140,9 +140,9 @@ Reply "/genprompt:<command> --go" to accept, or correct any line.
   named path outside the repo is ⚠ in the lock and on its own ⚠ prompt line with its exact command
   and the ask before it runs, even under MODE or out of scope. Don't open `.env` or key files;
   name a secret's variable, never its value.
-- **Every instruction must rest on something you read.** Cite `file:line` for anything
-  load-bearing, and mark what you couldn't check `[UNVERIFIED]`. **Never invent** a path, script,
-  line number, SHA or count.
+- **Every instruction must rest on something you read.** Cite the target repo's `file:line` for
+  anything load-bearing (genprompt's own tools and rules ground nothing), and mark what you couldn't
+  check `[UNVERIFIED]`. **Never invent** a path, script, line number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
@@ -192,8 +192,8 @@ Reply "/genprompt:<command> --go" to accept, or correct any line.
      - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the accept
        command, no line changed), `corrected` (the user changed a lock line) or `seen`.
    - Under a `--dry-run` request the dry run is the only run. Run
-     `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Cite its line
-     for row 8. Then run it without `--dry-run` to archive.
+     `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Quote its
+     output line for row 8. Then run it without `--dry-run` to archive.
    - archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts) and builds the file name,
      line 1 and the shard row.
    - No python: say so and mark row 22 FAIL.
