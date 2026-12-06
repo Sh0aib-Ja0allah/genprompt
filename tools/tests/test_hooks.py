@@ -1254,6 +1254,56 @@ class Hooks(unittest.TestCase):
         for bad in (None, 3, ""):
             self.assertFalse(gp.git_refused(bad))
 
+    # B13 (1.8.3): shapes that reach the hook with git inside them, per shape: refused, and the
+    # near misses that must still pass. (Shapes the `if` filter never starts the hook for are a
+    # paid live measurement, not this unit's.)
+    B13_SHAPES = {
+        "a shell's -c with options": (
+            ('bash -lc "git -C /x status"', 'sh -lc "git -C /x status"', 'sh -c "git -C /x status"',
+             'bash -l -c "cd /x && git log"', "bash -ic 'git --git-dir=/x/.git log'",
+             'bash -o pipefail -c "git -C /x status"', 'bash.exe -lc "git -C /x status"',
+             '/usr/bin/bash -lc "git -C /x status"'),
+            ('bash -lc "npm test"', 'sh -c "git status"', 'bash -lc "git log --oneline"',
+             "bash script.sh -c 'git -C /x status'", "bash --login",
+             "bash 'git -C /x status'")),                      # no -c: bash runs a file of that name
+        "env -C / --chdir": (
+            ("env -C /x git status", "env --chdir=/x git status", "env --chdir /x git log",
+             "env -C/x git status", "env -i -C /x git status", "env -u FOO -C /x git status"),
+            ("env -C /x npm test", "env FOO=1 git status", "env -u FOO git status", "env -i git status",
+             "env git status")),
+        "git in backticks": (
+            ("echo `git -C /x log`", 'echo "`git -C /x log`"', "x=`cd /x && git log`",
+             'echo "$(git -C /x log)"', "cd /x && echo `git log`"),
+            ("git commit -m 'see `git -C` in the docs'", "echo '$(git -C /x log)'", "echo `git log`",
+             'echo "`git status`"', "git log --format='`%h`'")),
+        "git by its full path": (
+            ("/usr/bin/git -C /x status", "/mingw64/bin/git -C /x status",
+             '"C:/Program Files/Git/cmd/git.exe" -C /x status',
+             '"C:\\Program Files\\Git\\cmd\\git.exe" --git-dir=/x/.git log', "cd /x && /usr/bin/git status",
+             "GIT_DIR=/x/.git /mingw64/bin/git log"),
+            ("/usr/bin/git status", "/mingw64/bin/git log -C", '"C:/Program Files/Git/cmd/git.exe" status',
+             "/usr/bin/gitk -C /x", "/opt/git/bin/legit -C /x")),
+    }
+
+    def test_b13_the_git_rule_holds_its_gaps(self):
+        gp = self.gp()
+        for shape, (refused, allowed) in self.B13_SHAPES.items():
+            for cmd in refused:
+                with self.subTest(shape=shape, refused=cmd):
+                    self.assertTrue(gp.git_refused(cmd))
+            for cmd in allowed:
+                with self.subTest(shape=shape, allowed=cmd):
+                    self.assertFalse(gp.git_refused(cmd))
+
+    def test_b13_each_gap_is_denied_through_the_hook(self):
+        # end to end, as hooks.json runs it, in a marked turn: one call per shape
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for shape, (refused, allowed) in self.B13_SHAPES.items():
+            with self.subTest(shape=shape):
+                self.assert_git_denied(self.bash(refused[0]))
+                self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
     def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
         # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and
         # `cd .; git log -1`; a second `Bash(cd *)` entry only started the same hook twice.

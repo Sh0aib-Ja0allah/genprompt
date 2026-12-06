@@ -57,7 +57,9 @@ GIT_VALUE_OPTS = ("-c", "--namespace", "--super-prefix", "--config-env")   # the
 CD_WORDS = ("cd", "pushd")
 WRAPPERS = ("env", "command", "builtin", "exec", "nohup", "time", "nice", "sudo", "xargs")
 SHELLS = ("sh", "bash", "dash", "zsh")
-SHELL_PUNCT = ";&|()<>\n"
+SHELL_PUNCT = ";&|()<>`\n"                          # a backtick opens and closes a command, as ( ) do
+ENV_CHDIR = ("-C", "--chdir")                       # env's own cd (GNU coreutils 8.28+)
+ENV_VALUE_OPTS = ("-u", "--unset", "-S", "--split-string") + ENV_CHDIR
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 LOOSE_PLACE = re.compile(r"(?:^|\s)(?:-C|--git-dir|--work-tree)(?=[\s=]|$)|GIT_DIR=|GIT_WORK_TREE=")
 LOOSE_CD = re.compile(r"(?:^|[\s;&|(])(?:cd|pushd)(?=\s|$)")
@@ -239,11 +241,58 @@ def shell_segments(command: str) -> list[list[str]]:
     return [s for s in segs if s]
 
 
+def substitutions(command: str) -> list[str]:
+    """The commands inside `...` and $(...) that sh would run, outside single quotes: double quotes
+    do not stop them (shell_segments keeps a quoted word whole, so these are judged on their own).
+    An unclosed one runs to the end of the line."""
+    found, i, n = [], 0, len(command)
+    while i < n:
+        c = command[i]
+        if c == "\\":
+            i += 2
+        elif c == "'":
+            j = command.find("'", i + 1)
+            i = n if j < 0 else j + 1
+        elif c == "`":
+            j = i + 1
+            while j < n and command[j] != "`":
+                j += 2 if command[j] == "\\" else 1
+            found.append(command[i + 1:j])
+            i = j + 1
+        elif command.startswith("$(", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                depth += {"(": 1, ")": -1}.get(command[j], 0)
+                j += 1
+            found.append(command[i + 2:j - 1 if not depth else j])
+            i = j
+        else:
+            i += 1
+    return found
+
+
+def shell_c_command(rest: list[str]) -> str | None:
+    """The command string of `sh`/`bash` options (`-c`, `-lc`, `-l -c`, `-o x -c`): the first word
+    after the options when one of them holds c; None when the first word is a script."""
+    has_c, i = False, 0
+    while i < len(rest):
+        w = rest[i]
+        if w.startswith("--") or w in ("-", "+"):
+            i += 1
+        elif w[:1] in "-+" and len(w) > 1:
+            has_c = has_c or "c" in w[1:]
+            i += 2 if w[1:] in ("o", "O") else 1
+        else:
+            return w if has_c else None
+    return None
+
+
 def git_refused(command: object) -> bool:
     """Whether a Bash command breaks the git rule: git with -C, --git-dir or --work-tree before its
-    verb, GIT_DIR or GIT_WORK_TREE set for it, or git and cd (or pushd) in one call, chained or
-    nested. git's own options after the verb (`git log -C`) are another thing and pass. A line
-    sh would not parse (an unbalanced quote) is read loosely, and refused on any sign."""
+    verb, GIT_DIR or GIT_WORK_TREE set for it, or git and cd (or pushd, or env -C) in one call,
+    chained or nested: in a shell's -c (-lc too), in backticks or $( ), quoted or not, and git by
+    its full path. git's own options after the verb (`git log -C`) are another thing and pass. A
+    line sh would not parse (an unbalanced quote) is read loosely, and refused on any sign."""
     if not isinstance(command, str) or not command.strip():
         return False
     try:
@@ -251,26 +300,37 @@ def git_refused(command: object) -> bool:
     except ValueError:
         loose = re.search(r"\bgit\b", command) is not None
         return loose and bool(LOOSE_PLACE.search(command) or LOOSE_CD.search(command))
+    if any(git_refused(sub) for sub in substitutions(command)):     # B13: `...` and "$(...)"
+        return True
     has_git = has_cd = env = False
     for words in segs:
-        i = 0
-        while i < len(words) and (ASSIGN.match(words[i]) or words[i] in WRAPPERS
-                                  or (i and words[i - 1] in WRAPPERS and words[i].startswith("-"))):
+        i, chdir = 0, False
+        while i < len(words) and (ASSIGN.match(words[i]) or words[i] in WRAPPERS):
             env = env or words[i].startswith(GIT_ENV)
+            wrapper = words[i]
             i += 1
+            while i < len(words) and words[i].startswith("-") and words[i] != "-":
+                opt = words[i]
+                if wrapper == "env" and (opt in ENV_CHDIR or opt.startswith("--chdir=")
+                                         or (opt.startswith("-C") and not opt.startswith("--"))):
+                    chdir = True                     # B13: env -C <dir> git is a cd and a git
+                i += 2 if wrapper == "env" and opt in ENV_VALUE_OPTS else 1
         if i >= len(words):
             continue
         name = re.split(r"[\\/]", words[i])[-1].lower()
         name = name[:-4] if name.endswith(".exe") else name
         rest = words[i + 1:]
-        if name in SHELLS and "-c" in rest and rest.index("-c") + 1 < len(rest):
-            if git_refused(rest[rest.index("-c") + 1]):
+        if name in SHELLS:
+            inner = shell_c_command(rest)            # B13: -lc, -l -c, -o x -c; never a script's -c
+            if inner is not None and git_refused(inner):
                 return True
         elif name in CD_WORDS:
             has_cd = True
         elif name in ("export", "declare", "typeset"):
             env = env or any(w.startswith(GIT_ENV) for w in rest)
         elif name == "git":
+            if chdir:
+                return True
             has_git = True
             j = 0
             while j < len(rest) and rest[j].startswith("-"):
