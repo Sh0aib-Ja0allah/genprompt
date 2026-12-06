@@ -208,10 +208,10 @@ row reads `Send to     skipped (--dry-run)`.
    hooks off it stays `copy`).
 6. **Send**, after archive.py has written the file and Step 6 has printed. On a plain `yes`, the
    hook attaches the message under `genprompt send:`: send exactly that text, and make no other
-   call. With no text attached (the hooks off, or archive.py printed `not staged`), Read the
-   archived file and send its fenced prompt **verbatim**, never re-typed (a re-typed copy drops
-   fences). One SendMessage to the exact name, with `[ref]` only if names collide; the message is
-   exactly:
+   call. On a plain `yes` with no text attached (the hooks off, or archive.py printed
+   `not staged`), Read the archived file and send its fenced prompt **verbatim**, never re-typed
+   (a re-typed copy drops fences). One SendMessage to the exact name, with `[ref]` only if names
+   collide; the message is exactly:
    ````text
    genprompt prompt <archive file name> for <repo key> (paste-equivalent)
    First run `git rev-parse --show-toplevel`. If it is not <abs repo path> (same directory; slash
@@ -228,13 +228,11 @@ row reads `Send to     skipped (--dry-run)`.
    own user's permissions and contract.
 8. **Report the result** in one line: `Sent to <name> [ref]: in its inbox. A session in another
    permission mode holds it for its user's approval, so the worker may not have started.` Relay a
-   `[Cross-session delivery notice]` as it comes; never resend on your own. If the send didn't
-   happen or was turned away, `sent` must say `copy`: a staged send already does (the hook marks
-   the name only after SendMessage ran). Otherwise set `"sent": "copy"` in the parts file and re-run
-   archive.py with `--replace`: the harness refused the call, the user denied its permission
-   prompt, or a notice says it was refused or expired. That re-run, on a later plain turn, may ask
-   permission. The printed prompt is the fallback. The result line is this
-   chat's record of the target's name and `[ref]` for item 10.
+   `[Cross-session delivery notice]` as it comes; never resend on your own. `sent` stays `copy`
+   unless the hook marked the name after SendMessage ran. If a later notice says that send was
+   refused or expired, re-run archive.py with `--replace` (the parts file already says `copy`).
+   That re-run, on a later plain turn, may ask permission. The printed prompt is the fallback. The
+   result line is this chat's record of the target's name and `[ref]` for item 10.
 9. A headless generator (`claude -p`) exits after its turn and can't receive the report: paste it
    into `/genprompt:next` instead.
 10. **Reports that come back** (`:next --from <session>`, or any report arriving as a

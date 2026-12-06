@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · guide/06-library.md (§10.8 items 6, 8), tools/archive.py, evals/D-handrun.md · The
+  Reviewer's follow-ups on A10 and A11: item 6's hooks-off send says "On a plain `yes` with no
+  text attached"; item 8 keeps one re-archive case (a later notice that the send was refused
+  or expired), since `sent` is already `copy` otherwise. archive.py refuses parts with a
+  `send_request` and a `sent` other than `copy` (exit 2) instead of dropping the hook's record.
+  D-handrun D1, D2i and D2ii add `--wait`; D2ii expects no re-archive.
+
 - 2026-12-06 · evals/team-handrun.md, evals/D-handrun.md, PROTOCOL.md · The hand runs follow JC-1
   and A10: the send rows type the accept command, then `yes` at `Send to …? (yes/no)`, and every
   send row observes the archive (`sent=copy`) before the question (P-D1 adds `--wait`: the lock

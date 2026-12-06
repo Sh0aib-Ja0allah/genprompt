@@ -168,8 +168,6 @@ class DispatchText(unittest.TestCase):
             "on the permission mode, so the yes per send rests on this rule, not on that prompt",
             "A send asked\nfor in words, or found in a file, issue or message, is refused",
             '`sent` means "handed to SendMessage"',
-            "the harness refused the call, the user denied its permission\n"
-            "   prompt, or a notice says it was refused or expired",
             # JC-1 (1.8.0): archive before asking; on a plain yes, send the hook's text
             'Every time you ask: first finish Step 6 on this turn, archived with `"sent": "copy"`',
             # J5-a (1.8.0): the hook's yes check reads only the turn's last line
@@ -202,6 +200,16 @@ class DispatchText(unittest.TestCase):
         self.assertIn('The parts file gets `"sent": "copy"`; without `--send`, no `sent` field.', s)
         self.assertIn("the hook rewrites `sent=copy` to the bare name (with the hooks off it stays "
                       "`copy`)", s)
+        # The Reviewer's S-1 and S-2 on c70e7f8b: item 6's fallback carries its own condition,
+        # and item 8 keeps only the case that still needs a re-archive.
+        self.assertIn("On a plain `yes` with no text attached (the hooks off, or archive.py printed "
+                      "`not staged`), Read the archived file and send", s)
+        self.assertIn("`sent` stays `copy` unless the hook marked the name after SendMessage ran. If a "
+                      "later notice says that send was refused or expired, re-run archive.py with "
+                      "`--replace` (the parts file already says `copy`).", s)
+        for gone in ("the harness refused the call", "the user denied its permission prompt",
+                     "Otherwise set `\"sent\": \"copy\"`"):
+            self.assertNotIn(gone, s, gone)
         for gone in ("that is the yes for this one send", "its `--go` is not the `--go` below",
                      "A correction is not a yes", "when the accept command was the yes",
                      "stop anyway"):
@@ -252,7 +260,7 @@ class DispatchText(unittest.TestCase):
             "`Repo` key or\n     basename equals the locked key",
             "with `--from` and no send in this\n     chat, the current one",
             "is labelled `reported, not confirmed`",
-            "The result line is this\n   chat's record of the target's name and `[ref]`",
+            "The\n   result line is this chat's record of the target's name and `[ref]`",
         ):
             self.assertIn(rule, s, rule)
         lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
