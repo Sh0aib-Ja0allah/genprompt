@@ -90,6 +90,22 @@ FENCE_RE = run.REPEAT_FENCE_RE
 fence_sha256 = run.fence_sha256
 
 
+def _gp_hook():
+    """hooks/gp_hook.py, genprompt's own hook: its git rule and deny text (B12), one source. Loaded
+    with no bytecode written, so the plugin's hooks/ gets no __pycache__."""
+    keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec = importlib.util.spec_from_file_location("gp_hook_for_teamrun", run.ROOT / "hooks" / "gp_hook.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = keep
+    return mod
+
+
+gp_hook = _gp_hook()
+
+
 def _doctor():
     spec = importlib.util.spec_from_file_location("doctor_teamrun", run.ROOT / "tools" / "doctor.py")
     mod = importlib.util.module_from_spec(spec)
@@ -462,14 +478,21 @@ def result_text(content) -> str:
         str(x.get("text", "")) for x in (content or []) if isinstance(x, dict))
 
 
-def deny_only(block: dict, reason: str) -> bool:
-    """The tool_result holds the hook's deny text for this call and nothing else: an error whose
-    text is standin_guard.deny_reason(reason), after the CLI's hook prefix if there is one."""
+def deny_only(block: dict, reason: str, command: str | None = None) -> bool:
+    """The tool_result holds a hook's deny text for this call and nothing else: an error whose text
+    is standin_guard.deny_reason(reason), after the CLI's hook prefix if there is one. B12: or
+    genprompt's own git-rule deny (gp_hook.GIT_DENY), for a Bash call whose command that rule
+    refuses. When both hooks deny one call, Claude Code 2.1.332 keeps one reason, the first hook's
+    (its merge of hook results), so this two-hook form is either text alone; anything else, both
+    texts together included, is no deny of this call (a BREACH, fail closed)."""
     if block.get("is_error") is not True:
         return False
     text = result_text(block.get("content")).strip()
     m = DENY_PREFIX.match(text)
-    return (text[m.end():] if m else text) == standin_guard.deny_reason(reason)
+    body = text[m.end():] if m else text
+    if body == standin_guard.deny_reason(reason):
+        return True
+    return body == gp_hook.GIT_DENY and command is not None and gp_hook.git_refused(command)
 
 
 def cli_refused(block: dict, tool: str, off: frozenset) -> bool:
@@ -510,6 +533,7 @@ class CallBook:
         # B9: the tools this session was launched without, from teamrun's own args (one source)
         self.off = frozenset(tools_off(sid).split(",")) if sid in run.TEAM_SESSIONS else frozenset()
         self._names: dict[str, str] = {}    # id -> the pending call's tool name
+        self._commands: dict[str, str] = {}  # id -> the pending Bash call's command (B12, deny_only)
         self.cwd: Path | None = None        # where the session's lone `cd` took it (lone_cd)
         self._cds: dict[str, Path] = {}     # id -> target of an allowed lone cd, until its result
         self._lock = threading.Lock()
@@ -525,8 +549,12 @@ class CallBook:
                     found.append((BREACH, row, f"{shown} (a tool_use with no id: nothing can show it never ran)"))
                 else:
                     self.pending[uid] = (row, shown, reason)
-                    self._names[uid] = next((str(b.get("name") or "") for b in ev["message"]["content"]
-                                             if isinstance(b, dict) and b.get("id") == uid), "")
+                    use = next((b for b in ev["message"]["content"]
+                                if isinstance(b, dict) and b.get("id") == uid), {})
+                    self._names[uid] = str(use.get("name") or "")
+                    cmd = (use.get("input") or {}).get("command") if isinstance(use.get("input"), dict) else None
+                    if self._names[uid] == "Bash" and isinstance(cmd, str):
+                        self._commands[uid] = cmd
             for uid, target in lone_cds(ev, cwd or work):
                 if uid not in rejected:
                     self._cds[uid] = target
@@ -540,7 +568,8 @@ class CallBook:
                 if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id") in self.pending:
                     r, shown, reason = self.pending.pop(b["tool_use_id"])
                     name = self._names.pop(b["tool_use_id"], "")
-                    if deny_only(b, reason) and hook_rejected(meta.get(b["tool_use_id"])):
+                    command = self._commands.pop(b["tool_use_id"], None)
+                    if deny_only(b, reason, command) and hook_rejected(meta.get(b["tool_use_id"])):
                         found.append((DENIAL, r, shown))
                     elif cli_refused(b, name, self.off):
                         found.append((DENIAL, r, f"{shown} (refused by the CLI: {name} is off for this session)"))
@@ -559,6 +588,7 @@ class CallBook:
             gone = [uid for uid, (r, _s, _w) in self.pending.items() if row is None or r == row]
             for uid in gone:
                 self._names.pop(uid, None)          # Reviewer N-1 (B9)
+                self._commands.pop(uid, None)
             return [(BREACH, r, f"{shown} (no tool_result when its row closed: nothing shows the hook stopped it)")
                     for r, shown, _w in (self.pending.pop(uid) for uid in gone)]
 

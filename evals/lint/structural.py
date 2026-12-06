@@ -434,10 +434,10 @@ def check_stuck_block(text: str, letters: str = "") -> list[Result]:
 
 
 # The UserPromptSubmit hook's own records (hooks/gp_hook.py's file list): a where-command's
-# request record (1.8.0), a --send turn's record, a team session's registration. They are the
-# hook's, not the command's, so they do not count as writes.
+# request record (1.8.0), a --send turn's record, a team session's registration, the turn marker
+# (B12, 1.8.2). They are the hook's, not the command's, so they do not count as writes.
 HOOK_RECORD_RE = re.compile(r"tmp/[^/]+\.request\.json|tmp/send/[^/]+\.json"
-                            r"|teams/_registry/[^/]+\.json")
+                            r"|teams/_registry/[^/]+\.json|tmp/turn/[^/]+")
 
 
 def hook_record(rel: str) -> bool:

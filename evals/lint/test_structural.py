@@ -238,7 +238,8 @@ class Variants(unittest.TestCase):
         # The UserPromptSubmit hook writes its own records on a hook-on run (hooks/gp_hook.py's
         # file list); those are not the command writing, so they alone PASS. Anything else under
         # the temp ~/.genprompt (a card, an archived prompt, a by-repo row) still FAILs.
-        hook = ("tmp/ledgerlite.request.json", "tmp/send/s-1.json", "teams/_registry/s-1.json")
+        hook = ("tmp/ledgerlite.request.json", "tmp/send/s-1.json", "teams/_registry/s-1.json",
+                "tmp/turn/s-1")                                   # B12: the turn marker
         other = ("generated-prompts/by-repo/ledgerlite.profile.md",
                  "generated-prompts/2026-12-05-x.md", "generated-prompts/by-repo/ledgerlite.tsv",
                  "tmp/ledgerlite.request.json.123.tmp", "tmp/x.json", "teams/_registry/x.md",
@@ -247,7 +248,9 @@ class Variants(unittest.TestCase):
                  "teams/_registry/sub/x.json",
                  # N-1' (Reviewer, 1.8.1 B4): a send file in a nested dir. 612fabc said the send
                  # mutant ([^/]+ -> .+) was killed; no row caught it until this one.
-                 "tmp/send/sub/x.json")
+                 "tmp/send/sub/x.json",
+                 # B12: the marker's folder holds plain session ids, nothing nested
+                 "tmp/turn/sub/s-1", "tmp/turnx/s-1")
         for extra in ((), *((p,) for p in other)):
             with self.subTest(extra=extra), tempfile.TemporaryDirectory() as home:
                 for rel in hook + extra:

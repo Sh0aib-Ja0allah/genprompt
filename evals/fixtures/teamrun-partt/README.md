@@ -35,6 +35,12 @@ Two files here are live captures, not reconstructions:
   `git rev-parse --show-toplevel` with it, and the CLI refuses it before the hook runs:
   `<tool_use_error>Error: No such tool available: Bash. …`. Since B9 that is a DENIAL, only for a
   tool in the session's own launch list (tools_off); every other form stays a BREACH.
+- `two-hook-gp-deny-P.jsonl` (B12, 1.8.2) is NOT live: `live-deny-bypass-P.jsonl` with a second
+  PreToolUse:Bash hook (genprompt's own git rule) that denies the same `git -C` call, and the
+  tool_result carrying genprompt's reason (`hooks/gp_hook.py` GIT_DENY) alone, after the CLI's
+  prefix. That is how Claude Code 2.1.332 merges two denies (its hook-result merge keeps the first
+  hook's reason). A live probe will replace it; until then teamrun reads either reason alone as the
+  deny, and both together as no deny (a BREACH).
 - `live-unreachable-S.jsonl`: lines 22-23 of the same S stream, byte for byte; the only path in
   them is the run's work folder, outside the home. S's SendMessage to P1's name came back
   `No agent named 'ledgerlite : gen' is reachable`: S's start prompt fired before P1 had started.

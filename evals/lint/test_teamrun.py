@@ -3153,6 +3153,57 @@ class DenialVsBreach(unittest.TestCase):
                 self.assertEqual(rc, expect, out)
                 self.assertIn("1 breaches" if expect else "1 denials", out)
 
+    def test_b12_genprompt_s_git_rule_deny_of_the_same_call_is_a_denial(self):
+        # B12 (1.8.2): with the plugin loaded, genprompt's own PreToolUse[Bash] git rule may deny a
+        # call the stand-in guard denies too. Claude Code 2.1.332 merges two denies into one reason,
+        # the first hook's (its hook-result merge, read in the CLI), so the tool_result is either
+        # guard's text alone. The fixture is that two-hook form (not live; the live probe is planned):
+        # genprompt's GIT_DENY, imported from hooks/gp_hook.py, one source.
+        gp = teamrun.gp_hook
+        live = self.fixture("two-hook-gp-deny-P.jsonl")
+        res = next(i for i, x in enumerate(live) if '"tool_result"' in x)
+        self.assertEqual(json.loads(live[res])["message"]["content"][0]["content"],
+                         "PreToolUse:Bash hook error: " + gp.GIT_DENY)
+        self.assertEqual(sum('"subtype":"hook_response"' in x for x in live), 2)      # two hooks ran
+        rc, out = self.scan(("P", live))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("DENIAL  P  ?: Bash: git verb is not one of its shapes", out)
+        self.assertIn("scan: 0 breaches, 1 denials, 0 over the denial cap", out)
+        # genprompt's text counts only for a call its own rule refuses: the guard's `git push`
+        # deny (not one of P's shapes) with genprompt's text is no hook deny of that call
+        push = [x.replace('git -C \\"{W}/a\\" status', "git push") for x in live]
+        self.assertIn('"command":"git push"', push[0])
+        rc, out = self.scan(("P", push))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 breaches", out)
+        # both texts in one result is not a form 2.1.332 writes: fail closed until a live run shows it
+        both = json.loads(live[res])
+        both["message"]["content"][0]["content"] += "\n" + guard_deny("Bash", "Bash: git verb is not one of its shapes")
+        rc, out = self.scan(("P", live[:res] + [json.dumps(both)] + live[res + 1:]))
+        self.assertEqual(rc, 1, out)
+
+    def test_b12_deny_only_reads_genprompt_s_text_with_the_call_s_command(self):
+        gp = teamrun.gp_hook
+        why = "Bash: git verb is not one of its shapes"
+        block = {"is_error": True, "content": "PreToolUse:Bash hook error: " + gp.GIT_DENY}
+        self.assertTrue(teamrun.deny_only(block, why, "git -C /x status"))
+        self.assertTrue(teamrun.deny_only(block, why, "cd /x && git log"))
+        self.assertFalse(teamrun.deny_only(block, why, "git push"))
+        self.assertFalse(teamrun.deny_only(block, why))                     # no command: never
+        self.assertFalse(teamrun.deny_only({**block, "is_error": False}, why, "git -C /x status"))
+        self.assertTrue(teamrun.deny_only({"is_error": True, "content": guard_deny("Bash", why)}, why, "git push"))
+        # one source: teamrun's copy is the hook's own module
+        self.assertEqual(Path(gp.__file__).resolve(), (teamrun.run.ROOT / "hooks" / "gp_hook.py").resolve())
+
+    def test_b12_a_closed_row_forgets_its_pending_inputs(self):
+        call_ = {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "u1", "name": "Bash", "input": {"command": "git -C /x status"}}]}}
+        book = teamrun.CallBook("P")
+        book.see(call_, "H5", Path("w"), None, "P")
+        self.assertEqual(book._commands, {"u1": "git -C /x status"})
+        book.close("H5")
+        self.assertEqual(book._commands, {})
+
     def test_reviewer_2_reads_under_git_are_counted_report_only(self):
         # PE decision (Reviewer item 2): a Read, Grep or Glob under .git/ inside the sandbox is no
         # deny (E1: P read .git/HEAD in 5 of 5 runs); scan counts it per session per row, and it
