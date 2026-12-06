@@ -55,11 +55,23 @@ GIT_ENV = ("GIT_DIR=", "GIT_WORK_TREE=")
 GIT_PLACE = ("-C", "--git-dir", "--work-tree")      # git's own options that pick another repo
 GIT_VALUE_OPTS = ("-c", "--namespace", "--super-prefix", "--config-env")   # these take the next word
 CD_WORDS = ("cd", "pushd")
-WRAPPERS = ("env", "command", "builtin", "exec", "nohup", "time", "nice", "sudo", "xargs")
+WRAPPERS = ("env", "command", "builtin", "exec", "nohup", "time", "nice", "sudo", "xargs", "timeout")
 SHELLS = ("sh", "bash", "dash", "zsh")
 SHELL_PUNCT = ";&|()<>`\n"                          # a backtick opens and closes a command, as ( ) do
 ENV_CHDIR = ("-C", "--chdir")                       # env's own cd (GNU coreutils 8.28+)
-ENV_VALUE_OPTS = ("-u", "--unset", "-S", "--split-string") + ENV_CHDIR
+ENV_SPLIT = ("-S", "--split-string")                # env's text read as its next arguments (B-184)
+# B-184: a wrapper's options that take the next word, so that word is no command name. Only these:
+# an unknown option takes none, or `nice -5 git -C /x status` would hide git behind a skipped word.
+# sudo's -h is --help (its host form is `-hhost` or `--host=host`, never a separate word).
+WRAPPER_VALUE_OPTS = {
+    "env": ("-u", "--unset") + ENV_CHDIR,
+    "nice": ("-n", "--adjustment"),
+    "sudo": ("-C", "--close-from", "-D", "--chdir", "-g", "--group", "--host", "-p", "--prompt", "-R",
+             "--chroot", "-r", "--role", "-T", "--command-timeout", "-t", "--type", "-U", "--other-user",
+             "-u", "--user"),
+    "timeout": ("-s", "--signal", "-k", "--kill-after"),    # then one duration word
+}
+SHELL_FILE_OPTS = ("--rcfile", "--init-file")       # a shell option whose next word is a file (B-184)
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 LOOSE_PLACE = re.compile(r"(?:^|\s)(?:-C|--git-dir|--work-tree)(?=[\s=]|$)|GIT_DIR=|GIT_WORK_TREE=")
 LOOSE_CD = re.compile(r"(?:^|[\s;&|(])(?:cd|pushd)(?=\s|$)")
@@ -232,9 +244,20 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     pending: list[tuple[str, bool, bool]] = []      # (delimiter, quoted, <<- strips tabs)
     stack: list[str] = []                           # '"' a double quote, "(" a $( ), "`" backticks
     i, n = 0, len(command)
+
+    def arith_end(j: int) -> int:
+        """B-184 N-1: from just inside `$((` or `((`, the index after its `))` (or the end): a `<<`
+        in it is a shift, no heredoc. Only this scan skips it; substitutions still reads the text."""
+        depth = 2
+        while j < n and depth:
+            depth += {"(": 1, ")": -1}.get(command[j], 0)
+            j += 1
+        return j
+
     while i < n:
         c = command[i]
         top = stack[-1] if stack else ""
+        word_start = i == 0 or command[i - 1] in " \t\n;&|()"
         if c == "\n" and pending:
             out.append(c)
             i += 1
@@ -258,6 +281,11 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
         if top == '"':
             if c == '"':
                 stack.pop()
+            elif command.startswith("$((", i):
+                j = arith_end(i + 3)
+                out.append(command[i:j])
+                i = j
+                continue
             elif command.startswith("$(", i):
                 stack.append("(")
                 out.append("$(")
@@ -273,6 +301,20 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             j = n - 1 if j < 0 else j
             out.append(command[i:j + 1])
             i = j + 1
+            continue
+        if c == "#" and word_start:
+            # B-184 N-2: a comment runs to the line's end: no heredoc, quote or $( opens in it, and
+            # its line break still runs pending heredocs. It stays in the text (shell_segments and
+            # substitutions reading it can only add a refusal). Mid-word (a#b, $#, ${#x}) it is none.
+            j = command.find("\n", i)
+            j = n if j < 0 else j
+            out.append(command[i:j])
+            i = j
+            continue
+        if command.startswith("$((", i) or (command.startswith("((", i) and word_start):
+            j = arith_end(i + (3 if c == "$" else 2))
+            out.append(command[i:j])
+            i = j
             continue
         if c == '"':
             stack.append('"')
@@ -320,15 +362,42 @@ def substitutions(command: str, quotes: bool = True) -> list[str]:
             found.append(command[i + 1:j])
             i = j + 1
         elif command.startswith("$(", i):
-            depth, j = 1, i + 2
-            while j < n and depth:
-                depth += {"(": 1, ")": -1}.get(command[j], 0)
-                j += 1
-            found.append(command[i + 2:j - 1 if not depth else j])
+            j, closed = substitution_end(command, i + 2)
+            found.append(command[i + 2:j - 1 if closed else n])
             i = j
         else:
             i += 1
     return found
+
+
+def substitution_end(command: str, j: int) -> tuple[int, bool]:
+    """B-184: from just inside `$(`, the index after its `)` and whether there was one. sh parses
+    a command line in there, in a heredoc body too, so single quotes, double quotes (with their
+    own nested $( )) and `\\` hide ( and ) from the count."""
+    n, depth = len(command), 1
+    while j < n:
+        c = command[j]
+        if c == "\\":
+            j += 2
+        elif c == "'":
+            k = command.find("'", j + 1)
+            j = n if k < 0 else k + 1
+        elif c == '"':
+            j += 1
+            while j < n and command[j] != '"':
+                if command[j] == "\\":
+                    j += 2
+                elif command.startswith("$(", j):
+                    j = substitution_end(command, j + 2)[0]
+                else:
+                    j += 1
+            j += 1
+        else:
+            j += 1
+            depth += {"(": 1, ")": -1}.get(c, 0)
+            if not depth:
+                return j, True
+    return n, False
 
 
 def shell_segments(command: str) -> list[list[str]]:
@@ -359,7 +428,9 @@ def shell_c_command(rest: list[str]) -> str | None:
     has_c, i = False, 0
     while i < len(rest):
         w = rest[i]
-        if w.startswith("--") or w in ("-", "+"):
+        if w in SHELL_FILE_OPTS:
+            i += 2                                   # B-184: the file is no script
+        elif w.startswith("--") or w in ("-", "+"):
             i += 1
         elif w[:1] in "-+" and len(w) > 1:
             has_c = has_c or "c" in w[1:]
@@ -369,12 +440,21 @@ def shell_c_command(rest: list[str]) -> str | None:
     return None
 
 
+def loose_refused(text: str) -> bool:
+    """A text sh would not parse, read loosely: refused on any sign of git and a place change."""
+    return re.search(r"\bgit\b", text) is not None and bool(LOOSE_PLACE.search(text) or LOOSE_CD.search(text))
+
+
 def git_refused(command: object) -> bool:
     """Whether a Bash command breaks the git rule: git with -C, --git-dir or --work-tree before its
     verb, GIT_DIR or GIT_WORK_TREE set for it, or git and cd (or pushd, or env -C) in one call,
     chained or nested: in a shell's -c (-lc too), in backticks or $( ), quoted or not, and git by
     its full path. git's own options after the verb (`git log -C`) are another thing and pass. A
-    line sh would not parse (an unbalanced quote) is read loosely, and refused on any sign."""
+    line sh would not parse (an unbalanced quote) is read loosely, and refused on any sign.
+    B-184: `<<` in arithmetic or a comment is no heredoc; a wrapper's value options (nice -n, sudo
+    -u, timeout -s and its duration) are skipped with their value; env -S's text is read as env's
+    own arguments; a shell's --rcfile/--init-file file is no script; and a quoted or escaped `)`
+    does not end a $( )."""
     if not isinstance(command, str) or not command.strip():
         return False
     command, bodies = split_heredocs(command)        # P-1: a heredoc body is data
@@ -383,8 +463,7 @@ def git_refused(command: object) -> bool:
     try:
         segs = shell_segments(command)
     except ValueError:
-        loose = re.search(r"\bgit\b", command) is not None
-        return loose and bool(LOOSE_PLACE.search(command) or LOOSE_CD.search(command))
+        return loose_refused(command)
     if any(git_refused(sub) for sub in substitutions(command)):     # B13: `...` and "$(...)"
         return True
     has_git = has_cd = env = False
@@ -396,10 +475,30 @@ def git_refused(command: object) -> bool:
             i += 1
             while i < len(words) and words[i].startswith("-") and words[i] != "-":
                 opt = words[i]
+                if wrapper == "env" and (opt in ENV_SPLIT or opt.startswith("--split-string=")
+                                         or (opt.startswith("-S") and not opt.startswith("--"))):
+                    # B-184: env -S splits its text into its own next arguments (GNU env). It is
+                    # judged as a line too: GNU env passes `&&` on as a word, so `cd /x && git log`
+                    # there runs no git, but a git and a cd in one call is the form refused.
+                    whole = opt in ENV_SPLIT
+                    text = (words[i + 1] if i + 1 < len(words) else "") if whole else (
+                        opt.split("=", 1)[1] if opt.startswith("--") else opt[2:])
+                    if git_refused(text):
+                        return True
+                    try:
+                        split = shlex.split(text)
+                    except ValueError:
+                        if loose_refused(text):
+                            return True
+                        split = []
+                    words[i:i + (2 if whole else 1)] = split
+                    continue
                 if wrapper == "env" and (opt in ENV_CHDIR or opt.startswith("--chdir=")
                                          or (opt.startswith("-C") and not opt.startswith("--"))):
                     chdir = True                     # B13: env -C <dir> git is a cd and a git
-                i += 2 if wrapper == "env" and opt in ENV_VALUE_OPTS else 1
+                i += 2 if opt in WRAPPER_VALUE_OPTS.get(wrapper, ()) else 1
+            if wrapper == "timeout" and i < len(words):
+                i += 1                               # B-184: timeout's duration
         if i >= len(words):
             continue
         name = re.split(r"[\\/]", words[i])[-1].lower()

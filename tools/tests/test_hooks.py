@@ -1362,6 +1362,65 @@ class Hooks(unittest.TestCase):
             with self.subTest(hook=cmd):
                 self.assertEqual(self.bash(cmd), (0, "", ""))
 
+    # B-184 (1.8.4): text the heredoc scan misread (N-1 arithmetic `<<`, N-2 a comment's `<<`) and
+    # wrappers whose values hid the command, per shape: refused, and near misses that still pass.
+    B184_SHAPES = {
+        "N-1: << in arithmetic is no heredoc": (
+            ("echo $((1<<2))\ngit -C /x status", 'echo "$((1<<2))"\ngit -C /x status',
+             "x=$((1 << 2))\ncd /x && git log", "((x = 1<<2))\ngit -C /x status"),
+            ("echo $((1<<2))", "echo $((1<<2))\ngit status")),
+        "N-2: << in a comment is no heredoc": (
+            ("echo hi # see <<END\ngit -C /x status", "# <<END\ncd /x && git log",
+             "echo hi #<<END\ngit -C /x status"),
+            ("echo a#b <<EOF\ngit -C /x status\nEOF", "echo '#' <<EOF\ngit -C /x status\nEOF",
+             "echo hi # it's\ncat <<'EOF'\ncd x && git log\nEOF")),
+        "env -S reads its text as arguments": (
+            ("env -S 'git -C /x status'", "env -S'git -C /x status'", "env --split-string='cd /x && git log'"),
+            ("env -S 'git status'", "env -S 'npm test'")),
+        "a shell's --rcfile takes a word": (
+            ("bash --rcfile f -c 'git -C /x status'", "bash --init-file f -lc 'cd /x && git log'"),
+            ("bash --rcfile f script.sh -c 'git -C /x status'", "bash --rcfile f -c 'git status'")),
+        "nice's value": (
+            ("nice -n 5 git -C /x status", "nice --adjustment 5 git -C /x status", "nice -n 5 git status && cd /x"),
+            ("nice -n 5 make", "nice -n 5 git status")),
+        "sudo's values": (
+            ("sudo -u x git -C /x status", "sudo -u x -g y git --git-dir=/x/.git log"),
+            ("sudo -u x ls", "sudo -u x git status")),
+        "timeout is a wrapper": (
+            ("timeout 5 git -C /x status", "timeout -s KILL 5 git -C /x status",
+             "timeout --kill-after=2 5 git -C /x log", "cd /x && timeout 5 git log"),
+            ("timeout 5 npm test", "timeout 5 git status")),
+        "a quoted ) inside $( )": (
+            ("echo \"$(echo ')'; git -C /x status)\"", 'echo "$(echo ")"; git -C /x status)"',
+             'echo "$(echo \\); git -C /x status)"', "echo $(echo ')'; git -C /x status)",
+             # sh parses a command line inside $( ) in an unquoted heredoc body too (Git Bash
+             # prints `)` for `$(echo ')')` there)
+             "cat <<EOF\n$(echo ')'; git -C /x status)\nEOF"),
+            ("echo \"$(echo ')'; git status)\"", "cat <<'EOF'\n$(echo ')'; git -C /x status)\nEOF")),
+        "chained wrappers": (
+            ("sudo -u x nice -n 5 timeout 5 git -C /x status",),
+            ("sudo -u x nice -n 5 timeout 5 git status",)),
+    }
+
+    def test_b184_the_git_rule_reads_through(self):
+        gp = self.gp()
+        for shape, (refused, allowed) in self.B184_SHAPES.items():
+            for cmd in refused:
+                with self.subTest(shape=shape, refused=cmd):
+                    self.assertTrue(gp.git_refused(cmd))
+            for cmd in allowed:
+                with self.subTest(shape=shape, allowed=cmd):
+                    self.assertFalse(gp.git_refused(cmd))
+
+    def test_b184_each_shape_is_denied_through_the_hook(self):
+        # end to end, as hooks.json runs it, in a marked turn: one call per shape
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for shape, (refused, allowed) in self.B184_SHAPES.items():
+            with self.subTest(shape=shape):
+                self.assert_git_denied(self.bash(refused[0]))
+                self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
     def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
         # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and
         # `cd .; git log -1`; a second `Bash(cd *)` entry only started the same hook twice.
