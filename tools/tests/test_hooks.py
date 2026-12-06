@@ -1199,7 +1199,7 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.sent_field(), "copy")
 
     # --- B12 (1.8.2): the git rule, while a typed genprompt command's turn runs -----------------
-    # PreToolUse[Bash] (hooks.json `if`: Bash(git *), Bash(cd *)) refuses `git -C`, `--git-dir`,
+    # PreToolUse[Bash] (hooks.json `if`: Bash(git *)) refuses `git -C`, `--git-dir`,
     # `--work-tree`, GIT_DIR and a git chained with cd, but only in a session whose turn marker
     # (<home>/tmp/turn/<session id>) exists. UserPromptSubmit writes it on a typed where-command;
     # the exact --go accept and a yes to the send question keep it; any other prompt deletes it.
@@ -1254,14 +1254,15 @@ class Hooks(unittest.TestCase):
         for bad in (None, 3, ""):
             self.assertFalse(gp.git_refused(bad))
 
-    def test_b12_hooks_json_runs_the_bash_entry_only_for_git_or_cd(self):
+    def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
+        # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and
+        # `cd .; git log -1`; a second `Bash(cd *)` entry only started the same hook twice.
         spec = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
         cmd = 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh" PreToolUse'
         self.assertEqual(spec[0], {"matcher": "SendMessage", "hooks": [{"type": "command", "command": cmd,
                                                                          "timeout": 10}]})
         self.assertEqual(spec[1], {"matcher": "Bash", "hooks": [
-            {"type": "command", "if": "Bash(git *)", "command": cmd, "timeout": 10},
-            {"type": "command", "if": "Bash(cd *)", "command": cmd, "timeout": 10}]})
+            {"type": "command", "if": "Bash(git *)", "command": cmd, "timeout": 10}]})
         self.assertEqual(len(spec), 2)
 
     def test_b12_a_typed_command_marks_the_turn_and_its_git_rule_runs(self):

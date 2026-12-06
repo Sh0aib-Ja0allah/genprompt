@@ -1,5 +1,5 @@
 {
-  "description": "genprompt hooks: Step 0's --where rows for a typed genprompt command, the send turn of a --send request (the message for a plain yes, then sent marked after the send), and team mode (registration and rename, the send guard, and the rules restored after a compaction) in a session where the owner typed /genprompt:prompt-engineer, and the git rule (a lone cd, then plain git) while a typed genprompt command's turn runs. Every other prompt, and every git or cd call outside such a turn, exits at once, before any interpreter starts.",
+  "description": "genprompt hooks: Step 0's --where rows for a typed genprompt command, the send turn of a --send request (the message for a plain yes, then sent marked after the send), and team mode (registration and rename, the send guard, and the rules restored after a compaction) in a session where the owner typed /genprompt:prompt-engineer, and the git rule (a lone cd, then plain git) while a typed genprompt command's turn runs. Every other prompt, and every git call outside such a turn, exits at once, before any interpreter starts.",
   "hooks": {
     "UserPromptSubmit": [
       { "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" UserPromptSubmit", "timeout": 10 } ] }
@@ -7,8 +7,7 @@
     "PreToolUse": [
       { "matcher": "SendMessage", "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" PreToolUse", "timeout": 10 } ] },
       { "matcher": "Bash", "hooks": [
-        { "type": "command", "if": "Bash(git *)", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" PreToolUse", "timeout": 10 },
-        { "type": "command", "if": "Bash(cd *)", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" PreToolUse", "timeout": 10 } ] }
+        { "type": "command", "if": "Bash(git *)", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" PreToolUse", "timeout": 10 } ] }
     ],
     "PostToolUse": [
       { "matcher": "SendMessage", "hooks": [ { "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" PostToolUse", "timeout": 10 } ] }

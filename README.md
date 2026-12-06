@@ -341,7 +341,7 @@ a typed command whose Step 0 starts with `--where` runs, the fifth hook holds it
 call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call. The
 first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you type the command; your
 `--go` accept and a `yes` to the send question keep it; any other prompt deletes it. The entry runs
-only for a Bash call that starts git or cd (Claude Code's per-hook `if`, 2.1.89 or later; an older
+only for a Bash call that runs git, alone or in a chain (Claude Code's per-hook `if`, 2.1.89 or later; an older
 version starts it on every Bash call, which is correct but slower). Outside such a turn the shell
 checks for the marker and exits; no interpreter starts.
 

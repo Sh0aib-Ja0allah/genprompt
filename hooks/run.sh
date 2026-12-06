@@ -49,7 +49,7 @@ for H in "$H1" ${H2:+"$H2"}; do
   done
   [ -n "$TURN" ] && break
 done
-# PreToolUse[Bash] (hooks.json's `if`: Bash(git *), Bash(cd *); every Bash call on a CLI without `if`)
+# PreToolUse[Bash] (hooks.json's `if`: Bash(git *), which 2.1.89+ matches inside a chain too; every Bash call on a CLI without `if`)
 # goes on only with a marker, or a home sh cannot tell. It reads no registry and never blocks for a
 # missing or broken Python. A send never comes here: its input always holds its own tool_name.
 BASHCALL=""

@@ -6,7 +6,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 - 2026-12-06 · hooks/hooks.json, hooks/run.sh, hooks/gp_hook.py · The git rule is held by a hook
   while a typed command's turn runs: a fifth entry, PreToolUse[Bash] with per-hook `if`
-  `Bash(git *)` and `Bash(cd *)`, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` /
+  `Bash(git *)`, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` /
   `GIT_WORK_TREE` and a git chained with `cd` or `pushd` (`&&`, `;`, `||`, a pipe, a line break, a
   subshell), with one reason: "genprompt: a lone `cd "<repo>"` call, then plain `git <verb>`; never
   `git -C` or a chained git." Only in a session whose turn marker, `<home>/tmp/turn/<session id>`,
@@ -14,9 +14,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   and a yes to the send question, and deletes it on any other prompt (in the shell, with no
   interpreter). The Bash path reads no team registration, never runs the send guard, and fails
   open. Floor: Claude Code 2.1.89 matches `if` against each command of a chain (`if` came in
-  2.1.85 and matched no command inside a chain until 2.1.89; `Bash(cd *)` is there for a chain
-  that starts with cd); a CLI without `if` starts the entry on every Bash call, which is correct
-  but slower: with no marker the shell exits before any interpreter. No command's load moves.
+  2.1.85 and matched no command inside a chain until 2.1.89; the live probe on 2.1.332 started it
+  for `cd . && git status` and `GIT_DIR=x git status`, not for a full git path or `bash -c`); a
+  CLI without `if` starts the entry on every Bash call, which is correct but slower: with no
+  marker the shell exits before any interpreter. No command's load moves.
 
 - 2026-12-06 · PROTOCOL.md (Write boundary, read-only block, Steps 1, 2, 4, 6) · Same rules in
   406 B fewer: the git paragraph re-worded, two restatements dropped ("Never edit the genprompt
