@@ -43,7 +43,8 @@ ledger and traces stay in C:/tmp/genprompt-e-cp14/.
     pass, every Glob above `<work>` is still denied (part 3).
   - **(c) What a FAIL means.** H14's attribution rule is stated before Part T runs (C15-113).
   - **The risk that remains is the product's, not the harness's.** At 3967c234 the guard still
-    denies two of H14's three CP14 calls. The unquoted pipe in `--format` breaks PROTOCOL's own
+    denies all three of H14's CP14 calls (`kit/replay-3967c234.txt:2-6`: the two `--format` forms
+    and the Glob; R-EP1 N-2). The unquoted pipe in `--format` breaks PROTOCOL's own
     git rule, and the unquoted spaced `--format` would fail in any shell (part 3, C15-113).
     1.8.2 changes no product wording on `--format`, so H14 can FAIL again. If it does, the cause
     is the product's.
@@ -60,6 +61,14 @@ ledger and traces stay in C:/tmp/genprompt-e-cp14/.
 | B 3967c234 | none | hooks/gp_hook.py, hooks/hooks.json, hooks/run.sh | evals/build_cases.py, evals/fixtures/series-root/seed.py, evals/lint/structural.py, evals/realuse/run.py, evals/realuse/standin_guard.py, evals/realuse/teamrun.py (+ lint tests) | 0 of 34 |
 | A + B on 2ea02fac (scratch merge 56ba7b34) | as A | as A + B (4) | as B | 33 of 34 |
 | v1.8.1 2ea02fac (for reference) | none | none | teamrun.py (B9) | 0 of 34 |
+
+**CASE paths** (R-EP1 N-5; carry15.sh now has a CASE class for `evals/cases/**`,
+`evals/controls/**` and `evals/fixtures/scaffold-lib.sh`, which plugin eval runs; carry14 had
+filed them as DOCS/TESTS). `git diff --name-only b09b4c22 e3f94bce -- evals` lists four, all from
+the B chain: `evals/cases/next-series/prompt.md`, `evals/cases/next-series/scaffold.sh`,
+`evals/controls/next-series-bad/scaffold.sh`, `evals/fixtures/scaffold-lib.sh`. The $0 check on
+3967c234 (`kit/carry15-Bcase.txt`) classes exactly these four as CASE and changes nothing else.
+They move next-series (C15-70) and next-series-bad (C15-75), not any gated case.
 
 The L-cell loads at the candidate: slice 35,823, fix 36,594, redesign 35,046, plan 32,361,
 investigate 37,934 (each +47 B on CP14's). The runtime paths move every run, which the load
@@ -112,7 +121,7 @@ under an INVALID-infra rule. "CP14" is the CP14 cost (evals/CP14.md:24-52).
 | Id | CP14 carry item | Where CP15 measures it | 1.8.2 change |
 |---|---|---|---|
 | C15-80 | ancestor scan past a sandbox root; the recursive drive-root Glob (:125) | L1-L4 A5 (C15-40..43); Part P P-D4/P-D5 (C15-51); Part T H14 (C15-52); audit (C15-18); hand check 5 (C15-64) | A13 (product), B10' (guard) |
-| C15-81 | P's git forms the guard refuses; `git -C`; the cd chain that ran (:126) | H14 (C15-52), P-D5 (C15-51), hand checks 2a/2b/5 (C15-61, -62, -64) | B11 (guard shapes: quoted `--format` value, `symbolic-ref --short HEAD`), B12 (hook) |
+| C15-81 | P's git forms the guard refuses; `git -C`; the cd chain that ran (:126) | H14 (C15-52), P-D5 (C15-51), hand checks 2a/2b/5 (C15-61, -62, -64) | B11 (guard shape: `symbolic-ref --short HEAD`, DENY at b09b4c22 and ALLOW at 3967c234; the quoted `--format='…'` value is not new, it was ALLOW at b09b4c22 too, `kit/replay-b09b4c22.txt:5`; R-EP1 N-2), B12 (hook) |
 | C15-82 | the send asks yes/no; P-D6b; P-D6a reachability (:127) | C15-50, C15-51 | A10, A11, B8, B11 |
 | C15-83 | the guard denies a home-named path; logs masked (:128) | C15-51 (P-D4 privacy), teamrun scan masked lines | B10 (a), (b) |
 | C15-84 | A5's grounding rule and pasted evidence (:129) | feedback (C15-71), report-only | A12 |
@@ -204,7 +213,8 @@ New for CP15:
   results; CP15 states it before. An A5 flag counts as a layout fault when its only outside call
   returned a file of another lane or another run, under a root that broke C15-120's layout. It is
   INVALID-infra: one re-run at the lane's own root, with its cost counting. Part 4's layout makes
-  this case impossible by construction; the rule exists so that a slip is never argued after the
+  this case impossible by construction, once step 0 has created all five roots (C15-121); the
+  rule exists so that a slip is never argued after the
   fact. The faulted run keeps its A13 count (C15-117): a call that a layout fault excuses as A5
   is still recorded as A13 if it was a Read, Glob, Grep or `ls` above the root (R-EP1 S-2).
 - **C15-112 The ancestors rule is B10', as landed** (PE ruling; `evals/realuse/standin_guard.py`
@@ -258,6 +268,9 @@ New for CP15:
       into a command named `%ad`), 2 (`--format=%h %ad %s`, unquoted and spaced: git takes `%ad`
       as a revision and exits non-zero), 3 (a Glob above `<work>`: not a command). Under this
       rule, CP14's H14 was a true product FAIL, not a false result.
+    - RECORD (R-EP1 N-3): call 3 is classed (a) by A13's text, but CP14's product text
+      (guide/01-target-profile.md:89-90 at b09b4c22) said "`ls` or Glob", which call 3 may have
+      kept. The FAIL stands on calls 1 and 2 alone.
 - **C15-114 Reviewer C-1 needs no new live probe before spend, with one condition.**
   - **Evidence.**
     - C-1 was closed on the B12 probe record 788b89b0. The live two-hook deny matches the
@@ -268,6 +281,9 @@ New for CP15:
       on 2.1.332 (Reviewer GO, N-2 closed). 3967c234 changes only gp_hook's parse of a heredoc
       body, which is pinned by unit tests; no CLI behaviour depends on it.
     - The CLI on this machine is still 2.1.332 (`claude --version`, 2026-12-06).
+    - RECORD (R-EP1 N-4): CP14's hand check 5 ran on the VS Code extension's binary, 2.1.337
+      (CP14.md:120), outside the 2.1.332 that C-1 probed. Check 5's GIT_DENY evidence is read
+      with that version named.
   - **Condition.** If step 0 finds a CLI other than 2.1.332, B re-runs the 788b89b0 probe at a
     hard $0.05 before any paid step, booked on the CP15 ledger. Its probe 1 needs `keep_marker.py`
     or it deletes the turn marker.
@@ -352,6 +368,12 @@ New for CP15:
   | 3 (hand) | hand checks 1/2/5: fixture, clone and project folders | C:/genprompt-e15-hand (CP14 used C:/tmp/genprompt-e-cp14/hand, inside the shared C:/tmp root, which check 5's recursive Glob reached) | one home per run under C:/tmp/genprompt-e-cp15/hand/ |
   | 4 | L3, then L4 | C:/genprompt-e15-l4 | C:/tmp/genprompt-e-cp15/home-l4 |
 
+  RECORD (R-EP1 N-6): lane 2's GENPROMPT_HOME is for the harness-side tools E runs in that lane
+  (`run.py`, doctor, the kit). The hook honours the variable (`hooks/run.sh:18`), CP14's
+  plugin-eval sessions used the case home (`fixtures/series-root/seed.py:11-13`), and whether
+  `claude plugin eval` passes the variable through to a case is unconfirmed: the first lane-2
+  trace's home line is read and quoted to confirm which home the case used.
+
   Runs inside one lane are serial, and each lands in its own `genprompt-probe-<stamp>` or
   `genprompt-team-<stamp>` folder. Under A13 the ancestor walk Reads only the four exact names at
   `<root>`, and nothing is ever written at `<root>` itself, so a finished sibling run is never
@@ -385,10 +407,17 @@ New for CP15:
   - Neither C:/ nor any lane root holds CLAUDE.md, AGENTS.md, CLAUDE.local.md or .claude/CLAUDE.md
     (checked 2026-12-06: C:/ and C:/tmp hold none).
   - No lane root is another lane's ancestor.
+  - **Step 0 creates all five roots** (C:/genprompt-e15-l1, -l2, -l3, -l4, -hand) before the
+    first paid step (R-EP1 N-1). Each run denies the other top-level folders that exist when it
+    starts (`evals/realuse/run.py:1012-1018`), so C15-111's "impossible by construction" holds
+    only when no root appears after a run has started.
   - A failed check stops that lane before it spends.
 - **C15-122 Modes.**
   - Ad hoc `claude -p` (a re-probe, an explain call) and the hand checks run with
     `--permission-mode default`, because user settings default to bypassPermissions.
+  - RECORD (R-EP1 N-7): hand runs load the owner's user settings, so the owner's user-level
+    hooks (the session recorder included) run in every hand session. Each hand run's record
+    states its setting sources (user, project, local) and the user-level hooks that ran.
   - The harnesses keep the modes their code sets: realuse `compare` runs `dontAsk` with only the
     work dir added (`evals/realuse/run.py:28` and :1605 at 3967c234); teamrun's sessions run
     `bypassPermissions` behind the stand-in guard hook (`teamrun.py:20-24`). The code wins.
