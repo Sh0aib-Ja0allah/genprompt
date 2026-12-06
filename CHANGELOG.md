@@ -19,6 +19,101 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   CLI without `if` starts the entry on every Bash call, which is correct but slower: with no
   marker the shell exits before any interpreter. No command's load moves.
 
+## 1.8.1 (2026-12-06)
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+Read-only git now works in default permission mode: Claude Code always refused the one-call
+`cd "<repo>" && git` form PROTOCOL named, so commands run plain `git <verb>` in the repo, after a
+lone `cd "<repo>"` when the working directory is not it, and check `git rev-parse --show-toplevel`
+first; a refused cd stops with the ask to open the repo or add it with `--add-dir`. `git -C`,
+`--git-dir`, `--work-tree` and `GIT_DIR` stay out.
+
+Fixes: on a dry run, every card cue says that both `--card` and the archive call take `--dry-run`
+(1.8.0's dry-run card known issue). Under load, the hook could fail to record a typed `--dry-run`,
+because the record shared a 3-second wait with the `--where` git lookup; it is now recorded first.
+The TARGET LOCK accept line says to reply with `--go` as is, since the request's flags carry over (a
+run had suggested `--go --dry-run`, which counts as a new request). `/genprompt:prompt-engineer`'s
+plugin-health check names the granted doctor call, with no interpreter flag, so the call it shows
+matches the plugin's grant. `:audit`'s template has no line over 100 characters, so audit prompts
+stop copying one. 15 more template lines fit 100 characters, and a test now measures every
+archetype's template lines. A prompt's citations point at the target repo, not at genprompt's own
+files, unless genprompt itself is the target. `:next`'s series test no longer needs two same-letter
+units under the root: a root that names its units one at a time (D1, D2 …) and has landed one now
+counts. The guide's index lists the letters A–X, Y, Z and AA as taken; a new archetype takes AB.
+
+For contributors: `teamrun` records a call the stand-in guard refuses and that never runs as a
+denial (at most one per session per row, or the row fails); any other result is a breach and stops
+the run, and `scan` reports denials per session per row; a call rejected between a session's finish
+and its close is judged too; a call to a tool that is off for the session, which Claude Code
+refuses, counts as a denial, not a breach. `teamrun` starts the prompt-engineer session in the
+target repo, and the stand-in guard accepts the new git sequence. In the eval runner, a skipped
+gated grader leaves the majority (all skipped is never a PASS), a judge the cost ceiling skipped
+makes its case INCOMPLETE, a stop, and the judges' votes are kept with each explained grader's
+reason, because the eval CLI stores none. The no-writes grader leaves out the hook's own records
+under the run's temporary `~/.genprompt`; any other file there still fails. Two Windows timing
+flakes in the tests are fixed at their cause.
+
+It includes everything in 1.8.0.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+still asks permission for the archive and parts-file calls outside bypass (interactive) or is denied
+(claude -p), as in 1.8.0.
+
+Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
+dry-run request that leaves `--dry-run` off still writes, as in 1.8.0. With the hooks on, a dry-run
+request covers every card and archive call for that repo for 15 minutes, from any session.
+
+Known issue: On a dry run, a command that fixes its prompt and retries may re-run the archive
+without `--dry-run` (CP14 L1r: 1 of 15 runs); the dry-run flag in the request's parts refuses the
+write, so nothing is written.
+
+Known issue: `--send` after a lock this chat already accepted: the new lock doesn't wait, and the
+generator may print a reply command instead of asking `Send to <name>? (yes/no)`, so the send
+doesn't happen (it fails closed; the archived prompt stays copy/paste). Workaround: add `--wait` to
+the `--send` request, or paste the prompt.
+
+Known issue: The generator may still try `git -C <repo>` despite the rule against it (3 of 4 CP14
+hand runs whose folder is the repo); in default mode Claude Code asks first or refuses it. In 1 of
+those 4 runs it also chained `cd` with read-only commands (such as `git log`), which Claude Code
+allows when the folder is already the repo; nothing was written.
+
+Known issue: Team mode stays EXPERIMENTAL: its real-use test (Part T) did not pass in CP14 (its
+first row hit the denial cap: the test's guard refused the protocol's ancestor scan and two
+`git log` forms).
+
+Known issue: The ancestor scan may run a file search from a parent folder, and that search reaches
+every folder below it, so names of instruction files elsewhere on the drive can enter the session.
+Nothing is written or sent.
+
+Testing: CP14 on b09b4c2 passed, $19.30 of $22.50 for every CP14 step, the hand-run checks included.
+Load: L1 to L4 passed on b09b4c2; L1 and L3 each ran once more at their own top-level folder,
+because their first runs shared a parent folder with the other lanes (a fault of the run, ruled
+INVALID-infra), and every card-fresh median is within its budget; the privacy check found nothing in
+any load step. Quality: All 12 gated cases passed on their first run, with no escalation. Of the
+report-only cases, sync and prototype passed; next-series failed on a confound in the case (its home
+holds no shard for the root its rubric needs), and feedback lost rubric-threads (the prompt dropped
+a reviewer's pasted test name and log line; likely 1.8.1's stricter citation rule). Team mode (Part
+T): FAIL on 603e58a (b09b4c2 plus a test-harness fix) at its first row, H14 (the denial cap), so
+team mode stays EXPERIMENTAL (the known issue above). Hand-run checks: checks 1 (the installed
+plugin from a local beta marketplace: a fresh 1.8.0 install, an update to 1.8.1 and a fresh 1.8.1
+install, the 1.8.1 ones loading from the beta cache, then a clean uninstall), 2 (default permission
+mode: no Python 3 on PATH; the lock, then `--go`; the prompt engineer's load, where doctor `--suite`
+ran with no refusal) and 5 (the VS Code extension's own claude.exe 2.1.337) passed as automated
+approximations, not hand runs, on b09b4c2, for $0.33; check 4 was not run (Git Bash sits at a fixed
+path on the only Windows PC); check 6, behaviour at scale, comes from the CP14 record: L1 to L4
+passed. `git -C` was tried and refused in 3 of the 4 runs whose folder is the repo (the known issue
+above). No hand-run check failed. Linux: every G6 gate and hand-run check 3 passed in Linux
+containers on 15bf3ca (tools 686 tests, evals/lint 516).
+
+- 2026-12-06 · .claude-plugin/, CHANGELOG.md, README.md · Release prep: version 1.8.1 on the
+  candidate b09b4c2: the paragraphs above, the Testing paragraph from CP14 (record d88db7a),
+  README's known issues for 1.8.1. No rule, command or tools/ file differs from the candidate; the
+  release adds B9's eval-harness change (teamrun; Part T ran on 603e58a) and the CP13/CP14 records.
+- 2026-12-06 · guide/00-index.md · The stability rule's letters: A–X, Y, Z and AA keep their meaning
+  (Y, Z and AA were taken in 1.8.0), and a new archetype takes the next letter (AB, then AC…).
+  guide/00-index is in `:learn`'s load: learn 23,408 -> 23,419 B (+11), every other command
+  unchanged (6972416, re-picked as 43c5cd4).
 - 2026-12-06 · PROTOCOL.md (Write boundary, read-only block, Steps 1, 2, 4, 6) · Same rules in
   406 B fewer: the git paragraph re-worded, two restatements dropped ("Never edit the genprompt
   root", the card conditions), the landed bullet points to the lock's `Last prompt` line, and
@@ -32,18 +127,18 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   waits for it; it starts no process for that. Then the --where preload runs as before. A record
   that cannot be written is said on stderr and never blocks the prompt. Runtime change only: no
   command's load moves.
-- 2026-12-06 · PROTOCOL.md (read-only block), utilities/prompt-engineer.md, README.md · Git runs
-  as plain `git <verb>` in the repo, after a lone `cd "<repo>"` when the cwd is not it, and then
-  `git rev-parse --show-toplevel` must print the repo's folder, slashes, case and short names
-  aside (a refused cd leaves the old cwd, where git answers for another repo); a refused cd or
-  another folder stops with the ask to open the repo or `--add-dir` it. `cd` chains with nothing;
-  never `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, never Read, Grep or Glob inside
-  `.git/`, and never `cat` a file (Read it, or `git show <sha>:<path>`). E1 (Claude Code 2.1.332, default mode): the one-call `cd "<repo>" && git`
-  the rule named was refused 3 of 3 with or without `--add-dir`, and runs then read `.git/` files.
-  prompt-engineer's card line names the launcher, `sh "<genprompt root>/tools/genprompt-archive"
-  --card`, with `--dry-run` on a dry run (E1 d-5: P's `python …/tools/archive.py --card` was
-  refused twice). README's
-  working-directory paragraph says the same. +320 B on 31 commands, prompt-engineer more.
+- 2026-12-06 · PROTOCOL.md (read-only block), utilities/prompt-engineer.md, README.md · Git runs as
+  plain `git <verb>` in the repo, after a lone `cd "<repo>"` when the cwd is not it, and then
+  `git rev-parse --show-toplevel` must print the repo's folder, slashes, case and short names aside
+  (a refused cd leaves the old cwd, where git answers for another repo); a refused cd or another
+  folder stops with the ask to open the repo or `--add-dir` it. `cd` chains with nothing; never
+  `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, never Read, Grep or Glob inside `.git/`, and
+  never `cat` a file (Read it, or `git show <sha>:<path>`). E1 (Claude Code 2.1.332, default mode):
+  the one-call `cd "<repo>" && git` the rule named was refused 3 of 3 with or without `--add-dir`,
+  and runs then read `.git/` files. prompt-engineer's card line names the launcher,
+  `sh "<genprompt root>/tools/genprompt-archive" --card`, with `--dry-run` on a dry run (E1 d-5: P's
+  `python …/tools/archive.py --card` was refused twice). README's working-directory paragraph says
+  the same. +320 B on 31 commands, prompt-engineer more.
 
 - 2026-12-06 · evals/lint/structural.py · Eval grader no-writes: the hook's own records under the
   run's temp ~/.genprompt (a request record, a --send record, a team registration) are not the
@@ -99,8 +194,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   new request). +39 B on 32 commands.
 - 2026-12-06 · evals/realuse/standin_guard.py · New shape family cd_repo, for the Prompt Engineer
   stand-in P only: a lone `cd "<repo>"` call naming the team's checkout by its absolute path, then
-  plain read-only git, as A7's git rule runs it. teamrun already starts P there, so P needs no cd. `cd` chained with anything, a cd anywhere else, `git -C`,
-  `--git-dir`, `--work-tree` and `GIT_DIR` stay denied. Eval harness only: no command's load moves.
+  plain read-only git, as A7's git rule runs it. teamrun already starts P there, so P needs no cd.
+  `cd` chained with anything, a cd anywhere else, `git -C`, `--git-dir`, `--work-tree` and `GIT_DIR`
+  stay denied. Eval harness only: no command's load moves.
 - 2026-12-06 · archetypes/ (H, I, P, Q, R, T, U, V) · The 15 prompt-block lines over 100
   characters as emitted now fit, same meaning (shortened, or re-wrapped at a word): every prompt
   copied them over the width (CP13's report-only line-length FAILs). The width test parses every
