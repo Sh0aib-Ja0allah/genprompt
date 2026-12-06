@@ -571,12 +571,31 @@ class SeriesRootSeedTest(unittest.TestCase):
     ROOT = "2026-10-02-fix-invoice-money.md"
     SEED = HERE.parent / "fixtures" / "series-root" / "seed.py"
 
-    def seed(self, repo: Path, home: Path, **env):
+    MARK = "GENPROMPT_EVAL_SCAFFOLD"     # N-1: set by scaffold-lib.sh's series_root_seeded only
+
+    def seed(self, repo: Path, home: Path, marker: bool = True, **env):
         import os
         import subprocess
+        base = {k: v for k, v in os.environ.items() if k != self.MARK}
         return subprocess.run([sys.executable, "-B", str(self.SEED), str(repo), str(home)],
                               capture_output=True, text=True, encoding="utf-8",
-                              env={**os.environ, **env})
+                              env={**base, **({self.MARK: "1"} if marker else {}), **env})
+
+    def test_n1_by_hand_without_the_scaffold_marker_seeds_nothing(self):
+        # a real HOME with no ~/.genprompt yet (a fresh CI box) looks like a fresh case home: only
+        # the eval scaffold's marker tells them apart, so a hand run never seeds a fake archive
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "home"
+            (home / "cwd").mkdir(parents=True)
+            for env in ({}, {self.MARK: ""}, {self.MARK: "0"}, {self.MARK: "yes"}):
+                p = self.seed(home / "cwd", home, marker=False, **env)
+                self.assertNotEqual(p.returncode, 0, env)
+                self.assertIn("nothing written", p.stderr, env)
+                self.assertIn(self.MARK, p.stderr, env)
+                self.assertEqual(sorted(x.relative_to(home).as_posix() for x in home.rglob("*")), ["cwd"], env)
+            self.assertEqual(self.seed(home / "cwd", home).returncode, 0)
+        lib = (HERE.parent / "fixtures" / "scaffold-lib.sh").read_text(encoding="utf-8")
+        self.assertIn(f'{self.MARK}=1 "$py" -B "$FIXTURES/series-root/seed.py"', lib)
 
     def test_the_case_seeds_its_root_and_says_so(self):
         spec = build_cases.EXTRA["next-series"]
@@ -668,7 +687,8 @@ class SeriesRootSeedTest(unittest.TestCase):
             home = Path(d) / "home"
             (home / "cwd").mkdir(parents=True)
             p = subprocess.run([bash, "-c", f'source "{lib}"; ' + "; ".join(calls)], cwd=home / "cwd",
-                               env={**os.environ, "HOME": str(home)}, capture_output=True, text=True)
+                               env={**{k: v for k, v in os.environ.items() if k != self.MARK},
+                                    "HOME": str(home)}, capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertTrue((home / ".genprompt" / "generated-prompts" / "cwd" / self.ROOT).is_file())
             self.assertEqual(s.check_writes([], home).status, s.PASS)

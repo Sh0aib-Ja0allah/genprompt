@@ -11,7 +11,9 @@ prompt text is the case's (build_cases.SERIES_ROOT, one source).
 Only this case's home is touched: the archive goes to <home>/.genprompt (GENPROMPT_HOME is set to
 it for archive.py, so one inherited from elsewhere is never written), the repo must be inside
 <home> (the eval's layout: <tmp>/home/cwd), and a home that already has a .genprompt is refused
-(a fresh case home has none). Afterwards <home>/.eval-seed.json records each seeded file's digest,
+(a fresh case home has none). A fresh real home (a CI box with no ~/.genprompt yet) looks the
+same, so the seed also needs the eval scaffold's marker, GENPROMPT_EVAL_SCAFFOLD=1, which only
+scaffold-lib.sh's series_root_seeded sets (Reviewer N-1 on B11): a hand run writes nothing. Afterwards <home>/.eval-seed.json records each seeded file's digest,
 so lint/structural.py's no-writes check skips exactly those files, unchanged.
 """
 from __future__ import annotations
@@ -32,6 +34,7 @@ import build_cases  # noqa: E402
 
 ROOT_FILE = "2026-10-02-fix-invoice-money.md"
 SEED_RECORD = ".eval-seed.json"
+MARKER = "GENPROMPT_EVAL_SCAFFOLD"
 
 
 def root_prompt() -> str:
@@ -59,6 +62,8 @@ def digests(root: Path) -> dict[str, str]:
 
 
 def seed(repo: Path, home: Path) -> Path:
+    if os.environ.get(MARKER) != "1":
+        sys.exit(f"seed: {MARKER}=1 is not set (only the eval scaffold runs this seed): nothing written")
     repo, home = repo.resolve(), home.resolve()
     if home == repo or home not in repo.parents:
         sys.exit(f"seed: the repo is not inside the case home ({repo.name}): nothing written")

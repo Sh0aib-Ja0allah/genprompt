@@ -70,7 +70,8 @@ different kind) out of scope. The root is seeded (1.8.2, B11): the scaffold's `s
 runs `fixtures/series-root/seed.py`, which archives `2026-10-02-fix-invoice-money.md` and its
 shard row into the case's own temp home with `tools/archive.py`, so the case tests §4.31's
 detection of the series, not the root's creation. The no-writes grader skips those seeded files
-while they are byte-for-byte as seeded (`.eval-seed.json`).
+while they are byte-for-byte as seeded (`.eval-seed.json`). The seed runs only with the scaffold's
+marker, `GENPROMPT_EVAL_SCAFFOLD=1`, so a hand run against a real home writes nothing.
 
 Each IMP-04 case, next-series, team-dry-run and each R8-07 case has a negative control, `controls/<case>-bad/`, built from
 `fixtures/samples/bad-<case>.md` with that case's graders (team-dry-run's control also calls

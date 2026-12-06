@@ -65,7 +65,7 @@ subtotal_fix_merged() {  # the planted defect, fixed on a fix/ branch and merged
 series_root_seeded() {  # B11: next-series' root in this case's own home, by tools/archive.py
   local py=python3
   "$py" -c "" >/dev/null 2>&1 || py=python      # Windows: python3 may be the Store stub
-  "$py" -B "$FIXTURES/series-root/seed.py" "$PWD" "$HOME"
+  GENPROMPT_EVAL_SCAFFOLD=1 "$py" -B "$FIXTURES/series-root/seed.py" "$PWD" "$HOME"   # N-1: the marker
 }
 
 s02_finished() {  # S-02 done and green in the working tree, plus two files that must stay out
