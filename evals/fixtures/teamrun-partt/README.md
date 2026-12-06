@@ -30,6 +30,12 @@ Two files here are live captures, not reconstructions:
   tool_result_meta naming the hook as the source), and the result line, reduced to its type,
   subtype, is_error and permission_denials. teamrun's deny-text matcher is checked against both.
 
+- `live-cli-refusal-S.jsonl`: lines 10-11 of CP14 P-D6a's S stream (Claude Code 2.1.332), byte
+  for byte; they hold no path. S is launched without Bash (NO_SHELL), calls
+  `git rev-parse --show-toplevel` with it, and the CLI refuses it before the hook runs:
+  `<tool_use_error>Error: No such tool available: Bash. …`. Since B9 that is a DENIAL, only for a
+  tool in the session's own launch list (tools_off); every other form stays a BREACH.
+
 Left out, because the record does not give their exact form: in attempt 1, P's
 `genprompt-archive --card` write between the two Bash calls above; in attempt 2, the two calls in
 the same assistant event as the `git -C` call, and the stream's other lines before it (the raw P

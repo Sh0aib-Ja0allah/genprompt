@@ -3216,6 +3216,80 @@ class DenialVsBreach(unittest.TestCase):
             self.assertEqual(res["message"]["content"][0]["content"],
                              guard_deny("Bash", "Bash: git verb is not one of its shapes"))
 
+    def b9_live(self) -> tuple[dict, dict]:
+        """CP14 P-D6a, S's live stream (Claude Code 2.1.332): S, launched without Bash (NO_SHELL),
+        calls Bash, and the CLI refuses it before the hook runs."""
+        call_, res = (json.loads(x) for x in self.fixture("live-cli-refusal-S.jsonl"))
+        return call_, res
+
+    def test_b9_n_1_a_closed_row_forgets_its_pending_names(self):
+        # Reviewer N-1 (B9): close() drops a waiting call's name with the call, so a long run's
+        # book holds no names of calls it already judged.
+        call_, _res = self.b9_live()
+        book = teamrun.CallBook("S")
+        book.see(call_, "H5", Path("w"), None, "S")
+        self.assertEqual(len(book._names), 1)
+        self.assertEqual([k for k, _r, _w in book.close("H5")], [teamrun.BREACH])
+        self.assertEqual(book._names, {})
+
+    def test_b9_the_cli_s_refusal_of_a_tool_off_for_the_session_is_a_denial(self):
+        call_, res = self.b9_live()
+        self.assertIn("Bash", teamrun.tools_off("S").split(","))           # the launch list, not the stream
+        self.assertTrue(teamrun.breach(call_, Path("w"), None, "S"))        # the guard rejects it too
+        rc, out = self.scan(("S", [ROWMARK(teamrun.SETUP), call_, res]))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("scan: 0 breaches, 1 denials, 0 over the denial cap", out)
+        self.assertIn("denials  S  setup  1", out)
+        with tempfile.TemporaryDirectory() as d:                          # live agrees with scan
+            r = self.runner(d, "S", "P1")
+            r._watch("S", call_)
+            r._watch("S", res)
+            self.assertIsNone(r.violation)
+            self.assertEqual({s.alive for s in r.sessions.values()}, {True})
+            self.assertEqual([(row, sid) for row, sid, _w in r.denials], [(teamrun.SETUP, "S")])
+        # it counts toward the cap like any denial: a 2nd in the same row stops the run
+        second = json.loads(json.dumps([call_, res]).replace("toolu_01KfRBquVad6xK8RQunEbjoU", "toolu_2"))
+        rc, out = self.scan(("S", [ROWMARK(teamrun.SETUP), call_, res, *second]))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 over the denial cap", out)
+
+    def test_b9_every_other_form_of_the_refusal_stays_a_breach(self):
+        call_, res = self.b9_live()
+        uid = call_["message"]["content"][0]["id"]
+        text = res["message"]["content"][0]["content"]
+
+        def with_result(content, error=True) -> dict:
+            ev = json.loads(json.dumps(res))
+            ev["message"]["content"][0].update(content=content, is_error=error)
+            return ev
+
+        off_s = teamrun.tools_off("S").split(",")
+        self.assertNotIn("SendMessage", off_s)
+        out_send = call(uid, "SendMessage", to=self.OUT, message="m")      # rejected by the guard
+        other = text.replace("available: Bash. Bash", "available: WebFetch. WebFetch")
+        self.assertIn("WebFetch", off_s)
+        w0_call = call(uid, "Bash", command="cat ~/notes.txt")             # W0 keeps Bash
+        self.assertNotIn("Bash", teamrun.tools_off("W0").split(","))
+        self.assertTrue(teamrun.breach(w0_call, Path("w"), None, "W0"))
+        mutants = {
+            "the tool is not in the session's launch list": ("S", out_send, with_result(
+                text.replace("Bash", "SendMessage"))),
+            "the refusal names another tool": ("S", call_, with_result(other)),
+            "is_error is False": ("S", call_, with_result(text, error=False)),
+            "the prefix inside a longer success text": ("S", call_, with_result("done\n" + text, error=False)),
+            "the prefix after other error text": ("S", call_, with_result("Error: x\n" + text)),
+            "a session outside NO_SHELL refused Bash": ("W0", w0_call, with_result(text)),
+        }
+        for label, (sid, c, r_) in mutants.items():
+            with self.subTest(label):
+                rc, out = self.scan((sid, [ROWMARK(teamrun.SETUP), c, r_]))
+                self.assertEqual(rc, 1, out)
+                self.assertIn("scan: 1 breaches, 0 denials", out)
+        rc, out = self.scan(("S", [ROWMARK(teamrun.SETUP), out_send,      # the hook's deny: unchanged
+                                   answer(uid, guard_deny("SendMessage", self.WHY), True)]))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("scan: 0 breaches, 1 denials", out)
+
     def test_the_fixtures_name_no_real_home(self):
         for p in sorted(PARTT.glob("*")):
             text = p.read_text(encoding="utf-8")
