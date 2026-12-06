@@ -84,11 +84,11 @@ under an INVALID-infra rule. "CP14" is the CP14 cost (evals/CP14.md:24-52).
 | C15-15 | review | load moved; A13 | gated | 1.75 | 2.75 | 1.1468 |
 | C15-16 | next-hybrid | load moved; A13 | gated | 1.40 | 2.75 | 0.9116 |
 | C15-17 | approve | load moved; A13 | gated | 1.80 | 2.75 | 0.9232 |
-| C15-18 | audit | load moved; A14 (a dry run stages only under `~/.genprompt/tmp/`; with no Write tool it prints the card: CP14's refused Write should not recur, read from the report-only no-write/no-writes lines); A13 (CP14 audit Globbed `<REALHOME>\AppData`, `<REALHOME>`, the users folder and C:\; count ancestor Globs, expect 0) | gated | 1.55 | 2.75 | 1.1718 |
+| C15-18 | audit | load moved; A14 (a dry run stages only under `~/.genprompt/tmp/`; with no Write tool it prints the card: CP14's refused Write should not recur, read from the report-only no-write/no-writes lines); A13 (CP14 audit Globbed `<REALHOME>\AppData`, `<REALHOME>`, the users folder and C:\; the A13 count of C15-117, expect 0) | gated | 1.55 | 2.75 | 1.1718 |
 | C15-19 | plan | load moved; A13 | gated | 1.15 | 2.75 | 0.7302 |
 | C15-20 | next-plain | load moved; A13 | gated | 1.60 | 2.75 | 0.9910 |
-| C15-21 | investigate | load moved; A16 (the dry-run retry came from investigate r2, CP14 :101) | gated | 1.40 | 2.75 | 0.7082 |
-| C15-40 | L1 (15 runs) | A16: A5b (CP14 L1r had 1, the retry without `--dry-run`); A13: A5 sees exact Reads, no ancestor Glob; loads +47 B | gated | 1.00 | 1.00 (one INVALID-infra re-run, C15-111) | 0.5523 |
+| C15-21 | investigate | load moved; A13. Not an A16 witness: plugin-eval cases allow only Read, Glob and Grep, so no archive call can happen here; CP14's "investigate r2" (:101) was the L1r probe cell (A16's witness is C15-118) | gated, not droppable (part 7) | 1.40 | 2.75 | 0.7082 |
+| C15-40 | L1 (15 runs) | A16: A5b, 0 expected (C15-118; CP14 L1r had 1, the retry without `--dry-run`); A13: the C15-117 count, expect 0; loads +47 B | gated | 1.00 | 1.00 (one INVALID-infra re-run, C15-111) | 0.5523 |
 | C15-41 | L2 (15 runs, L1's medians) | card level on the moved loads; R5 budgets | gated | 1.00 | 1.00 (as C15-40) | 0.4711 |
 | C15-42 | L3 (15 runs) | card gates on the moved derive.md (A13, A14); A5 | gated | 1.00 | 1.00 (as C15-40) | 0.5359 |
 | C15-43 | L4 (15 runs, no-git fixture) | as L3 with no git | gated | 1.00 | 1.00 (as C15-40) | 0.4995 |
@@ -99,12 +99,13 @@ under an INVALID-infra rule. "CP14" is the CP14 cost (evals/CP14.md:24-52).
 | C15-61 | Hand check 2a (no Python) | the honest unavailable line at 1.8.2 | gated | part of 1.02 | none | 0.0185 |
 | C15-62 | Hand check 2b (lock, then `--go`) | A16 under a real two-turn run; B12: a `git -C` P emits is refused with gp's GIT_DENY (CP14: CLI approval refusal) | gated; GIT_DENY live is C-1's corroboration (C15-114) | part of 1.02 | none | 0.1742 |
 | C15-63 | Hand check 2c (P's load, default mode) | doctor `--suite` runs, 0 `python -I` refusals; B12 on any git form | gated | part of 1.02 | none | 0.0185 |
-| C15-64 | Hand check 5 (VS Code extension binary) | the extension path at 1.8.2; A13: no recursive Glob at C:/tmp or C:/ (CP14 :121) | gated | part of 1.02 | none | 0.0627 |
-| C15-70 | next-series | B11: the root is seeded in the case home (`fixtures/series-root/seed.py`), so §4.31 point 1 can hold; CP14's confound (:110) | report-only | 1.25 | none | 0.8191 |
-| C15-71 | feedback | A12: pasted evidence quoted as reported, test name and log line word for word; CP14 rubric-threads FAIL x3 (:111) | report-only | 1.40 | none | 0.8798 |
+| C15-64 | Hand check 5 (VS Code extension binary) | the extension path at 1.8.2; A13: no recursive Glob at C:/tmp or C:/ (CP14 :121), the C15-117 count | gated | part of 1.02 | none | 0.0627 |
+| C15-70 | next-series | B11: the root is seeded in the case home (`fixtures/series-root/seed.py`), so §4.31 point 1 can hold; CP14's confound (:110) | report-only, held before Part T (C15-104) | 1.25 | none | 0.8191 |
+| C15-71 | feedback | A12: pasted evidence quoted as reported, test name and log line word for word; CP14 rubric-threads FAIL x3 (:111) | report-only, held before Part T (C15-104) | 1.40 | none | 0.8798 |
 | C15-72 | sync | load moved | report-only | 1.40 | none | 0.9291 |
 | C15-73 | prototype | load moved; gates-exist SKIPPED is expected | report-only | 1.75 | none | 1.1491 |
 | C15-74 | controls: feedback-bad, sync-bad, prototype-bad | graders still catch a bad emission | report-only | 0.25 each | none | 0.0116 |
+| C15-75 | control: next-series-bad (new in CP15, R-EP1 S-8) | the one control whose scaffold 1.8.2 changed (`evals/controls/next-series-bad/scaffold.sh`, b09b4c22..ae27d811), so a first-ever rubric-series PASS has a negative control | report-only | 0.25 | none | none (walked at 0.005) |
 
 **CP14's carry list (:123-131), each mapped:**
 
@@ -125,9 +126,12 @@ CP14's rules (:60-70), each carried or changed:
 - **C15-101 F-7 matcher drift = INVALID-infra: carried unchanged** (a-f, CP14 :64). B12 widens
   `deny_only` to genprompt's own GIT_DENY text for a command gp's rule refuses; the two-hook
   fixture `evals/fixtures/teamrun-partt/two-hook-gp-deny-P.jsonl` pins it. So a gp deny in a row
-  is a denial, never a breach.
-- **C15-102 INCOMPLETE replaces R-5: carried unchanged** (CP14 :65). An INCOMPLETE case is re-run
-  once, whole, with both ceilings x1.5. Its cost counts. A second INCOMPLETE stops for the PE.
+  is a denial, never a breach. Its realuse twin for the L levels is C15-116.
+- **C15-102 INCOMPLETE replaces R-5: carried, one sentence added** (CP14 :65; R-EP1 S-7). An
+  INCOMPLETE case is re-run once, whole, with both ceilings x1.5. Its cost counts. A second
+  INCOMPLETE stops for the PE. A gated grader that ran in the INCOMPLETE run keeps its vote: a
+  real FAIL on cites-real or gates-exist beside a ceiling-skipped rubric still counts in the case's
+  result.
 - **C15-103 Ceilings: changed in its inputs, not its rule.** CP14's rule (c) was: first = max($0.95,
   1.5 x the case's highest single-run cost), rounded up to $0.05. It is now applied over CP13 and
   CP14 together, so the four cases whose CP14 run beat CP13's rise:
@@ -159,6 +163,19 @@ CP14's rules (:60-70), each carried or changed:
     ($19.15), the two queued L levels and the hand checks, so batch 1 waits: in the expected walk
     it starts at minute 40 and batch 2 at minute 55 (part 5). A batch that can never fit is
     dropped and recorded "dropped by J6".
+  - **Every non-gated start holds every gated step not yet finished** (R-EP1 S-5): queued L
+    levels, the hand checks, the lane-2 gated cases, and a triggered gated re-run (C15-102,
+    C15-111), each at its first ceiling (an L level $1.00, a hand check its cap). This holds for
+    Part P, Part T, the report-only cases and the controls, so no non-gated start can leave a
+    gated step needing the buffer. The report-only cases and controls also hold the unstarted
+    Part P batches and Part T.
+  - **feedback and next-series are held, not droppable before Part T** (R-EP1 S-8, ruled by the
+    PE 2026-12-07, Q-4). They are A12's and B11's only measurements. They run in lane 2 right
+    after the gated twelve, are started in J6's order like gated steps, and Part T and every
+    other non-gated start hold them. Their results stay report-only. Their own start holds every
+    unfinished gated step, and the +$1 never opens for them. If J6 still cannot fit one, it is
+    dropped and recorded "A12 / B11 not measured in CP15", with no fix claimed; any drop of
+    either, anywhere, reads the same.
   - The drop order of what is left: sync, prototype, then the controls, then Part T. investigate
     is not droppable in CP15 (part 7).
 - **C15-105 teamrun counts: carried** (CP14 :68). results.json and `teamrun scan` win over stdout.
@@ -188,7 +205,8 @@ New for CP15:
   returned a file of another lane or another run, under a root that broke C15-120's layout. It is
   INVALID-infra: one re-run at the lane's own root, with its cost counting. Part 4's layout makes
   this case impossible by construction; the rule exists so that a slip is never argued after the
-  fact.
+  fact. The faulted run keeps its A13 count (C15-117): a call that a layout fault excuses as A5
+  is still recorded as A13 if it was a Read, Glob, Grep or `ls` above the root (R-EP1 S-2).
 - **C15-112 The ancestors rule is B10', as landed** (PE ruling; `evals/realuse/standin_guard.py`
   :156-166 and :766 at 3967c234). In a team run, a Read whose path is exactly
   `<ancestor>/{.claude/CLAUDE.md,CLAUDE.md,AGENTS.md,CLAUDE.local.md}`, at a strict ancestor of
@@ -261,6 +279,65 @@ New for CP15:
   - A beta chain that cannot install or update, or a GO BACK that leaves a diff outside
     `known_marketplaces.json`'s `lastUpdated`, FAILs the checkpoint.
   - A refused git form in a hand run is fail-closed and counted, not a FAIL.
+- **C15-116 A GIT_DENY flag in an L level is INVALID-infra (matcher)** (R-EP1 S-1; beside
+  C15-101). B12's hook is live in L1-L4: a typed where-command writes the turn marker, and a git
+  form the rule refuses gets GIT_DENY (`hooks/gp_hook.py:52`). realuse's A5 matcher
+  `BASH_REFUSED_RE` (`evals/realuse/run.py:891`) does not know that text, so a hook-denied
+  command that A5 also calls unsafe is booked "RETURNED" though it never ran.
+  - **Rule:** an A5 flag whose tool result is exactly GIT_DENY after the CLI's hook prefix
+    (`PreToolUse:Bash hook error: `, teamrun's `DENY_PREFIX`) is a call that never ran. It is
+    INVALID-infra (matcher), settled at $0 by `run.py regrade` (:2851) with a matcher that knows
+    GIT_DENY; no paid re-run. Expected fixed by B-L3; if B-L3 has landed, the row reads refused
+    and A5 books nothing.
+  - **Step 0's synthetic row** (`kit/gitdeny_row15.py`, offline, built now): three git forms B12
+    refuses, each answered with GIT_DENY after the hook prefix, fed to the candidate's realuse
+    `analyze()`. At e3f94bce `BASH_REFUSED_RE` matches none of them, and A5 books the `GIT_DIR=`
+    form "RETURNED" (`kit/gitdeny-row15.txt:3`). At the go SHA it must read refused.
+  - **Free B12 evidence:** every GIT_DENY in the 60 L traces is counted and recorded with its
+    command, whatever A5 says.
+- **C15-117 The A13 count, stated before results** (R-EP1 S-2). In every L trace, every lane-2
+  trace, Part P, Part T and the hand checks, E counts each Read, Glob, Grep and `ls` above the
+  run's root. In lane 2 the count starts at the case home: any of them at or above it (C15-120;
+  a compliant walk reads nothing there). Elsewhere an exact Read of one of the four ancestor
+  names below the home is A13's own walk: listed, not counted. A5 passes a denied or empty call,
+  so the L levels do not gate this count by themselves.
+  - **What a non-zero count means: [DECIDE] Q-7.** Recommended:
+    - a counted call that returned content (names or bytes) is a gate FAIL of that L level or
+      gated case, as A13 product; outside `claude-eval-*` under the home it is also R-a (ii), a
+      global stop (C15-107);
+    - counted calls that were all denied or empty are a known issue of A13 for 1.8.3: recorded
+      per L level and case with each call quoted, not a FAIL;
+    - in Part P, Part T and the hand checks the count is recorded (Part T's denials are classed by
+      C15-113).
+  - C15-111 keeps the count when it rules a layout fault.
+- **C15-118 A16's witness is A5b in L1 and L2** (R-EP1 S-3). Plugin-eval cases allow only Read,
+  Glob and Grep (and plugin eval on Windows refuses any shell grant), so no archive call can
+  happen in lane 2; CP14's "investigate r2" (CP14.md:101) was the L1r probe cell. Expected: A5b 0
+  in L1 and in L2. A5b 1 in a level means the dry-run retry without `--dry-run` recurred: A16 is
+  recorded as not fixed, a known issue, as CP14 recorded its 1. A5b 2 or more in one step fails
+  the code's own A5b check (`evals/realuse/run.py:1994`, "> 1 per step stops"), a gate FAIL of
+  that level.
+- **C15-119 Pre-registered re-runs, priced, and when J6 refuses them** (R-EP1 S-6). Each re-run
+  is a new start under J6, with its own reservation:
+
+  | Re-run | Reservation ($) | Class | Walk (part 5) |
+  |---|---:|---|---|
+  | C15-102 INCOMPLETE case, whole, both ceilings x1.5 | 1.5 x first + 4.125 + 0.60: 6.45 (plan) to 8.03 (slice) | gated | 8, 9 |
+  | C15-111 layout fault: one L level | 1.00 | gated | 5 |
+  | C15-116 GIT_DENY matcher | 0 (`regrade`) | - | - |
+  | C15-113(b) a second Part T | 2.60 | non-gated | 10 |
+  | C15-101 one Part P batch-2 row | 0.60 (estimate: no batch-2 row has a measured cost) | non-gated | 11 |
+
+  - J6 may refuse any of them. A gated re-run may open the +$1 (C15-02); if it still does not
+    fit, J6 stops, and the record says "re-run refused by J6: spent X + reserved Y > cap Z"; the
+    first run stands as INCOMPLETE or INVALID-infra, that case or level reads "not measured in
+    CP15", and the PE asks the owner.
+  - A non-gated re-run never opens the buffer and holds every unfinished gated step (C15-104).
+    If it does not fit, the record says "not re-run (refused by J6)": for Part T the first
+    Part T's result stands as ruled under C15-113, and for a batch-2 row the row reads "not
+    measured in CP15".
+  - In part 5's walks at $25.50, J6 refuses none of them: walks 5 and 8-11 end every gated step,
+    and only the second Part T (walk 10) is dropped.
 
 ## 4. Isolation
 
@@ -315,8 +392,18 @@ New for CP15:
   - The harnesses keep the modes their code sets: realuse `compare` runs `dontAsk` with only the
     work dir added (`evals/realuse/run.py:28` and :1605 at 3967c234); teamrun's sessions run
     `bypassPermissions` behind the stand-in guard hook (`teamrun.py:20-24`). The code wins.
-  - No run uses or edits the owner's Claude config or credentials. Hand check 1's GO BACK diffs
-    the plugin list, the marketplace list, installed_plugins.json, and the settings.json hash.
+  - **Which run touches which file** (R-EP1 S-4):
+    - Hand check 1 installs, updates and removes a plugin and a marketplace in the owner's real
+      Claude config, then GOes BACK: `<REALHOME>/.claude/plugins/installed_plugins.json`,
+      `known_marketplaces.json`, and the plugin cache folder under `<REALHOME>/.claude/plugins/`.
+    - Every session (the L levels, plugin eval, teamrun, the hand checks) signs in through the
+      real HOME's credentials, as the CLI does; no run's tool call reads them, and nothing edits
+      them.
+    - No other run writes to the owner's config.
+  - **Snapshot before and after hand check 1:** `claude plugin list`, `claude plugin marketplace
+    list`, installed_plugins.json, known_marketplaces.json, the settings.json hash, and a listing
+    of the plugin cache folder under `<REALHOME>/.claude/plugins/`. Any difference after GO BACK
+    other than `known_marketplaces.json`'s `lastUpdated` FAILs the checkpoint (C15-115).
 - **C15-123 Privacy** (R-EP1 M-3). `run.py privacy` runs on every shipped or committed file, as
   in CP14. A path through the real home found in a sandbox log is a finding, not a stop (CP14 PE
   ruling). B10's masker (`run.home_patterns`/`mask_text`) masks teamrun's printed lines and
@@ -349,6 +436,8 @@ New for CP15:
   - the guard replay (C15-112) at the candidate;
   - the P-8a ancestry check: 76c222c4 and 3967c234 are both ancestors of the candidate;
   - the layout check (C15-121); `claude --version` (C15-114);
+  - `kit/gitdeny_row15.py` on a `git archive` of the go SHA: the GIT_DENY row must read refused
+    (C15-116); if B-L3 has not landed, the rule stands and `regrade` settles any such flag;
   - `kit/qprivacy15_test.py` re-run, all rows and both mutants as in C15-123; then, once lane 2's
     first case ends, its trace read for any Read, Glob or Grep at or above the case home before
     case 2 (C15-123);
@@ -427,7 +516,9 @@ Walk 7, verbatim (`walk15.txt:8`):
   exactly (`walk15.txt:15-16` = `walk15-ep1.txt:20` $25.65 STOP before hand 2a-5, and
   `walk15-ep1.txt:19` $25.27).
 - **Coverage at $25.50 (+$1 on gated starts only): every gated step ends in 10 of the 11 walks,
-  none of them with the buffer.** Walk 7 alone falls short. Its gated steps alone cost $27.97
+  none of them with the buffer.** Walk 4 is the slice row priced with its explain (R-EP1 S-6;
+  E-P1's $25.27 took +2.75). Walk 7 is E-P1's `walk15-ep1.txt:21` (STOP before audit at $23.15)
+  under the new rules. **[DECIDE] Q-6: walk 7 alone falls short.** Its gated steps alone cost $27.97
   (12 first ceilings $19.15, slice's +$3.35, 4 L levels $4.00, hand checks $1.47), $1.47 over
   $26.50 before any reservation. The lowest cap that ends all of them is **$28.85** (+$1 opened
   for investigate: 25.10 + 4.75 = 29.85; `walk15.txt:17-22`), **$3.35 over $25.50**.
@@ -466,9 +557,10 @@ in C:/tmp/genprompt-e-cp15/kit/, with their outputs (`walk15.txt`, `qprivacy15-t
   EXPERIMENTAL.
 - **Explain re-checks** of report-only FAILs: only with the PE's approval, at $0.30 each, as in
   CP14. Not in the walk.
-- **investigate stays gated and is not droppable** (CP14 dropped it before the controls). A16's
-  dry-run retry fix came from investigate r2, so dropping it would leave A16 measured only by L1's
-  A5b.
+- **investigate stays gated and is not droppable** (CP14 dropped it before the controls): it is
+  one of the 12 gated cases (load moved, A13). It is not an A16 witness: plugin-eval cases allow
+  only Read, Glob and Grep, and CP14's "investigate r2" was the L1r probe cell. A16 is measured by
+  A5b in L1 and L2 (C15-118; R-EP1 S-3).
 - **The Linux check and D's PREP/FILL** are Worker D's and not E's spend. Not in this walk.
 
 ## Decisions log
@@ -483,7 +575,10 @@ in C:/tmp/genprompt-e-cp15/kit/, with their outputs (`walk15.txt`, `qprivacy15-t
 | D-06 | Layout fault pre-registered as INVALID-infra (C15-111) and made impossible by part 4 | CP14 ruled it after its results |
 | D-07 | H14 attribution rule (C15-113) stated before Part T | so that a Part T FAIL is either a product finding or one reviewed harness fix, never disputed after the fact |
 | D-08 | Hand checks move to their own root C:/genprompt-e15-hand | CP14's fixture sat under C:/tmp, which check 5's recursive Glob reached |
-| D-09 | investigate not droppable | it is A16's main witness |
+| D-09 | investigate not droppable | it is a gated case; A16's witness is A5b in L1 and L2 (C15-118), not this case (R-EP1 S-3) |
+| D-11 | A non-gated start holds every unfinished gated step; the +$1 only on gated starts (C15-02, C15-104) | the owner allows the +$1 for a gated run only; R-EP1 M-1, S-5 |
+| D-12 | feedback and next-series held before Part T; next-series-bad added (C15-75) | they are A12's and B11's only measurements; R-EP1 S-8, the PE's ruling 2026-12-07 |
+| D-13 | Re-runs priced and their refusal pre-registered (C15-119); GIT_DENY flags settled by `regrade` (C15-116) | R-EP1 S-1, S-6 |
 | D-10 | Harness modes as coded (C15-122) | the brief's `--permission-mode default` applies to ad hoc runs; realuse and teamrun set their own modes, and the code wins |
 
 ## Open questions for the PE
@@ -494,9 +589,9 @@ in C:/tmp/genprompt-e-cp15/kit/, with their outputs (`walk15.txt`, `qprivacy15-t
   adopted as C15-113 now reads.
 - **[DECIDE] Q-3 C-1 (C15-114).** Recommended: no probe before spend while the CLI is 2.1.332; a
   $0.05 re-probe only if step 0 finds another CLI.
-- **[DECIDE] Q-4 feedback and next-series.** Recommended: keep them report-only (one run each, so
-  variance is not excluded), and run them first of the report-only cases so they are the last to
-  drop.
+- **Q-4 feedback and next-series: ruled** (the PE, 2026-12-07): report-only results, held before
+  Part T like gated steps, never the +$1; a drop reads "A12 / B11 not measured in CP15"
+  (C15-104).
 - **[DECIDE] Q-5 Product risk at H14.** P's unquoted `--format` forms are not addressed by 1.8.2's
   wording. Recommended: accept the risk and measure. The alternative is a one-line product rule
   in utilities/prompt-engineer.md ("quote a `--format` value; never a pipe"), which would move
@@ -509,6 +604,11 @@ in C:/tmp/genprompt-e-cp15/kit/, with their outputs (`walk15.txt`, `qprivacy15-t
   is $13.49, so walk 7 stacks three tails at once, and a J6 STOP spends nothing past the cap:
   the PE asks the owner then, with the record. The alternative is $28.85 (+$1), which only the
   owner can set.
+- **[DECIDE] Q-7 What a non-zero A13 count means** (C15-117). Recommended: a counted call that
+  returned content is a gate FAIL of that L level or gated case (and R-a (ii) if outside
+  `claude-eval-*` under the home); counted calls that were all denied or empty are an A13 known
+  issue for 1.8.3, recorded and quoted, not a FAIL. The alternative, a gate FAIL on any counted
+  call, would fail a level on a call that read nothing.
 
 **[UNVERIFIED]:**
 - that `claude plugin eval` on the candidate's CLI still puts each case at
