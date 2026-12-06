@@ -1081,12 +1081,20 @@ class VerifyAtStartLine(unittest.TestCase):
 
 class ScriptFormTest(unittest.TestCase):
     def test_b15_p1_the_main_guard_is_the_last_statement(self):
-        # `python test_structural.py` runs only the classes defined above unittest.main(): with the
-        # guard mid-file it ran 30 of 88 tests (Reviewer P-1, B15)
+        # `python test_x.py` runs only the classes defined above unittest.main(): with the guard
+        # mid-file, test_structural ran 30 of 88 tests (Reviewer P-1, B15) and test_realuse 71 of
+        # 146 (B16). Every test file under evals/ and tools/tests has the guard last, or none.
         import ast
-        body = ast.parse(Path(__file__).read_text(encoding="utf-8")).body
-        guards = [i for i, n in enumerate(body) if isinstance(n, ast.If) and "__main__" in ast.unparse(n.test)]
-        self.assertEqual(guards, [len(body) - 1])
+        plugin = HERE.parent.parent
+        files = sorted([*(plugin / "evals").rglob("test_*.py"), *(plugin / "tools" / "tests").glob("test_*.py")])
+        names = {f.name for f in files}
+        self.assertLessEqual({"test_structural.py", "test_realuse.py", "test_hooks.py"}, names)
+        for f in files:
+            with self.subTest(file=f.relative_to(plugin).as_posix()):
+                body = ast.parse(f.read_text(encoding="utf-8")).body
+                guards = [i for i, n in enumerate(body)
+                          if isinstance(n, ast.If) and "__main__" in ast.unparse(n.test)]
+                self.assertIn(guards, ([], [len(body) - 1]))
 
 
 if __name__ == "__main__":
