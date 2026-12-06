@@ -517,8 +517,8 @@ prompt, the series root, instead of a new full prompt each time.
 
 **The test, all five:**
 1. The report's `Prompt` walks (by `follows`) to the root: a full prompt of one dominant letter
-   (`X`, or `J+X`), then any series units under it, and the next unit has that letter too. A root
-   that names its units one at a time (D1, D2 …) and has landed one starts a series.
+   (`X`, or `J+X`), then one or more series units under it, or none yet when the root names its
+   units one at a time (D1, D2 …) and has landed one; and the next unit has that letter too.
 2. The next unit's work is named already: the root's backlog, the report's "remaining" list, or the
    user's words. Nothing in it is a new decision.
 3. Gates, contract, stop-list and mode are the root's, unchanged. A changed gate is a full prompt.

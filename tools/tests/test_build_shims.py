@@ -946,11 +946,13 @@ class BuildShims(unittest.TestCase):
         # wrote a full L prompt (CP13 next-series: rubric-series FAIL 3/3, archetype-label FAIL,
         # the case expects `J+L` series form after one landed unit of the root).
         blocks = " ".join((ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8").split())
+        # The Reviewer's S-1: "then any series units" admitted zero, so one finished root passed.
         self.assertIn("walks (by `follows`) to the root: a full prompt of one dominant letter (`X`, or "
-                      "`J+X`), then any series units under it, and the next unit has that letter too. "
-                      "A root that names its units one at a time (D1, D2 …) and has landed one starts "
-                      "a series.", blocks)
+                      "`J+X`), then one or more series units under it, or none yet when the root "
+                      "names its units one at a time (D1, D2 …) and has landed one; and the next "
+                      "unit has that letter too.", blocks)
         self.assertNotIn("last two or more units", blocks)
+        self.assertNotIn("then any series units", blocks)
 
     def test_no_when_stuck_text_holds_genprompt_report(self):
         # IMP-14 T1: check_report_line reads the first block line holding the string, so a WHEN
