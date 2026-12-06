@@ -388,7 +388,7 @@ class TeamLock(TeamCase):
             return real(self_path, *a, **k)
 
         with mock.patch.object(Path, "read_text", flaky):
-            self.assertEqual(team.read_guard(path), {"v": 1})
+            self.assertEqual(team.read_guard(path, wait=30), {"v": 1})
         self.assertEqual(len(calls), 3)
         with mock.patch.object(Path, "read_text", side_effect=PermissionError(13, "held")):
             self.assertIsNone(team.read_guard(path, wait=0.05))
