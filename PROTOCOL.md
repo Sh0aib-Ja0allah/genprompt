@@ -109,7 +109,7 @@ Last prompt <latest shard DATA row by date (skip # lines), or "none"> · landed:
 Unknown: I need these before emitting:
 1. <only questions the repo genuinely cannot answer; drop this section if there are none>
 
-Reply "/genprompt:<command> --go" to accept, or correct any line.
+Reply "/genprompt:<command> --go" as is (flags carry) to accept, or correct any line.
 ```
 
 - `--go` skips the wait, not the facts: print the lock first in the preamble and continue. It
