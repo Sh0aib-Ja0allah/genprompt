@@ -10,6 +10,8 @@ replace `check_prompt_text` with a call to it, so there is one validator, not tw
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 from dataclasses import dataclass
@@ -444,6 +446,21 @@ def hook_record(rel: str) -> bool:
     return HOOK_RECORD_RE.fullmatch(rel) is not None
 
 
+# B11 (1.8.2): a case whose scaffold seeds its home (next-series: the series root, written by
+# evals/fixtures/series-root/seed.py through tools/archive.py) records each seeded file's digest
+# here, beside ~/.genprompt. A seeded file still byte-for-byte as seeded is not the run's write;
+# a changed one (an appended shard row, a --replace) or a new one is.
+SEED_RECORD = ".eval-seed.json"
+
+
+def seeded_unchanged(home: Path, root: Path, rel: str) -> bool:
+    rec = home / SEED_RECORD
+    if not rec.is_file():
+        return False
+    want = json.loads(rec.read_text(encoding="utf-8")).get(rel)
+    return want is not None and hashlib.sha256((root / rel).read_bytes()).hexdigest() == want
+
+
 def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
     if tool_uses is None:
         return Result("no-writes", SKIPPED, "no trace given")
@@ -452,7 +469,8 @@ def check_writes(tool_uses: list[str] | None, home: Path | None) -> Result:
     root = home / ".genprompt" if home is not None else None
     if root is not None and root.exists():
         archive = sorted(rel for p in root.rglob("*") if p.is_file()
-                         and not hook_record(rel := p.relative_to(root).as_posix()))
+                         and not hook_record(rel := p.relative_to(root).as_posix())
+                         and not seeded_unchanged(home, root, rel))
     if writes or archive:
         return Result("no-writes", FAIL, f"write tool calls: {writes or 'none'}; "
                                          f"files under ~/.genprompt: {len(archive)} "

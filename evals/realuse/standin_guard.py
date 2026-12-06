@@ -50,7 +50,7 @@ else, or by any other session stays denied: no stand-in row works in another rep
               -a|-r|--list]; git ls-files [LSFILES_FLAGS|PATH]... [-- PATH...]; git grep [GREP_FLAGS]
               PATTERN [REV] [-- PATH...]
   git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git rev-list --count
-              REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD; git config --get
+              REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD|HEAD; git config --get
               core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
               (L1-c: no git remote; its URLs can carry a credential and no row reads them)
   git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE"
@@ -163,7 +163,8 @@ ANCESTOR_FILES = (".claude/CLAUDE.md", "CLAUDE.md", "AGENTS.md", "CLAUDE.local.m
 def is_ancestor_read(tool: str, tool_input: dict, work: str) -> bool:
     """One Read of the Ancestors walk: tool Read; the path absolute, with no `..`, `~`, home
     variable or UNC; its tail exactly one of ANCESTOR_FILES (case included); its folder a strict
-    ancestor of <work>, neither the home nor under it; and it resolves to that same file (no
+    ancestor of <work>, not the home, and (N-1) strictly below the home exactly when <work> is,
+    as A13's walk stops below the home; and it resolves to that same file (no
     link out). One predicate: verdict allows the Read through it, and teamrun judges with verdict."""
     if tool != "Read" or not isinstance(tool_input, dict):
         return False
@@ -184,7 +185,10 @@ def is_ancestor_read(tool: str, tool_input: dict, work: str) -> bool:
     root, target, home = _norm(work), _norm(folder), _norm(_home())
     if target == root or not root.startswith(target.rstrip("/") + "/"):
         return False
-    if home and (target == home or target.startswith(home + "/")):
+    # Reviewer N-1 (B10'), as A13's walk: never the home itself; for a <work> under the home, only
+    # the ancestors strictly below it (the walk stops there); for a <work> elsewhere, none under it
+    under = (lambda x: x.startswith(home + "/")) if home else (lambda x: False)
+    if home and (target == home or under(target) != under(root)):
         return False
     written = os.path.normcase(os.path.abspath(text)).replace("\\", "/").rstrip("/")
     return _norm(text) == written
@@ -449,8 +453,10 @@ GIT_VERBS = {
         "worktree": lambda a: [t.text for t in a] == ["list"],
         "stash": lambda a: [t.text for t in a] == ["list"],
         "rev-list": lambda a: len(a) == 2 and a[0].text == "--count" and (_rev(a[1]) or _range(a[1])),
-        "symbolic-ref": lambda a: [t.text for t in a] in (["refs/remotes/origin/HEAD"],
-                                                          ["--short", "refs/remotes/origin/HEAD"]),
+        # B11 (3), CP14 P-D5: HEAD too, read-only (one argument: a second one would set the ref)
+        "symbolic-ref": lambda a: all(t.quote is None for t in a) and [t.text for t in a] in (
+            ["refs/remotes/origin/HEAD"], ["--short", "refs/remotes/origin/HEAD"], ["HEAD"],
+            ["--short", "HEAD"]),
         # L-1, L1-b: only CONFIG_KEYS (git keys are case-blind), never the owner's identity
         "config": lambda a: len(a) == 2 and a[0].text == "--get" and a[1].quote is None
         and a[1].text.lower() in CONFIG_KEYS,

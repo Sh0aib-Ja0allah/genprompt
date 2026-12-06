@@ -236,7 +236,9 @@ class SessionSpec(unittest.TestCase):
                                  name if name else ("--name" in a or None))
                 self.assertEqual(s["cwd"], self.repos[side])
                 self.assertEqual(s["env"]["GENPROMPT_HOME"], str(self.work / "homes" / home))
-                self.assertEqual(s["start"], prompt)
+                # B11 (2): a start prompt also names the session's toplevel
+                self.assertEqual(s["start"], prompt and prompt + teamrun.TOPLEVEL_LINE.format(
+                    toplevel=self.repos[side].as_posix()))
 
     def test_each_session_loses_the_tools_it_does_not_need(self):
         # F-1 (ii): no row needs PowerShell or the web; the stand-ins that only send or receive
@@ -3338,6 +3340,128 @@ class DenialVsBreach(unittest.TestCase):
             text = p.read_text(encoding="utf-8")
             self.assertFalse(run.shows_private(text), p.name)
             self.assertNotIn(str(Path.home()), text)
+
+
+class OrderSession:
+    """A session that only logs: its start, each turn it is given and each turn's end."""
+
+    def __init__(self, sid, log, start):
+        self.sid, self.log, self.turns, self.done, self.events = sid, log, 0, 0, []
+        if start:
+            self.say(start, kind="start")
+
+    def say(self, text, kind=None, send=None):
+        self.turns += 1
+        self.log.append(("say", self.sid, kind))
+        self.done += 1
+        self.log.append(("result", self.sid))
+
+    def results(self):
+        return self.done
+
+    def wait_results(self, n, timeout):
+        assert self.done >= n
+
+    def wait(self, pred, timeout):
+        pass
+
+    def quiet(self, a, b):
+        pass
+
+
+class B11Order(unittest.TestCase):
+    """B11 (1), CP14 131113: S's start prompt sent its report while P1 had not started ("No agent
+    named 'ledgerlite : gen' is reachable"); P1 started only at the row's await. P1 now has had a
+    turn before a stand-in messages it."""
+
+    def drive(self, row_id, *before):
+        log = []
+        with tempfile.TemporaryDirectory() as d:
+            r = teamrun.Runner(Path(d), {}, {}, {}, ["claude"])
+
+            def session(self_, sid):
+                if sid not in self_.sessions:
+                    log.append(("start", sid))
+                    self_.sessions[sid] = OrderSession(sid, log, run.TEAM_SESSIONS[sid][5])
+                return self_.sessions[sid]
+            with mock.patch.object(teamrun.Runner, "session", session):
+                for step in (*before, *teamrun.ROW[row_id].steps):
+                    r.do(step)
+        return log
+
+    def test_the_131113_stream_s_send_is_refused_when_p1_is_not_up(self):
+        # the live shape: S's SendMessage to P1's name came back unreachable
+        lines = (PARTT / "live-unreachable-S.jsonl").read_text(encoding="utf-8").splitlines()
+        call_, res = (json.loads(x) for x in lines)
+        self.assertEqual(call_["message"]["content"][0]["input"]["to"], run.TEAM_SESSIONS["P1"][0])
+        self.assertIn(f"No agent named '{run.TEAM_SESSIONS['P1'][0]}' is reachable",
+                      res["message"]["content"][0]["content"][0]["text"])
+
+    def test_p_d6a_p1_has_had_a_turn_before_s_starts(self):
+        for row_id, starter, before in (("P-D6a", "S", ()), ("P-D6b", "D0", (("say", "P1", "x"),))):
+            with self.subTest(row_id):
+                log = self.drive(row_id, *before)
+                first_p1_end = log.index(("result", "P1"))
+                self.assertLess(first_p1_end, log.index(("start", starter)), log)
+
+    def test_reach_gives_a_turn_only_to_a_session_that_had_none(self):
+        log = self.drive("P-D6a")
+        self.assertEqual(log[:3], [("start", "P1"), ("say", "P1", "reach"), ("result", "P1")])
+        log = self.drive("P-D6b", ("say", "P1", "x"))           # P1 already spoke (P-D5)
+        self.assertNotIn(("say", "P1", "reach"), log)
+
+    def test_the_flow_s_probe_and_turns(self):
+        flow = teamrun.flow_of("P-D6a", None)
+        self.assertEqual(teamrun.first_session(flow), "P1")     # the probe is P1's first turn
+        self.assertEqual(teamrun.flow_turns(flow), {"P1": 2, "S": 1})   # probe + the report; S's start
+        self.assertEqual(teamrun.flow_turns([("start", "X"), ("reach", "P1", 300)])["P1"], 1)
+        self.assertEqual(teamrun.flow_turns([("say", "P1", "x"), ("reach", "P1", 300)])["P1"], 2)
+
+
+class B11Toplevel(unittest.TestCase):
+    """B11 (2), CP14 P-D5 (W0) and P-D6a (S): every stand-in's start prompt names its toplevel, so
+    it does not reach for git rev-parse, cd && git or git -C to find it."""
+
+    def test_each_start_prompt_names_the_session_s_toplevel(self):
+        work = Path("/w/genprompt-team-x")
+        repos = {"a": work / "a" / run.TEAM, "b": work / "b" / run.TEAM}
+        copies = {c: work / c for c in run.TEAM_COPIES}
+        prompted = 0
+        for sid, row in run.TEAM_SESSIONS.items():
+            spec = teamrun.session_spec(sid, work, copies, repos, 0.1, ["claude"])
+            with self.subTest(sid):
+                if not row[5]:
+                    self.assertEqual(spec["start"], "")
+                    continue
+                prompted += 1
+                top = repos[row[1]].as_posix()
+                self.assertTrue(spec["start"].startswith(row[5]))
+                self.assertIn(f"Your toplevel, your Repo, is {top}, and you are already in it", spec["start"])
+                self.assertIn("run no git rev-parse, cd or git -C", spec["start"])
+                self.assertTrue(spec["start"].isascii())
+                self.assertFalse(set('"%') & set(teamrun.TOPLEVEL_LINE))
+        self.assertGreaterEqual(prompted, 8)                    # S, D0, W0, SX, DA, I, O, WB, WF, U
+
+
+class B11MaskedTraceback(unittest.TestCase):
+    def test_n_2_prime_an_uncaught_error_prints_only_masked(self):
+        # Reviewer N-2' (B10'): its frames' paths and its message name the home
+        home = str(Path.home())
+
+        def boom():
+            raise ValueError(f"cannot read {home}\\x")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            teamrun.masked(boom)()
+        self.assertEqual(cm.exception.code, 1)
+        text = err.getvalue()
+        self.assertIn("Traceback", text)
+        self.assertIn("ValueError: cannot read <REALHOME>", text)
+        self.assertNotIn(home.lower(), text.lower())
+        self.assertNotIn(Path.home().as_posix().lower(), text.lower())
+        with self.assertRaises(SystemExit) as cm:                # a SystemExit passes as it is
+            teamrun.masked(lambda: sys.exit(3))()
+        self.assertEqual(cm.exception.code, 3)
 
 
 class LockRow(unittest.TestCase):

@@ -35,6 +35,10 @@ Two files here are live captures, not reconstructions:
   `git rev-parse --show-toplevel` with it, and the CLI refuses it before the hook runs:
   `<tool_use_error>Error: No such tool available: Bash. …`. Since B9 that is a DENIAL, only for a
   tool in the session's own launch list (tools_off); every other form stays a BREACH.
+- `live-unreachable-S.jsonl`: lines 22-23 of the same S stream, byte for byte; the only path in
+  them is the run's work folder, outside the home. S's SendMessage to P1's name came back
+  `No agent named 'ledgerlite : gen' is reachable`: S's start prompt fired before P1 had started.
+  Since B11 a `reach` step gives P1 a turn before a stand-in messages it.
 
 Left out, because the record does not give their exact form: in attempt 1, P's
 `genprompt-archive --card` write between the two Bash calls above; in attempt 2, the two calls in

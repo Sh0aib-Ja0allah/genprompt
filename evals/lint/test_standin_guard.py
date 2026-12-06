@@ -1468,6 +1468,52 @@ class GuardSettings(unittest.TestCase):
                     self.assertEqual((out.returncode, out.stdout.strip()), (0, ""), out.stderr)
 
 
+class B11PGitShapes(unittest.TestCase):
+    """B11 (3), CP14 H14 and P-D5: P's git shapes. `git symbolic-ref [--short] HEAD` (read-only)
+    is listed now; a quoted --format already ran; an unquoted pipe, a split format and anything
+    chained stay denied."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.work = Path(self._tmp.name) / "w"
+        self.co = self.work / "a" / "ledgerlite"
+        self.co.mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def v(self, cmd, sid="P1"):
+        return standin_guard.verdict("Bash", {"command": cmd}, str(self.work), "ledgerlite", str(self.co), sid)
+
+    def test_the_read_only_forms_run(self):
+        for cmd in ("git symbolic-ref --short HEAD", "git symbolic-ref HEAD",
+                    "git symbolic-ref --short refs/remotes/origin/HEAD",
+                    'git log -10 --format="%h %ad %s" --date=short',
+                    "git log -10 --format='%h %ad %s' --date=short"):
+            for sid in ("P1", "P", "Pm"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNone(self.v(cmd, sid))
+
+    def test_pipes_chains_writes_and_split_formats_stay_denied(self):
+        for cmd in ("git log -10 --format=%h|%ad|%s --date=short",          # CP14 H14: a real pipeline
+                    "git log -10 --format=%h %ad %s --date=short",          # CP14 H14: %ad is no argument
+                    'git log -10 --format="%h|%ad|%s" --date=short',
+                    "git symbolic-ref --short HEAD | cat",
+                    "git symbolic-ref --short HEAD && git push",
+                    "git symbolic-ref --short HEAD; git push",
+                    "git symbolic-ref HEAD refs/heads/x",                    # sets HEAD
+                    "git symbolic-ref --short HEAD refs/heads/x",
+                    "git symbolic-ref -d HEAD", "git symbolic-ref --delete HEAD",
+                    "git symbolic-ref -q HEAD", 'git symbolic-ref "HEAD"',
+                    "git symbolic-ref -m x HEAD refs/heads/x",
+                    "git -C ../.. symbolic-ref HEAD", "cd .. && git symbolic-ref HEAD"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self.v(cmd))
+        for sid in ("W0", "D0", "WA"):                  # no stand-in shape lists symbolic-ref
+            with self.subTest(sid=sid):
+                self.assertIsNotNone(self.v("git symbolic-ref --short HEAD", sid))
+
+
 class B10HomeAndAncestors(unittest.TestCase):
     """B10 (1.8.2, PE ruling on CP14 P-D4): (a) a path that names the real home is refused as
     written, even when it resolves inside <work>, and (S-1) so is one whose part before its first
@@ -1580,7 +1626,6 @@ class B10HomeAndAncestors(unittest.TestCase):
             "the home, an ancestor": ("Read", dict(file_path=f"{home_above.as_posix()}/CLAUDE.md"), home_above),
             "the home's .claude/CLAUDE.md": ("Read", dict(file_path=f"{home_above.as_posix()}/.claude/CLAUDE.md"),
                                              home_above),
-            "an ancestor under the home": ("Read", dict(file_path=f"{anc}/AGENTS.md"), home_above),
         }
         for label, (tool, inp, home) in cases.items():
             with self.subTest(label):
@@ -1588,6 +1633,21 @@ class B10HomeAndAncestors(unittest.TestCase):
                 with mock.patch.object(standin_guard, "_home", lambda: str(home or self.home)):
                     self.assertFalse(standin_guard.is_ancestor_read(tool, inp, str(self.work)))
         self.assertFalse(standin_guard.is_ancestor_read("Read", "not an object", str(self.work)))
+
+    def test_b10b_n_1_under_the_home_the_walk_stops_below_it(self):
+        # Reviewer N-1 (B10'), A13's walk: for a <work> under the home, the ancestors strictly
+        # below the home run; the home itself and everything above it are denied
+        home = self.work.parent.parent
+        for anc in (self.work.parent,):
+            for name in standin_guard.ANCESTOR_FILES:
+                with self.subTest(anc=anc.name, name=name):
+                    self.assertIsNone(self.v("Read", home=home, file_path=f"{anc.as_posix()}/{name}"))
+        for path in (f"{home.as_posix()}/CLAUDE.md", f"{home.as_posix()}/.claude/CLAUDE.md",
+                     f"{home.parent.as_posix()}/AGENTS.md", f"{self.work.anchor.rstrip(chr(92) + '/')}/CLAUDE.md"):
+            with self.subTest(path=path):
+                self.assertIsNotNone(self.v("Read", home=home, file_path=path))
+        # a <work> outside the home: every strict ancestor runs, as before
+        self.assertIsNone(self.v("Read", file_path=f"{self.work.parent.parent.as_posix()}/CLAUDE.md"))
 
     def test_b10b_2_a_link_out_is_denied(self):
         # the path must resolve to that same file: an ancestor's .claude that links elsewhere

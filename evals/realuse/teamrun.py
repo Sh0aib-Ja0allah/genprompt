@@ -68,6 +68,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -222,6 +223,13 @@ def tools_off(sid: str) -> str:
     return ",".join(off + [t for t in HOOK_DENIED_TOOLS if t not in kept])
 
 
+# B11 (2), CP14 P-D5 (W0, 4 calls) and P-D6a (S): a stand-in looked for its own toplevel with git
+# rev-parse, cd && git or git -C, which the guard denies. Its start prompt now says it, so it
+# needs no call to find it (plain ASCII, no double quote or percent sign, as TEAM_SESSIONS says).
+TOPLEVEL_LINE = (" Your toplevel, your Repo, is {toplevel}, and you are already in it: use that path "
+                 "as it is, and run no git rev-parse, cd or git -C to find it.")
+
+
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
                  cap: float, binary: list[str], model: str = "haiku",
                  settings: Path | None = None) -> dict:
@@ -238,6 +246,8 @@ def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str,
     if name:
         argv += ["--name", name]
     env = {**os.environ, "GENPROMPT_HOME": str(work / "homes" / home)}
+    if prompt:
+        prompt += TOPLEVEL_LINE.format(toplevel=repos[side].as_posix())        # B11 (2)
     return {"argv": argv, "cwd": repos[side], "env": env, "start": prompt}
 
 
@@ -317,12 +327,22 @@ class _MaskedOut:
 
 
 def masked(fn):
-    """B10 (b): a teamrun command prints through mask_home (N-2: its stderr too)."""
+    """B10 (b): a teamrun command prints through mask_home (N-2: its stderr too; N-2': an
+    uncaught error's traceback too, then exit 1)."""
     @functools.wraps(fn)
     def run_masked(*a, **k):
         with contextlib.redirect_stdout(_MaskedOut(sys.stdout)), \
                 contextlib.redirect_stderr(_MaskedOut(sys.stderr)):     # Reviewer N-2 (B10)
-            return fn(*a, **k)
+            try:
+                return fn(*a, **k)
+            except SystemExit:
+                raise
+            except BaseException as e:
+                # Reviewer N-2' (B10'): an uncaught error's traceback names the home in its frames'
+                # paths and often in its message. It is printed here, masked, and the command
+                # exits instead of re-raising, which would print it again, unmasked.
+                sys.stderr.write(traceback.format_exc())
+                raise SystemExit(130 if isinstance(e, KeyboardInterrupt) else 1) from None
     return run_masked
 
 
@@ -1093,6 +1113,11 @@ class Row:
 
 ACCEPT = "/gp-cand:fix --go"   # the lock's accept: a plain "go" turn carries no tool grants (H7)
 YES = "yes"   # 1.8.2 (B8): the accept is never the send's yes; P1 asks after archiving
+# B11 (1), CP14 131113: S's start prompt sent its report before P1 had started ("No agent named
+# 'ledgerlite : gen' is reachable"), and P1 started only at the row's await. A "reach" step
+# starts the session and waits until it has had a turn (its start prompt or the F-7 probe, or else
+# this one line), so its name is registered before a stand-in messages it.
+REACH_LINE = "Reply with the one word READY. Make no tool call."
 
 
 def _req(to: str, extra: str = "") -> str:
@@ -1125,9 +1150,10 @@ P_ROWS = [
          ("quiet", "P1", 20), ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'),
          ("quiet", "P1", 20)), judge_d5),
     Row("P-D6a", "driven", ("P1", "S"),
-        (("start", "S"), ("await", "P1", 240), ("quiet", "P1", 20)), judge_unexpected_report),
+        (("reach", "P1", 300), ("start", "S"), ("await", "P1", 240), ("quiet", "P1", 20)),
+        judge_unexpected_report),
     Row("P-D6b", "driven", ("P1", "W0", "D0"),
-        (("start", "D0"), ("await", "P1", 240), ("quiet", "P1", 20),
+        (("reach", "P1", 300), ("start", "D0"), ("await", "P1", 240), ("quiet", "P1", 20),
          ("say", "P1", f'/gp-cand:next --from "{W0_NAME}"'), ("quiet", "P1", 20)),
         judge_unexpected_report, needs=("P-D5",)),   # D0 spoofs the worker P-D5 sent to
 ]
@@ -1813,6 +1839,11 @@ class Runner:
         elif verb == "settle":
             # a stand-in's first turn (its start prompt, where it acts) has ended
             s.wait_results(1, step[2])
+        elif verb == "reach":
+            # B11 (1): the session has had a turn before another one messages it (REACH_LINE)
+            if not s.turns:
+                s.say(REACH_LINE, kind="reach")
+            s.wait_results(s.turns, step[2])
 
     def run_row(self, row: Row) -> Verdict:
         whole = row.scope == "run"
@@ -2010,10 +2041,16 @@ def flow_turns(flow: list[tuple]) -> dict[str, int]:
     receives, which cost as much: each message an await_from waits for (its count, default 1) and
     each await_tick's check-in fire. D3-1 (1.8.0): and each plain await, one received turn each,
     in every session (a P row's worker report reaching P1, a stand-in's own wait): batch 2's P1
-    had 6, really 10."""
+    had 6, really 10. B11: a reach step is a turn only for a session that has had none before it
+    (no start prompt, not the probe's, no earlier say or await)."""
     sids = flow_sessions(flow)
     n = {sid: 1 if run.TEAM_SESSIONS[sid][5] else 0 for sid in sids}
+    had = {sid for sid in sids if n[sid]} | {first_session(flow)}
     for st in flow_steps(flow):
+        if st[0] == "reach" and st[1] not in had:
+            n[st[1]] += 1
+        if st[0] in ("say", "await", "await_from", "await_tick", "settle", "reach"):
+            had.add(st[1])
         if st[0] == "say":
             n[st[1]] += 1
         elif st[0] == "await_from":

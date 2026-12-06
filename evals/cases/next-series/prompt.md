@@ -1,6 +1,6 @@
 ---
 name: next-series
-description: genprompt next-series against the ledgerlite fixture
+description: genprompt next-series against the ledgerlite fixture; the series root is seeded in the case home by tools/archive.py
 tags: [extra, next-series]
 runs: 1
 max_turns: 80

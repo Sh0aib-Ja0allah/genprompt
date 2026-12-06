@@ -4,3 +4,4 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../../fixtures/scaffold-lib.sh"
 base_repo
 subtotal_fix_merged
+series_root_seeded
