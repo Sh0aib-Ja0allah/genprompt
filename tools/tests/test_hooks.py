@@ -1345,6 +1345,23 @@ class Hooks(unittest.TestCase):
                 self.assert_git_denied(self.bash(refused[0]))
                 self.assertEqual(self.bash(allowed[0]), (0, "", ""))
 
+    # M-1 (Reviewer on B13): the commit form puts its message in a quoted heredoc inside "$( )";
+    # B13 judged that substitution with the body's lines as commands. The body is data (P-1).
+    M1_COMMIT_FORMS = (
+        'git commit -m "$(cat <<\'EOF\'\ngit -C is refused now\nEOF\n)"',
+        'git commit -m "$(cat <<\'EOF\'\ncd into it, then\ngit status works\nEOF\n)"')
+
+    def test_b13_m1_the_commit_heredoc_form_passes(self):
+        gp = self.gp()
+        for cmd in self.M1_COMMIT_FORMS:
+            with self.subTest(cmd=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for cmd in self.M1_COMMIT_FORMS:
+            with self.subTest(hook=cmd):
+                self.assertEqual(self.bash(cmd), (0, "", ""))
+
     def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
         # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and
         # `cd .; git log -1`; a second `Bash(cd *)` entry only started the same hook twice.
