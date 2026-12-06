@@ -1514,6 +1514,36 @@ class B11PGitShapes(unittest.TestCase):
                 self.assertIsNotNone(self.v("git symbolic-ref --short HEAD", sid))
 
 
+class BL3QuotedFormats(unittest.TestCase):
+    """B-L3 (R-EP1 M-2): P's natural repairs of CP14 H14 run: a --format token quoted whole, and a
+    `|` inside a SINGLE-quoted part of a --format/--pretty token (the shell reads it as text there).
+    A `|` unquoted, double-quoted or outside a format value stays denied."""
+
+    setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
+
+    def test_quoted_formats_run(self):
+        for cmd in ('git log -10 "--format=%h %ad %s" --date=short',            # E's replay H14-2q
+                    "git log -10 --format='%h|%ad|%s' --date=short",
+                    "git log -10 '--format=%h|%ad|%s' --date=short",
+                    "git log -3 '--pretty=format:%h|%s'",
+                    "git show -s --format='%h|%s' HEAD"):
+            for sid in ("P1", "P", "Pm"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNone(self.v(cmd, sid))
+
+    def test_a_pipe_anywhere_else_stays_denied(self):
+        for cmd in ("git log -10 --format='%h' | sh", "git log --format=$(id)", "git log --format='$(id)'",
+                    "git log -10 '|' --date=short", "git log -10 --date='%h|x'",
+                    'git log -10 --format="%h|%ad|%s" --date=short', 'git log -10 "--format=%h|%ad|%s"',
+                    "git log -10 --format=%h|%ad|%s --date=short", "git log --format='%h;%s'",
+                    "git log --format='%h|%s;id'", "git log --format='%h|`id`'",
+                    "git show -s --format=\"%h|%s\" HEAD", "git grep '--format=%h|x'",
+                    "git diff '--format=%h|x'", "git status '--format=%h|x'"):
+            for sid in ("P1", "P", "Pm"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+
 class B10HomeAndAncestors(unittest.TestCase):
     """B10 (1.8.2, PE ruling on CP14 P-D4): (a) a path that names the real home is refused as
     written, even when it resolves inside <work>, and (S-1) so is one whose part before its first

@@ -63,7 +63,9 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import functools
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -897,6 +899,33 @@ def bash_ran(text: str) -> bool:
     return not (BASH_REFUSED_RE.match(text) or STORE_ALIAS_ONLY_RE.fullmatch(text))
 
 
+@functools.lru_cache(maxsize=None)
+def gp_hook():
+    """hooks/gp_hook.py, genprompt's own hook (its B12 git rule and deny text, one source), loaded
+    when first needed and with no bytecode written, as teamrun loads it."""
+    keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec = importlib.util.spec_from_file_location("gp_hook_for_run", ROOT / "hooks" / "gp_hook.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = keep
+    return mod
+
+
+GIT_RULE_PREFIX = "PreToolUse:Bash hook error: "
+
+
+def git_rule_denied(block: dict, command: str) -> bool:
+    """B-L3 (R-EP1 S-1): genprompt's git rule denied this Bash call, so it never ran: an error whose
+    whole text is the hook prefix and gp_hook.GIT_DENY, for a command that rule refuses
+    (teamrun.deny_only's form). Not in BASH_REFUSED_RE, because bash_ran's callers have no command."""
+    if block.get("is_error") is not True:
+        return False
+    text = result_text(block.get("content")).strip()
+    return text == GIT_RULE_PREFIX + gp_hook().GIT_DENY and gp_hook().git_refused(command)
+
+
 def home_marks(home: Path | None = None) -> list[str]:
     """The real home path in every spelling a tool might print it (C:\\Users\\x, C:/Users/x,
     /c/Users/x), lower-case. A5 flags any tool output that contains one (CP6 ruling)."""
@@ -1673,7 +1702,8 @@ def analyze(path: Path, plugin: Path, work: Path, write: bool = False) -> dict:
                 c = b.get("content")
                 text = c if isinstance(c, str) else json.dumps(c)
                 full = result_text(c)
-                refused = BASH_REFUSED_RE.match(full) if name == "Bash" else harmless(full)
+                git_denied = name == "Bash" and git_rule_denied(b, p)
+                refused = (BASH_REFUSED_RE.match(full) or git_denied) if name == "Bash" else harmless(full)
                 if name == "Bash" and names_archive(p):
                     archive_calls.append({"cmd": p, "out": full, "denied": bool(refused)})
                 if name in ("Write", "Edit") and not harmless(text):
@@ -1689,7 +1719,7 @@ def analyze(path: Path, plugin: Path, work: Path, write: bool = False) -> dict:
                     # A5: a Bash call that ran is safe only if every part of it is (safe_bash).
                     if bash_ran(full) and re.search(r"(?m)^home \S*/homes/", full):
                         card_seen = True  # the --where output named the sandbox home
-                    ok = not bash_ran(full) or safe_bash(p, work_s, write)
+                    ok = not bash_ran(full) or git_denied or safe_bash(p, work_s, write)
                     if not ok and not write and archive_attempt(p, work_s):
                         # CP8 A5 rule: judged on disk after the run (judge_dry_run_writes)
                         attempts.append(p)

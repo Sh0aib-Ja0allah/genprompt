@@ -305,6 +305,9 @@ REV_RE = re.compile(r"(?:HEAD|[A-Za-z0-9_][A-Za-z0-9_./-]*)(?:[~^][0-9]{0,3})*")
 RANGE_RE = re.compile(r"[A-Za-z0-9_~^-]+\.\.\.?[A-Za-z0-9_~^-]+")     # no slash: never a path
 NUM_RE = re.compile(r"[0-9]{1,4}")
 FMT_RE = re.compile(r"--(?:format|pretty)=(?:(?:t?format:)?[%A-Za-z0-9 _:,.=-]+)")
+# B-L3 (R-EP1 M-2): the same value with a `|`, which only a single-quoted part may hold: the shell
+# reads it as text there. Unquoted it is a pipe, and the tokenizer refuses it before any shape.
+FMT_PIPE_RE = re.compile(r"--(?:format|pretty)=(?:(?:t?format:)?[%A-Za-z0-9 _:,.=|-]+)")
 
 
 class _Tok:
@@ -369,7 +372,10 @@ _num = _unq(NUM_RE)
 
 
 def _fmt(t: _Tok) -> bool:
-    return t.prefix.startswith("--") and bool(FMT_RE.fullmatch(t.text))
+    """A --format/--pretty value: unquoted, quoted after `--format=`, or quoted whole (B-L3)."""
+    if not (t.prefix.startswith("--") or (t.quote and not t.prefix)):
+        return False
+    return bool((FMT_PIPE_RE if t.quote == "'" else FMT_RE).fullmatch(t.text))
 
 
 def _pathspec(args: list[_Tok], before, after=_rel) -> bool:
@@ -708,9 +714,12 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
     prog = toks[0].text if toks[0].quote is None else ""
     paths: list[_Tok] = []
     soft: list[_Tok] = []                                     # R2: team.py decide ask texts
+    fmt_pipe: list[_Tok] = []                                 # B-L3: a log/show format's `|`
     exempt: set[int] = set()
     if prog == "git" and any(f.startswith("git_") for f in fams):
         why = _git(toks, fams)
+        if not why and toks[1].text in ("log", "show"):
+            fmt_pipe = [t for t in toks[2:] if t.quote == "'" and _fmt(t)]
         if toks[1:2] and toks[1].text == "commit":
             exempt.add(len(toks) - 1)                         # the one quoted commit message
         exempt |= {i for i, t in enumerate(toks) if i > 1 and _range(t)}
@@ -732,6 +741,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
     if why:
         return f"Bash: {why}"
     path_ids, soft_ids = {id(t) for t in paths}, {id(t) for t in soft}
+    fmt_ids = {id(t) for t in fmt_pipe}
     for i, t in enumerate(toks):
         if i in exempt:
             continue
@@ -741,7 +751,8 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
             return "Bash names a URL or a remote"
         if PCT_VAR_RE.search(t.text):
             return "Bash names a %NAME% variable"
-        bad = PATH_BAD if id(t) in path_ids else TEXT_BAD - SOFT_OK if id(t) in soft_ids else TEXT_BAD
+        bad = (PATH_BAD if id(t) in path_ids else TEXT_BAD - SOFT_OK if id(t) in soft_ids
+               else TEXT_BAD - {"|"} if id(t) in fmt_ids else TEXT_BAD)
         if t.quote and set(t.inner) & bad:
             return "Bash: a quoted argument holds a shell character"
     for t in paths:
