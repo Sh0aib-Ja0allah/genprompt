@@ -1376,6 +1376,17 @@ class Hooks(unittest.TestCase):
         # and a send in that session is still the send guard's, marker or not
         self.assert_denied(self.send("hello in plain text"), "line 1 is not")
 
+    def test_b12_an_inherited_me_or_any_never_makes_a_git_call_fail_closed(self):
+        # R-BL1 S-5: the Bash path skips the block that clears ME and ANY, so an exported value
+        # used to reach the no-Python send-guard branch and block a git call (exit 2)
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.assertTrue(self.turn().is_file())
+        for env in ({"ME": "1"}, {"ANY": "1"}, {"ME": "1", "ANY": "1"}):
+            with self.subTest(env=env):
+                self.assertEqual(self.bash("git -C /x status", GENPROMPT_HOOK_PYTHON="no-such-python", **env),
+                                 (0, "", ""))
+
     def test_b12_a_send_whose_input_says_bash_never_takes_the_bash_path(self):
         self.register()
         self.write_guard()

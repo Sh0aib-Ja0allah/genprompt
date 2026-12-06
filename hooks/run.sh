@@ -53,6 +53,10 @@ done
 # goes on only with a marker, or a home sh cannot tell. It reads no registry and never blocks for a
 # missing or broken Python. A send never comes here: its input always holds its own tool_name.
 BASHCALL=""
+# Cleared here, not in the block below, which a Bash call skips: an exported ME or ANY would
+# otherwise reach the no-Python branch and block a git call (R-BL1 S-5).
+ME=""
+ANY=""
 if [ "$EV" = PreToolUse ]; then
   case "$IN" in
     *'"tool_name":"SendMessage"'*|*'"tool_name": "SendMessage"'*) ;;
@@ -80,8 +84,6 @@ if [ "$EV" = UserPromptSubmit ]; then
   # END GENERATED
 fi
 
-ME=""
-ANY=""
 for H in "$H1" ${H2:+"$H2"}; do
   for f in "$H/teams/_registry"/*; do
     [ -e "$f" ] && ANY=1 && break
