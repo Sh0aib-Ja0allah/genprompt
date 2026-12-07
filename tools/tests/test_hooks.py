@@ -1485,6 +1485,43 @@ class Hooks(unittest.TestCase):
             with self.subTest(kept=p.name):
                 self.assertTrue(p.exists())
 
+    def test_b183_an_unsure_home_plain_prompt_deletes_the_marker(self):
+        # R-BL2 S-1: with GENPROMPT_HOME=~other/gp sh cannot see the marker Python wrote under its
+        # own home, so a plain prompt left it, and the git rule outlived its turn. Laid out as
+        # test_any_other_leading_tilde_reaches_python: a profile folder named after its user.
+        prof = self.tmp / "profiles" / "someone"
+        prof.mkdir(parents=True)
+        env = {"HOME": str(prof), "USERPROFILE": str(prof), "USERNAME": "someone"}
+        doctor = load("doctor_for_tilde_b183", ROOT / "tools" / "doctor.py")
+        cwd = os.getcwd()
+        try:
+            os.chdir(self.tmp)
+            with mock.patch.dict(os.environ, env):
+                home = doctor.genprompt_home({"GENPROMPT_HOME": "~other/gp"})
+        except RuntimeError:                              # pathlib: no home for that user
+            home = None
+        finally:
+            os.chdir(cwd)
+        self.make_repo()
+        unsure = dict(env, GENPROMPT_HOME="~other/gp", _cwd=str(self.tmp))
+        if home is None:
+            # Python cannot resolve the home: the prompt is never blocked and gets nothing
+            self.assertEqual(self.typed("thanks", **unsure)[:2], (0, ""))
+            return
+        marker = Path(home) / "tmp" / "turn" / "s-x"
+        self.assertEqual(self.typed("/genprompt:fix x", **unsure)[0], 0)
+        self.assertTrue(marker.is_file())
+        self.assert_git_denied(self.bash("git -C /x status", **unsure))
+        self.assertEqual(self.typed("thanks", **unsure)[:2], (0, ""))
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.bash("git -C /x status", **unsure), (0, "", ""))
+        # a sure home's plain prompt still deletes its marker in sh: no interpreter starts
+        stub, log = self.counting_python()
+        self.typed("/genprompt:fix x")
+        self.assertEqual(self.typed("thanks", GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
+        self.assertFalse(self.turn().exists())
+        self.assertEqual(self.starts(log), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -119,7 +119,8 @@ if [ -z "$ME" ]; then
     UserPromptSubmit:*'"prompt":"/'*':prompt-engineer'*) ;;
     UserPromptSubmit:*'"prompt": "/'*':prompt-engineer'*) ;;
     # Any other prompt ends the turn: sh deletes its marker itself, so no interpreter starts (B12).
-    UserPromptSubmit:*) [ -n "$WHERE" ] || [ -n "$SEND" ] || { [ -z "$TURN" ] || rm -f "$TURN"; exit 0; };;
+    # In a home sh cannot tell, the marker is where Python wrote it: Python deletes it (B-183).
+    UserPromptSubmit:*) [ -n "$WHERE" ] || [ -n "$SEND" ] || [ -n "$UNSURE" ] || { [ -z "$TURN" ] || rm -f "$TURN"; exit 0; };;
     PreToolUse:*) [ -n "$ANY" ] || exit 0;;
     PostToolUse:*) [ -n "$SEND" ] || exit 0;;
     *) exit 0;;
