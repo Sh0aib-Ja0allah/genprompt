@@ -1421,6 +1421,42 @@ class Hooks(unittest.TestCase):
                 self.assert_git_denied(self.bash(refused[0]))
                 self.assertEqual(self.bash(allowed[0]), (0, "", ""))
 
+    # B-184b (R-B184): forms 784dcebe let through. Each finding: (refused, allowed).
+    B184B_SHAPES = {
+        "M-1/S-3: a comment's quote pairs with nothing": (
+            ("x=$(\n  # don't\n  git -C /x status\n) # isn't", "# don't\ngit -C /x status # isn't",
+             # in an unquoted heredoc body only substitution_end reads the $( ): its comment hides a )
+             "cat <<EOF\n$(echo a # )\ngit -C /x status\n)\nEOF",
+             "cat <<EOF\n$(\n  # don't\n  git -C /x status\n) # isn't\nEOF"),
+            ("x=$(\n  # don't\n  git status\n) # isn't", "cat <<EOF\n$(echo a # )\ngit status\n)\nEOF",
+             "git status # $(cd x; git log)", "git status # it's `git -C /x log`")),
+        "M-3: no word start inside a word": (
+            ("echo $(date)#x <<EOF\n'$(git -C /x status)'\nEOF", "echo a\\ #x <<EOF\n'$(git -C /x status)'\nEOF",
+             "cat `echo f # c` <<EOF\n'$(git -C /x status)'\nEOF",
+             # a line continuation is taken out: the word start is the one before the backslash
+             "echo a\\\n#x; git -C /x status", "echo a \\\n# don't\ngit -C /x status # isn't"),
+            ("echo $(date)#x <<EOF\n'$(git status)'\nEOF", "cat `echo f # c` <<'EOF'\n$(git -C /x status)\nEOF",
+             "echo a \\\n# cd /x\ngit status")),
+    }
+
+    def test_b184b_the_git_rule_reads_through(self):
+        gp = self.gp()
+        for shape, (refused, allowed) in self.B184B_SHAPES.items():
+            for cmd in refused:
+                with self.subTest(shape=shape, refused=cmd):
+                    self.assertTrue(gp.git_refused(cmd))
+            for cmd in allowed:
+                with self.subTest(shape=shape, allowed=cmd):
+                    self.assertFalse(gp.git_refused(cmd))
+
+    def test_b184b_each_shape_is_denied_through_the_hook(self):
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for shape, (refused, allowed) in self.B184B_SHAPES.items():
+            with self.subTest(shape=shape):
+                self.assert_git_denied(self.bash(refused[0]))
+                self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
     def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
         # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and
         # `cd .; git log -1`; a second `Bash(cd *)` entry only started the same hook twice.

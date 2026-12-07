@@ -77,6 +77,9 @@ LOOSE_PLACE = re.compile(r"(?:^|\s)(?:-C|--git-dir|--work-tree)(?=[\s=]|$)|GIT_D
 LOOSE_CD = re.compile(r"(?:^|[\s;&|(])(?:cd|pushd)(?=\s|$)")
 # P-1 (Reviewer): a heredoc's operator and its delimiter word: <<EOF, <<-EOF, <<'EOF', <<"EOF", <<\EOF
 HEREDOC_OP = re.compile(r"<<(?P<dash>-?)[ \t]*(?P<bs>\\?)(?P<q>['\"]?)(?P<word>[A-Za-z0-9_.-]+)(?P=q)")
+# B-184 N-2: after one of these a `#` starts a comment, as in sh (B-184b M-3: never after a `)` that
+# closes a $( ) or an arithmetic span, nor after a character a `\` takes)
+WORD_BREAK = " \t\n;&|()"
 
 
 def plugin_name() -> str:
@@ -244,6 +247,7 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     pending: list[tuple[str, bool, bool]] = []      # (delimiter, quoted, <<- strips tabs)
     stack: list[str] = []                           # '"' a double quote, "(" a $( ), "`" backticks
     i, n = 0, len(command)
+    ws = True                                       # whether command[i] starts a word (B-184b M-3)
 
     def arith_end(j: int) -> int:
         """B-184 N-1: from just inside `$((` or `((`, the index after its `))` (or the end): a `<<`
@@ -257,7 +261,7 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     while i < n:
         c = command[i]
         top = stack[-1] if stack else ""
-        word_start = i == 0 or command[i - 1] in " \t\n;&|()"
+        word_start, ws = ws, False
         if c == "\n" and pending:
             out.append(c)
             i += 1
@@ -273,9 +277,11 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
                 if not quoted:
                     live.append("\n".join(body))
             pending = []
+            ws = True
             continue
         if c == "\\":
             out.append(command[i:i + 2])
+            ws = word_start and command[i + 1:i + 2] == "\n"     # a line continuation is taken out
             i += 2
             continue
         if top == '"':
@@ -290,6 +296,7 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
                 stack.append("(")
                 out.append("$(")
                 i += 2
+                ws = True
                 continue
             elif c == "`":
                 stack.append("`")
@@ -303,12 +310,15 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             i = j + 1
             continue
         if c == "#" and word_start:
-            # B-184 N-2: a comment runs to the line's end: no heredoc, quote or $( opens in it, and
-            # its line break still runs pending heredocs. It stays in the text (shell_segments and
-            # substitutions reading it can only add a refusal). Mid-word (a#b, $#, ${#x}) it is none.
+            # B-184 N-2: a comment runs to the line's end (inside backticks, to the closing one):
+            # no heredoc, quote or $( opens in it, and its line break still runs pending heredocs.
+            # B-184b S-3: it is left out of the text, so its quotes pair with nothing and its $( )
+            # runs nothing. Mid-word (a#b, $#, ${#x}, $(x)#y, a\ #y) it is none.
             j = command.find("\n", i)
             j = n if j < 0 else j
-            out.append(command[i:j])
+            if top == "`":
+                k = command.find("`", i, j)
+                j = j if k < 0 else k
             i = j
             continue
         if command.startswith("$((", i) or (command.startswith("((", i) and word_start):
@@ -322,6 +332,7 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             stack.append("(")
             out.append("$(")
             i += 2
+            ws = True
             continue
         elif c == "`":
             if top == "`":
@@ -330,6 +341,9 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
                 stack.append("`")
         elif c == ")" and top == "(":
             stack.pop()
+            out.append(c)
+            i += 1
+            continue                                # `$(x)#y` is one word: ws stays False
         elif command.startswith("<<", i) and not command.startswith("<<<", i):
             m = HEREDOC_OP.match(command, i)
             if m:
@@ -338,6 +352,7 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
                 i = m.end()
                 continue
         out.append(c)
+        ws = c in WORD_BREAK
         i += 1
     return "".join(out), live
 
@@ -373,12 +388,19 @@ def substitutions(command: str, quotes: bool = True) -> list[str]:
 def substitution_end(command: str, j: int) -> tuple[int, bool]:
     """B-184: from just inside `$(`, the index after its `)` and whether there was one. sh parses
     a command line in there, in a heredoc body too, so single quotes, double quotes (with their
-    own nested $( )) and `\\` hide ( and ) from the count."""
-    n, depth = len(command), 1
+    own nested $( )) and `\\` hide ( and ) from the count. B-184b M-1: so does a comment, read
+    as split_heredocs reads one (WORD_BREAK; a `)` that closes a $( ) starts no word)."""
+    n = len(command)
+    opens, ws = [True], True                        # each open (: whether it was a $( ; a word start
     while j < n:
         c = command[j]
+        word_start, ws = ws, False
         if c == "\\":
+            ws = word_start and command[j + 1:j + 2] == "\n"
             j += 2
+        elif c == "#" and word_start:
+            k = command.find("\n", j)
+            j = n if k < 0 else k
         elif c == "'":
             k = command.find("'", j + 1)
             j = n if k < 0 else k + 1
@@ -394,9 +416,13 @@ def substitution_end(command: str, j: int) -> tuple[int, bool]:
             j += 1
         else:
             j += 1
-            depth += {"(": 1, ")": -1}.get(c, 0)
-            if not depth:
-                return j, True
+            ws = c in WORD_BREAK
+            if c == "(":
+                opens.append(command[j - 2:j - 1] == "$")
+            elif c == ")":
+                ws = not opens.pop()
+                if not opens:
+                    return j, True
     return n, False
 
 
