@@ -4,8 +4,10 @@ No model, no network, no real home: the guard is tested against BU-03's committe
 (tools/tests/fixtures/team/guard.json, registry.json) and the message tools/team.py builds."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import importlib.util
+import io
 import json
 import os
 import re
@@ -1440,7 +1442,8 @@ class Hooks(unittest.TestCase):
         with mock.patch.object(gp, "out") as said:
             marker.write_text("{}", encoding="utf-8")                  # as :1413's marker: no "at"
             self.age(marker, 2 * 86400)
-            self.assertEqual(gp.git_rule(home, data), 0)
+            with mock.patch.object(gp, "load", side_effect=AssertionError("loaded")):   # before team.py
+                self.assertEqual(gp.git_rule(home, data), 0)
             said.assert_not_called()
             self.assertFalse(marker.exists())
             marker.write_text("{}", encoding="utf-8")
@@ -1479,11 +1482,100 @@ class Hooks(unittest.TestCase):
         self.age(fresh, 60)
         rc, _, err = self.typed("/genprompt:fix x")
         self.assertEqual(rc, 0, err)
+        self.assertNotIn("turn marker", err)            # the folder is never tried: unlink would fail, and say so
         self.assertTrue(self.turn().is_file())
         self.assertFalse(old.exists())
         for p in (fresh, folder, odd):
             with self.subTest(kept=p.name):
                 self.assertTrue(p.exists())
+        # a link is left alone; where this account may make none, a file that says it is one stands in
+        gp, link, target = self.gp(), turn / "s-link", self.tmp / "pointed-to"
+        target.write_text("{}", encoding="utf-8")
+        self.age(target, 2 * 86400)
+        links = contextlib.nullcontext()
+        try:
+            link.symlink_to(target)
+        except OSError:
+            link.write_text("{}", encoding="utf-8")
+            self.age(link, 2 * 86400)
+            links = mock.patch.object(gp.Path, "is_symlink", lambda p: p.name == "s-link")
+        with links:
+            gp.sweep_turns(turn)
+        self.assertTrue(os.path.lexists(link))
+
+    def link_folder(self, target: Path, link: Path) -> None:
+        """A folder link: a junction on Windows, where a symlink needs a right, else a symlink."""
+        try:
+            if os.name == "nt":
+                import _winapi
+                _winapi.CreateJunction(str(target), str(link))
+            else:
+                os.symlink(target, link, target_is_directory=True)
+        except (OSError, ImportError, AttributeError) as e:
+            self.skipTest(f"no link: {e}")
+
+    def test_b183b_the_sweep_stays_in_its_own_folder(self):
+        # R-B183 S-1: with tmp/turn a link, a typed command deleted the old files of the folder it names
+        self.make_repo()
+        gp = self.gp()
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (self.home / "tmp").mkdir(exist_ok=True)
+        for name in ("notes.txt", "report-2026.pdf"):
+            (elsewhere / name).write_text("x", encoding="utf-8")
+            self.age(elsewhere / name, 2 * 86400)
+        self.link_folder(elsewhere, self.home / "tmp" / "turn")
+        rc, _, err = self.typed("/genprompt:fix x")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(sorted(p.name for p in elsewhere.iterdir()), ["notes.txt", "report-2026.pdf", "s-x"])
+        # a home that itself sits under a link, or is spelled by its 8.3 short name, is still swept
+        real = self.tmp / "a-home-with-a-long-name"
+        turn = real / "tmp" / "turn"
+        turn.mkdir(parents=True)
+        self.link_folder(real, self.tmp / "alias")
+        homes = [real, self.tmp / "alias"]
+        if WINDOWS:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(1024)
+            ctypes.windll.kernel32.GetShortPathNameW(str(real), buf, 1024)
+            if buf.value and Path(buf.value).name != real.name:      # else the volume keeps no short names
+                homes.append(Path(buf.value))
+        for home in homes:
+            with self.subTest(home=home.name):
+                (turn / "s-old").write_text("{}", encoding="utf-8")
+                self.age(turn / "s-old", 2 * 86400)
+                gp.sweep_turns(gp.turn_marker(home, "s-x").parent)
+                self.assertFalse((turn / "s-old").exists())
+
+    def test_b183b_a_marker_in_doubt_never_keeps_the_rule_on(self):
+        gp = self.gp()
+        home = self.tmp / "py-home"
+        marker = gp.turn_marker(home, "s-x")
+        marker.parent.mkdir(parents=True)
+        data = {"session_id": "s-x", "tool_name": "Bash", "tool_input": {"command": "git -C /x status"}}
+        with mock.patch.object(gp, "out") as said:
+            # R-B183 S-3: an old marker that cannot be deleted counts as expired
+            marker.write_text("{}", encoding="utf-8")
+            self.age(marker, 2 * 86400)
+            with mock.patch.object(gp.Path, "unlink", side_effect=PermissionError("no")), \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(gp.git_rule(home, data), 0)
+            said.assert_not_called()
+            self.assertIn("PermissionError", err.getvalue())
+            # N-1: a marker dated ahead of the clock expires too, and is swept
+            self.age(marker, -2 * 86400)
+            self.assertEqual(gp.git_rule(home, data), 0)
+            said.assert_not_called()
+            self.assertFalse(marker.exists())
+            marker.write_text("{}", encoding="utf-8")
+            self.age(marker, -400 * 86400)
+            gp.sweep_turns(marker.parent)
+            self.assertFalse(marker.exists())
+            # a clock a minute off ends no turn
+            marker.write_text("{}", encoding="utf-8")
+            self.age(marker, -60)
+            self.assertEqual(gp.git_rule(home, data), 0)
+            said.assert_called_once()
 
     def test_b183_an_unsure_home_plain_prompt_deletes_the_marker(self):
         # R-BL2 S-1: with GENPROMPT_HOME=~other/gp sh cannot see the marker Python wrote under its
@@ -1504,19 +1596,22 @@ class Hooks(unittest.TestCase):
             os.chdir(cwd)
         self.make_repo()
         unsure = dict(env, GENPROMPT_HOME="~other/gp", _cwd=str(self.tmp))
-        if home is None:
-            # Python cannot resolve the home: the prompt is never blocked and gets nothing
-            self.assertEqual(self.typed("thanks", **unsure)[:2], (0, ""))
-            return
-        marker = Path(home) / "tmp" / "turn" / "s-x"
-        self.assertEqual(self.typed("/genprompt:fix x", **unsure)[0], 0)
-        self.assertTrue(marker.is_file())
-        self.assert_git_denied(self.bash("git -C /x status", **unsure))
-        self.assertEqual(self.typed("thanks", **unsure)[:2], (0, ""))
-        self.assertFalse(marker.exists())
-        self.assertEqual(self.bash("git -C /x status", **unsure), (0, "", ""))
-        # a sure home's plain prompt still deletes its marker in sh: no interpreter starts
+        # on every OS (R-B183 S-2): the prompt reaches Python. Here no Python can resolve the home
+        # (on Windows USERNAME is not the profile folder's name), so it is not blocked and gets nothing
         stub, log = self.counting_python()
+        self.assertEqual(self.typed("thanks", **dict(unsure, USERNAME="nobody", GENPROMPT_HOOK_PYTHON=stub))[:2],
+                         (0, ""))
+        self.assertEqual(len(self.starts(log)), 1, self.starts(log))
+        if home is not None:
+            marker = Path(home) / "tmp" / "turn" / "s-x"
+            self.assertEqual(self.typed("/genprompt:fix x", **unsure)[0], 0)
+            self.assertTrue(marker.is_file())
+            self.assert_git_denied(self.bash("git -C /x status", **unsure))
+            self.assertEqual(self.typed("thanks", **unsure)[:2], (0, ""))
+            self.assertFalse(marker.exists())
+            self.assertEqual(self.bash("git -C /x status", **unsure), (0, "", ""))
+        # a sure home's plain prompt still deletes its marker in sh: no interpreter starts
+        stub, log = self.counting_python(name="countpy-sure")
         self.typed("/genprompt:fix x")
         self.assertEqual(self.typed("thanks", GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
         self.assertFalse(self.turn().exists())

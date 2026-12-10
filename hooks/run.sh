@@ -6,7 +6,8 @@
 # while any registration exists. Such a send fails closed:
 # no working Python, or a crash in the handler, blocks it (exit 2) instead of letting it through.
 # A Bash call (B12: the git rule) goes on only while its session's turn marker exists, and never
-# fails closed: it is not the send guard.
+# fails closed: it is not the send guard. In a home sh cannot tell (UNSURE below), every prompt,
+# send and Bash call goes on to Python, which knows its own home (B-183 for the prompts).
 #   GENPROMPT_HOOKS=off, or a file named hooks-off in the genprompt home, switches them off.
 #   GENPROMPT_HOOK_PYTHON names the interpreters to try, in order (default by OS).
 EV="$1"

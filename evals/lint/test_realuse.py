@@ -2138,7 +2138,7 @@ class GitRuleDenyTest(unittest.TestCase):
         # R-BL3 N-3: git_rule_denied compares the whole text, so a near form stays RETURNED
         cmd = "GIT_DIR=/x git status"
         for content in ("Exit code 1\n" + self.text, run.GIT_RULE_PREFIX + "\n" + self.gp.GIT_DENY,
-                        run.GIT_RULE_PREFIX, self.gp.GIT_DENY):
+                        run.GIT_RULE_PREFIX, self.gp.GIT_DENY, self.text + "\nOn branch main"):
             with self.subTest(content=content):
                 res = self.analyze(cmd, content)
                 self.assertEqual([(n, p) for n, p, why in res["outside"] if why.startswith("RETURNED: ")],
