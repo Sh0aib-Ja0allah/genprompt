@@ -11,19 +11,22 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 The rule for finding instruction files above your repo now names exact paths. When genprompt
 profiles a repo, it checks each folder above it for `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md`
 and `CLAUDE.local.md`. The 1.8.1 rule allowed a file search there, and Claude Code's search goes
-into every subfolder, so one started at the drive root could bring the names of other projects'
-instruction files into the session. The rule now is to read those four paths in each folder, stop
-below your home folder if the repo is inside it, and never search or list a folder above the repo.
+into every subfolder. In one of 1.8.1's release test runs, a search started at the drive root
+returned the paths of 100 such files from across the drive; that run used none of them. The rule now
+is to read those four paths in each folder, stop before your home folder if the repo is inside it,
+and never search or list a folder above the repo. It is an instruction to the generator; no check
+enforces it.
 
-A new hook holds the git rule while a command you typed runs. genprompt runs git as plain
-`git <verb>` in your repo, after a lone `cd "<repo>"` when it needs one, because Claude Code's
-default permission mode asks about or refuses other forms. Until now only the instructions said so,
-and in 1.8.1's release tests the generator still tried `git -C` in 3 of the 4 runs opened in the
-repo itself. The hook refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`, and
-git and `cd` in one call, and answers with the form to use. Your other git work is not checked:
-outside a command's turn the hook exits after one look for a marker file. If Python is missing or
-the check crashes, the call runs. Use Claude Code 2.1.89 or later for it to see git inside a chain
-of commands. README's "The git rule" and SECURITY.md have the details.
+A new hook holds the git rule while a command you typed runs: any of the 27 prompt-writing commands,
+`:auto` or `:prompt-engineer`. genprompt runs git as plain `git <verb>` in your repo, after a lone
+`cd "<repo>"` when it needs one, because Claude Code's default permission mode asks about or refuses
+most other forms. Until now only the instructions said so, and in 1.8.1's release tests the
+generator still tried `git -C` in 3 of the 4 runs opened in the repo itself. The hook refuses
+`git -C`, `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`, and git and `cd` in one call, and
+answers with the form to use. Your other git work is not checked: outside such a turn the hook looks
+once for its marker file and exits. If Python is missing or the check crashes, the call runs. Use
+Claude Code 2.1.89 or later for it to see git inside a chain of commands. README's "The git rule"
+and SECURITY.md have the details.
 
 `--send` now has one way to say yes. The rule is to archive the prompt first, then always ask
 `Send to <name>? (yes/no)`; only a plain `yes` sends. Accepting the TARGET LOCK or typing `--go`
@@ -43,18 +46,20 @@ them out because they were not in the repo. A secret in a pasted log is named, n
 For contributors: in the real-session test driver (`teamrun`), a send row types `yes` after the
 accept, each stand-in session is told its repo folder, and the generator has had a turn before
 another session messages it. The stand-in guard runs an exact Read of the four instruction files
-above the test folder, `git symbolic-ref HEAD` and a quoted `git log --format` value; a search or
-listing above the test folder stays refused, and so does a path that climbs out of the real home
-with `..`. `teamrun` masks the real home in what it prints and in results.json. A call that the git
-rule refused counts as never run. The `next-series` eval case has its series' first prompt in the
-case's own archive. One test that could fail on a loaded machine now waits longer.
+above the test folder, `git symbolic-ref HEAD`, and a `git log --format` whose whole option is
+quoted or that holds a `|` in single quotes; a search or listing above the test folder stays
+refused, and so does a path that climbs out of the real home with `..`. `teamrun` masks the real
+home in what it prints and in results.json. A call that the git rule refused counts as never run.
+The `next-series` eval case has its series' first prompt in the case's own archive. One test that
+could fail on a loaded machine now waits longer.
 
 It includes everything in 1.8.1.
 
 Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
-holds none of the command's permission grants. Outside bypass permission mode, Claude Code then asks
-you before it reads the archived prompt it is about to send, or denies the read (`claude -p`). After
-such a send, the archived prompt's header still says `sent=copy`.
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 runs a send with the hooks off, so this is not measured.
+After such a send, the archived prompt's header still says `sent=copy`.
 
 Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
 dry-run request that leaves `--dry-run` off both its command line and its parts' flags still writes.
@@ -65,18 +70,22 @@ Known issue: {C15_KI_DRYRUN}
 
 Known issue: {C15_KI_SEND}
 
-Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the new hook
-does not catch every case. It works only in the turn of a command you typed, with the hooks on: a
-Skill-tool call or a follow-up prompt is not covered. Claude Code 2.1.332 did not start it for git
-called by its full path or inside `bash -c`, and Claude Code 2.1.85 to 2.1.88 do not start it for
-git after a `cd` in the same call or after a variable such as `GIT_DIR=x`. There the written rule
-and your permission mode decide, as in 1.8.1.
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook, new in 1.8.2, does not catch every case. It works only with the hooks on, in the turn of a
+prompt-writing command, `:auto` or `:prompt-engineer` that you typed. Not covered: `:profile`,
+`:history`, `:learn`, `:doctor` and `:help`, a Skill-tool call, and a follow-up prompt other than
+the `--go` accept or a `yes` to the send question. It checks the Bash tool only, not Claude Code's
+PowerShell tool on Windows, and it can miss git inside a loop, an `if`, `"$( )"`, backticks or
+`eval`. Claude Code 2.1.332 did not start it for git called by its full path or inside `bash -c`; by
+Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call or
+after a variable such as `GIT_DIR=x`. In these cases the written rule and your permission mode
+decide, as in 1.8.1.
 
-Known issue: The git rule's marker, a small file (the session id, the command and the time) at
-`tmp/turn/<session id>` in your genprompt home, stays on disk when a session ends before your next
-prompt, and after a `claude -p` run. Nothing cleans it up; you can delete it. If `GENPROMPT_HOME` is
-set to a form the shell cannot resolve (such as `~otheruser/...`), a plain prompt does not remove it
-either, so the git rule stays on for the rest of that session.
+Known issue: The git rule's marker, a small file (the session id, the command's name and the time)
+at `tmp/turn/<session id>` in your genprompt home, stays on disk when a session ends before your
+next prompt, and after a `claude -p` run. Nothing cleans it up; you can delete it. If
+`GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), a plain
+prompt does not remove it either, so the git rule stays on for the rest of that session.
 
 Known issue: {C15_KI_TEAM}
 
@@ -90,11 +99,11 @@ evals/lint {LINUX_LINT}).
 
 - {REL_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.2
   on the candidate {C15_CAND}: the paragraphs above, the Testing paragraph from CP15 (record
-  {C15_RECORD}) and README's known issues for 1.8.2. README and SECURITY.md also say which git calls
-  Claude Code does not start the git rule's hook for (its 2.1.89 changelog: until then `if` also
-  missed a variable prefix) and when the marker outlives its turn. Loads against v1.8.1: +47 B on 30
-  commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor` unchanged; auto
-  is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
+  {C15_RECORD}) and README's known issues for 1.8.2. README and SECURITY.md also say what the git
+  rule's hook does not see (five commands, the PowerShell tool and, by Claude Code's changelog, a
+  git after a variable before 2.1.89) and when the marker outlives its turn. Loads against v1.8.1:
+  +47 B on 30 commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor`
+  unchanged; auto is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
 
 - 2026-12-07 · evals/realuse/run.py, evals/lint/test_realuse.py · Eval harness: the real-use probe
   books a Bash call that genprompt's own git rule denied as not run, so its check for calls outside
@@ -134,10 +143,11 @@ evals/lint {LINUX_LINT}).
   path in each directory up to the drive root, stopping below the home for a root under it; never a
   Glob, Grep or `ls` from an ancestor. Claude Code's Glob is recursive, so one at the drive root can
   list every such file on the drive. CP14's audit case ran the scan as Globs of the home, the users
-  folder and the drive root, and hand-run check 5 ran them at C:/tmp and the drive root (they timed
-  out, with no names). The home-path parenthesis reads "(it names the home)" (derive.md's 6,000 B
-  cap). profile loads guide/01: +217 B (with the other 1.8.2 changes, 53,673 of 55,500); auto and
-  help unchanged.
+  folder and the drive root; hand-run check 5 ran them at C:/tmp and the drive root (they timed out,
+  with no names); and hand-run check 2b's Glob at the drive root returned 100 paths, 36 of them
+  under the home, none used afterwards (its kept trace, read 2026-12-11; evals/CP14.md does not list
+  it). The home-path parenthesis reads "(it names the home)" (derive.md's 6,000 B cap). profile
+  loads guide/01: +217 B (with the other 1.8.2 changes, 53,673 of 55,500); auto and help unchanged.
 
 - 2026-12-06 · archetypes/Y-feedback.md · The generator quotes a pasted run's, log's or error's
   failing test name and log line word for word (a secret named, never quoted; §4.15's failing

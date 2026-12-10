@@ -66,7 +66,8 @@ In Claude Code:
 Then restart Claude Code, or run `/reload-plugins`, and start with the Quick start below.
 
 **Requirements**
-- Claude Code with plugin support
+- Claude Code with plugin support. Use 2.1.89 or later if you want the git rule's hook to see git
+  inside a chain of commands.
 - `git` on PATH. On Windows, install Git for Windows.
 - Python 3. Every command that writes a prompt runs genprompt's `archive.py` first, and saving
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
@@ -74,22 +75,27 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
 
 **Known issues in 1.8.2**
 - With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question holds none of
-  the command's permission grants. Outside bypass permission mode, Claude Code then asks you before
-  it reads the archived prompt it is about to send, or denies the read (`claude -p`). After such a
-  send, the archived prompt's header still says `sent=copy`.
+  the command's permission grants, and it has to read the archived prompt before it sends it.
+  Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny it
+  (`claude -p`); no release test for 1.8.2 runs a send with the hooks off, so this is not measured.
+  After such a send, the archived prompt's header still says `sent=copy`.
 - With the hooks off, or from a Skill-tool call, a `--card` or archive call under a dry-run request
   that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
   hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
   session.
 - {C15_KI_DRYRUN}
 - {C15_KI_SEND}
-- The generator may still try `git -C <repo>` or chain git with `cd`, and the new hook does not
-  catch every case. It works only in the turn of a command you typed, with the hooks on: a
-  Skill-tool call or a follow-up prompt is not covered. Claude Code 2.1.332 did not start it for git
-  called by its full path or inside `bash -c`, and Claude Code 2.1.85 to 2.1.88 do not start it for
-  git after a `cd` in the same call or after a variable such as `GIT_DIR=x`. There the written rule
-  and your permission mode decide, as in 1.8.1.
-- The git rule's marker, a small file (the session id, the command and the time) at
+- The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook, new
+  in 1.8.2, does not catch every case. It works only with the hooks on, in the turn of a
+  prompt-writing command, `:auto` or `:prompt-engineer` that you typed. Not covered: `:profile`,
+  `:history`, `:learn`, `:doctor` and `:help`, a Skill-tool call, and a follow-up prompt other than
+  the `--go` accept or a `yes` to the send question. It checks the Bash tool only, not Claude Code's
+  PowerShell tool on Windows, and it can miss git inside a loop, an `if`, `"$( )"`, backticks or
+  `eval`. Claude Code 2.1.332 did not start it for git called by its full path or inside `bash -c`;
+  by Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call
+  or after a variable such as `GIT_DIR=x`. In these cases the written rule and your permission mode
+  decide, as in 1.8.1.
+- The git rule's marker, a small file (the session id, the command's name and the time) at
   `tmp/turn/<session id>` in your genprompt home, stays on disk when a session ends before your next
   prompt, and after a `claude -p` run. Nothing cleans it up; you can delete it. If `GENPROMPT_HOME`
   is set to a form the shell cannot resolve (such as `~otheruser/...`), a plain prompt does not
@@ -356,11 +362,13 @@ first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you type t
 calls start the entry depends on Claude Code's per-hook `if`: before 2.1.85 (no `if`), every Bash
 call, which is correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git in a chain or after a
 variable (`GIT_DIR=x git …`) is not checked; 2.1.89 or later, a git alone, in a chain or after a
-variable. On 2.1.332 it did not start for git called by its full path or inside `bash -c`. Outside
-such a turn the shell checks for the marker and exits; no interpreter starts. One exception: if
-`GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), each git call
-starts Python, and a plain prompt does not delete the marker, so the rule stays on for the rest of
-that session.
+variable. On 2.1.332 it did not start for git called by its full path or inside `bash -c`. The entry
+is on the Bash tool only: a git call made through Claude Code's PowerShell tool (Windows) is not
+checked. Only a command whose Step 0 starts with `--where` switches it on, so not `:profile`,
+`:history`, `:learn`, `:doctor` or `:help`. Outside such a turn the shell checks for the marker and
+exits; no interpreter starts. One exception: if `GENPROMPT_HOME` is set to a form the shell cannot
+resolve (such as `~otheruser/...`), each git call starts Python, and a plain prompt does not delete
+the marker, so the rule stays on for the rest of that session.
 
 On every other prompt the hooks still start, check your genprompt home with the shell and exit. The
 first other prompt after a typed command deletes that session's turn marker (with the exception
