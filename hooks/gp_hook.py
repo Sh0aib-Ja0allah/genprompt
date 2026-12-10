@@ -59,6 +59,7 @@ WRAPPERS = ("env", "command", "builtin", "exec", "nohup", "time", "nice", "sudo"
 SHELLS = ("sh", "bash", "dash", "zsh")
 SHELL_PUNCT = ";&|()<>`\n"                          # a backtick opens and closes a command, as ( ) do
 ENV_CHDIR = ("-C", "--chdir")                       # env's own cd (GNU coreutils 8.28+)
+SUDO_PLACE = ("-D", "--chdir", "-R", "--chroot")     # sudo's cd and chroot (B-183); its -C is neither
 ENV_SPLIT = ("-S", "--split-string")                # env's text read as its next arguments (B-184)
 # B-184: a wrapper's options that take the next word, so that word is no command name. Only these:
 # an unknown option takes none, or `nice -5 git -C /x status` would hide git behind a skipped word.
@@ -501,9 +502,9 @@ def loose_refused(text: str) -> bool:
 
 def git_refused(command: object) -> bool:
     """Whether a Bash command breaks the git rule: git with -C, --git-dir or --work-tree before its
-    verb, GIT_DIR or GIT_WORK_TREE set for it, or git and cd (or pushd, or env -C) in one call,
-    chained or nested: in a shell's -c (-lc too), in backticks or $( ), quoted or not, and git by
-    its full path. git's own options after the verb (`git log -C`) are another thing and pass. A
+    verb, GIT_DIR or GIT_WORK_TREE set for it, or git and cd (or pushd, env -C, sudo -D or -R) in
+    one call, chained or nested: in a shell's -c (-lc too), in backticks or $( ), quoted or not,
+    and git by its full path. git's own options after the verb (`git log -C`) are another thing and pass. A
     line sh would not parse (an unbalanced quote) is read loosely, and refused on any sign.
     B-184: `<<` in arithmetic or a comment is no heredoc; a wrapper's value options (nice -n, sudo
     -u, timeout -s and its duration) are skipped with their value; env -S's text is read as env's
@@ -550,6 +551,8 @@ def git_refused(command: object) -> bool:
                 if wrapper == "env" and (opt in ENV_CHDIR or opt.startswith("--chdir=")
                                          or (opt.startswith("-C") and not opt.startswith("--"))):
                     chdir = True                     # B13: env -C <dir> git is a cd and a git
+                if wrapper == "sudo" and opt.startswith(SUDO_PLACE):
+                    chdir = True                     # B-183: so is sudo -D <dir> (-D<dir>), or -R
                 i += 2 if opt in WRAPPER_VALUE_OPTS.get(wrapper, ()) else 1
             if wrapper == "timeout" and i < len(words):
                 i += 1                               # B-184: timeout's duration

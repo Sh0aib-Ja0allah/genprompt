@@ -1421,6 +1421,26 @@ class Hooks(unittest.TestCase):
                 self.assert_git_denied(self.bash(refused[0]))
                 self.assertEqual(self.bash(allowed[0]), (0, "", ""))
 
+    def test_b183_sudo_place_change(self):
+        # R-B184 Q2 (PE ruling): sudo's -D and -R run the command in another place, as env's -C does
+        gp = self.gp()
+        refused = ("sudo -D /x git status", "sudo --chdir=/x git status", "sudo --chdir /x git log",
+                   "sudo -D/x git status", "sudo -R /x git status", "sudo --chroot=/x git log",
+                   "sudo --chroot /x git log", "sudo -R/x git status", "sudo -u x -D /x git status")
+        # sudo's -C is --close-from, not env's chdir
+        allowed = ("sudo -D /x ls", "sudo -C 3 git status", "sudo --close-from=3 git status",
+                   "sudo -u x git status")
+        for cmd in refused:
+            with self.subTest(refused=cmd):
+                self.assertTrue(gp.git_refused(cmd))
+        for cmd in allowed:
+            with self.subTest(allowed=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.assert_git_denied(self.bash(refused[0]))
+        self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
     # B-184b (R-B184): forms 784dcebe let through. Each finding: (refused, allowed).
     B184B_SHAPES = {
         "M-1/S-3: a comment's quote pairs with nothing": (
