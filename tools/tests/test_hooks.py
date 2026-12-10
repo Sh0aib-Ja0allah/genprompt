@@ -1453,6 +1453,11 @@ class Hooks(unittest.TestCase):
              # the body of a quoted delimiter in nested subshells is data (bash 5.2 reads these two
              # bodies as commands and stops at a syntax error before git)
              "((cat <<'EOF'\n) git -C /x status\nEOF\n) )", "((cat <<'EOF'\n((\ngit -C /x status\nEOF\n) )")),
+        "S-2: a ' inside double quotes opens nothing": (
+            ("echo \"it's $(git -C /x status)\"", "echo \"it's `cd /x && git log`\"",
+             "echo \"it's \\\" $(git -C /x status)\"", "echo \"$(date)'s $(git -C /x status)\""),
+            ("echo \"it's $(date)\"", "echo \"it's\" '$(git -C /x status)'", "echo 'a\"b' '$(git -C /x status)'",
+             "git commit -m \"it's $(date)\"")),
     }
 
     def test_b184b_the_git_rule_reads_through(self):

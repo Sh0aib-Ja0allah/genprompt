@@ -382,14 +382,19 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
 def substitutions(command: str, quotes: bool = True) -> list[str]:
     """The commands inside `...` and $(...) that sh would run. With quotes (a command line), none
     inside single quotes, and double quotes do not stop them (shell_segments keeps a quoted word
-    whole, so these are judged on their own); without (an unquoted heredoc body, where quotes are
-    plain text), all. An unclosed one runs to the end of the text."""
+    whole, so these are judged on their own), nor does a ' inside them open anything (B-184b S-2);
+    without (an unquoted heredoc body, where quotes are plain text), all. An unclosed one runs to
+    the end of the text."""
     found, i, n = [], 0, len(command)
+    dq = False                                      # inside double quotes
     while i < n:
         c = command[i]
         if c == "\\":
             i += 2
-        elif c == "'" and quotes:
+        elif c == '"' and quotes:
+            dq = not dq
+            i += 1
+        elif c == "'" and quotes and not dq:
             j = command.find("'", i + 1)
             i = n if j < 0 else j + 1
         elif c == "`":
