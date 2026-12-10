@@ -4,6 +4,15 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · hooks/gp_hook.py · The git rule's hook also refuses, when the call reaches it: git
+  in a shell's `-c` with other options (`bash -lc`, `sh -lc`, `bash -l -c`), `env -C <dir>` or
+  `env --chdir=<dir>` before git, git in backticks, and git in backticks or `$( )` inside double
+  quotes (single quotes stay literal), plus git by its full path (`/usr/bin/git`,
+  `/mingw64/bin/git`, `…/git.exe`, already refused since B12, now pinned). `bash script.sh -c …`
+  is a script's argument, no longer read as a shell's `-c`. The `if` filter is unchanged: a call
+  whose first word is a full git path or a shell's `-c` never starts the hook (B12 probe), which
+  stays a 1.8.3 live measurement. No command's load moves.
+
 - 2026-12-06 · tools/archive.py · (1.8.3, A17, the Reviewer's A10 N-1) Parts whose flags hold
   `--send` but not `--team` and whose `sent` is set to anything but `copy` are refused (exit 2,
   nothing written) on every path, a plain run, `--dry-run` and `--replace` alike, not only with a
