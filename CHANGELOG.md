@@ -8,11 +8,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
-The look for instruction files above your repo now reads exact paths. When genprompt profiles a
-repo, it checks each folder above it for `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and
-`CLAUDE.local.md`. The 1.8.1 rule allowed a file search there, and Claude Code's search goes into
-every subfolder, so one started at the drive root could bring the names of other projects'
-instruction files into the session. The rule now says: read those four paths in each folder, stop
+The rule for finding instruction files above your repo now names exact paths. When genprompt
+profiles a repo, it checks each folder above it for `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md`
+and `CLAUDE.local.md`. The 1.8.1 rule allowed a file search there, and Claude Code's search goes
+into every subfolder, so one started at the drive root could bring the names of other projects'
+instruction files into the session. The rule now is to read those four paths in each folder, stop
 below your home folder if the repo is inside it, and never search or list a folder above the repo.
 
 A new hook holds the git rule while a command you typed runs. genprompt runs git as plain
