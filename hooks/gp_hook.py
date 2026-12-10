@@ -237,7 +237,8 @@ def turn_marker(home: Path, sid: str) -> Path | None:
 
 
 def split_heredocs(command: str) -> tuple[str, list[str]]:
-    """(the command with every heredoc body taken out, the bodies whose delimiter is unquoted).
+    """(the command with every heredoc body and comment taken out, the bodies whose delimiter is
+    unquoted and the arithmetic spans: texts whose $( ) runs whatever quotes stand around it).
     A body is data (P-1): with a quoted delimiter sh expands nothing in it; with an unquoted one it
     runs only the body's backticks and $( ) (substitutions(body, quotes=False)). The scan follows
     sh's nesting, so the commit form `git commit -m "$(cat <<'EOF' ... EOF )"` is found inside its
@@ -248,15 +249,33 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     stack: list[str] = []                           # '"' a double quote, "(" a $( ), "`" backticks
     i, n = 0, len(command)
     ws = True                                       # whether command[i] starts a word (B-184b M-3)
+    closes: dict[int, int] = {}                     # a ( arith_end has read: its ), or n for none
 
     def arith_end(j: int) -> int:
-        """B-184 N-1: from just inside `$((` or `((`, the index after its `))` (or the end): a `<<`
-        in it is a shift, no heredoc. Only this scan skips it; substitutions still reads the text."""
-        depth = 2
-        while j < n and depth:
-            depth += {"(": 1, ")": -1}.get(command[j], 0)
-            j += 1
-        return j
+        """B-184 N-1: from just inside `$((` or `((`, the index after its `))`: a `<<` in it is a
+        shift, no heredoc. 0 when it is no arithmetic (B-184b M-2): the `)` that closes the inner (
+        has no `)` right after it, as in `((a) )`, which sh reads as nested subshells, or there is
+        none. Quoted, escaped and commented parentheses do not count. Each ( is read once."""
+        if j - 1 not in closes:
+            opens, k = [j - 1], j
+            while k < n and opens:
+                c = command[k]
+                if c in "'\"":
+                    k = command.find(c, k + 1)
+                    k = n if k < 0 else k
+                elif c == "#" and command[k - 1] in WORD_BREAK:
+                    k = command.find("\n", k)
+                    k = n if k < 0 else k
+                elif c == "\\":
+                    k += 1
+                elif c == "(":
+                    opens.append(k)
+                elif c == ")":
+                    closes[opens.pop()] = k
+                k += 1
+            closes.update(dict.fromkeys(opens, n))
+        k = closes[j - 1] + 1
+        return k + 1 if command[k:k + 1] == ")" else 0
 
     while i < n:
         c = command[i]
@@ -287,9 +306,9 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
         if top == '"':
             if c == '"':
                 stack.pop()
-            elif command.startswith("$((", i):
-                j = arith_end(i + 3)
+            elif command.startswith("$((", i) and (j := arith_end(i + 3)):
                 out.append(command[i:j])
+                live.append(command[i + 2:j - 2])
                 i = j
                 continue
             elif command.startswith("$(", i):
@@ -319,11 +338,14 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             if top == "`":
                 k = command.find("`", i, j)
                 j = j if k < 0 else k
+            if closes:
+                live.append(command[i:j])           # after a ((, bash may read it as arithmetic (M-2)
             i = j
             continue
-        if command.startswith("$((", i) or (command.startswith("((", i) and word_start):
-            j = arith_end(i + (3 if c == "$" else 2))
+        if (command.startswith("$((", i) or (command.startswith("((", i) and word_start)) and (
+                j := arith_end(i + (3 if c == "$" else 2))):
             out.append(command[i:j])
+            live.append(command[i + 2:j - 2])       # single quotes hide no $( ) in arithmetic
             i = j
             continue
         if c == '"':

@@ -1437,6 +1437,22 @@ class Hooks(unittest.TestCase):
              "echo a\\\n#x; git -C /x status", "echo a \\\n# don't\ngit -C /x status # isn't"),
             ("echo $(date)#x <<EOF\n'$(git status)'\nEOF", "cat `echo f # c` <<'EOF'\n$(git -C /x status)\nEOF",
              "echo a \\\n# cd /x\ngit status")),
+        "M-2: (( is arithmetic only when it closes with ))": (
+            ("((cat <<EOF\n'$(git -C /x status)'\nEOF\n) )", "(( (1<<2) + (3) ))\ngit -C /x status",
+             "echo \"$(( (1<<2) ))\"\ngit -C /x status",
+             # a quoted, commented or extra parenthesis in the heredoc closes nothing
+             "((cat <<EOF\n'))'\n'$(git -C /x status)'\nEOF\n) )",
+             "((cat <<EOF # ))\n'$(git -C /x status)'\nEOF\n) )",
+             "((cat <<EOF\n'$(git -C /x status)' ((\nEOF\n) )",
+             # arithmetic to bash, whose single quotes hide no $( ) there
+             "((cat <<EOF\n'$(git -C /x status)' ))\nEOF\n) )", "(( '$(git -C /x status)' ))",
+             "echo \"$(( '$(git -C /x status)' ))\"", "echo $((#`git -C /x status`))",
+             "(( x #`git -C /x status` ))"),
+            ("(( (1<<2) + (3) ))\ngit status", "((cat <<EOF\n'$(git status)'\nEOF\n) )",
+             "(( $(git rev-list --count HEAD) > 3 ))", "(( n > 3 ))\ngit status # see $(git log)",
+             # the body of a quoted delimiter in nested subshells is data (bash 5.2 reads these two
+             # bodies as commands and stops at a syntax error before git)
+             "((cat <<'EOF'\n) git -C /x status\nEOF\n) )", "((cat <<'EOF'\n((\ngit -C /x status\nEOF\n) )")),
     }
 
     def test_b184b_the_git_rule_reads_through(self):
