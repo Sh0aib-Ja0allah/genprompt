@@ -4,6 +4,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-06 · tools/archive.py · (1.8.3, A17, the Reviewer's A10 N-1) Parts whose flags hold
+  `--send` but not `--team` and whose `sent` is set to anything but `copy` are refused (exit 2,
+  nothing written) on every path, a plain run, `--dry-run` and `--replace` alike, not only with a
+  `send_request`: §10.8 item 5, the parts always carry `copy` and only the hook writes a name. A
+  team record keeps its ", "-joined names (§10.9 item 4); doctor's reader side is unchanged, so
+  old named headers (the repeat-send fixtures) still read clean. No load moves.
+
 - 2026-12-06 · PROTOCOL.md (Step 6) · Under a `--dry-run` request every archive call, retries
   too, keeps `--dry-run`; "A real run then runs it without `--dry-run` to archive." CP14 L1r
   investigate r2: after "I'll rewrap it and re-run the dry run", call 4 dropped `--dry-run`

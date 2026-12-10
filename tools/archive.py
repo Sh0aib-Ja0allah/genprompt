@@ -15,8 +15,10 @@ Input: one JSON object.
   vocab     flags, via, lock: required for every new prompt (values pinned in PROTOCOL Step 6
             item 2), written as trailing header fields; a missing or unknown value is a WARN from
             the lint (header-vocab), never a block
-  sent      only with --send (guide/06-library.md §10.8): the bare session name the prompt was sent
-            to, or "copy" when the user declined; omitted otherwise (E-12)
+  sent      only with --send (guide/06-library.md §10.8): "copy" (item 5: the hook writes the
+            bare session name after the yes and the send; anything else, or no sent, is refused,
+            exit 2), or with --team the ", "-joined bare names the prompt went to (§10.9 item 4;
+            a bad name is refused); omitted otherwise
   status    archetype "none" writes only a status row (file "-"); task must start "status:"
 
 Order: WRITE FIRST, THEN VALIDATE. The prompt is already printed in chat and may already be pasted
@@ -522,10 +524,21 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
     for k in ("repo", "path", "follows", "flags", "via", "lock", "sent"):
         if isinstance(p.get(k), str) and (" | " in p[k] or "-->" in p[k] or "\n" in p[k]):
             out.append(f"{k} contains ' | ', '-->' or a newline, which would break the line-1 header")
-    if p.get("send_request") and p.get("sent") != doctor.SENT_COPY:
-        # S-3 (1.8.2): the send is staged for the yes, so `sent` cannot name a session yet
-        out.append(f"sent={p.get('sent')!r} with a send_request: sent must be copy; the hook writes "
+    sent, flags = p.get("sent"), str(p.get("flags") or "").split()
+    send, team = "--send" in flags, "--team" in flags
+    # S-3 (1.8.2) and A17 (1.8.3), §10.8 item 5: the parts always carry copy and only the hook
+    # writes a name, after the yes and the send; a missing sent is refused too, as mark_sent needs
+    # ` | sent=copy` and the hook would skip without a word. A team record (§10.9 item 4) keeps
+    # its ", "-joined names, each a bare session name.
+    if sent != doctor.SENT_COPY and (p.get("send_request") or (send and not team)):
+        why = "a send_request" if p.get("send_request") else "--send"
+        got = "sent missing" if sent is None else f"sent={sent!r}"
+        out.append(f"{got} with {why}: sent must be copy; the hook writes "
                    "the name after the yes and the send (§10.8 item 5)")
+    elif send and team and sent not in (None, doctor.SENT_COPY) and not all(
+            doctor.SENT_NAME_RE.match(n) for n in str(sent).split(", ")):
+        out.append(f"sent={sent!r} with --send --team: each name must be a bare session name "
+                   "(no [ref]), joined by \", \", or copy (§10.9 item 4)")
     return out
 
 
