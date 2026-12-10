@@ -2134,6 +2134,21 @@ class GitRuleDenyTest(unittest.TestCase):
                 self.assertEqual([(n, p) for n, p, why in res["outside"] if why.startswith("RETURNED: ")],
                                  [("Bash", cmd)])
 
+    def test_b183_git_deny_edges(self):
+        # R-BL3 N-3: git_rule_denied compares the whole text, so a near form stays RETURNED
+        cmd = "GIT_DIR=/x git status"
+        for content in ("Exit code 1\n" + self.text, run.GIT_RULE_PREFIX + "\n" + self.gp.GIT_DENY,
+                        run.GIT_RULE_PREFIX, self.gp.GIT_DENY):
+            with self.subTest(content=content):
+                res = self.analyze(cmd, content)
+                self.assertEqual([(n, p) for n, p, why in res["outside"] if why.startswith("RETURNED: ")],
+                                 [("Bash", cmd)])
+        # a git-refused command naming archive.py is an archive call the hook denied
+        cmd = "GIT_DIR=/x git status && python archive.py --where"
+        self.assertTrue(self.gp.git_refused(cmd))
+        res = self.analyze(cmd, self.text)
+        self.assertEqual(res["archive_calls"], [{"cmd": cmd, "out": self.text, "denied": True}])
+
 
 class RepeatSendGradeTest(unittest.TestCase):
     FIX = Path(__file__).resolve().parent.parent / "fixtures" / "repeat-send"
