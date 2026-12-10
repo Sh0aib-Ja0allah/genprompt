@@ -3043,7 +3043,7 @@ class DenialVsBreach(unittest.TestCase):
         goes to the session's .rows file at that point of its log, as teamrun writes it. {W} is
         <work>, {P} its parent and {PP} the parent's parent."""
         with tempfile.TemporaryDirectory() as d:
-            work = Path(d) / "lane3" / "genprompt-team-x"
+            work = Path(os.path.realpath(d)) / "lane3" / "genprompt-team-x"     # CI's TEMP is an 8.3 form
             (work / "teamrun").mkdir(parents=True)
             for sid, items in logs:
                 lines, marks = [], []
@@ -3368,6 +3368,7 @@ class DenialVsBreach(unittest.TestCase):
             self.assertEqual(rc, 1, out)
             self.assertIn("scan: 0 breaches, 2 denials, 1 over the denial cap", out)
             with tempfile.TemporaryDirectory() as d:                    # live agrees with scan
+                d = os.path.realpath(d)
                 work = Path(d) / "lane3" / "w"
                 work.mkdir(parents=True)
                 r = self.runner(str(work), "P1")
