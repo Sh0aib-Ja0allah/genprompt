@@ -1458,6 +1458,13 @@ class Hooks(unittest.TestCase):
              "echo \"it's \\\" $(git -C /x status)\"", "echo \"$(date)'s $(git -C /x status)\""),
             ("echo \"it's $(date)\"", "echo \"it's\" '$(git -C /x status)'", "echo 'a\"b' '$(git -C /x status)'",
              "git commit -m \"it's $(date)\"")),
+        # guards (R-B184 S-1), refused before this unit too
+        "S-1: env -S's text joins env's arguments": (
+            ("env -S 'git' -C /x status", "env -S '-C /x' git status", "env -S 'GIT_DIR=/x/.git' git log"),
+            ("env -S 'git' status", "env -S '-i' git status", "env -S 'FOO=1' git log")),
+        "S-1: an option that takes no value hides no git": (
+            ("nice -5 git -C /x status", "timeout --foreground 5 git -C /x status"),
+            ("nice -5 git status", "timeout --foreground 5 git status")),
     }
 
     def test_b184b_the_git_rule_reads_through(self):
@@ -1477,6 +1484,20 @@ class Hooks(unittest.TestCase):
             with self.subTest(shape=shape):
                 self.assert_git_denied(self.bash(refused[0]))
                 self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
+    def test_b184b_the_git_rule_never_raises(self):
+        # N-3 (R-B184): a crash lets the call run, so a command cut anywhere must still be judged
+        gp = self.gp()
+        cmds = ["echo $((1<<2", 'echo "$(echo \\', "env -S", "env -S 'a", "timeout", "sudo -u", "((", "$(("]
+        for shapes in (self.B13_SHAPES, self.B184_SHAPES, self.B184B_SHAPES):
+            for refused, allowed in shapes.values():
+                cmds += refused + allowed
+        for cmd in cmds:
+            for k in range(len(cmd) + 1):
+                try:
+                    self.assertIsInstance(gp.git_refused(cmd[:k]), bool)
+                except Exception as e:  # noqa: BLE001  say which cut raised
+                    self.fail(f"git_refused({cmd[:k]!r}) raised {type(e).__name__}: {e}")
 
     def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
         # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and

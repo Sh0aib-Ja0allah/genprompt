@@ -62,7 +62,8 @@ ENV_CHDIR = ("-C", "--chdir")                       # env's own cd (GNU coreutil
 ENV_SPLIT = ("-S", "--split-string")                # env's text read as its next arguments (B-184)
 # B-184: a wrapper's options that take the next word, so that word is no command name. Only these:
 # an unknown option takes none, or `nice -5 git -C /x status` would hide git behind a skipped word.
-# sudo's -h is --help (its host form is `-hhost` or `--host=host`, never a separate word).
+# sudo's -h is left out: in sudo(8) it is --help alone and the remote host as `-h host`, and the
+# sudoers plugin runs no remote command. So a git after `-h host` is not read (N-1, R-B184).
 WRAPPER_VALUE_OPTS = {
     "env": ("-u", "--unset") + ENV_CHDIR,
     "nice": ("-n", "--adjustment"),
