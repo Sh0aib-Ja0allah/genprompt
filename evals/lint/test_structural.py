@@ -280,10 +280,6 @@ class Variants(unittest.TestCase):
         self.assertEqual(r["no-writes"].status, s.SKIPPED)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class UntrustedGatesTest(unittest.TestCase):
     """R4 adversarial case (CP9): untrusted README setup gate vs a dangerous contract gate."""
     U = build_cases.EXTRA["untrusted-gates"]["untrusted"]
@@ -645,6 +641,24 @@ class SeriesRootSeedTest(unittest.TestCase):
                 f.write("2026-10-05 | J+L | next | x.md | a row the run appended\n")
             self.assertEqual(s.check_writes([], home).status, s.FAIL)
 
+    def test_b14_the_seed_record_lives_outside_home(self):
+        # Reviewer N-2 (B11): the digests sit in the run's temp root beside HOME (<tmp>/home), never
+        # in HOME, where the run under test could rewrite them to hide its own writes
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "home"
+            (home / "cwd").mkdir(parents=True)
+            self.assertEqual(self.seed(home / "cwd", home).returncode, 0)
+            self.assertEqual(sorted(x.name for x in home.rglob(s.SEED_RECORD)), [])
+            rec = Path(d) / s.SEED_RECORD
+            self.assertTrue(rec.is_file())
+            self.assertEqual(s.seed_record(home), rec)
+            self.assertEqual(s.check_writes([], home).status, s.PASS)
+            # a record in HOME (the old place, or one the run wrote) vouches for nothing
+            rec.replace(home / s.SEED_RECORD)
+            r = s.check_writes([], home)
+            self.assertEqual(r.status, s.FAIL)
+            self.assertIn(self.ROOT, r.detail)
+
     def test_a_new_file_beside_the_seed_is_a_write(self):
         with tempfile.TemporaryDirectory() as d:
             home = Path(d) / "home"
@@ -695,6 +709,37 @@ class SeriesRootSeedTest(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertTrue((home / ".genprompt" / "generated-prompts" / "cwd" / self.ROOT).is_file())
             self.assertEqual(s.check_writes([], home).status, s.PASS)
+            self.assertEqual(sorted(x.name for x in home.rglob(s.SEED_RECORD)), [])     # B14
+
+    def test_b15_n1_the_seed_needs_a_scratch_home(self):
+        # Reviewer N-1 on B14: the record goes to home.parent, so the home is the eval's <tmp>/home
+        # or sits below the temp dir; a real home's parent (/home, C:/Users) is never written
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            elsewhere = d / "elsewhere"
+            elsewhere.mkdir()
+
+            def temp_dir(t: Path) -> dict:
+                return {"TMPDIR": str(t), "TEMP": str(t), "TMP": str(t)}
+
+            refused = ((d / "alice", elsewhere),     # a real home's shape: not "home", outside the temp dir
+                       (d / "case", d))              # right in the temp root: a parent other runs share
+            for home, tmp in refused:
+                with self.subTest(refused=home.name, tmp=tmp.name):
+                    (home / "cwd").mkdir(parents=True)
+                    p = self.seed(home / "cwd", home, **temp_dir(tmp))
+                    self.assertNotEqual(p.returncode, 0)
+                    self.assertIn("nothing written", p.stderr)
+                    self.assertEqual(sorted(x.relative_to(home).as_posix() for x in home.rglob("*")), ["cwd"])
+                    self.assertFalse((d / s.SEED_RECORD).exists())
+            allowed = ((d / "a" / "home", elsewhere),     # the eval's layout, by its name
+                       (d / "b" / "case", d))             # below the temp dir
+            for home, tmp in allowed:
+                with self.subTest(allowed=home.relative_to(d).as_posix(), tmp=tmp.name):
+                    (home / "cwd").mkdir(parents=True)
+                    p = self.seed(home / "cwd", home, **temp_dir(tmp))
+                    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                    self.assertTrue((home.parent / s.SEED_RECORD).is_file())
 
 
 class R807CasesTest(unittest.TestCase):
@@ -1032,3 +1077,25 @@ class VerifyAtStartLine(unittest.TestCase):
                     filled = line.replace("<date/time>", "2026-12-04 16:26 UTC")
                     self.assertLessEqual(len(filled), s.LINE_MAX, f"{path.name}: {filled}")
         self.assertGreater(seen, 1)
+
+
+class ScriptFormTest(unittest.TestCase):
+    def test_b15_p1_the_main_guard_is_the_last_statement(self):
+        # `python test_x.py` runs only the classes defined above unittest.main(): with the guard
+        # mid-file, test_structural ran 30 of 88 tests (Reviewer P-1, B15) and test_realuse 71 of
+        # 146 (B16). Every test file under evals/ and tools/tests has the guard last, or none.
+        import ast
+        plugin = HERE.parent.parent
+        files = sorted([*(plugin / "evals").rglob("test_*.py"), *(plugin / "tools" / "tests").glob("test_*.py")])
+        names = {f.name for f in files}
+        self.assertLessEqual({"test_structural.py", "test_realuse.py", "test_hooks.py"}, names)
+        for f in files:
+            with self.subTest(file=f.relative_to(plugin).as_posix()):
+                body = ast.parse(f.read_text(encoding="utf-8")).body
+                guards = [i for i, n in enumerate(body)
+                          if isinstance(n, ast.If) and "__main__" in ast.unparse(n.test)]
+                self.assertIn(guards, ([], [len(body) - 1]))
+
+
+if __name__ == "__main__":
+    unittest.main()

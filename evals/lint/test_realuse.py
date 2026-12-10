@@ -952,10 +952,6 @@ class GeneralRuleTest(unittest.TestCase):
                                    f"{fx}/config/credentials.json:3:  x"), ["SECRET PATH READ"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class WriteModeTest(unittest.TestCase):
     """1.4.0 item 3: --write sends requests without --dry-run and counts honest card writes."""
 
@@ -2361,3 +2357,7 @@ class RepeatSendGradeTest(unittest.TestCase):
         before = next(r[0] for r in seen[:i] if r)
         after = next(r[0] for r in seen[i:] if r)
         return before, after
+
+
+if __name__ == "__main__":
+    unittest.main()
