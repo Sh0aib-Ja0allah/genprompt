@@ -1487,6 +1487,51 @@ class Hooks(unittest.TestCase):
             ("nice -5 git status", "timeout --foreground 5 git status")),
     }
 
+    # B-184c (PE ruling): the word before git is a shell keyword, or a line continuation stands
+    # between them. Each: (refused, allowed). A keyword counts only where a command starts.
+    B184C_SHAPES = {
+        "a loop's do": (
+            ("for d in a b; do git -C $d status; done", "while read d; do cd $d && git log; done",
+             "while git -C /x diff --quiet; do sleep 1; done", "until git --git-dir=/x/.git log; do a; done"),
+            ("for d in a b; do git status; done", "while git diff --quiet; do sleep 1; done",
+             "for d in do git -C; do echo $d; done")),
+        "if, then, elif, else": (
+            ("if true; then git -C /x status; fi", "if git -C /x diff --quiet; then echo same; fi",
+             "if a; then b; elif git -C /x status; then c; else d; fi", "if a; then b; else git -C /x status; fi",
+             "if true\nthen\n  git -C /x status\nfi", "if GIT_DIR=/x/.git git log; then a; fi"),
+            ("if git diff --quiet; then git log -1; fi", "if a; then b; elif git status; then c; else git log; fi",
+             "echo then git -C /x", "x=1 then git -C /x", "env if git -C /x", 'git commit -m "then git -C"')),
+        "{ a group": (
+            ("{ git -C /x status; }", "[ -d x ] || { git -C /x status; }", "time { git -C /x status; }"),
+            ("{ git status; }", "echo { git -C /x; }", "echo {git,-C,/x}")),
+        "! a negation": (
+            ("! git -C /x status", "if ! git -C /x diff --quiet; then a; fi"),
+            ("! git diff --quiet", "echo ! git -C /x", "[ ! -d x ] && git status")),
+        "a line continuation inside git's words": (
+            ("git \\\n  -C /x status", "git \\\n-C /x status", "gi\\\nt -C /x status", "echo \"$(git \\\n -C /x log)\""),
+            ("git \\\n  status", "git log \\\n  -C", "echo 'git \\\n' -C /x", 'git commit -m "do git -C \\\nor not"')),
+        "a line continuation before git": (
+            ("cd /x && \\\ngit status", "true && \\\ngit -C /x status"),
+            ("npm test && \\\ngit status", "git add a && \\\ngit commit -m \"do git -C\"", "echo a \\\ngit -C /x")),
+    }
+
+    def test_b184c_the_git_rule_reads_keywords_and_continuations(self):
+        gp = self.gp()
+        for shape, (refused, allowed) in self.B184C_SHAPES.items():
+            for cmd in refused:
+                with self.subTest(shape=shape, refused=cmd):
+                    self.assertTrue(gp.git_refused(cmd))
+            for cmd in allowed:
+                with self.subTest(shape=shape, allowed=cmd):
+                    self.assertFalse(gp.git_refused(cmd))
+        # end to end, as hooks.json runs it, in a marked turn: one call per shape
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for shape, (refused, allowed) in self.B184C_SHAPES.items():
+            with self.subTest(hook=shape):
+                self.assert_git_denied(self.bash(refused[0]))
+                self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
     def test_b184b_the_git_rule_reads_through(self):
         gp = self.gp()
         for shape, (refused, allowed) in self.B184B_SHAPES.items():
@@ -1509,7 +1554,7 @@ class Hooks(unittest.TestCase):
         # N-3 (R-B184): a crash lets the call run, so a command cut anywhere must still be judged
         gp = self.gp()
         cmds = ["echo $((1<<2", 'echo "$(echo \\', "env -S", "env -S 'a", "timeout", "sudo -u", "((", "$(("]
-        for shapes in (self.B13_SHAPES, self.B184_SHAPES, self.B184B_SHAPES):
+        for shapes in (self.B13_SHAPES, self.B184_SHAPES, self.B184B_SHAPES, self.B184C_SHAPES):
             for refused, allowed in shapes.values():
                 cmds += refused + allowed
         for cmd in cmds:

@@ -56,6 +56,7 @@ GIT_PLACE = ("-C", "--git-dir", "--work-tree")      # git's own options that pic
 GIT_VALUE_OPTS = ("-c", "--namespace", "--super-prefix", "--config-env")   # these take the next word
 CD_WORDS = ("cd", "pushd")
 WRAPPERS = ("env", "command", "builtin", "exec", "nohup", "time", "nice", "sudo", "xargs", "timeout")
+KEYWORDS = ("if", "then", "elif", "else", "while", "until", "do", "!", "{")    # a command follows (B-184c)
 SHELLS = ("sh", "bash", "dash", "zsh")
 SHELL_PUNCT = ";&|()<>`\n"                          # a backtick opens and closes a command, as ( ) do
 ENV_CHDIR = ("-C", "--chdir")                       # env's own cd (GNU coreutils 8.28+)
@@ -239,8 +240,9 @@ def turn_marker(home: Path, sid: str) -> Path | None:
 
 
 def split_heredocs(command: str) -> tuple[str, list[str]]:
-    """(the command with every heredoc body and comment taken out, the bodies whose delimiter is
-    unquoted and the arithmetic spans: texts whose $( ) runs whatever quotes stand around it).
+    """(the command with every heredoc body, comment and line continuation taken out, the bodies
+    whose delimiter is unquoted and the arithmetic spans: texts whose $( ) runs whatever quotes
+    stand around it).
     A body is data (P-1): with a quoted delimiter sh expands nothing in it; with an unquoted one it
     runs only the body's backticks and $( ) (substitutions(body, quotes=False)). The scan follows
     sh's nesting, so the commit form `git commit -m "$(cat <<'EOF' ... EOF )"` is found inside its
@@ -301,8 +303,10 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             ws = True
             continue
         if c == "\\":
-            out.append(command[i:i + 2])
-            ws = word_start and command[i + 1:i + 2] == "\n"     # a line continuation is taken out
+            joined = command[i + 1:i + 2] == "\n"       # a line continuation: sh takes it out
+            if not joined:
+                out.append(command[i:i + 2])
+            ws = word_start and joined
             i += 2
             continue
         if top == '"':
@@ -509,7 +513,8 @@ def git_refused(command: object) -> bool:
     B-184: `<<` in arithmetic or a comment is no heredoc; a wrapper's value options (nice -n, sudo
     -u, timeout -s and its duration) are skipped with their value; env -S's text is read as env's
     own arguments; a shell's --rcfile/--init-file file is no script; and a quoted or escaped `)`
-    does not end a $( )."""
+    does not end a $( ). B-184c: a shell keyword before a command (if, then, do, !, {) and a line
+    continuation are read past."""
     if not isinstance(command, str) or not command.strip():
         return False
     command, bodies = split_heredocs(command)        # P-1: a heredoc body is data
@@ -523,10 +528,15 @@ def git_refused(command: object) -> bool:
         return True
     has_git = has_cd = env = False
     for words in segs:
-        i, chdir = 0, False
-        while i < len(words) and (ASSIGN.match(words[i]) or words[i] in WRAPPERS):
+        i, chdir, start = 0, False, True            # start: a keyword may stand here, as in sh (B-184c)
+        while i < len(words) and (ASSIGN.match(words[i]) or words[i] in WRAPPERS
+                                  or (start and words[i] in KEYWORDS)):
             env = env or words[i].startswith(GIT_ENV)
+            if words[i] in KEYWORDS:
+                i += 1
+                continue
             wrapper = words[i]
+            start = start and wrapper == "time"      # `time { ...; }`, but `x=1 then` is a command
             i += 1
             while i < len(words) and words[i].startswith("-") and words[i] != "-":
                 opt = words[i]
