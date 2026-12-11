@@ -492,7 +492,7 @@ class PluginVersion(unittest.TestCase):
 class RecordWarnings(unittest.TestCase):
     """1.9.0: a record that cannot be trusted is said so when it is archived, and is archived all the
     same: `landed` left open though the prompt follows one, a self-check with one reason pasted down
-    its rows, and grounding notes or self-check reasons copied from another unit's prompt."""
+    its rows, and grounding notes or self-check reasons copied from an earlier prompt."""
     setUp, tearDown, run_archive = ArchiveWriter.setUp, ArchiveWriter.tearDown, ArchiveWriter.run_archive
     GROUND = ("**Grounded by:** read-only pass over CLAUDE.md, composer.json and git status.\n"
               "- The settings page reads config/app.php:12.")
@@ -510,7 +510,7 @@ class RecordWarnings(unittest.TestCase):
         got, out = self.run_archive(parts(**over), *flags)
         self.assertEqual(got, code, out)
         return "\n".join(ln for ln in out.splitlines()
-                         if ln.startswith(("WARN  landed", "WARN  one-reason", "WARN  copied")))
+                         if ln.startswith(("WARN  landed", "WARN  one-reason", "WARN  copied", "WARN  record")))
 
     def age(self, name: str, hours: float) -> None:
         then = time.time() - hours * 3600
@@ -521,7 +521,9 @@ class RecordWarnings(unittest.TestCase):
         for word in ("-", None):
             got = self.warns("--dry-run", landed=word, **over)
             self.assertIn("2026-10-06-plan-settings.md", got)
-            self.assertIn("yes, partial or no", got)
+            self.assertIn("yes, partial, or no", got)
+            # the honest way out: an unchecked `-` beats a guessed `yes` (R-A190 S-5)
+            self.assertIn("If you could not check, leave it and say so in the grounding notes", got)
         for word in ("yes", "partial", "no"):
             self.assertEqual(self.warns("--dry-run", landed=word, **over), "", word)
         self.assertEqual(self.warns("--dry-run", landed="-"), "")
@@ -568,11 +570,80 @@ class RecordWarnings(unittest.TestCase):
         self.assertIn("grounding notes", got)
         self.assertNotIn("self-check reasons", got)
         self.assertIn("2026-10-07-slice-u-", got)
+        self.age("2026-10-07-slice-u-3.md", 2)
         # whitespace and line breaks do not hide it; a changed finding does clear it
         wrapped = self.body("{n}: yes", self.GROUND.replace(" ", "  ").replace("over CLAUDE", "over\nCLAUDE"))
         self.assertIn("WARN  copied", self.warns("--dry-run", slug="u-4", body=wrapped))
         fresh = self.body("{n}: yes", self.GROUND.replace(":12", ":40"))
         self.assertEqual(self.warns("--dry-run", slug="u-4", body=fresh), "")
+
+    def test_a_running_batch_is_silent_and_a_reuse_after_a_gap_is_said_once(self):
+        # R-A190 S-1: the first rule compared with the batch's first prompt, so it nagged the tail of
+        # any batch that ran past an hour. The newest prompt with the same content decides.
+        def put(slug: str, minutes: float) -> None:
+            self.assertEqual(self.run_archive(parts(slug=slug, body=self.body()))[0], 0)
+            self.age(f"2026-10-07-slice-{slug}.md", minutes / 60)
+        put("u-1", 70)
+        got = self.warns("--dry-run", slug="u-9")                          # 70 minutes: a reuse
+        self.assertIn("the grounding notes and the self-check reasons are word for word those of "
+                      "2026-10-07-slice-u-1.md (1 h before)", got)
+        put("u-2", 50)
+        self.assertEqual(self.warns("--dry-run", slug="u-9"), "")          # 50 minutes: the batch
+        put("u-3", 200)                                                    # an older one changes nothing
+        self.assertEqual(self.warns("--dry-run", slug="u-9"), "")
+        # each part is judged by its own newest match, and named with it
+        for n, minutes in ((1, 400), (2, 400), (3, 400)):
+            self.age(f"2026-10-07-slice-u-{n}.md", minutes / 60)
+        self.assertEqual(self.run_archive(parts(slug="w-1", body=self.body("{n}: own")))[0], 0)
+        got = self.warns("--dry-run", slug="u-9")
+        self.assertIn("self-check reasons", got)
+        self.assertNotIn("grounding notes", got)
+        self.age("2026-10-07-slice-w-1.md", 3)
+        self.assertRegex(self.warns("--dry-run", slug="u-9"),
+                         r"the grounding notes are word for word those of 2026-10-07-slice-w-1\.md \(3 h before\), "
+                         r"and the self-check reasons are word for word those of 2026-10-07-slice-u-\d\.md \(7 h before\)")
+
+    def test_the_folder_s_own_clock_decides_after_the_write(self):
+        # a share whose clock runs behind: its files look older than they are (R-A190 N-12)
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        p = parts(slug="u-2", body=self.body())
+        for name, minutes in (("2026-10-07-slice-u-1.md", 130), ("2026-10-07-slice-u-2.md", 120)):
+            (folder / name).write_text(arc.compose(p), encoding="utf-8")
+            self.age(name, minutes / 60)
+        self.assertEqual(arc.record_warnings(arc.compose(p), p, folder / "2026-10-07-slice-u-2.md"), [])
+
+    def test_a_check_that_cannot_run_never_fails_the_archive(self):
+        # R-A190 S-6: the checks run after the write, so their exception left a half-told run
+        self.assertEqual(self.warns(slug="u-1"), "")
+        old = self.arch / "lint-demo" / "2026-10-07-slice-u-1.md"
+        old.write_text(old.read_text(encoding="utf-8").replace("| 3 | Item", f"| {'9' * 5000} | Item"),
+                       encoding="utf-8")                                    # int() refuses that row
+        self.age(old.name, 3)
+        code, out = self.run_archive(parts(slug="u-2", body=self.body()))
+        self.assertEqual(code, 0, out)
+        self.assertIn("ARCHIVED ", out)
+        arc = _load_archive()
+        p, target = parts(body=self.body()), self.file
+        with mock.patch.object(arc, "one_reason", side_effect=RecursionError("x")):
+            for dry in (True, False):
+                self.assertEqual(arc.record_checks("", p, target, dry),
+                                 [("record", "WARN", "the record checks could not run (RecursionError); "
+                                                     "this prompt is not affected")])
+
+    def test_where_the_one_reason_line_lies(self):
+        arc = _load_archive()
+
+        def table(same: int, passes: int = 19) -> str:
+            rows = [r for r in range(1, 24) if r not in (15, 16, 21, 22)]
+            return "| # | Item | Verdict | Reason |\n|---|---|---|---|\n" + "".join(
+                f"| {r} | i | {'PASS' if i < passes else 'N/A'} | {'met' if i < same else f'line {r}'} |\n"
+                for i, r in enumerate(rows))
+        self.assertEqual(arc.one_reason(table(10)), (10, 19, "met"))
+        self.assertIsNone(arc.one_reason(table(9)))
+        self.assertEqual(arc.one_reason(table(3, passes=5)), (3, 5, "met"))
+        self.assertIsNone(arc.one_reason(table(4, passes=4)))               # too few rows to judge
 
     def test_self_check_copied_from_an_older_unit_warns(self):
         self.assertEqual(self.warns(slug="u-1"), "")
@@ -600,17 +671,37 @@ class RecordWarnings(unittest.TestCase):
             f = folder / f"2026-10-07-slice-n-{n}.md"
             f.write_text("x", encoding="utf-8")
             os.utime(f, (time.time() - 9000 - n,) * 2)
-        p, read = parts(slug="new"), []
+        read = []
         real = Path.read_text
         with mock.patch.object(Path, "read_text", autospec=True,
                                side_effect=lambda s, *a, **k: read.append(s.name) or real(s, *a, **k)):
-            self.assertIsNone(arc.copied_from(self.body(), p, folder / "2026-10-07-slice-new.md"))
+            self.assertEqual(arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md"), [])
         self.assertEqual(len(read), arc.COPY_FILES)
         self.assertIn("2026-10-07-slice-n-0.md", read)          # the newest first
         # a file that cannot be read is skipped, never an error
         (folder / "2026-10-07-slice-n-0.md").write_bytes(b"\xff\xfe\x00")
         os.utime(folder / "2026-10-07-slice-n-0.md", (time.time() - 9000,) * 2)
-        self.assertIsNone(arc.copied_from(self.body(), p, folder / "2026-10-07-slice-new.md"))
+        self.assertEqual(arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md"), [])
+
+    def test_a_dangling_entry_or_a_huge_file_is_passed_over(self):
+        arc = _load_archive()
+        target = self.arch / "lint-demo" / "2026-10-07-slice-new.md"
+        target.parent.mkdir(parents=True)
+        (target.parent / "big.md").write_text(self.body() + "x" * arc.COPY_MAX_BYTES, encoding="utf-8")
+        (target.parent / "ok.md").write_text(self.body(), encoding="utf-8")
+
+        class Entry:
+            def __init__(self, name, size):
+                self.name, self.size = name, size
+
+            def stat(self):
+                if self.size is None:
+                    raise FileNotFoundError(self.name)                     # a link to nothing
+                return mock.Mock(st_mtime=time.time() - 9000, st_size=self.size)
+        for size, hits in ((10, ["ok.md", "ok.md"]), (arc.COPY_MAX_BYTES + 1, [])):
+            entries = [Entry("gone.md", None), Entry("big.md", arc.COPY_MAX_BYTES + 1), Entry("ok.md", size)]
+            with mock.patch.object(arc.os, "scandir", return_value=entries):
+                self.assertEqual([h[1] for h in arc.copied_from(self.body(), target)], hits)
 
 
 class ToolRows(unittest.TestCase):

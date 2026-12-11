@@ -14,9 +14,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - 2026-12-11 · tools/archive.py · three new warnings about a record that cannot be trusted later:
   `landed` (the prompt follows another, but whether that one landed is left open), `one-reason` (one
   reason fills at least half the PASS rows of the self-check) and `copied` (the grounding notes or the
-  self-check reasons are word for word those of an earlier prompt for another unit, more than an hour
-  old). Each says how to mend the record, and none blocks. Prompts written together in one batch may
-  share their grounding.
+  self-check reasons are word for word those of an earlier prompt, and the newest such prompt is more
+  than an hour old). Each says how to mend the record, and none blocks. A batch may share its notes
+  for as long as it runs, and a reuse after a gap is said once.
 - 2026-12-11 · tools/doctor.py · the prompt lint warns (`decision-source`) about a line under DECISIONS
   ALREADY MADE that ends in none of §4.10's three forms: `(read: …)`, `(owner: "…")` or `ASSUMED: …`.
   Only records that name their plugin version are checked, so prompts written before the rule are not.

@@ -47,7 +47,7 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
   -> exit 0.
      Three more WARNs are about the record, not the prompt, and never block (1.9.0): `landed` left
      open though `follows` names a prompt, one reason pasted down the self-check, and grounding
-     notes or self-check reasons copied from an earlier prompt of another unit (record_warnings).
+     notes or self-check reasons copied from an earlier prompt (record_warnings).
   4. after a clean run (exit 0), parts files (*.json) directly in <home>/tmp/ older than 7 days are
      deleted, never this run's own file and never anything outside <home>/tmp/ (R13).
 
@@ -314,12 +314,13 @@ def say_tool_rows(verdicts: dict[int, tuple[str, str]], notes: list[str]) -> Non
 # 1.9.0: a study of about 1,260 archived prompts found `landed=-` in most prompts that follow one, one
 # reason pasted down whole self-check tables, and grounding notes reused for days across units. Such
 # a record says a check was made that was not, so archive.py says so. WARN only, and once: the prompt
-# is already printed. Thresholds are measured on that archive, where a table's commonest reason
-# fills either under 30% of its PASS rows or over 80%, and the notes of one batch of prompts are all
-# written within half an hour.
+# is already printed. Thresholds are measured on that archive: a table's commonest reason fills
+# either under 30% of its PASS rows or 80% and more, and in a run of prompts that share their notes
+# nearly every one has a neighbour with the same notes within the hour before it.
 ONE_REASON_SHARE = 0.5
-COPY_BATCH_S = 3600         # a prompt archived this recently is the same batch: shared notes are honest
+COPY_BATCH_S = 3600         # the same notes this recently are one running batch: sharing is honest
 COPY_FILES = 40             # the newest files of the key's folder that are read, so the cost is bounded
+COPY_MAX_BYTES = 1_000_000  # a longer file is no prompt: skipped
 COPY_MIN_CHARS = 80         # shorter notes ("Grounded by: git status") can honestly repeat
 GROUNDING_RE = re.compile(r"^\W*(?:grounded by\b|grounding(?: notes)?\W*$|grounding(?: notes)?:)", re.I)
 
@@ -351,36 +352,46 @@ def one_reason(text: str) -> tuple[int, int, str] | None:
     return (n, len(reasons), top) if n >= ONE_REASON_SHARE * len(reasons) else None
 
 
-def copied_from(text: str, p: dict, target: Path, now: float | None = None) -> tuple[str, float, list[str]] | None:
-    """(file, its age in hours, what is copied) when the grounding notes or the model's self-check
-    reasons are word for word those of an earlier prompt in this key's folder, written for another
-    unit: not this same file, not a `-reissue-<n>` of one slug, and not one batch (COPY_BATCH_S)."""
+def copied_from(text: str, target: Path, now: float | None = None) -> list[tuple[str, str, float]]:
+    """[(what, file, hours before)] when the grounding notes or the model's self-check reasons are word
+    for word those of an earlier prompt in this key's folder. Only the newest prompt with the same
+    content counts: within COPY_BATCH_S it is the batch this one belongs to, and nothing is said; so a
+    reuse after a gap is said once, not again for every prompt that follows it. This same file and a
+    `-reissue-<n>` of its slug are the same request. `now` is the clock the files' mtimes come from."""
     ground, reasons = grounding_of(text), [] if one_reason(text) else model_reasons(text)
-    ground = ground if len(ground) >= COPY_MIN_CHARS else ""
-    if not ground and len(reasons) < 5:
-        return None
+    wanted = ({"grounding notes": (grounding_of, ground)} if len(ground) >= COPY_MIN_CHARS else {}) | \
+        ({"self-check reasons": (model_reasons, reasons)} if len(reasons) >= 5 else {})
 
     def unit(name: str) -> str:
         return re.sub(r"-reissue-\d+$", "", name[:-len(".md")])
 
+    files = []
     try:
-        files = sorted(((e.stat().st_mtime, e.name) for e in os.scandir(target.parent)
-                        if e.name.endswith(".md") and unit(e.name) != unit(target.name)), reverse=True)
+        for e in os.scandir(target.parent) if wanted else ():
+            try:
+                if e.name.endswith(".md") and unit(e.name) != unit(target.name):
+                    files.append((e.stat().st_mtime, e.name, e.stat().st_size))
+            except OSError:                          # a dangling link, or a file gone meanwhile
+                continue
     except OSError:                                  # the first prompt of a key has no folder yet
-        return None
+        return []
     now = time.time() if now is None else now
-    for mtime, name in files[:COPY_FILES]:
-        if now - mtime <= COPY_BATCH_S:
+    out = []
+    for mtime, name, size in sorted(files, reverse=True)[:COPY_FILES]:
+        if not wanted:
+            break
+        if size > COPY_MAX_BYTES:
             continue
         try:
             old = (target.parent / name).read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeDecodeError):
+            same = [what for what, (read, mine) in wanted.items() if read(old) == mine]
+        except (OSError, ValueError):                # unreadable, not UTF-8, or a damaged table
             continue
-        what = (["grounding notes"] if ground and grounding_of(old) == ground else []) + \
-            (["self-check reasons"] if len(reasons) >= 5 and model_reasons(old) == reasons else [])
-        if what:
-            return name, (now - mtime) / 3600, what
-    return None
+        for what in same:
+            del wanted[what]
+            if now - mtime > COPY_BATCH_S:
+                out.append((what, name, (now - mtime) / 3600))
+    return out
 
 
 def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list[tuple[str, str, str]]:
@@ -395,22 +406,34 @@ def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list
     # a short ruling's parent is still running by definition (§4.29, test 1), so it is not asked
     if follows not in ("-", "none") and (p.get("landed") or "-") == "-" \
             and "--short" not in str(p.get("flags") or "").split():
-        out.append(("landed", f"this prompt follows {follows}, but landed is left open. Say whether that "
-                              f"prompt's work landed: yes, partial or no (no while it still runs; for a "
-                              f"read-only one, yes once its report is in)"))
+        out.append(("landed", f"follows {follows}, but landed is open: yes, partial, or no (also while it "
+                              f"still runs)? If you could not check, leave it and say so in the grounding "
+                              f"notes. Else {mend}"))
     same = one_reason(text)
     if same:
         n, total, why = same
-        out.append(("one-reason", f"{n} of {total} PASS rows of the self-check give one reason, "
-                                  f"{why[:60]!r}, so the table shows no check. Check each row against the "
-                                  f"prompt and name what meets it"))
-    copied = copied_from(text, p, target)
+        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {why[:60]!r}: name what in the "
+                                  f"prompt meets each row; {mend}"))
+    # after the write, the record's own mtime is the folder's clock (a share may run on another one)
+    copied = copied_from(text, target, None if dry else target.stat().st_mtime)
     if copied:
-        name, hours, what = copied
-        out.append(("copied", f"the {' and the '.join(what)} are word for word those of {name}, "
-                              f"{hours:.0f} h old and for another unit. Write what was read and checked for "
-                              f"this prompt, or say it was reused from that file and not read again"))
-    return [(check, doctor.WARN, f"{msg}; {mend}") for check, msg in out]
+        by_file: dict[tuple[str, float], list[str]] = {}
+        for what, name, hours in copied:
+            by_file.setdefault((name, hours), []).append(what)
+        said = ", and the ".join(f"{' and the '.join(what)} are word for word those of {name} ({hours:.0f} h "
+                                 f"before)" for (name, hours), what in by_file.items())
+        out.append(("copied", f"the {said}: write what was read and checked for this prompt, or say it is "
+                              f"reused and was not read again; {mend}"))
+    return [(check, doctor.WARN, msg) for check, msg in out]
+
+
+def record_checks(text: str, p: dict, target: Path, dry: bool = False) -> list[tuple[str, str, str]]:
+    """record_warnings, or one WARN when it cannot run: an advisory check never fails an archive."""
+    try:
+        return record_warnings(text, p, target, dry)
+    except Exception as exc:  # noqa: BLE001 - whatever an old file holds, this record stands
+        return [("record", doctor.WARN, f"the record checks could not run ({type(exc).__name__}); "
+                                        f"this prompt is not affected")]
 
 
 def prune_tmp(home: Path, keep: Path | None, now: float | None = None) -> int:
@@ -1101,7 +1124,7 @@ def main(argv: list[str]) -> int:
             say(f"would write  {target}  ({len(text.splitlines())} lines){exists}")
             say(f"line 1       {text.splitlines()[0]}")
             fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter)
-                                        + record_warnings(text, p, target, dry=True))
+                                        + record_checks(text, p, target, dry=True))
         # Only the dry run reads the shard outside the hold, for its preview; a real run reads it
         # in the hold below, so a parallel writer's half-done write is never read (BU-50b).
         try:
@@ -1156,7 +1179,7 @@ def main(argv: list[str]) -> int:
     fails = warns = 0
     if target is not None:
         fails, warns = report_lint(archive_checks(target.read_text(encoding="utf-8"), target.name, p,
-                                                  cmd_by_letter) + record_warnings(text, p, target))
+                                                  cmd_by_letter) + record_checks(text, p, target))
     sep = doctor.shard_separator(shard_lines)
     rows = [doctor.split_row(ln, sep) for ln in shard_lines if ln.strip() and not ln.startswith("#")]
     if row_fields not in rows:
