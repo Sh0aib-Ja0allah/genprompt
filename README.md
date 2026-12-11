@@ -66,36 +66,42 @@ In Claude Code:
 Then restart Claude Code, or run `/reload-plugins`, and start with the Quick start below.
 
 **Requirements**
-- Claude Code with plugin support
+- Claude Code with plugin support. Use 2.1.89 or later if you want the git rule's hook to see git
+  inside a chain of commands.
 - `git` on PATH. On Windows, install Git for Windows.
 - Python 3. Every command that writes a prompt runs genprompt's `archive.py` first, and saving
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
   alias, genprompt falls back to `python`.
 
-**Known issues in 1.8.1**
-- With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question still asks
-  permission for the archive and parts-file calls outside bypass permission mode (interactive) or is
-  denied (`claude -p`).
+**Known issues in 1.8.2**
+- With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question holds none of
+  the command's permission grants, and it has to read the archived prompt before it sends it.
+  Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny it
+  (`claude -p`); no release test for 1.8.2 runs a send with the hooks off, so this is not measured.
+  After such a send, the archived prompt's header still says `sent=copy`.
 - With the hooks off, or from a Skill-tool call, a `--card` or archive call under a dry-run request
   that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
   hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
   session.
-- On a dry run, a command that fixes its prompt and retries may re-run the archive without
-  `--dry-run` (CP14 L1r: 1 of 15 runs); the dry-run flag in the request's parts refuses the write,
-  so nothing is written.
-- `--send` after a lock this chat already accepted: the new lock doesn't wait, and the generator may
-  print a reply command instead of asking `Send to <name>? (yes/no)`, so the send doesn't happen (it
-  fails closed; the archived prompt stays copy/paste). Workaround: add `--wait` to the `--send`
-  request, or paste the prompt.
-- The generator may still try `git -C <repo>` despite the rule against it (3 of 4 CP14 hand runs
-  whose folder is the repo); in default mode Claude Code asks first or refuses it. In 1 of those 4
-  runs it also chained `cd` with read-only commands (such as `git log`), which Claude Code allows
-  when the folder is already the repo; nothing was written.
-- Team mode stays EXPERIMENTAL: its real-use test (Part T) did not pass in CP14 (its first row hit
-  the denial cap: the test's guard refused the protocol's ancestor scan and two `git log` forms).
-- The ancestor scan may run a file search from a parent folder, and that search reaches every folder
-  below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
-  written or sent.
+- {C15_KI_DRYRUN}
+- {C15_KI_SEND}
+- The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook, new
+  in 1.8.2, does not catch every case. It works only with the hooks on, in the turn of a
+  prompt-writing command, `:auto` or `:prompt-engineer` that you typed. Not covered: `:profile`,
+  `:history`, `:learn`, `:doctor` and `:help`, a Skill-tool call, and a follow-up prompt other than
+  the `--go` accept or a `yes` to the send question. It checks the Bash tool only, not Claude Code's
+  PowerShell tool on Windows, and it can miss git inside a loop, an `if`, `"$( )"`, backticks or
+  `eval`. Claude Code 2.1.332 did not start it for git called by its full path or inside `bash -c`;
+  by Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call
+  or after a variable such as `GIT_DIR=x`. In these cases the written rule and your permission mode
+  decide, as in 1.8.1.
+- The git rule's marker, a small file (the session id, the command's name and the time) at
+  `tmp/turn/<session id>` in your genprompt home, stays on disk when a session ends before your next
+  prompt, and after a `claude -p` run. Nothing cleans it up; you can delete it. If `GENPROMPT_HOME`
+  is set to a form the shell cannot resolve (such as `~otheruser/...`), a plain prompt does not
+  remove it either, so the git rule stays on for the rest of that session.
+- {C15_KI_TEAM}
+- {C15_KI_ANCESTORS}
 
 ## Quick start
 
@@ -354,17 +360,23 @@ call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd`
 first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you type the command; your
 `--go` accept and a `yes` to the send question keep it; any other prompt deletes it. Which Bash
 calls start the entry depends on Claude Code's per-hook `if`: before 2.1.85 (no `if`), every Bash
-call, which is correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git in a chain is not
-checked; 2.1.89 or later, a git alone or in a chain. Outside such a turn the shell checks for the
-marker and exits; no interpreter starts.
+call, which is correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git in a chain or after a
+variable (`GIT_DIR=x git …`) is not checked; 2.1.89 or later, a git alone, in a chain or after a
+variable. On 2.1.332 it did not start for git called by its full path or inside `bash -c`. The entry
+is on the Bash tool only: a git call made through Claude Code's PowerShell tool (Windows) is not
+checked. Only a command whose Step 0 starts with `--where` switches it on, so not `:profile`,
+`:history`, `:learn`, `:doctor` or `:help`. Outside such a turn the shell checks for the marker and
+exits; no interpreter starts. One exception: if `GENPROMPT_HOME` is set to a form the shell cannot
+resolve (such as `~otheruser/...`), each git call starts Python, and a plain prompt does not delete
+the marker, so the rule stays on for the rest of that session.
 
-On every other prompt the hooks still start, check your genprompt home with the shell and exit.
-The first other prompt after a typed command deletes that session's turn marker; nothing else is
-written to your repos or your genprompt home. No interpreter starts unless you typed such a
-command or a `prompt-engineer` command, or a send record of that session lives, or a session
-sends a message while a team is registered on this machine, or while `GENPROMPT_HOME` is set to
-a form the shell cannot resolve (such as `~otheruser/...`); then the guard decides, and blocks
-the send if it cannot check.
+On every other prompt the hooks still start, check your genprompt home with the shell and exit. The
+first other prompt after a typed command deletes that session's turn marker (with the exception
+above); nothing else is written to your repos or your genprompt home. No interpreter starts unless
+you typed such a command or a `prompt-engineer` command, or a send record of that session lives, or
+a session sends a message while a team is registered on this machine, or while `GENPROMPT_HOME` is
+set to a form the shell cannot resolve; then the guard decides, and blocks the send if it cannot
+check.
 
 **Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
 own rules never name them to the model:
@@ -374,10 +386,10 @@ own rules never name them to the model:
   `GENPROMPT_HOME` names if you set it (on Windows, `~` is your user profile folder). Delete the
   file to switch them on again.
 
-While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every
-status table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type,
-and "prompts only" is a rule the model follows, not a check. Every command then makes its own
-`--where` call. Uninstalling the plugin removes the hooks.
+While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every status
+table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type, and
+"prompts only" and the git rule are rules the model follows, not checks. Every command then makes
+its own `--where` call. Uninstalling the plugin removes the hooks.
 
 **When a session comes back.** A session that restarts gets a new address. The Prompt Engineer
 marks it "confirm again" and asks you once before it sends to it again, because your yes covered

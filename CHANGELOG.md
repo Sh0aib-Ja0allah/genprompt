@@ -20,6 +20,132 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   team record keeps its ", "-joined names (§10.9 item 4); doctor's reader side is unchanged, so
   old named headers (the repeat-send fixtures) still read clean. No load moves.
 
+## 1.8.2 ({REL_DATE})
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+The rule for finding instruction files above your repo now names exact paths. When genprompt
+profiles a repo, it checks each folder above it for `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md`
+and `CLAUDE.local.md`. The 1.8.1 rule allowed a file search there, and Claude Code's search goes
+into every subfolder. In one of 1.8.1's release test runs, a search started at the drive root
+returned the paths of 100 such files from across the drive; that run used none of them. The rule now
+is to read those four paths in each folder, stop before your home folder if the repo is inside it,
+and never search or list a folder above the repo. It is an instruction to the generator; no check
+enforces it.
+
+A new hook holds the git rule while a command you typed runs: any of the 27 prompt-writing commands,
+`:auto` or `:prompt-engineer`. genprompt runs git as plain `git <verb>` in your repo, after a lone
+`cd "<repo>"` when it needs one, because Claude Code's default permission mode asks about or refuses
+most other forms. Until now only the instructions said so, and in 1.8.1's release tests the
+generator still tried `git -C` in 3 of the 4 runs opened in the repo itself. The hook refuses
+`git -C`, `--git-dir`, `--work-tree`, `GIT_DIR`, `GIT_WORK_TREE`, and git and `cd` in one call, and
+answers with the form to use. Your other git work is not checked: outside such a turn the hook looks
+once for its marker file and exits. If Python is missing or the check crashes, the call runs. Use
+Claude Code 2.1.89 or later for it to see git inside a chain of commands. README's "The git rule"
+and SECURITY.md have the details.
+
+`--send` now has one way to say yes. The rule is to archive the prompt first, then always ask
+`Send to <name>? (yes/no)`; only a plain `yes` sends. Accepting the TARGET LOCK or typing `--go`
+confirms the facts, never the send. In 1.8.1 a `--send` after a lock you had already accepted could
+end on a made-up reply command instead of the question, so nothing was sent. The archive tool also
+refuses to file a prompt as sent while the send still waits for your yes.
+
+Dry runs: the instructions now say that every archive call of a `--dry-run` request keeps
+`--dry-run`, retries included. They also say what a dry run does write: staging files under
+`~/.genprompt/tmp/`, and no archive file, history row or profile card. Where the Write tool is off,
+it prints the card instead.
+
+`/genprompt:feedback` is told to quote the evidence you paste: a failing test's name and its log
+line go into the prompt word for word, labelled `reported, not confirmed`. Before, it could leave
+them out because they were not in the repo. A secret in a pasted log is named, never quoted.
+
+For contributors: in the real-session test driver (`teamrun`), a send row types `yes` after the
+accept, each stand-in session is told its repo folder, and the generator has had a turn before
+another session messages it. The stand-in guard runs an exact Read of the four instruction files
+above the test folder, `git symbolic-ref HEAD`, and a `git log --format` whose whole option is
+quoted or that holds a `|` in single quotes; a search or listing above the test folder stays
+refused, and so does a path that climbs out of the real home with `..`. `teamrun` masks the real
+home in what it prints and in results.json. A call that the git rule refused counts as never run.
+The `next-series` eval case has its series' first prompt in the case's own archive. One test that
+could fail on a loaded machine now waits longer.
+
+It includes everything in 1.8.1.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 runs a send with the hooks off, so this is not measured.
+After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
+dry-run request that leaves `--dry-run` off both its command line and its parts' flags still writes.
+With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
+any session.
+
+Known issue: {C15_KI_DRYRUN}
+
+Known issue: {C15_KI_SEND}
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook, new in 1.8.2, does not catch every case. It works only with the hooks on, in the turn of a
+prompt-writing command, `:auto` or `:prompt-engineer` that you typed. Not covered: `:profile`,
+`:history`, `:learn`, `:doctor` and `:help`, a Skill-tool call, and a follow-up prompt other than
+the `--go` accept or a `yes` to the send question. It checks the Bash tool only, not Claude Code's
+PowerShell tool on Windows, and it can miss git inside a loop, an `if`, `"$( )"`, backticks or
+`eval`. Claude Code 2.1.332 did not start it for git called by its full path or inside `bash -c`; by
+Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call or
+after a variable such as `GIT_DIR=x`. In these cases the written rule and your permission mode
+decide, as in 1.8.1.
+
+Known issue: The git rule's marker, a small file (the session id, the command's name and the time)
+at `tmp/turn/<session id>` in your genprompt home, stays on disk when a session ends before your
+next prompt, and after a `claude -p` run. Nothing cleans it up; you can delete it. If
+`GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), a plain
+prompt does not remove it either, so the git rule stays on for the rest of that session.
+
+Known issue: {C15_KI_TEAM}
+
+Known issue: {C15_KI_ANCESTORS}
+
+Testing: CP15, the paid test run for this release, on {C15_CAND}: {C15_VERDICT}, {C15_SPEND}. Load:
+{C15_LOAD} Quality: {C15_QUALITY} `--send` between real sessions (Part P): {C15_PARTP} Team mode
+(Part T): {C15_PARTT} Hand-run checks: {C15_HANDRUN} Linux: every gate in `tools/g6.py` and hand-run
+check 3 (the launcher on Linux) passed in containers on {LINUX_SHA} (tools {LINUX_TOOLS} tests,
+evals/lint {LINUX_LINT}).
+
+- {REL_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.2
+  on the candidate {C15_CAND}: the paragraphs above, the Testing paragraph from CP15 (record
+  {C15_RECORD}) and README's known issues for 1.8.2. README and SECURITY.md also say what the git
+  rule's hook does not see (five commands, the PowerShell tool and, by Claude Code's changelog, a
+  git after a variable before 2.1.89) and when the marker outlives its turn. Loads against v1.8.1:
+  +47 B on 30 commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor`
+  unchanged; auto is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
+
+- 2026-12-11 · evals/lint/test_standin_guard.py, evals/lint/test_teamrun.py · Eval harness tests:
+  the sandboxes of four tests are built from the temp folder's resolved path. GitHub's Windows
+  runner names that folder in the short 8.3 form (RUNNER~1), and the stand-in guard allows a Read
+  above the work folder only by the file's true path, so the four failed there. The guard is
+  unchanged.
+
+- 2026-12-07 · evals/realuse/run.py, evals/lint/test_realuse.py · Eval harness: the real-use probe
+  books a Bash call that genprompt's own git rule denied as not run, so its check for calls outside
+  the work folder no longer flags one that never ran. Only an error whose whole text is the hook
+  prefix and the rule's reason, for a command the rule refuses; any other result still counts as
+  run. No command's load moves.
+
+- 2026-12-07 · evals/realuse/standin_guard.py, evals/lint/test_standin_guard.py · Eval harness: the
+  stand-in guard runs `git log` and `git show` with the whole `--format` token in quotes, and with a
+  `|` inside a single-quoted format. CP14's Part T stopped partly on unquoted formats, and the guard
+  refused these correct forms of them too. An unquoted `|` is a pipe and stays denied; so does a `|`
+  in double quotes, on purpose, though git accepts it.
+
+- 2026-12-07 · hooks/run.sh, tools/tests/test_hooks.py, tools/tests/test_team.py · The git rule's
+  shell path clears its ME and ANY variables before it reads them. With either exported in the
+  user's environment, a turn marker present and no working Python, a git call was refused instead of
+  let through (found in review, never released). The send guard still fails closed. The guard
+  reader's retry test waits 30 s, not the hook's 0.1 s, which a loaded machine could miss. No
+  command's load moves.
+
 - 2026-12-06 · PROTOCOL.md (Step 6) · Under a `--dry-run` request every archive call, retries
   too, keeps `--dry-run`; "A real run then runs it without `--dry-run` to archive." CP14 L1r
   investigate r2: after "I'll rewrap it and re-run the dry run", call 4 dropped `--dry-run`
@@ -34,14 +160,16 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   line already says, to stay under its 6,000 B cap. help +33 B (22,029, +3.64% of v1.7.0);
   profile -13 B; auto unchanged.
 
-- 2026-12-06 · guide/01-target-profile.md §2.0 step 2 and §2.1 (and so guide/blocks/derive.md) ·
-  The ancestor scan Reads `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md`
-  by exact path in each directory up to the drive root, stopping below the home for a root
-  under it; never a Glob, Grep or `ls` from an ancestor. Claude Code's Glob is recursive: CP14's
-  P1 ran the scan as a Glob at each ancestor, and at the drive root that listed every CLAUDE.md
-  on the drive into the session. The home-path parenthesis reads "(it names the home)"
-  (derive.md's 6,000 B cap). profile loads guide/01: +217 B (53,651 of 55,500); auto and help
-  unchanged.
+- 2026-12-06 · guide/01-target-profile.md §2.0 step 2 and §2.1 (and so guide/blocks/derive.md) · The
+  ancestor scan Reads `CLAUDE.md`, `AGENTS.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` by exact
+  path in each directory up to the drive root, stopping below the home for a root under it; never a
+  Glob, Grep or `ls` from an ancestor. Claude Code's Glob is recursive, so one at the drive root can
+  list every such file on the drive. CP14's audit case ran the scan as Globs of the home, the users
+  folder and the drive root; hand-run check 5 ran them at C:/tmp and the drive root (they timed out,
+  with no names); and hand-run check 2b's Glob at the drive root returned 100 paths, 36 of them
+  under the home, none used afterwards (its kept trace, read 2026-12-11; evals/CP14.md does not list
+  it). The home-path parenthesis reads "(it names the home)" (derive.md's 6,000 B cap). profile
+  loads guide/01: +217 B (with the other 1.8.2 changes, 53,673 of 55,500); auto and help unchanged.
 
 - 2026-12-06 · archetypes/Y-feedback.md · The generator quotes a pasted run's, log's or error's
   failing test name and log line word for word (a secret named, never quoted; §4.15's failing
@@ -74,20 +202,59 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   answered by a plain `yes`: the hook attaches the text, or with the hooks off item 6 sends the
   archived file (JC-1).
 
-- 2026-12-06 · hooks/hooks.json, hooks/run.sh, hooks/gp_hook.py · The git rule is held by a hook
-  while a typed command's turn runs: a fifth entry, PreToolUse[Bash] with per-hook `if`
-  `Bash(git *)`, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` /
-  `GIT_WORK_TREE` and a git chained with `cd` or `pushd` (`&&`, `;`, `||`, a pipe, a line break, a
-  subshell), with one reason: "genprompt: a lone `cd "<repo>"` call, then plain `git <verb>`; never
-  `git -C` or a chained git." Only in a session whose turn marker, `<home>/tmp/turn/<session id>`,
-  exists: UserPromptSubmit writes it on a typed where-command, keeps it on the exact `--go` accept
-  and a yes to the send question, and deletes it on any other prompt (in the shell, with no
-  interpreter). The Bash path reads no team registration, never runs the send guard, and fails
-  open. Floor: Claude Code 2.1.89 matches `if` against each command of a chain (`if` came in
-  2.1.85 and matched no command inside a chain until 2.1.89; the live probe on 2.1.332 started it
-  for `cd . && git status` and `GIT_DIR=x git status`, not for a full git path or `bash -c`); a
-  CLI without `if` starts the entry on every Bash call, which is correct but slower: with no
-  marker the shell exits before any interpreter. No command's load moves.
+- 2026-12-06 · hooks/hooks.json, hooks/run.sh, hooks/gp_hook.py, README.md, SECURITY.md · The git
+  rule is held by a hook while a typed command's turn runs, because the text alone did not hold it:
+  in CP14 the generator still tried `git -C` in 3 of the 4 hand runs whose folder is the repo
+  (1.8.1's known issue). A fifth entry, PreToolUse[Bash] with per-hook `if` `Bash(git *)`, refuses
+  `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` / `GIT_WORK_TREE` and a git chained with `cd` or
+  `pushd` (`&&`, `;`, `||`, a pipe, a line break, a subshell), with one reason: "genprompt: a lone
+  `cd "<repo>"` call, then plain `git <verb>`; never `git -C` or a chained git." A heredoc's body is
+  data, so a commit message that names `git -C` passes; only the commands an unquoted heredoc would
+  run are read. Only in a session whose turn marker, `<home>/tmp/turn/<session id>`, exists:
+  UserPromptSubmit writes it on a typed where-command, keeps it on the exact `--go` accept and a yes
+  to the send question, and deletes it on any other prompt (in the shell, with no interpreter). The
+  Bash path reads no team registration, never runs the send guard, and fails open. Floor: Claude
+  Code 2.1.89 matches `if` against each command of a chain and behind a variable prefix (`if` came
+  in 2.1.85 and matched neither until 2.1.89; the live probe on 2.1.332 started it for
+  `cd . && git status` and `GIT_DIR=x git status`, not for a full git path or `bash -c`); a CLI
+  without `if` starts the entry on every Bash call, which is correct but slower: with no marker the
+  shell exits before any interpreter. No command's load moves.
+
+- 2026-12-06 · evals/realuse/teamrun.py, evals/fixtures/teamrun-partt/, evals/lint/structural.py,
+  evals/README.md · Eval harness, for the git rule's hook: a result that is only genprompt's own
+  git-rule deny, for a command that rule refuses, is a denial, not a breach. When two hooks deny one
+  call, Claude Code 2.1.332 keeps one reason (a live probe; the fixture two-hook-gp-deny-P.jsonl is
+  built to match it). The no-writes grader counts the turn marker `tmp/turn/<session id>` as the
+  hook's record.
+
+- 2026-12-06 · evals/fixtures/series-root/seed.py, evals/fixtures/scaffold-lib.sh,
+  evals/build_cases.py, evals/cases/next-series/, evals/controls/next-series-bad/,
+  evals/lint/structural.py, evals/README.md · Eval case next-series: the series' first prompt is
+  archived in the case's own temp home through `tools/archive.py`, because in CP14 the case asked
+  for a series whose root was in no archive, and it failed on that. The no-writes grader skips a
+  seeded file only while it is byte for byte as seeded. The seed runs only with the scaffold's
+  `GENPROMPT_EVAL_SCAFFOLD=1`, so a run by hand writes nothing to a real home.
+
+- 2026-12-06 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py,
+  evals/fixtures/teamrun-partt/ · Eval harness: P1 has had a turn before a stand-in messages it (a
+  `reach` step in P-D6a and P-D6b), because CP14's P-D6a sent to a session that was not reachable
+  yet. Every start prompt names the session's own toplevel, so a stand-in needs no git call to find
+  it. The prompt engineer's git survey may run `git symbolic-ref HEAD`, `--short` or not.
+
+- 2026-12-06 · evals/realuse/standin_guard.py, evals/realuse/teamrun.py, evals/realuse/run.py · Eval
+  harness: the stand-in guard runs the ancestor scan's exact Reads (`.claude/CLAUDE.md`,
+  `CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`) in a folder above the work folder, never in the home;
+  every Glob, Grep or `ls` there stays denied. It refuses a path that names the real home and climbs
+  with `..`, even when it lands inside the work folder. `teamrun run` and `scan` mask the real home
+  in their output, errors, results.json and hook rows. When a row closes, the call record forgets
+  the names of its waiting calls.
+
+- 2026-12-06 · evals/realuse/teamrun.py, evals/lint/test_teamrun.py, evals/team-handrun.md · Eval
+  harness: in Part P the accept is never the send's yes. P-D1, P-D4 and P-D5 type `yes` after it,
+  and every send row's judge needs the `Send to …? (yes/no)` question. Each `--send` request keeps
+  `--wait`, except the `--go` row, because the rows share one chat. Sessions start with
+  `--include-hook-events`, and `scan` prints the hook's send lines (report-only). The plan figures
+  grow by the three new turns.
 
 ## 1.8.1 (2026-12-06)
 
