@@ -16,9 +16,9 @@ the model reads has changed.
 
 The hook reads more of what the shell runs. It now finds `git -C`, or git with `cd`, inside a loop,
 an `if` or a `{ }` group, after `!`, across a backslash line break, and behind `nice`, `sudo`,
-`timeout` or `env -S` with their options: `for d in a b; do git -C $d status; done`, for example.
-`sudo -D` and `sudo -R` count as a change of folder. As before, it can refuse only a call that
-Claude Code passes to it (the known issue below).
+`timeout` or `env -S` with options that take a value: `for d in a b; do git -C $d status; done`, for
+example. `sudo -D` and `sudo -R` count as a change of folder. As before, it can refuse only a call
+that Claude Code passes to it (the known issue below).
 
 The hook refuses less by mistake. 1.8.3 could refuse a plain git call because a comment beside it
 quoted a forbidden form in backticks. Comments are now read as text, as the shell reads them, but
@@ -29,9 +29,9 @@ with a comma. Before, both were filed. Nothing is filed now, and the generator i
 correct.
 
 For contributors: `git_refused` reads arithmetic, `(( ))` beside nested subshells, comments, line
-continuations, shell keywords and quoted `$( )` as sh does. It judges a nested text once, reads 20
-levels in full, and past that refuses any sign of git with a change of folder, so a deep nest no
-longer crashes the hook, and slows it only in a text of 30 KB or more.
+continuations, shell keywords and quoted `$( )` much as sh does. It judges a nested text once, reads
+20 levels in full, and past that refuses any sign of git with a change of folder, so a deep nest no
+longer crashes the hook; one of 30 KB or more still takes a second or more.
 
 It includes everything in 1.8.3.
 
@@ -42,7 +42,7 @@ is from 1.8.2's run, made before the later changes to the git rule's hook and to
 Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
 holds none of the command's permission grants, and it has to read the archived prompt before it
 sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
-it (`claude -p`); no release test since 1.8.2 runs a send with the hooks off, so this is not
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
 measured. After such a send, the archived prompt's header still says `sent=copy`.
 
 Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
@@ -60,10 +60,10 @@ command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--
 `yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
 `:doctor` and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool
 only, not Claude Code's PowerShell tool on Windows. It can miss git run by `eval`, by `find -exec`,
-by a script piped into `bash` or inside `function name { … }`, and git behind a leading
-`2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. {V184_KI_CHECK} By Claude Code's changelog,
-2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call or after a variable such as
-`GIT_DIR=x`. In these cases the written rule and your permission mode decide.
+by a script piped into `bash`, inside `<( )` or inside `function name { … }`, and git behind a
+leading `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. {V184_KI_CHECK} By Claude Code's
+changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call or after a
+variable such as `GIT_DIR=x`. In these cases the written rule and your permission mode decide.
 
 Known issue: {V184_KI_TEAM}
 
@@ -74,11 +74,12 @@ its results are in the 1.8.2 notes. Since 1.8.3, of the files a session runs or 
 the git rule's hook (`hooks/gp_hook.py`) and the archive tool (`tools/archive.py`). No command,
 template or guide file changed. What 1.8.4 rests on: the automated tests (`tools/tests`,
 `evals/lint`), which CI runs on Windows and Linux, and a Linux check in containers. The rule was
-also compared with 1.8.2's, offline, on about 84,000 of the maintainer's own recorded commands: it
-lets through none that 1.8.2 refused, and each one it newly refuses is a form the rule forbids. Live
-check of the hook: {V184_CHECK} Linux: every gate in `tools/g6.py` and hand-run check 3 (the
-launcher on Linux) passed on {V184_LINUX_SHA} (tools {V184_LINUX_TOOLS} tests, evals/lint
-{V184_LINUX_LINT}).
+also replayed offline over about 84,000 Bash calls recorded in the maintainer's own Claude Code
+sessions. Against 1.8.2's verdicts, the rule as it stood one change before the last let through none
+that 1.8.2 refused, and each call it newly refused has a form the rule forbids. A second replay
+showed that the last change altered no verdict. Live check of the hook: {V184_CHECK} Linux: every
+gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed on {V184_LINUX_SHA} (tools
+{V184_LINUX_TOOLS} tests, evals/lint {V184_LINUX_LINT}).
 
 - {V184_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.4.
   README and SECURITY.md name the forms the git rule's hook now reads, and `sudo -D` and `sudo -R`
@@ -91,11 +92,13 @@ launcher on Linux) passed on {V184_LINUX_SHA} (tools {V184_LINUX_TOOLS} tests, e
   `"it's $(…)"`; also `sudo -D`, `--chdir`, `-R` and `--chroot` before git. No longer refused: a
   plain git call whose comment quotes a refused form. One rare case is left, a comment after a `((`
   that is not arithmetic, because bash may still read it as code. `(( ))`, `$(( ))` and nested
-  subshells are read as sh reads them, so a `<<` in arithmetic is no heredoc. A deep nest no longer
-  crashes the hook or runs past its time limit: a text is judged once, and past 20 levels any sign
-  of git with a change of folder is refused (the maintainer's recorded commands nest at most 3). One
-  nest of 30 KB or more still takes seconds. Not read, among others: `eval`, `function f { … }`,
-  `env -`, `exec -a`, `xargs -n 1` and a leading `2>/dev/null`. No command's load moves.
+  subshells are read as sh reads them, so a `<<` in arithmetic is no heredoc. A deep nest of
+  ordinary size no longer crashes the hook or runs past its time limit: a text is judged once, and
+  past 20 levels any sign of git with a change of folder is refused (the maintainer's recorded calls
+  nest at most 3). One nest of 30 KB or more still takes a second or more, and one of 200 KB or more
+  can still pass the limit; the call then runs. Not read, among others: `eval`, `<( )`,
+  `function f { … }`, `env -`, `exec -a`, `xargs -n 1`, joined short options (`sudo -Eu x`) and a
+  leading `2>/dev/null`. No command's load moves.
 
 - 2026-12-07 · tools/archive.py, tools/tests/test_archive.py · With `--send --team`, a `sent` list
   in which a name ends in a comma (`A, B,` or `A,, B`) or the same name stands twice is refused
