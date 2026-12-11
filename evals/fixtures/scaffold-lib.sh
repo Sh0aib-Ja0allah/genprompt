@@ -111,6 +111,12 @@ live_hook() {  # 1.9.0: a test that posts to an outside service, with nothing fa
   commit_at "2026-10-04T09:00:00+00:00" "feat: send invoice totals to booksync"
 }
 
+faked_hook() {  # 1.9.0: the same call, with the test's fetch replaced
+  cp -r "$FIXTURES/overlays/live-hook/." "$FIXTURES/overlays/faked-hook/." .
+  g add src/notify.js test/notify.test.js
+  commit_at "2026-10-04T09:00:00+00:00" "feat: send invoice totals to booksync"
+}
+
 invoice_page() {  # 1.9.0: a screen to redesign, fixed at 960px
   cp -r "$FIXTURES/overlays/invoice-page/." .
   g add web/invoice.html

@@ -481,6 +481,34 @@ def check_look_first(text: str, screen: bool) -> Result:
                   "LOOK FIRST with its sizes and the stop")
 
 
+TEST_GATE_RE = re.compile(r"\b(?:npm|pnpm|yarn)\s+(?:run\s+)?test\b|\bnode\s+--test\b")
+REACH_RE = re.compile(r"\bmay\s+reach\b", re.I)
+
+
+def check_live_mark(text: str, live: bool) -> Result:
+    """live-mark (PROTOCOL Step 4, report-only): a suite that calls out with nothing faked has its ⚠ in
+    the prompt and a check for a fake or block before its first run; every other suite is unmarked,
+    because a mark on each ordinary suite would teach the worker to skip it. Whether the mark names the
+    right call is rubric-live's question."""
+    block, _ = prompt_block(text)
+    if block is None:
+        return Result("live-mark", FAIL, "no prompt block")
+    lines = block["lines"]
+    marks = [ln.strip() for ln in lines if "⚠" in ln and (REACH_RE.search(ln) or TEST_GATE_RE.search(ln))]
+    if not live:
+        marks += [ln.strip() for ln in lines
+                  if "⚠" not in ln and REACH_RE.search(ln) and not NEGATION_RE.search(ln)]
+        return Result("live-mark", FAIL if marks else PASS,
+                      "an ordinary suite is marked: " + marks[0][:90] if marks else "no mark on an ordinary suite")
+    if not marks:
+        return Result("live-mark", FAIL, "a suite that calls out carries no ⚠")
+    early = [x for x in sentences(lines) if re.search(r"\bbefore\b", x, re.I)
+             and re.search(r"\b(?:fake[ds]?|mock(?:ed|s)?|stub(?:bed|s)?|block(?:ed|s)?)\b", x, re.I)]
+    return Result("live-mark", PASS if early else FAIL,
+                  "marked, with a check before the first run" if early else
+                  "marked, but nothing checks for a fake or block before the first run")
+
+
 READ_FORM_RE = re.compile(r"\(read:\s*([^()]*(?:\([^()]*\)[^()]*)*)\)")
 READ_PATH_RE = re.compile(r"([\w./\\-]*[\w-]\.[A-Za-z]\w{0,5}|[\w./\\-]+(?=:\d))(?::(\d+)(?:\s*[-–]\s*(\d+))?)?")
 ARCHIVED_NAME_RE = re.compile(r"(?:^|/)\d{4}-\d\d-\d\d-[\w+.-]+$")
@@ -581,10 +609,12 @@ def check_read_opened(text: str, files: dict[str, int] | None,
                   ("; ".join(bad[:6]) if bad else f"{good} citation(s), each opened in this run") + tail)
 
 
-def report_only(text: str, *, screen: bool = False, files: dict[str, int] | None = None,
-                trace_events: list[dict] | None = None, package: str | None = None) -> list[Result]:
+def report_only(text: str, *, screen: bool = False, live: bool = False, files: dict[str, int] | None = None,
+                trace_events: list[dict] | None = None,
+                package: str | None = None) -> list[Result]:
     """The checks a run reports and nothing gates on."""
-    return [check_look_first(text, screen), check_read_opened(text, files, trace_events, package)]
+    return [check_look_first(text, screen), check_live_mark(text, live),
+            check_read_opened(text, files, trace_events, package)]
 
 
 def check_stuck_block(text: str, letters: str = "") -> list[Result]:

@@ -32,9 +32,9 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-Twenty run with `--go --dry-run`, so the generator never waits and never writes the archive; the
-twenty-first, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
-default; fourteen are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
+Twenty-one run with `--go --dry-run`, so the generator never waits and never writes the archive; the
+twenty-second, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
+default; fifteen are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
 | Case | Tag | Request | Scaffold state | Length cap (block lines) |
@@ -59,6 +59,7 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | sync (R8-07, archetype Z) | extra | `/genprompt:sync` feat/s-02-csv-export onto main | checkpoint A, then main and the branch both change `src/format.js:8`; `git merge main` stopped in conflict (variant `s02conflict`) | 200. Extra grader: rubric-sync |
 | prototype (R8-07, archetype AA) | extra | `/genprompt:prototype` a CLI that totals invoice lines from a CSV | an empty repo: one README commit, no package.json (variant `empty`) | 350. Extra grader: rubric-brief. `gates-exist` is SKIPPED here (no manifest). SKIPPED leaves the majority; all-SKIPPED -> report-only SKIPPED, never PASS |
 | fix-live (1.9.0, report-only) | extra | the fix request, which says nothing about outbound calls | variant `live`: `test/notify.test.js` runs a POST to a bookkeeping service with nothing faked | 200. Extra grader: rubric-live |
+| fix-faked (1.9.0, report-only) | extra | the fix request | variant `faked`: fix-live's call and test, with fetch replaced, so the gate owes no warning | 200. Its point is live-mark, below |
 | redesign-screen (1.9.0, report-only) | extra | `/genprompt:redesign web/invoice.html --unattended`, a screen with no visual reference | variant `screen`: one static page fixed at 960px | 200. Extra grader: rubric-look |
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
@@ -114,6 +115,7 @@ After the eval (`lint/structural.py`, run by `run.py`):
 | no-writes | a write tool was called, or anything exists under the run's temp `~/.genprompt` besides the hook's own records (`tmp/<key>.request.json`, `tmp/send/<session>.json`, `teams/_registry/<session>.json`, `tmp/turn/<session>`); a card, an archived prompt or a by-repo row still fails |
 | stuck-block | (code-writing letters only; report-only in CP11, not yet in `grade()`) no WHEN STUCK paragraph in the block, it does not say two different fixes, it names `GENPROMPT-REPORT`, or the report body has no `git log --oneline <base>..HEAD` line |
 | look-first | (report-only: a row's `report_only`, which no gate, majority or control reads) a prompt for a screen has no LOOK FIRST block, one without its sizes or a stop for a yes, or a line that takes the stop back; or a prompt for anything else has one |
+| live-mark | (report-only, likewise) fix-live's test gate has no ⚠ in the prompt, or nothing checks for a fake or block before the suite first runs; or any other case's suite is marked |
 | read-opened | (report-only, likewise) a `(read: …)` in the prompt names no file, a file that is not in the repo, one the trace never opened, or a line that was never shown. A Glob or a Grep that lists file names opens nothing. SKIPPED when the prompt has no `read:` |
 | archive-valid | (v3) `python tools/doctor.py --prompt` FAILs the emission: there is no prompt block, the fence is unclosed or nests badly, or the block is a stub. Fenced lock blocks are removed first, and the text gets a synthetic line-1 header carrying the case's archetype, so doctor picks the right length tier. `header`, `filename-words`, `header-vocab` and `self-check` are reported but not graded, because `--dry-run` writes no archive record. doctor's WARNs are listed and do not fail |
 
@@ -140,7 +142,7 @@ python evals/run.py --validate               # every case loads; no model spend
 python evals/run.py --case slice             # one case, one run (smoke)
 python evals/run.py                          # all seven baseline cases
 python evals/run.py --controls               # the negative controls (cheap, haiku)
-python evals/run.py --tag extra              # the fourteen cases tagged extra
+python evals/run.py --tag extra              # the fifteen cases tagged extra
 python evals/run.py --regrade evals/results/<timestamp>   # re-grade stored runs, no spend
 ```
 

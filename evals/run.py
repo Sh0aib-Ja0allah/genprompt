@@ -155,8 +155,8 @@ def report_for(spec: dict, text: str, files, trace_events) -> list[dict]:
     if spec.get("team"):
         return []
     return [r.as_dict() for r in structural.report_only(
-        text, screen=bool(spec.get("screen")), files=files, trace_events=trace_events,
-        package=spec.get("package"))]
+        text, screen=bool(spec.get("screen")), live=bool(spec.get("live")), files=files,
+        trace_events=trace_events, package=spec.get("package"))]
 
 
 # The eval CLI's own mark for a paid (llm or baseline) grader it did not call because the run's
