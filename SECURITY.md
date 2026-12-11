@@ -4,25 +4,26 @@ genprompt is designed to be **read-only on your repos**. Its commands pre-approv
 read-only git and listing commands, its own launcher (`tools/genprompt-archive`, granted by its full
 path under the plugin root), and writes under `~/.genprompt/`. It sends no data off your machine.
 
-- Team mode (EXPERIMENTAL, `/genprompt:prompt-engineer`) is the part you opt into. It messages
-  other Claude Code sessions, and only sessions on the roster you confirmed with one yes; at the
-  roll call it takes only this machine's sessions. A plugin hook, the send guard, enforces that
-  yes. It refuses any message that is not an archived prompt, any session not on the roster under
-  the address you confirmed, a session that restarted, a yes that expired, every message while a
-  stop file exists, and any message it cannot check. Outward steps (push, merge, release, deploy)
-  are never passed to a worker. A worker's report can lead to its verification and the next
-  planned prompt; it cannot approve anything. Its hooks run in every session and exit at once
+- Team mode (EXPERIMENTAL, `/genprompt:prompt-engineer`) is the part you opt into. It messages other
+  Claude Code sessions, and only sessions on the roster you confirmed with one yes; at the roll call
+  it takes only this machine's sessions. A plugin hook, the send guard, enforces that yes. It
+  refuses any message that is not an archived prompt, any session not on the roster under the
+  address you confirmed, a session that restarted, a yes that expired, every message while a stop
+  file exists, and any message it cannot check. Outward steps (push, merge, release, deploy) are
+  never passed to a worker. A worker's report can lead to its verification and the next planned
+  prompt; it cannot approve anything. {V190_TEAM} An edit to the repo's own rules file (`CLAUDE.md`
+  and its like) goes to a worker only with your words quoted in the prompt, and the report check
+  flags a commit that changed the file without them. Its hooks run in every session and exit at once
   outside a team, except on a typed command whose Step 0 starts with `--where`: then one Python
   start attaches `--where`'s lines (paths in your genprompt home and one word about
-  `~/.claude/CLAUDE.md`, nothing from your repos) to that prompt and records the request's
-  --dry-run word (a true/false and a time) in `<home>/tmp/<key>.request.json`; another
-  plugin's command with the same name (such as `/other:fix`) starts Python once and gets nothing
-  attached. A `--repo` value that names an existing folder is stat'ed to key that record; a UNC or
-  device path never is, but a mapped network drive letter or a junction to a UNC path can be: you
-  have to type such a value, and no prefix rule can tell it apart. A typed `--send` request also
-  starts a send record (below). While its check-in exists, Claude Code writes
-  `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the working folder; the
-  block stays.
+  `~/.claude/CLAUDE.md`, nothing from your repos) to that prompt and records the request's --dry-run
+  word (a true/false and a time) in `<home>/tmp/<key>.request.json`; another plugin's command with
+  the same name (such as `/other:fix`) starts Python once and gets nothing attached. A `--repo`
+  value that names an existing folder is stat'ed to key that record; a UNC or device path never is,
+  but a mapped network drive letter or a junction to a UNC path can be: you have to type such a
+  value, and no prefix rule can tell it apart. A typed `--send` request also starts a send record
+  (below). While its check-in exists, Claude Code writes `.claude/scheduled_tasks.lock` and a block
+  in `.git/info/exclude` in the working folder; the block stays.
 - The send guard's limit: it catches mistakes and wrong sends. It does not stop a session that sets
   out to get around it, because in bypass permission mode a session can change files and settings
   on your machine, the hooks' own included. Two switches turn the hooks off, for you to use:

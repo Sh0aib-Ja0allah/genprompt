@@ -6,6 +6,148 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## 1.9.0 ({V190_DATE})
 
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+1.9.0 changes what a genprompt prompt asks of the worker chat. Before a screen is built or reshaped,
+the worker shows you a picture of it and waits for your yes. Every decision in a prompt says what it
+rests on. And a test suite that may reach a live outside system carries a warning, and is checked
+before it first runs. Update if you use genprompt for screens, or leave workers to run on their own.
+The price is that a worker stops more often: a redesign now waits for your yes on a picture, also in
+an unattended run.
+
+A picture first. When a `:redesign` or `:slice` prompt builds or reshapes a screen, it tells the
+worker to show you the new screen before it touches the real one: a static page, a mock route or an
+image, with real content, at desktop and phone width or the app's own sizes. A plan in words does
+not count. `--unattended` does not skip this, so an overnight redesign stands still at the picture
+until you answer. The approved picture is then the reference: the report names every difference
+between it and the finished screen. If you bring an approved design, that design is the reference
+and there is no extra stop. A module, a behaviour fix or a change your request spells out needs no
+picture either. The templates of the other commands do not have this step.
+
+Evidence for decisions and claims. Each decision that a prompt tells the worker not to reopen ends
+in one of three forms: `(read: src/auth.ts:41)` for what genprompt opened in this run,
+`(owner: "…")` for your own words, or
+`ASSUMED: check <command, file or doc> first; if it is false, stop and report`. Any other claim
+about the repo or a platform that the work rests on, and that genprompt could not check, gets the
+same ASSUMED line, so it no longer reads like a fact. A worker may stop on such a line where it used
+to go on. The archive tool warns about a decision with none of the three forms; it cannot tell
+whether the evidence is right.
+
+Tests that can reach a live system. A test suite can send a real mail or call a real service even
+when its database is a copy. genprompt now searches the code under test for calls out, and the tests
+for a fake or a block of each. If it finds a call and no fake, the prompt marks the test gate
+`⚠ may reach <system>` and has the worker check before the suite first runs; if the suite can reach
+the system, the worker stops and asks you. genprompt only reads code, so a call it does not find is
+not marked.
+
+Archive records that say more. The first line of every archived prompt now ends with the plugin
+version that wrote it, and `:doctor` and `:history` count prompts per version. The archive tool also
+warns about a record you could not trust later: it leaves open whether the previous prompt landed,
+gives one and the same reason for at least half of its passed checks, or repeats the notes or the
+check reasons of an earlier prompt word for word. A warning blocks nothing; genprompt may file the
+record once more to mend it. Your older prompts stay valid.
+
+A lighter `:auto`. It loads about 8% less instruction text than in 1.8.4, because its list of
+commands no longer says things twice. The new rules make `:slice` and `:redesign` load about 4%
+more; every other command with its own template stays within 2% of 1.8.4.
+
+{V190_TEAM} Team mode (EXPERIMENTAL). The team tool refuses to hand over a full prompt that lacks
+the team block (who owns which paths, what a worker may not do), and says what to add; a short
+ruling on a prompt the worker already has still passes. Units that are built at once and share
+names, states or a load order carry the same agreed words. When a report comes in, the tool compares
+its commits and files with the worker's paths in the same step, and nothing builds on a unit that
+was not compared or was flagged. The yes on a screen's picture, an edit to the repo's own rules file
+(`CLAUDE.md` and its like) and a step that file keeps for you need your own words: no timer and no
+Prompt Engineer answers for you. Expect more questions, and some prompts written twice.
+
+For contributors: the load floors in `tools/doctor.py` are measured at v1.8.4, so your clone needs
+that tag (`git fetch --tags`); without it the floor test is skipped, and in CI it fails. 1.9.0's
+tools warn about a field in a record's first line that they do not know; 1.8.4's refuse it. Three
+new eval cases cover the new rules: `redesign-screen`, `fix-live` and `fix-faked`, the last one a
+suite that must stay unmarked. The first two also have a near miss, a sound prompt with one fault,
+which shows that the judge catches that fault alone.
+
+It includes everything in 1.8.4.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. The one check is a warning
+about a decision that names no source. {V190_KI_RULES} Before you paste a prompt for a screen, look
+for its `LOOK FIRST` lines.
+
+Known issue: If you go back to 1.8.4, its tools refuse a record that 1.9.0 wrote, because of the
+version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an error, and
+team mode does not send that prompt. The prompt itself is unharmed, so you can paste it. `:history`,
+`:next` and new prompts work as before.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
+dry-run request that leaves `--dry-run` off both its command line and its parts' flags still writes.
+With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
+any session.
+
+Known issue: {V190_KI_DRYRUN}
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. {V190_KI_SEND} Workaround: if the turn stopped at the lock's open
+questions, as it did in CP15, answer them; if a prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+1.9.0 gives it the question to end on, word for word:
+`Use this report from "<name>" here? (yes/no)`. {V190_KI_REPORT} If it does not ask, paste the
+report yourself.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor` and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool
+only, not Claude Code's PowerShell tool on Windows. It can miss git run by `eval`, by `find -exec`,
+by a script piped into `bash`, inside `<( )` or inside `function name { … }`, and git behind a
+leading `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. Claude Code 2.1.332 did not start it for
+git called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`,
+`nice -n`, `timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c`
+and `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
+the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
+permission mode decide.
+
+Known issue: {V190_KI_TEAM}
+
+Known issue: {V190_KI_ANCESTORS}
+
+Testing: CP16, the paid test run for this release, on {V190_CAND}: {V190_VERDICT}. {V190_SPEND} In
+each case Opus 5.5 wrote a prompt for a small made-up repo, and an Opus judge and fixed scripts read
+that prompt. What was asked, and what came out:
+
+- A picture before a screen: {V190_Q_PICTURE}
+- A test suite that can reach a live system: {V190_Q_LIVE}
+- Evidence on decisions and claims: {V190_Q_EVIDENCE}
+- The right template from the shorter `:auto`: {V190_Q_AUTO}
+- What genprompt already did before 1.9.0: {V190_Q_REST}
+- Real archiving with the new warnings: {V190_Q_RECORD}
+- Bad prompts that the judges have to reject: {V190_Q_CONTROLS}
+- Team mode: {V190_Q_TEAM}
+
+What a pass means: each rule was tried in one or a few prompts on Opus 5.5, so a pass shows that the
+rule works there, not how often it holds. A rule that fails one time in five could well pass. Other
+models are not covered. No worker ran these prompts, so the test does not show that a worker waits
+for your yes or makes the check, and nothing measured whether a picture saves redone work.
+
+{V190_CARRIED} Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
+passed in containers on {V190_LINUX_SHA} (tools {V190_LINUX_TOOLS} tests, evals/lint
+{V190_LINUX_LINT}).
+
+- {V190_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.9.0,
+  the paragraphs above, the Testing paragraph from CP16 (record {V190_RECORD}) and README's known
+  issues. README also says what a prompt now asks for (a picture, evidence, the check of a test
+  suite) and what the first line of a record holds. Loads against v1.8.4: {V190_LOADS}
 - 2026-12-11 · tools/archive.py, tools/doctor.py · line 1 of an archived prompt ends with
   `plugin=<version>`, the plugin version that wrote it, so that records can be compared by release.
   The tool reads it from `.claude-plugin/plugin.json` and never from the parts file; with no usable
