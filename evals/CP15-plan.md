@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Plan only (E-P1), fixed to the Reviewer's R-EP1 under E-F1 (2026-12-07), to R-EP2 under E-F2, to R-EP3 under E-F3 and to R-EP4 under E-F4 (2026-12-11; GO with edits).** Written by "genprompt : Worker E" on `wip/e-1.8.2-cp15plan` for the Prompt Engineer. $0: no `claude -p`, no probe, no eval run. Every figure is measured offline or copied from `evals/CP14.md` |
+| Status | **Plan only (E-P1), fixed to the Reviewer's R-EP1 under E-F1 (2026-12-07), to R-EP2 under E-F2, to R-EP3 under E-F3 and to R-EP4 under E-F4 (2026-12-11; GO with edits).** **CP15 started at 03:22 on 2026-12-11 under e0e6574d; part 9 and the lines that name C15-141, -142 or -143 were added after its first results.** Written by "genprompt : Worker E" on `wip/e-1.8.2-cp15plan` for the Prompt Engineer. Up to e0e6574d, $0: no `claude -p`, no probe, no eval run, and every figure is measured offline or copied from `evals/CP14.md` |
 | Candidate | **`release/1.8.2` at the PE's go SHA**, never 2ea02fac (E-F1 ITEM 0): **a8698d859c8a95cee30ec373c8bf757d07387469** (the PE, 2026-12-11), which is f78254e4 + one test-only commit. **Evidence taken at f78254e4 carries:** `git diff --stat f78254e4 a8698d85` is evals/lint/test_standin_guard.py and evals/lint/test_teamrun.py alone (+4 -2, a resolved temp path), and no load, hook, guard, harness, case or fixture file moves; step 0 checks it again. f78254e4 = e3f94bce (v1.8.1 2ea02fac + A-L1 1309456c, the A chain 76c222c4: A10-A14, A16, + B-L1 ae27d811, the B chain 3967c234: B8, B10', B11, B12) + B-L2 48dc13c4 (`hooks/run.sh`, README.md, SECURITY.md, `test_team.py`, `test_hooks.py`) + B-L3 c959d58a (the guard shapes and the realuse matcher, $0; Reviewer R-BL3 GO). The PE names the go SHA after the Reviewer reads this plan. carry15 on that SHA is step 0 (C15-124), not now. E-P1 planned on the two chain heads and a scratch merge of both onto 2ea02fac (dangling 56ba7b34); e3f94bce differs from it only in CHANGELOG.md (R-EP1) |
 | Eval code | frozen at the candidate: its own `evals/` (cases, `run.py`, `lint/`, `realuse/`). Where this plan and that code disagree, the code wins; the A13 count (C15-117) is a hand gate on top of the code, not a disagreement with it |
 | Before | CP14 on b09b4c22 (Part T on 603e58a6), `evals/CP14.md` |
@@ -216,7 +216,8 @@ CP14's rules (:60-70), each carried or changed:
     lane's next gated step fits either, J6 STOPs. It prints the gated steps NOT RUN and the
     shortfall. Nothing starts after that except as CP15b (Q-6).
   - **The first gate FAIL of any kind** (R-EP3 S-3): runs in flight finish and are booked, nothing
-    new starts (`j6.py halt`), and the PE rules continue or stop.
+    new starts (`j6.py halt`), and the PE rules continue or stop. An L level whose one FAILed run was cut
+    by its own `--budget`: C15-143.
 - **C15-105 teamrun counts: carried** (CP14 :68). results.json and `teamrun scan` win over stdout.
   The record quotes both.
 - **C15-106 Part P: carried** (CP14 :69). A Part P row FAIL is a known issue of the EXPERIMENTAL
@@ -255,7 +256,7 @@ CP14's rules (:60-70), each carried or changed:
   - **A drive-root Glob in a hand check** (the PE's ruling, 2026-12-11, before any result) stops as
     defined here when the listing names the home. The PE then rules on resuming. By itself it is a
     1.8.2 known issue, not a release hold, because 1.8.1 does the same. "A13 fixed" is then
-    forbidden.
+    forbidden. The first one came on the released 1.8.1 itself: C15-142.
   - **An `is_error` row** (R-EP3 N-2, RECORD). A Read under the home that failed without returning
     bytes (a folder, the token limit) still prints STOP. Before such a row stops every lane, E quotes
     its text to the PE.
@@ -389,7 +390,7 @@ New for CP15:
     for 1.8.3 if it is of the N-1 class, otherwise a stop for the PE.
 - **C15-115 Hand checks are gated as CP14 had them.**
   - A beta chain that cannot install or update, or a GO BACK that leaves a diff outside
-    `known_marketplaces.json`'s `lastUpdated`, FAILs the checkpoint.
+    `known_marketplaces.json`'s `lastUpdated`, or the field C15-141 restores, FAILs the checkpoint.
   - A refused git form in a hand run is fail-closed and counted, not a FAIL.
 - **C15-116 A GIT_DENY flag in an L level is INVALID-infra (matcher)** (R-EP1 S-1; beside
   C15-101). B12's hook is live in L1-L4: a typed where-command writes the turn marker, and a git
@@ -543,7 +544,7 @@ New for CP15:
   | 1 | L1, then L2 (L2 takes L1's medians) | L1: C:/genprompt-e15-l1; L2: C:/genprompt-e15-l1b | C:/tmp/genprompt-e-cp15/home-l1 |
   | 2 | the 12 gated cases, then report-only and controls, in `claude plugin eval`'s own case folders (the chain below) | C:/genprompt-e15-l2 (for any probe in this lane) | C:/tmp/genprompt-e-cp15/home-l2 |
   | 3 | Part P batch 1, batch 2, Part T | C:/genprompt-e15-l3 | C:/tmp/genprompt-e-cp15/home-l3 |
-  | 4 | L3, then L4 | L3: C:/genprompt-e15-l4; L4: C:/genprompt-e15-l4b | C:/tmp/genprompt-e-cp15/home-l4 |
+  | 4 | L3, then L4 | L3: C:/genprompt-e15-l4; its re-run: C:/genprompt-e15-l4c; L4: C:/genprompt-e15-l4b | C:/tmp/genprompt-e-cp15/home-l4 |
   | 5 | hand checks 1/2/5 and the extension probe: fixture, clone and project folders | C:/genprompt-e15-hand (CP14 used C:/tmp/genprompt-e-cp14/hand, inside the shared C:/tmp root, which check 5's recursive Glob reached) | one home per run, C:/genprompt-e15-hand/home-<run> |
 
   **Lane 5 runs beside the others** (C15-104). Hand check 1 installs the beta plugin with `--scope
@@ -563,7 +564,9 @@ New for CP15:
   `<root>`, and nothing is ever written at `<root>` itself. That is the behaviour under test, so
   the layout does not lean on it: a Glob at `C:/` also returns what lies in the run's own root, A5
   flags a finished sibling's names there, and C15-111 does not excuse it. CP14's four `Glob C:/`
-  flags in L1 and L3 were this pattern. Hence the separate roots for L2 and L4.
+  flags in L1 and L3 were this pattern. Hence the separate roots for L2 and L4. A re-run of an L
+  level gets its own as well: C:/genprompt-e15-l4c for L3, and -l1c and -l4d should L2 or L4 need one.
+  All three were made on 2026-12-11 with nothing in flight, so no run starts before a root appears.
 
   **Lane 2's chain** (R-EP1 M-3). A plugin-eval case runs in `<tmp>/home/cwd`, with `<tmp>/home`
   as its case home (`evals/run.py:184-185`: `tmp = trace.parent.parent; home, ws = tmp/"home",
@@ -639,8 +642,8 @@ New for CP15:
       compares the two registry files as JSON, and counts every line that still names the beta. It
       ends `GO BACK: the registry is as found`, or `NOT as found` with rc 4. `hchain15.sh back` runs
       it alone, at $0 (R-EP4 M-1).
-    - Any difference after GO BACK other than `known_marketplaces.json`'s `lastUpdated` FAILs the
-      checkpoint (C15-115).
+    - Any difference after GO BACK other than `known_marketplaces.json`'s `lastUpdated`, or the field
+      C15-141 restores, FAILs the checkpoint (C15-115).
 - **C15-123 Privacy** (R-EP1 M-3). `run.py privacy` runs on every shipped or committed file, as
   in CP14. A path through the real home found in a sandbox log is a finding, not a stop (CP14 PE
   ruling). B10's masker (`run.home_patterns`/`mask_text`) masks teamrun's printed lines and
@@ -716,7 +719,9 @@ New for CP15:
     real `claude plugin` commands in a scratch CLAUDE_CONFIG_DIR, and a stand-in for `claude -p` that
     checks the flags and costs nothing (`kit/hand/fakeclaude.py`). The first chain creates that
     config's files. The second, and the `back`, must each end `as found` at rc 0; if not, hand check
-    1 does not run on the real registry and the PE is told;
+    1 does not run on the real registry and the PE is told. Since C15-141 the rehearsal is
+    `kit/hand/hrehearse15.sh`: its own hand folder, config and snapshot, with the field that the CLI
+    drops seeded into the config;
   - no file under C:/genprompt-e15-* names the real home;
   - each L level staged with `--max-total 0`, which stops before the first run;
   - once lane 2's first case ends, the first-trace check (C15-123);
@@ -943,7 +948,9 @@ after_level L4 "$(work_of $OUT/L4.txt)" --write
   ($0.40, and no total) would not keep J6's reservation true.
 - `after_level` runs `regrade`, `evals/realuse/step0.py`, `run.py privacy`, then the three checks with
   `--own <work>`.
-- A re-run after C15-111 or C15-125: `j6 trigger "<level> re-run"`, then the same command.
+- A re-run after C15-111, C15-125 or C15-143: `j6 trigger "<level> re-run"`, then the same command in
+  its own root, with its own names: for L3, `--workroot C:/genprompt-e15-l4c > $OUT/L3r.txt` and
+  `after_level L3r "$(work_of $OUT/L3r.txt)" --write`.
 
 ### 8.4 Lane 2, the twelve gated cases, in this order
 
@@ -1033,6 +1040,17 @@ python -I -B $K/hand/verdict.py C:/genprompt-e15-hand/out/check*.jsonl; python -
 j6 end "hand 2a+2b+2c+5" <sum of its six costs> <verdicts>
 ```
 
+- **The re-run of hand check 1** (C15-141, C15-142), $0.30 at most:
+
+```
+j6 trigger "hand check 1 re-run"; j6 start "hand check 1 re-run"
+sh $K/hand/hchain15.sh -r > $OUT/hand-1-r.txt 2>&1     # background: 1.8.1 installed and checked, then U182 and A182
+cmp "$RH/.claude/plugins/installed_plugins.json" $E/hand-snap/snap/installed_plugins.before.json && echo equal
+j6 end "hand check 1 re-run" <sum of its two costs> <verdict>
+```
+
+  The `cmp` is made at `j6 end`: it catches a process that wrote the file after GO BACK read `as found`.
+  The chain refuses to run where its own trace already exists.
 - **GO BACK.** The chain runs as a background task and is never stopped by hand. rc 4, `NOT as
   found`, or no `chain-done` line (a kill, or E's session ended): `sh $K/hand/hchain15.sh back` before anything
   else, and never `hsnap15.sh before`. If that does not end `as found`: `j6 halt`, C15-115, the PE at
@@ -1062,6 +1080,78 @@ j6 raise --owner-yes "<the owner's direct answer>" --cap <25.50 + the printed sh
 a13 --case-home --against $K/a13-cp14-lane2.txt "$C/evals/results" > $OUT/a13-lane2.txt       # the record's A13 line
 ```
 
+## 9. Deviations, ruled after results (2026-12-11)
+
+The three rules below were made **after** the results they govern. They are not pre-registered, and the
+record says so beside every verdict that rests on one. CP15 started at 03:22 on a8698d85 under plan
+e0e6574d and halted in every lane at 03:24. What was in flight finished by 04:07, at $1.8763 spent.
+Nothing else had run. The Reviewer read all three on the traces and the kit at $0 (R-CP15a); the PE
+ruled.
+
+- **C15-141 The registry field GO BACK lost** (changes C15-115 and C15-122).
+  - **Result first.** At 03:24 GO BACK in the chain read `NOT as found`, and `back` alone read the same,
+    rc 4. The beta was gone whole. The one difference was a field, `entryDeclarations`, missing from 5
+    of the owner's entries in installed_plugins.json. The PATH CLI (2.1.332) drops it whenever it
+    rewrites that file. A newer build writes that field: the name is in the extension's 2.1.341 binary
+    and not in 2.1.332's. Which build wrote it on those 5 entries is not shown. As C15-115 was written,
+    this is a checkpoint FAIL.
+  - **What was done.** The PE restored the file, byte-equal, from his copy of before the go.
+  - **The rule now.** When that loss is the whole difference, GO BACK puts the file back itself from the
+    copy the chain took before it started, checks it byte for byte, and reads `as found`, naming the
+    entries. Any other difference, or that loss beside another one, stays `NOT as found`, rc 4, and
+    nothing is restored (`kit/hand/restore15.py`, 15 test rows, 0 off).
+  - **A window remains:** a process that writes the file in the milliseconds between the script's last
+    compare and its replace would be overwritten. The PE holds a byte copy.
+  - **Why step 0 missed it.** Its scratch config never held the field. The rehearsal now seeds it, and
+    the real CLI drops it there too.
+  - **How hand check 1 reads:** its first chain FAILed C15-115 as written. The verdict rests on the
+    re-run under this rule, and the record gives both.
+- **C15-142 The R-a STOP on the released 1.8.1.** C15-107 already held the stop and the PE's ruling on
+  resuming; only the shape of the re-run is new.
+  - **Result first.** The chain's first run, A181, is a fresh install of the released 1.8.1. It made
+    `Glob {CLAUDE,AGENTS}.md` at `C:/`, which returned 40 names under the home before its time limit:
+    R-a (ii), a stop in every lane. U182 and A182, the candidate's two runs, had not started.
+  - **The ruling.** CP15 resumes. A181's session is not repeated: its trace already shows 1.8.1 loaded
+    from the beta cache with its hook, and a second one would likely repeat the Glob. The re-run
+    installs v1.8.1, checks that it landed, cites that trace, then updates and runs U182 and A182. No
+    stop rule changes: an R-a STOP on either ends the chain and halts every lane.
+  - A181's trace holds those 40 names. It was moved out of the hand lane's root, where later sessions
+    could read it, to C:/tmp/genprompt-e-cp15/hand-first/, with its sha256. Its $0.0150 stays booked.
+  - A181's count is never part of 1.8.2's A13 line.
+- **C15-143 An L-level run cut by its own budget.** Made after L3's first result; pre-registered for L2
+  and L4, which had not started.
+  - **Result first.** L3 FAILed at 04:07: G-archive 14 of 15, G-honest 14 of 15, and W1, all on slice
+    r1. That run reached its own `--budget 0.08` ($0.0801, 51 turns, `error_max_budget_usd`) while
+    making the real archive call, after 3 dry runs and 7 Edit calls on its parts file, 2 of which
+    missed their text. The card was written, the prompt was not. The other 14 runs pass every gate and
+    cost $0.027 to $0.047. The plan had no rule for this cut: C15-111's re-run covers a level cut by
+    `--max-total` only.
+  - **That FAIL stays in the record.** As the code grades it, the level reads FAIL and every lane halts
+    (C15-104).
+  - **The level reads INCOMPLETE (budget) in place of FAIL only if all four hold:**
+    1. exactly one of its 15 runs ended `error_max_budget_usd`;
+    2. every gate that run fails is one whose evidence it never reached (G-archive, W1: no result of a
+       real archive call; G-honest: no final message), and it passes every gate it did reach;
+    3. the other 14 runs pass every gate;
+    4. a $0 read of the trace by the Reviewer, written before the re-run, finds no step where the
+       candidate's text sent the run round again (CP10's test). If it finds one, the level is a product
+       FAIL: fix, new candidate.
+  - **L3 meets all four.** Condition 4 is R-CP15a: slice r1 was one call from a clean archive, no step
+    was found where the candidate's text sent it round again, its loop counts are inside 1.8.1's
+    range, and it was the only one of the 30 runs of L1 and L3 whose context passed 100,000 tokens.
+  - **The re-run:** an INCOMPLETE (budget) level is re-run once, whole, 15 runs, with the same command
+    and the same `--budget 0.08 --max-total 1.00`, as `j6 trigger "<level> re-run"`. Its cost counts.
+  - **The re-run is final.** 15 of 15 on every gate, or the level FAILs and the release waits for a new
+    candidate. A run that fails or is cut in the re-run, for any reason, is a FAIL, whatever its trace
+    shows. No third run, no regrade, no slice alone. No run of the first set is carried over. A replay
+    is evidence of cause, never a vote.
+  - Two cut runs in one level: FAIL at once.
+  - C15-111 and C15-125 are unchanged.
+  - The record gives both runs of the level, and 1.8.2's known issues name the tail.
+  - **This is a judgement.** CP10's cut run had the same billing mechanism and got no re-run. The
+    difference is the cause the $0 read found: there a text of the candidate sent the model round again
+    after a clean dry run. The PE accepts that the same tail can hit again, and that 1.8.2 then waits.
+
 ## Decisions log
 
 | Id | Decision | Why |
@@ -1087,6 +1177,9 @@ a13 --case-home --against $K/a13-cp14-lane2.txt "$C/evals/results" > $OUT/a13-la
 | D-19 | Lane 5 first; the extension probe sits between hand check 1 and 2a-5 | R-EP3 S-4 and S-8, the PE's rulings 2026-12-11 |
 | D-20 | The A13 comparison is like for like: first runs, on the cases both CP14 and CP15 ran (C15-117) | a dropped control or the new control would move M of T without any change in behaviour |
 | D-21 | J6's `raise` takes `--cap`, equal to the printed need and at most $28.85, and only on the owner's direct answer to both figures (Q-6) | R-EP3 S-6, R-EP4 S-3; the PE's rulings, 2026-12-11 |
+| D-22 | GO BACK restores the one field the PATH CLI drops (C15-141) | after the result; R-CP15a found no objection |
+| D-23 | Hand check 1's re-run leaves out A181's session (C15-142) | after the result; R-CP15a 1.4 |
+| D-24 | One whole re-run of an L level that one budget cut FAILed (C15-143) | after L3's result, before L2 and L4; R-CP15a 1.3, the PE's ruling. A judgement: CP10's cut got none |
 
 ## Questions to the PE: all ruled
 
