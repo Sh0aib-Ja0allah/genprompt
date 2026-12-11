@@ -285,6 +285,49 @@ class GateSource(Base):
         self.assertStatus(text, "gate-source", "PASS", self.NAME)
 
 
+class DecisionSource(Base):
+    """1.9.0 (§4.10): a line under DECISIONS ALREADY MADE ends in `(read: …)`, `(owner: "…")` or
+    `ASSUMED: …`. Only records that name their plugin version (1.9.0 on) are held to it."""
+    PLUGIN = (" -->", " | plugin=1.9.0 -->")
+    LABEL = "DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:"
+    GOOD = ("- STORE: keep the .txt files, because hand-made setups use them (read: docs/plan.md:12).",
+            '- SCOPE: do not add a second theme, because it doubles the work (owner: "one theme").',
+            "- SDK: no config plugin, because the platform emits the event. ASSUMED: build once and read",
+            "  the manifest; if it is false, stop and report.")
+
+    def result(self, *block: str, header=PLUGIN):
+        text = in_block(BASE.replace(*header, 1), "\n".join(("", *block, "")))
+        return lint(text).get("decision-source")
+
+    def test_the_three_forms_pass(self):
+        self.assertEqual(self.result(self.LABEL, *self.GOOD)[0], "PASS")
+        # a form split by the wrap, a nested item, a rule and a blank line under the label
+        self.assertEqual(self.result("═" * 60, "DECISIONS ALREADY MADE", "═" * 60, "",
+                                     "1. A: x, because y (read:", "   src/app.ts:4).",
+                                     "2. B: one of", "   - this", "   - that (owner: \"both\").")[0], "PASS")
+
+    def test_a_line_without_a_form_warns_and_is_named(self):
+        status, detail = self.result(self.LABEL, *self.GOOD, "- SIZE: use the window's width.")
+        self.assertEqual(status, "WARN")
+        self.assertIn("1 of 4 locked decisions", detail)
+        self.assertIn("SIZE: use the window's width", detail)
+        self.assertIn("ASSUMED: <how to check it first>", detail)
+        for bare in ("- A: x (src/app.ts:4).", "- A: x (read: ).", "- A: x, ASSUMED.", "- A: x (owner: yes)."):
+            self.assertEqual(self.result(self.LABEL, bare)[0], "WARN", bare)
+
+    def test_only_the_items_under_the_label_are_read(self):
+        # the next label, a rule or a blank line ends the section; an approval's rulings and a fix's
+        # FIX lines stand under other labels
+        for end in ("", "═" * 60, "FIX F1: the save path"):
+            self.assertEqual(self.result(self.LABEL, *self.GOOD, end, "- no form here")[0], "PASS", repr(end))
+        self.assertIsNone(self.result("DECISIONS", "3. NAME: option B, because it is shorter."))
+        self.assertIsNone(self.result("FIX F1: the save path", "- add the missing await"))
+        self.assertIsNone(self.result(self.LABEL, "the parent's decisions stand."))
+
+    def test_an_older_record_is_never_asked(self):
+        self.assertIsNone(self.result(self.LABEL, "- A: x.", header=(" -->", " -->")))
+
+
 class PipeToShell(Base):
     """B-2: a block line that pipes to a shell (or runs iex) needs a gate label or a forbidding word,
     anywhere in the block."""

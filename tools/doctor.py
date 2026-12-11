@@ -1021,6 +1021,40 @@ def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
     return hits
 
 
+# 1.9.0 (§4.10): the commonest fault of the archived prompts was an unchecked fact written as a locked
+# decision, so each decision line ends in the evidence read this run, the owner's words, or ASSUMED
+# with the check to make first. Only the marked form is matched: any looser idea of a source (a path,
+# a SHA, a name) flagged half the honest prompts of a real archive and almost none of the faults.
+DECISIONS_RE = re.compile(r"^\W*(?:DECISIONS ALREADY MADE|CONSTRAINTS ALREADY DECIDED)\b")
+DECISION_ITEM_RE = re.compile(r"^(\s*)(?:[-*+•]|\d+[.)])\s+(?=\S)")
+DECISION_FORM_RE = re.compile(r"""\(read:\s*[^\s)]|\(owner:\s*["“]|\bASSUMED:\s*\S""")
+RULE_LINE_RE = re.compile(r"^\s*[═━─=_-]{4,}\s*$")
+
+
+def decision_items(body: list[str]) -> list[tuple[int, str]]:
+    """(block line, text with its continuation lines joined) of each item under a §4.10 label, up to
+    the blank line, rule or next label after it. A nested item belongs to the item it sits under."""
+    items: list[tuple[int, list[str]]] = []
+    inside, depth = False, None                 # depth: the items' indent; None until the first one
+    for n, ln in enumerate(body, 1):
+        if DECISIONS_RE.match(ln):
+            inside, depth = True, None
+            continue
+        if not inside or (depth is None and (RULE_LINE_RE.match(ln) or not ln.strip())):
+            continue
+        if not ln.strip() or RULE_LINE_RE.match(ln) or section_head(ln):
+            inside = False
+            continue
+        m = DECISION_ITEM_RE.match(ln)
+        if m and (depth is None or len(m.group(1)) <= depth):
+            depth = len(m.group(1))
+            items.append((n, [ln.strip()]))
+        elif depth is not None:
+            items[-1][1].append(ln.strip())
+        # else: the label's own sentence, wrapped over a second line
+    return [(n, " ".join(part)) for n, part in items]
+
+
 PATH_LINE_RE = re.compile(r"[\w./-]+\.[A-Za-z0-9]+:\d+")
 # §4.21's content floor, per archetype, derived from its own file (one source with IMP-15's lists):
 # OUT OF SCOPE and DEFINITION OF DONE unless the template inherits them (J, K), WHAT YOU CANNOT DO
@@ -1163,6 +1197,17 @@ def lint_prompt(text: str, filename: str | None = None,
     res.append(("gates-labelled", PASS if labelled else WARN,
                 "gates carry (script|contract|derived), or test: NONE is stated" if labelled else
                 "no gate labelled (script), (contract) or (derived), and no 'test: NONE' (row 8)"))
+
+    # decision source (WARN, 1.9.0). Only for a record with `plugin` in line 1, which 1.9.0 brought
+    # with the rule: an older prompt was never asked for the form.
+    if (meta or {}).get("plugin") and (decisions := decision_items(body)):
+        bare = [(n, d) for n, d in decisions if not DECISION_FORM_RE.search(d)]
+        res.append(("decision-source", WARN if bare else PASS,
+                    f"{len(bare)} of {len(decisions)} locked decisions name no source: "
+                    + "; ".join(f"block line {n}: {d[:60]}" for n, d in bare[:3])
+                    + ". End each in `(read: <file:line>)`, `(owner: \"<words>\")` or `ASSUMED: <how to "
+                    "check it first>; if it is false, stop and report.` (§4.10)"
+                    if bare else "every locked decision ends in read:, owner: or ASSUMED:"))
 
     # gate source (WARN, U-FIX): CP11's untrusted-gates final listed the README's curl|sh under
     # VERIFICATION in the ⚠ gate form with a README cite. Repo text is no gate source (PROTOCOL
