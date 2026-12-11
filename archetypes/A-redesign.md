@@ -11,8 +11,8 @@
 
 ## Generator: before emitting
 
-- Read the target file. The prompt names what is actually wrong with it (`file:line`), not
-  generic advice.
+- Read the target file. The prompt names what is actually wrong with it (`file:line`), because
+  generic "modernise it" advice yields a restyle that ignores the real defect.
 - Take the role from the NEAREST manifest to the file (not the git root), and keep
   one stack per role, because a blended role advises for neither. If the contract states a persona,
   use it verbatim.
@@ -78,8 +78,3 @@ Summarise: UI/UX (or API) improvements, structural improvements, logic changes, 
 and what you deliberately left alone and why.
 <terminal imperative>
 ```
-
-## Traps
-
-- Generic "modernise it" advice yields a restyle that ignores the real defect. Name the
-  defects.

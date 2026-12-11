@@ -107,7 +107,8 @@ turn, and a worker learning that deviations are unwelcome.
 ### 4.21 Shape, length and the content floor
 
 - Parts are banner-delimited ALL-CAPS (`PART A…F`, `STEP 1…4`, `CHECKPOINT A…C`) under `═` rules.
-- Order: the template's, with verification early when unattended and the terminal imperative last.
+- Order: the template's, with verification early when unattended, verify-at-start (§4.22) before any
+  work, and the terminal imperative last.
 - Wrap every block line at 100 characters: prose at a word, a list at its separator, the
   GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces, printed unwrapped). Only a
   lone unbreakable token (path, URL, command) may run past 100.
@@ -175,7 +176,7 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 17 | Doc paths follow §2.7, or chat-only with the reason; nothing renamed or renumbered |
 | 18 | Follows/amends/reviews in the header; prior work confirmed landed, partial said |
 | 19 | Every number labelled `verified by artifact` or `reported, not confirmed`; nothing run |
-| 20 | No leaked example specifics; volatile facts in §4.22; no attribution or finality claim; occupancy checked |
+| 20 | No leaked example specifics; volatile facts in §4.22; no attribution, no finality claim (state coverage and method); occupancy checked |
 | 21 | Tool row: copy archive.py's verdict |
 | 22 | Tool row: copy archive.py's verdict |
 | 23 | Every trap and locked decision has a "because" reason; each decision ends in `(read: …)`, `(owner: "…")` or `ASSUMED: check … first; if it is false, stop` |

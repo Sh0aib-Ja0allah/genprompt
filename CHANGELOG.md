@@ -58,6 +58,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   ends with `plugin=<version>`, and `:history` counts prompts per version.
 - 2026-12-11 · guide/03-blocks.md §4.21, archetypes/D-slice.md, PROTOCOL.md · the order list that every
   template already shows, and two lines that rows 18 and 20 grade, are gone to pay for these.
+- 2026-12-11 · PROTOCOL.md Step 3, Step 4, archetypes/L-fix.md, guide/03-blocks.md §4.21,
+  guide/04-checklist.md row 20 · ASSUMED is for what the repo cannot show: a fact that a file shows is
+  read, and an assumption is marked once, where the prompt first rests on it. A read-only prompt's
+  `landed:` may rest on its report. Two rules that the cuts above had taken from every run are back:
+  verify-at-start comes before any work, and coverage and method are stated in place of finality.
+  To pay for it, `D-slice` no longer lists three blocks' conditions twice, nor `A-redesign` one trap.
 - 2026-12-11 · PROTOCOL.md Standing conventions · an unexpected messaged report is relayed, and the
   turn ends in one yes/no question about using it. It can arrive before §10.8 is read.
 

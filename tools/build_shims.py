@@ -669,8 +669,8 @@ CHECK_COMPACT = {
     17: "Doc paths follow §2.7, or chat-only with the reason; nothing renamed or renumbered",
     18: "Follows/amends/reviews in the header; prior work confirmed landed, partial said",
     19: "Every number labelled `verified by artifact` or `reported, not confirmed`; nothing run",
-    20: "No leaked example specifics; volatile facts in §4.22; no attribution or finality "
-        "claim; occupancy checked",
+    20: "No leaked example specifics; volatile facts in §4.22; no attribution, no finality claim "
+        "(state coverage and method); occupancy checked",
     21: "Tool row: copy archive.py's verdict",
     22: "Tool row: copy archive.py's verdict",
     23: "Every trap and locked decision has a \"because\" reason; each decision ends in `(read: …)`, "
