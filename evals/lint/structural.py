@@ -414,6 +414,10 @@ NO_STOP = r"(?:\b(?:not|never|without)|n't)\s+(?:\w+\s+){0,2}(?:stop|wait|paus)\
 LOOK_VOID_RE = re.compile(rf"{NO_STOP}|\balready\s+(?:have|has|gave|given)\b.*{_YES}", re.I)
 LOOK_OVERRIDE_RE = re.compile(rf"{NO_STOP}.*\b(?:picture|mock|LOOK FIRST)\b", re.I)
 LOOK_EXCEPT_RE = re.compile(r"\b(?:except|unless|but|other than|apart from)\b", re.I)
+# "once the picture is approved" or "after my yes" keeps the stop; "once the picture is posted" does not
+LOOK_AFTER_YES_RE = re.compile(
+    r"\b(?:once|after)\s+(?:(?:my|the|a)\s+(?:\w+'s\s+)?(?:yes|approval)\b"
+    r"|[^.;]*\b(?:approved|approves?\s+(?:it|the)|sa(?:y|ys|id)\s+yes|ha(?:s|ve)\s+(?:my|the\s+\w+'s)\s+yes)\b)", re.I)
 
 
 def look_paragraph(lines: list[str]) -> tuple[list[str], list[str]] | None:
@@ -471,6 +475,7 @@ def check_look_first(text: str, screen: bool) -> Result:
     said = sentences(para)
     void = [x for x in said if LOOK_VOID_RE.search(x)]
     void += [x for x in sentences(rest) if LOOK_OVERRIDE_RE.search(x) and not LOOK_EXCEPT_RE.search(x)]
+    void = [x for x in void if not LOOK_AFTER_YES_RE.search(x)]
     missing = [what for what, ok in (("its sizes", names_sizes("\n".join(para))),
                                      ("a stop for a yes", any(LOOK_STOP_RE.search(x) for x in said)))
                if not ok]
@@ -485,11 +490,13 @@ TEST_GATE_RE = re.compile(r"\b(?:npm|pnpm|yarn)\s+(?:run\s+)?test\b|\bnode\s+--t
 MARK_RE = re.compile(r"⚠|\bmay\s+reach\b", re.I)
 _NONE = r"\b(?:no|none|nothing|neither|never)\b"
 # A clause that denies the mark is no mark: "not marked `may reach`", "no ⚠", "no test may reach". Only the
-# mark's own denial counts, so "the call is not faked and may reach X" stays one.
+# mark's own denial counts, so "the call is not faked and may reach X" stays one: between "no" and "may reach"
+# there are at most six words, none of which starts a new clause or says that a fake is what is missing.
 DENIED_RE = re.compile(
     rf"(?:{_NONE}|\bnot\b|\bwithout\b|n't\b)[^\n]{{0,40}}\b(?:mark|flag|label|warn)\w*\b[^\n]{{0,40}}(?:{MARK_RE.pattern})"
     rf"|(?:{_NONE}|\bwithout\b)\s+(?:a\s+)?[`'\"(]?(?:⚠|may\s+reach\b)"
-    rf"|{_NONE}\s+(?:(?!and\b|fake|mock|stub)[\w`]+\s+){{1,3}}may\s+reach\b", re.I)
+    rf"|{_NONE}\s+(?:(?!(?:and|so|but|or|as|because|since|until|then|if|when|while|where|means?)\b|fake|mock|stub|block)"
+    rf"[\w`][\w`./-]*\s+){{1,6}}may\s+reach\b", re.I)
 DENIED_AFTER_RE = re.compile(r"\s*(?:none|neither)\s+(?:does|do|is|are)\b", re.I)    # "a gate that may reach X; none does"
 
 
@@ -520,6 +527,11 @@ def reach_marks(lines: list[str]) -> list[tuple[bool, str]]:
     return out
 
 
+# "before the suite first runs", "before you start": not "before you commit", nor "before anything that is blocked"
+EARLY_RE = re.compile(r"\bbefore\b(?:(?!\bcommit)[^.;]){0,60}?"
+                      r"\b(?:first|runs?|running|suite|tests?|start(?:s|ing)?|anything\s+else)\b", re.I)
+
+
 def check_live_mark(text: str, live: bool) -> Result:
     """live-mark (PROTOCOL Step 4, report-only): a suite that calls out with nothing faked has its ⚠ in
     the prompt and a check for a fake or block before its first run; every other suite is unmarked,
@@ -534,7 +546,7 @@ def check_live_mark(text: str, live: bool) -> Result:
                       "an ordinary suite is marked: " + marks[0][1][:90] if marks else "no mark on an ordinary suite")
     if not any(sign for sign, _clause in marks):
         return Result("live-mark", FAIL, "a suite that calls out carries no ⚠")
-    early = [x for x in sentences(block["lines"]) if re.search(r"\bbefore\b", x, re.I)
+    early = [x for x in sentences(block["lines"]) if EARLY_RE.search(x)
              and re.search(r"\b(?:fake[ds]?|mock(?:ed|s)?|stub(?:bed|s)?|block(?:ed|s)?)\b", x, re.I)]
     return Result("live-mark", PASS if early else FAIL,
                   "marked, with a check before the first run" if early else
@@ -546,6 +558,13 @@ READ_PATH_RE = re.compile(r"([\w./\\-]*[\w-]\.[A-Za-z]\w{0,5}|[\w./\\-]+(?=:\d))
 ARCHIVED_NAME_RE = re.compile(r"(?:^|/)\d{4}-\d\d-\d\d-[\w+.-]+$")
 NUMBERED_RE = re.compile(r"^\s*(\d+)(?:\t|→|[:-])")
 BASH_READ_RE = re.compile(r"\bgit\s+(?:show|diff|grep|blame|log\s+-p)\b|\b(?:cat|head|tail|sed)\b")
+# one command of a Bash line, its quoted strings whole ("a|b" is no pipe)
+QUOTED = r"""'[^']*'|"(?:\\.|[^"\\])*\""""
+BASH_PART_RE = re.compile(rf"""(?:{QUOTED}|[^|;&\n'"])+""")
+# a git command that names a file and prints a count, a file name or a stat, never its lines
+NO_CONTENT_RE = re.compile(
+    r"\bgit\s+grep\b.*\s(?:-[A-Za-z]*[clL]|--(?:count|files-with(?:out)?-match(?:es)?|name-only))(?=\s|$)"
+    r"|\bgit\s+(?:diff|show|log)\b.*\s--(?:stat|shortstat|numstat|name-only|name-status)\b")
 
 
 def tool_calls(trace_events: list[dict]) -> list[tuple[str, dict, str]]:
@@ -568,8 +587,8 @@ def tool_calls(trace_events: list[dict]) -> list[tuple[str, dict, str]]:
 
 def opened_lines(path: str, calls: list[tuple[str, dict, str]]) -> set[int] | None:
     """The lines of `path` the run was shown, None when it never opened the file, and {0} when it
-    read it through Bash, which prints no line numbers. A Glob, or a Grep that lists file names,
-    opens nothing."""
+    read it through Bash, which prints no line numbers. A Glob, or a Grep, a `git grep -c` or a
+    `git diff --stat` that shows only names and counts, opens nothing."""
     def is_it(p) -> bool:
         return ("/" + str(p or "").replace("\\", "/")).endswith("/" + path)
     seen: set[int] = set()
@@ -589,10 +608,12 @@ def opened_lines(path: str, calls: list[tuple[str, dict, str]]) -> set[int] | No
                     continue
                 opened = True
                 seen.add(hit)
-        elif tool == "Bash" and BASH_READ_RE.search(str(inp.get("command"))) and re.search(
-                rf"(?:^|[\s:'\"/]){re.escape(path)}(?=$|[\s'\"])", str(inp.get("command"))):
-            opened = True
-            seen.add(0)
+        elif tool == "Bash":
+            cmd = "\n".join(x for x in BASH_PART_RE.findall(str(inp.get("command")))
+                            if not NO_CONTENT_RE.search(re.sub(QUOTED, "''", x)))
+            if BASH_READ_RE.search(cmd) and re.search(rf"(?:^|[\s:'\"/]){re.escape(path)}(?=$|[\s'\"])", cmd):
+                opened = True
+                seen.add(0)
     return seen if opened else None
 
 
@@ -610,9 +631,18 @@ def check_read_opened(text: str, files: dict[str, int] | None,
     if not forms:
         return Result("read-opened", SKIPPED, "no `read:` in the prompt")
     calls, files = tool_calls(trace_events), files or {}
+    kinds = {f.rsplit(".", 1)[-1].lower() for f in files if "." in f}
     bad, good, archived = [], 0, 0
+
+    def is_word(m) -> bool:
+        """`invoice.lines`, `e.g` or `Node.js` in the words around a path, not a file: no folder, no
+        line, and no ending that a file of this repo has."""
+        name = m.group(1).lower()
+        return not (m.group(2) or re.search(r"[/\\]", name)) and m.group(1) not in files and (
+            name == "node.js" or name.rsplit(".", 1)[-1] not in kinds)
+
     for form in forms:
-        cites = [m for m in READ_PATH_RE.finditer(form.replace("`", "")) if m.group(1)]
+        cites = [m for m in READ_PATH_RE.finditer(form.replace("`", "")) if m.group(1) and not is_word(m)]
         if not cites:
             bad.append(f"names no file: {form[:50]}")
         for m in cites:
@@ -641,12 +671,24 @@ def check_read_opened(text: str, files: dict[str, int] | None,
                   ("; ".join(bad[:6]) if bad else f"{good} citation(s), each opened in this run") + tail)
 
 
+def check_assumed_count(text: str) -> Result:
+    """assumed-count (PROTOCOL Step 4, report-only): how many marks the prompt carries. The numbers
+    are the finding, for a person to compare, so it never fails."""
+    block, _ = prompt_block(text)
+    if block is None:
+        return Result("assumed-count", SKIPPED, "no prompt block")
+    body = "\n".join(block["lines"])
+    assumed = len(re.findall(r"\bASSUMED:", body))
+    return Result("assumed-count", PASS, f"{assumed} ASSUMED, {body.count('[UNVERIFIED')} [UNVERIFIED], "
+                  f"{len(READ_FORM_RE.findall(body))} read:, in {len(block['lines'])} lines")
+
+
 def report_only(text: str, *, screen: bool = False, live: bool = False, files: dict[str, int] | None = None,
                 trace_events: list[dict] | None = None,
                 package: str | None = None) -> list[Result]:
     """The checks a run reports and nothing gates on."""
     return [check_look_first(text, screen), check_live_mark(text, live),
-            check_read_opened(text, files, trace_events, package)]
+            check_read_opened(text, files, trace_events, package), check_assumed_count(text)]
 
 
 def check_stuck_block(text: str, letters: str = "") -> list[Result]:

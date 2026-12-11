@@ -64,6 +64,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   `landed:` may rest on its report. Two rules that the cuts above had taken from every run are back:
   verify-at-start comes before any work, and coverage and method are stated in place of finality.
   To pay for it, `D-slice` no longer lists three blocks' conditions twice, nor `A-redesign` one trap.
+- 2026-12-11 · evals/, tools/archive.py · the graders hold that rule: rubric-grounding fails a mark on what
+  a file shows, a wrong claim behind ASSUMED, and is stricter than in 1.8.4; a new report-only check
+  counts the marks. live-mark, look-first and read-opened misjudge fewer prompts in both directions.
+  archive.py does not ask about `landed` when the grounding notes say that it could not be checked.
 - 2026-12-11 · PROTOCOL.md Standing conventions · an unexpected messaged report is relayed, and the
   turn ends in one yes/no question about using it. It can arrive before §10.8 is read.
 
