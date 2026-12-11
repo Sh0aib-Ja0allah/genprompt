@@ -31,7 +31,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   reaches every claim about the repo or a platform, in a step, a spec or a baseline too: what was not
   checked is ASSUMED with its check, and `[UNVERIFIED]` only when nothing rests on it.
 - 2026-12-11 · PROTOCOL.md Step 6, guide/06-library.md §10.5, §10.6, utilities/history.md · `landed` is
-  `-` only when the prompt follows none; `--replace` may mend, once, a record the tool flags; line 1
+  `-` only when the prompt follows none, or the generator could not check and says so; `--replace` may mend, once, a record the tool flags; line 1
   ends with `plugin=<version>`, and `:history` counts prompts per version.
 - 2026-12-11 · guide/03-blocks.md §4.21, archetypes/D-slice.md, PROTOCOL.md · the order list that every
   template already shows, and two lines that rows 18 and 20 grade, are gone to pay for these.
