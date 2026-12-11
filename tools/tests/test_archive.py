@@ -484,6 +484,130 @@ class PluginVersion(unittest.TestCase):
         self.assertIn(f"plugin: {VERSION} 1; 1 without the field", out)
 
 
+class RecordWarnings(unittest.TestCase):
+    """1.9.0: a record that cannot be trusted is said so when it is archived, and is archived all the
+    same: `landed` left open though the prompt follows one, a self-check with one reason pasted down
+    its rows, and grounding notes or self-check reasons copied from another unit's prompt."""
+    setUp, tearDown, run_archive = ArchiveWriter.setUp, ArchiveWriter.tearDown, ArchiveWriter.run_archive
+    GROUND = ("**Grounded by:** read-only pass over CLAUDE.md, composer.json and git status.\n"
+              "- The settings page reads config/app.php:12.")
+
+    def body(self, reason=None, ground=GROUND) -> str:
+        text, _sep, _table = BODY.partition("| # | Item |")
+        if ground:
+            text = text.replace("````text", ground + "\n\n````text", 1)
+        rows = "".join(f"| {n} | Item {n} | PASS | {(reason or 'see line {n} of the block').format(n=n)} |\n"
+                       for n in range(1, 24))
+        return f"{text}| # | Item | Verdict | Reason |\n|---|---|---|---|\n{rows}"
+
+    def warns(self, *flags, code=0, **over) -> str:
+        over.setdefault("body", self.body())
+        got, out = self.run_archive(parts(**over), *flags)
+        self.assertEqual(got, code, out)
+        return "\n".join(ln for ln in out.splitlines()
+                         if ln.startswith(("WARN  landed", "WARN  one-reason", "WARN  copied")))
+
+    def age(self, name: str, hours: float) -> None:
+        then = time.time() - hours * 3600
+        os.utime(self.arch / "lint-demo" / name, (then, then))
+
+    def test_landed_left_open_warns_only_when_it_follows_a_prompt(self):
+        over = {"slug": "b-1", "follows": "2026-10-06-plan-settings.md"}
+        for word in ("-", None):
+            got = self.warns("--dry-run", landed=word, **over)
+            self.assertIn("2026-10-06-plan-settings.md", got)
+            self.assertIn("yes, partial or no", got)
+        for word in ("yes", "partial", "no"):
+            self.assertEqual(self.warns("--dry-run", landed=word, **over), "", word)
+        self.assertEqual(self.warns("--dry-run", landed="-"), "")
+        # a short ruling's parent is still running by definition (§4.29)
+        self.assertEqual(self.warns("--dry-run", landed="-", **{**over, "flags": "--team --short"}), "")
+        # it never blocks, and says how to mend the record
+        got = self.warns(landed="-", **over)
+        self.assertIn("--replace", got)
+        self.assertTrue((self.arch / "lint-demo" / "2026-10-07-slice-b-1.md").is_file())
+
+    def test_a_staged_send_is_never_told_to_replace(self):
+        # the hook attaches the staged file's text on the yes: a second archive run would find the
+        # record staged already and print the wrong way out
+        got = self.warns(follows="2026-10-06-plan-settings.md", flags="--send", sent="copy",
+                         send_request="n" * 32)
+        self.assertIn("WARN  landed", got)
+        self.assertNotIn("--replace", got)
+
+    def test_one_reason_for_most_rows_warns(self):
+        for reason in ("see prompt", "met.", "grounded in abc1234 and the report"):
+            got = self.warns("--dry-run", body=self.body(reason))
+            self.assertIn("WARN  one-reason", got, reason)
+            self.assertIn("19 of 19 PASS rows", got)
+        self.assertEqual(self.warns("--dry-run"), "")
+        # under half the rows may share one; rows 15, 16, 21 and 22 are the tool's own and not counted
+        table = self.body().splitlines()
+        half = [re.sub(r"see line \d+ of the block", "labelled", ln) if re.match(r"\| [1-9] \|", ln) else ln
+                for ln in table]
+        self.assertEqual(self.warns("--dry-run", body="\n".join(half)), "")
+        # a short ruling's S-table has no such rows
+        short = self.body("met")
+        short = re.sub(r"(?m)^\| (\d+) \| Item", r"| S\1 | Item", short)
+        self.assertEqual(self.warns("--dry-run", flags="--short", body=short), "")
+
+    def test_grounding_copied_from_an_older_unit_warns(self):
+        self.assertEqual(self.warns(slug="u-1"), "")
+        own = self.body("row {n} is met by line {n}")
+        # one batch shares its grounding honestly
+        self.assertEqual(self.warns(slug="u-2", body=own), "")
+        for n in ("u-1", "u-2"):
+            self.age(f"2026-10-07-slice-{n}.md", 3)
+        got = self.warns(slug="u-3", body=self.body("line {n} holds row {n}"))
+        self.assertIn("WARN  copied", got)
+        self.assertIn("grounding notes", got)
+        self.assertNotIn("self-check reasons", got)
+        self.assertIn("2026-10-07-slice-u-", got)
+        # whitespace and line breaks do not hide it; a changed finding does clear it
+        wrapped = self.body("{n}: yes", self.GROUND.replace(" ", "  ").replace("over CLAUDE", "over\nCLAUDE"))
+        self.assertIn("WARN  copied", self.warns("--dry-run", slug="u-4", body=wrapped))
+        fresh = self.body("{n}: yes", self.GROUND.replace(":12", ":40"))
+        self.assertEqual(self.warns("--dry-run", slug="u-4", body=fresh), "")
+
+    def test_self_check_copied_from_an_older_unit_warns(self):
+        self.assertEqual(self.warns(slug="u-1"), "")
+        self.age("2026-10-07-slice-u-1.md", 3)
+        got = self.warns(slug="u-2", body=self.body(ground="**Grounded by:** " + "a fresh read of it " * 9))
+        self.assertIn("self-check reasons", got)
+        self.assertNotIn("grounding notes", got)
+        # one pasted reason is said once, as that
+        self.assertEqual(self.warns(slug="v-1", body=self.body("met", ""))[:16], "WARN  one-reason")
+        self.age("2026-10-07-slice-v-1.md", 3)
+        self.assertNotIn("copied", self.warns(slug="v-2", body=self.body("met", "")))
+
+    def test_the_same_request_is_no_copy(self):
+        self.assertEqual(self.warns(slug="u-1"), "")
+        self.age("2026-10-07-slice-u-1.md", 3)
+        self.assertEqual(self.warns("--replace", slug="u-1"), "")
+        self.age("2026-10-07-slice-u-1.md", 3)
+        self.assertEqual(self.warns(slug="u-1-reissue-2"), "")
+
+    def test_the_copy_check_reads_a_bounded_number_of_files(self):
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        for n in range(arc.COPY_FILES + 15):
+            f = folder / f"2026-10-07-slice-n-{n}.md"
+            f.write_text("x", encoding="utf-8")
+            os.utime(f, (time.time() - 9000 - n,) * 2)
+        p, read = parts(slug="new"), []
+        real = Path.read_text
+        with mock.patch.object(Path, "read_text", autospec=True,
+                               side_effect=lambda s, *a, **k: read.append(s.name) or real(s, *a, **k)):
+            self.assertIsNone(arc.copied_from(self.body(), p, folder / "2026-10-07-slice-new.md"))
+        self.assertEqual(len(read), arc.COPY_FILES)
+        self.assertIn("2026-10-07-slice-n-0.md", read)          # the newest first
+        # a file that cannot be read is skipped, never an error
+        (folder / "2026-10-07-slice-n-0.md").write_bytes(b"\xff\xfe\x00")
+        os.utime(folder / "2026-10-07-slice-n-0.md", (time.time() - 9000,) * 2)
+        self.assertIsNone(arc.copied_from(self.body(), p, folder / "2026-10-07-slice-new.md"))
+
+
 class ToolRows(unittest.TestCase):
     """IMP-03 (1.6.0): archive.py decides rows 15, 16, 21 and 22 and writes them into the table."""
     HEAD = BODY.split("| # | Item |")[0]

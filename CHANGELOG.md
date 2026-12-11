@@ -9,6 +9,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   The tool reads it from `.claude-plugin/plugin.json` and never from the parts file; with no usable
   `plugin.json` the field is left out. `/genprompt:doctor` counts the records per version. Older
   records stay valid.
+- 2026-12-11 · tools/archive.py · three new warnings about a record that cannot be trusted later:
+  `landed` (the prompt follows another, but whether that one landed is left open), `one-reason` (one
+  reason fills at least half the PASS rows of the self-check) and `copied` (the grounding notes or the
+  self-check reasons are word for word those of an earlier prompt for another unit, more than an hour
+  old). Each says how to mend the record, and none blocks. Prompts written together in one batch may
+  share their grounding.
 
 ## 1.8.4 (2026-12-11)
 
