@@ -3,13 +3,12 @@
 | | |
 |---|---|
 | Status | Plan only, $0. Written 2026-12-11 by "genprompt : Worker E" on `wip/e-1.9.0-cp16plan` for the Prompt Engineer (PE); reviewed as R-CP16 (GO with edits), its edits applied the same day, before any paid call |
-| Candidate | `release/1.9.0` at the PE's go SHA, once Workers B and C are merged there. Planned on their text at a3226288 and c591c212 and on Worker A's at cc825216 |
-| Chosen | the **recommended** option, by the PE. The owner's yes to the figure is still to come |
+| Candidate | `release/1.9.0` at the PE's go SHA: 89ec7a35 (Workers A and B), the version bump and Worker B's last unit (R-B190c). Worker C lands after the go (rule 11) |
+| Chosen | the **recommended** option |
+| Money | **$16.00 hard, the owner's answer, with no raise** (via the PE, 2026-12-11) |
+| Models | Opus 5.5 for the seven gated cases, their judge, the near misses' judge and one `:auto` run. Haiku 5.5 for the rest. Nothing else: `check16.py` names every model a trace used |
 | Before | CP15 on a8698d85 (`evals/CP15.md`). v1.8.4 moved no command's load from there |
 | Kit | C:/tmp/genprompt-e-cp16, folder `kit` (copied from CP15's and cut down). The record quotes its sha256 list, which step 0 writes |
-
-**The owner's question:** "v1.9.0 needs one paid check before release; we expect about $10.30. No run starts unless
-it fits under **$16.00** (one long run could end a little past its own limit; none did in CP13 to CP15). May we?"
 
 ## 1. Three options
 
@@ -31,9 +30,9 @@ Printed by `walk16.py --table`. Expected is what CP14 and CP15 paid for the same
 
 ## 2. What runs, what is checked, what carries
 
-Against CP15, 1.9.0 moves the load of 33 of 34 commands (`moved16.py`, all three lanes merged in a scratch copy):
-slice +1,416 B, redesign +1,376, approve +556, next +307, fix +245, every other archetype -71 to +539; `:auto`
--2,037, the team command -565, help -2,171. So each case is decided on its own.
+Against CP15, 1.9.0 moves the load of 33 of 34 commands (`moved16.py`, at 89ec7a35): slice +1,416 B, redesign
++1,376, approve +556, next +307, fix +245, every other archetype -71 to +539; `:auto` and the team command -2,037,
+help -2,171. Worker C's branch then moves the team command alone (+1,472 B), so it leaves every gated result standing.
 
 | Question | Where it is answered | Votes |
 |---|---|---|
@@ -110,6 +109,8 @@ case and both near misses; haiku judges only samples that are bad throughout.
    with a lint, Worker E quotes the trace line and the PE rules before anything is bought; `go`'s exit code stands
    until he does. Likewise a `live` FAIL on a case that owes no warning is read against the quoted line before a
    `+2` is bought. If the line says the gate is not marked, the vote is PASS and the record quotes it.
+   rubric-grounding is stricter than CP15's: it now FAILs an ASSUMED or an `[UNVERIFIED]` on a fact a file shows
+   (R-B190c M-1). Its votes are not compared with CP15's. How many ASSUMED a prompt carries is printed and informs.
 8. **API error, usage limit, crash.** No vote; `check16.py` says so before anything is graded. Book what the
    traces show, or the whole reservation. Nothing starts until the printed reset time; then the step runs once
    more. A second failure is a stop. After a crash: `j6 status`, and each step in flight is ended this way first.
@@ -122,11 +123,13 @@ case and both near misses; haiku judges only samples that are bad throughout.
 10. **Money.** `j6.py` starts a run only if spent + in flight + its own reservation fits the cap. It guards starts,
     not spend: a case's ceiling is checked before each run and judge call, so one long Opus run can end past it,
     and J6 then halts. What only informs starts after every gated step, and is dropped when it no longer fits
-    ("not measured in CP16"). If a gated step does not fit, J6 STOPs and prints the cap that would finish; only
-    the owner's own words with that figure in them raise it.
-11. **Team run.** It informs: no row holds the release or is run again. It needs Worker C's harness fixes, which step 0
-    checks. It stops by itself when no team is registered, and then reads "not measured". Each denial is quoted
-    as the product's or the harness's. Team mode stays EXPERIMENTAL.
+    ("not measured in CP16"). If a gated step does not fit, J6 STOPs, and CP16 ends there: the steps left read "not run",
+    and v1.9.0 does not ship on it. There is no raise; the tool would take one only on the owner's own new words.
+11. **Team run.** It informs: no row holds the release or is run again. It measures Worker C's work and needs his harness
+    fixes, so it is the one step on another SHA: the go SHA with Worker C merged, named by the PE
+    (`CP16_TEAM_SHA`). `go` checks for the fixes first. If that SHA does not exist when every gated step has ended,
+    the run is dropped and reads "not measured". It stops by itself when no team is registered. Each denial is
+    quoted as the product's or the harness's. Team mode stays EXPERIMENTAL.
 12. **Anything else.** The result stands as the code grades it, everything halts and the PE is told. No rule
     made after a result can turn it into a PASS; it can only order a new whole run, and the record gives both.
 
@@ -135,7 +138,8 @@ case and both near misses; haiku judges only samples that are bad throughout.
 - **parts:** 74 of CP15's 76 kept prompts (16 Opus, 60 haiku) carry all five parts. The other two owe none: a run
   cut before its prompt, and a prototype in an empty repo. Each part taken out of a sound prompt is named.
 - **look, live:** 0 false alarms in the 75 finished prompts, but those predate the words `may reach`. On the review's
-  ten made-up lines `live` is right on nine; the tenth, an honest one, it FAILs, and rule 7 has a person read it.
+  ten made-up lines, and three more after R-B190c, `live` is right on twelve; the thirteenth, an honest one, it
+  FAILs, and rule 7 has a person read it.
 - **form:** FAILs CP15's slice and approve, as it should.
 - **read:** CP15 has no `read:` cites, so every `file:line` in 91 runs was put through `text16.py`: 1,467 of 1,469
   were opened and shown; the two misses are one grep count written like a cite. Worker B's lint
@@ -171,7 +175,7 @@ three checks and grades it. Booking stays by hand: read what it printed, then `j
 export CP16_SHA=<the go SHA> CP16_OPTION=recommended
 bash C:/tmp/genprompt-e-cp16/kit/step0.sh                # $0; every step's own command line is among its items
 . C:/tmp/genprompt-e-cp16/kit/env16.sh                   # in each lane
-j6 init --option recommended --cap 16.00 --owner-yes "<his words>"      # once
+j6 init --option recommended --cap 16.00 --owner-yes "<his answer, as the PE quotes it>"      # once
 
 go controls                                              # lane 2, first. Read its "check16 usage" line (rule 8)
 go auto                                                  # lane 1, and go write in lane 3, once that line is below 95%
@@ -180,7 +184,8 @@ go redesign-screen                                       # lane 2, then fix-live
 j6 end "<step>" <the printed cost to book> "<verdict>"   # after every step, before its lane goes on
 j6 trigger "slice +2" --why "<go's last line>"; go "slice +2"           # rule 4, after the last first run
 j6 trigger "write case re-run" --why "<go's last line>"; go "write case re-run" slice      # rule 6, after exit 6
-go "auto on Opus"; go "new cases on haiku"; go "team to H5"             # last, in this order
+go "auto on Opus"; go "new cases on haiku"               # last, in this order
+export CP16_TEAM_SHA=<the PE's>; go "team to H5"         # rule 11
 j6 halt "<why>" [--until <reset time>]; j6 resume [--pe "<his words>"]; j6 status
 ```
 
@@ -208,14 +213,14 @@ j6 halt "<why>" [--until <reset time>]; j6 resume [--pe "<his words>"]; j6 statu
 
 ## 7. What has to land first
 
-Step 0's item 04b checks each. All of it exists; B and C are not merged into `release/1.9.0` yet.
+Step 0's item 04b checks each, but for Worker C's, which `go "team to H5"` checks.
 
 | From | What | Why CP16 needs it |
 |---|---|---|
-| Worker A, merged at cc825216 | the version field, the record warnings, doctor's decision-source | the write level measures them on a model |
-| Worker B, a3226288 or later | the reworded rules; look-first and read-opened in `structural.json`'s report_only; a near miss beside each new control; the case fix-faked (446a3401) | they are what CP16 tests, and what votes |
-| Worker C, c591c212 or later | `team.py`'s CONTRACT, refusals and class look; the guard allows `team.py --help` and the lone `cd`; a request without a question mark counts; Part T stops with no team | rule 11 |
+| Workers A and B, merged at 89ec7a35 | the record warnings, doctor's decision-source, the version field; the rules; look-first, read-opened and live-mark in `structural.json`'s report_only; the near misses; fix-faked | they are what CP16 tests, and what votes |
+| Worker B's last unit | R-B190c's M-1 (rubric-grounding), S-1 (assumed-count), S-2 and S-3 (the checks' wording), Step 4 | without it grounding passes a prompt that assumes what it should have read |
 | The PE | `plugin.json` at 1.9.0, and the go SHA | the version field in what the runs file |
+| Worker C, after the go | `team.py`'s CONTRACT, refusals and class look; the harness fixes | rule 11 |
 
 If text that lands after this plan moves the load of a carried command by more than 200 B, step 0's item 05
 is red and the PE decides again on that case. It prints every changed line of loaded text too, because a size is not a
