@@ -1364,6 +1364,272 @@ class Hooks(unittest.TestCase):
             with self.subTest(hook=cmd):
                 self.assertEqual(self.bash(cmd), (0, "", ""))
 
+    # B-184 (1.8.4): text the heredoc scan misread (N-1 arithmetic `<<`, N-2 a comment's `<<`) and
+    # wrappers whose values hid the command, per shape: refused, and near misses that still pass.
+    B184_SHAPES = {
+        "N-1: << in arithmetic is no heredoc": (
+            ("echo $((1<<2))\ngit -C /x status", 'echo "$((1<<2))"\ngit -C /x status',
+             "x=$((1 << 2))\ncd /x && git log", "((x = 1<<2))\ngit -C /x status"),
+            ("echo $((1<<2))", "echo $((1<<2))\ngit status")),
+        "N-2: << in a comment is no heredoc": (
+            ("echo hi # see <<END\ngit -C /x status", "# <<END\ncd /x && git log",
+             "echo hi #<<END\ngit -C /x status"),
+            ("echo a#b <<EOF\ngit -C /x status\nEOF", "echo '#' <<EOF\ngit -C /x status\nEOF",
+             "echo hi # it's\ncat <<'EOF'\ncd x && git log\nEOF")),
+        "env -S reads its text as arguments": (
+            ("env -S 'git -C /x status'", "env -S'git -C /x status'", "env --split-string='cd /x && git log'"),
+            ("env -S 'git status'", "env -S 'npm test'")),
+        "a shell's --rcfile takes a word": (
+            ("bash --rcfile f -c 'git -C /x status'", "bash --init-file f -lc 'cd /x && git log'"),
+            ("bash --rcfile f script.sh -c 'git -C /x status'", "bash --rcfile f -c 'git status'")),
+        "nice's value": (
+            ("nice -n 5 git -C /x status", "nice --adjustment 5 git -C /x status", "nice -n 5 git status && cd /x"),
+            ("nice -n 5 make", "nice -n 5 git status")),
+        "sudo's values": (
+            ("sudo -u x git -C /x status", "sudo -u x -g y git --git-dir=/x/.git log"),
+            ("sudo -u x ls", "sudo -u x git status")),
+        "timeout is a wrapper": (
+            ("timeout 5 git -C /x status", "timeout -s KILL 5 git -C /x status",
+             "timeout --kill-after=2 5 git -C /x log", "cd /x && timeout 5 git log"),
+            ("timeout 5 npm test", "timeout 5 git status")),
+        "a quoted ) inside $( )": (
+            ("echo \"$(echo ')'; git -C /x status)\"", 'echo "$(echo ")"; git -C /x status)"',
+             'echo "$(echo \\); git -C /x status)"', 'echo "$(echo "a\\")"; git -C /x status)"',
+             "echo $(echo ')'; git -C /x status)",
+             # sh parses a command line inside $( ) in an unquoted heredoc body too (Git Bash
+             # prints `)` for `$(echo ')')` there)
+             "cat <<EOF\n$(echo ')'; git -C /x status)\nEOF"),
+            ("echo \"$(echo ')'; git status)\"", "cat <<'EOF'\n$(echo ')'; git -C /x status)\nEOF")),
+        "chained wrappers": (
+            ("sudo -u x nice -n 5 timeout 5 git -C /x status",),
+            ("sudo -u x nice -n 5 timeout 5 git status",)),
+    }
+
+    def test_b184_the_git_rule_reads_through(self):
+        gp = self.gp()
+        for shape, (refused, allowed) in self.B184_SHAPES.items():
+            for cmd in refused:
+                with self.subTest(shape=shape, refused=cmd):
+                    self.assertTrue(gp.git_refused(cmd))
+            for cmd in allowed:
+                with self.subTest(shape=shape, allowed=cmd):
+                    self.assertFalse(gp.git_refused(cmd))
+
+    def test_b184_each_shape_is_denied_through_the_hook(self):
+        # end to end, as hooks.json runs it, in a marked turn: one call per shape
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for shape, (refused, allowed) in self.B184_SHAPES.items():
+            with self.subTest(shape=shape):
+                self.assert_git_denied(self.bash(refused[0]))
+                self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
+    def test_b183_sudo_place_change(self):
+        # R-B184 Q2 (PE ruling): sudo's -D and -R run the command in another place, as env's -C does
+        gp = self.gp()
+        refused = ("sudo -D /x git status", "sudo --chdir=/x git status", "sudo --chdir /x git log",
+                   "sudo -D/x git status", "sudo -R /x git status", "sudo --chroot=/x git log",
+                   "sudo --chroot /x git log", "sudo -R/x git status", "sudo -u x -D /x git status")
+        # sudo's -C is --close-from, not env's chdir
+        allowed = ("sudo -D /x ls", "sudo -C 3 git status", "sudo --close-from=3 git status",
+                   "sudo -u x git status")
+        for cmd in refused:
+            with self.subTest(refused=cmd):
+                self.assertTrue(gp.git_refused(cmd))
+        for cmd in allowed:
+            with self.subTest(allowed=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.assert_git_denied(self.bash(refused[0]))
+        self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
+    # B-184b (R-B184): forms 784dcebe let through. Each finding: (refused, allowed).
+    B184B_SHAPES = {
+        "M-1/S-3: a comment's quote pairs with nothing": (
+            ("x=$(\n  # don't\n  git -C /x status\n) # isn't", "# don't\ngit -C /x status # isn't",
+             # in an unquoted heredoc body only substitution_end reads the $( ): its comment hides a )
+             "cat <<EOF\n$(echo a # )\ngit -C /x status\n)\nEOF",
+             "cat <<EOF\n$(\n  # don't\n  git -C /x status\n) # isn't\nEOF"),
+            ("x=$(\n  # don't\n  git status\n) # isn't", "cat <<EOF\n$(echo a # )\ngit status\n)\nEOF",
+             "git status # $(cd x; git log)", "git status # it's `git -C /x log`")),
+        "M-3: no word start inside a word": (
+            ("echo $(date)#x <<EOF\n'$(git -C /x status)'\nEOF", "echo a\\ #x <<EOF\n'$(git -C /x status)'\nEOF",
+             "cat `echo f # c` <<EOF\n'$(git -C /x status)'\nEOF",
+             # a line continuation is taken out: the word start is the one before the backslash
+             "echo a\\\n#x; git -C /x status", "echo a \\\n# don't\ngit -C /x status # isn't"),
+            ("echo $(date)#x <<EOF\n'$(git status)'\nEOF", "cat `echo f # c` <<'EOF'\n$(git -C /x status)\nEOF",
+             "echo a \\\n# cd /x\ngit status")),
+        "M-2: (( is arithmetic only when it closes with ))": (
+            ("((cat <<EOF\n'$(git -C /x status)'\nEOF\n) )", "(( (1<<2) + (3) ))\ngit -C /x status",
+             "echo \"$(( (1<<2) ))\"\ngit -C /x status",
+             # a quoted, commented or extra parenthesis in the heredoc closes nothing
+             "((cat <<EOF\n'))'\n'$(git -C /x status)'\nEOF\n) )",
+             "((cat <<EOF # ))\n'$(git -C /x status)'\nEOF\n) )",
+             "((cat <<EOF\n'$(git -C /x status)' ((\nEOF\n) )",
+             # arithmetic to bash, whose single quotes hide no $( ) there
+             "((cat <<EOF\n'$(git -C /x status)' ))\nEOF\n) )", "(( '$(git -C /x status)' ))",
+             "echo \"$(( '$(git -C /x status)' ))\"", "echo $((#`git -C /x status`))",
+             "(( x #`git -C /x status` ))"),
+            ("(( (1<<2) + (3) ))\ngit status", "((cat <<EOF\n'$(git status)'\nEOF\n) )",
+             "(( $(git rev-list --count HEAD) > 3 ))", "(( n > 3 ))\ngit status # see $(git log)",
+             # the body of a quoted delimiter in nested subshells is data (bash 5.2 reads these two
+             # bodies as commands and stops at a syntax error before git)
+             "((cat <<'EOF'\n) git -C /x status\nEOF\n) )", "((cat <<'EOF'\n((\ngit -C /x status\nEOF\n) )")),
+        "S-2: a ' inside double quotes opens nothing": (
+            ("echo \"it's $(git -C /x status)\"", "echo \"it's `cd /x && git log`\"",
+             "echo \"it's \\\" $(git -C /x status)\"", "echo \"$(date)'s $(git -C /x status)\""),
+            ("echo \"it's $(date)\"", "echo \"it's\" '$(git -C /x status)'", "echo 'a\"b' '$(git -C /x status)'",
+             "git commit -m \"it's $(date)\"")),
+        # guards (R-B184 S-1), refused before this unit too
+        "S-1: env -S's text joins env's arguments": (
+            ("env -S 'git' -C /x status", "env -S '-C /x' git status", "env -S 'GIT_DIR=/x/.git' git log"),
+            ("env -S 'git' status", "env -S '-i' git status", "env -S 'FOO=1' git log")),
+        "S-1: an option that takes no value hides no git": (
+            ("nice -5 git -C /x status", "timeout --foreground 5 git -C /x status"),
+            ("nice -5 git status", "timeout --foreground 5 git status")),
+    }
+
+    # B-184c (PE ruling): the word before git is a shell keyword, or a line continuation stands
+    # between them. Each: (refused, allowed). A keyword counts only where a command starts.
+    B184C_SHAPES = {
+        "a loop's do": (
+            ("for d in a b; do git -C $d status; done", "while read d; do cd $d && git log; done",
+             "while git -C /x diff --quiet; do sleep 1; done", "until git --git-dir=/x/.git log; do a; done"),
+            ("for d in a b; do git status; done", "while git diff --quiet; do sleep 1; done",
+             "for d in do git -C; do echo $d; done")),
+        "if, then, elif, else": (
+            ("if true; then git -C /x status; fi", "if git -C /x diff --quiet; then echo same; fi",
+             "if a; then b; elif git -C /x status; then c; else d; fi", "if a; then b; else git -C /x status; fi",
+             "if true\nthen\n  git -C /x status\nfi", "if GIT_DIR=/x/.git git log; then a; fi"),
+            ("if git diff --quiet; then git log -1; fi", "if a; then b; elif git status; then c; else git log; fi",
+             "echo then git -C /x", "x=1 then git -C /x", "env if git -C /x", 'git commit -m "then git -C"')),
+        "{ a group": (
+            ("{ git -C /x status; }", "[ -d x ] || { git -C /x status; }", "time { git -C /x status; }"),
+            ("{ git status; }", "echo { git -C /x; }", "echo {git,-C,/x}")),
+        "! a negation": (
+            ("! git -C /x status", "if ! git -C /x diff --quiet; then a; fi"),
+            ("! git diff --quiet", "echo ! git -C /x", "[ ! -d x ] && git status")),
+        "a line continuation inside git's words": (
+            ("git \\\n  -C /x status", "git \\\n-C /x status", "gi\\\nt -C /x status", "echo \"$(git \\\n -C /x log)\""),
+            ("git \\\n  status", "git log \\\n  -C", "echo 'git \\\n' -C /x", 'git commit -m "do git -C \\\nor not"')),
+        "a line continuation before git": (
+            ("cd /x && \\\ngit status", "true && \\\ngit -C /x status"),
+            ("npm test && \\\ngit status", "git add a && \\\ngit commit -m \"do git -C\"", "echo a \\\ngit -C /x")),
+    }
+
+    def test_b184c_the_git_rule_reads_keywords_and_continuations(self):
+        gp = self.gp()
+        for shape, (refused, allowed) in self.B184C_SHAPES.items():
+            for cmd in refused:
+                with self.subTest(shape=shape, refused=cmd):
+                    self.assertTrue(gp.git_refused(cmd))
+            for cmd in allowed:
+                with self.subTest(shape=shape, allowed=cmd):
+                    self.assertFalse(gp.git_refused(cmd))
+        # end to end, as hooks.json runs it, in a marked turn: one call per shape
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for shape, (refused, allowed) in self.B184C_SHAPES.items():
+            with self.subTest(hook=shape):
+                self.assert_git_denied(self.bash(refused[0]))
+                self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
+    # B-184d (R-B184c S-1): a comment runs nothing, with arithmetic before it too
+    B184D_COMMENTS = ("echo \"total: $((a+b))\"\n# don't run `cd /x && git log` here\ngit status",
+                      "n=$((n+1))\ngit status # never `git -C /x log` here",
+                      "(( n > 3 )) && git status # see $(git -C /x log)")
+
+    def test_b184d_a_comment_after_arithmetic_is_not_read(self):
+        gp = self.gp()
+        for cmd in self.B184D_COMMENTS:
+            with self.subTest(allowed=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        # after a (( that closes as no arithmetic, bash may still read it as arithmetic (M-2)
+        self.assertTrue(gp.git_refused("(( x #`git -C /x status` ))"))
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.assertEqual(self.bash(self.B184D_COMMENTS[0]), (0, "", ""))
+
+    def judgments(self, gp, cmd: str) -> tuple[bool, int]:
+        """git_refused's answer and how many texts it was asked about, its own recursion included."""
+        with mock.patch.object(gp, "git_refused", side_effect=gp.git_refused) as judged:
+            return gp.git_refused(cmd), judged.call_count
+
+    def test_b184d_a_nest_is_judged_once_a_level(self):
+        # S-2: by count, never by time: a nest deep enough to be slow would hang the suite when red
+        gp = self.gp()
+        for opening, closing, levels, most in (("$(( ", " + 1 ))", 12, 30), ("$(( $(echo ", ") + 1 ))", 8, 40)):
+            with self.subTest(opening=opening, levels=levels):
+                self.assertFalse(gp.git_refused("echo " + opening * levels + "1" + closing * levels))
+                refused, n = self.judgments(gp, "echo " + opening * levels + "$(git status)" + closing * levels)
+                self.assertFalse(refused)
+                self.assertLess(n, most)
+                self.assertTrue(gp.git_refused("echo " + opening * levels + "$(git -C /x log)" + closing * levels))
+
+    def test_b184d_past_the_depth_the_text_is_read_by_its_letters(self):
+        # N-1: past DEEP_NEST levels nothing is let through that a full read refuses, and nothing raises
+        gp = self.gp()
+        for shapes in (self.B13_SHAPES, self.B184_SHAPES, self.B184B_SHAPES, self.B184C_SHAPES):
+            for refused, _ in shapes.values():
+                for cmd in refused:
+                    with self.subTest(deep=cmd):
+                        self.assertTrue(gp.deep_refused(cmd))
+        for cmd in self.GIT_REFUSED + ("sudo -D /x git status", "sudo --chroot=/x git log", "g''it -C /x log",
+                                       "env -'C' /x git log", '"C:\\bin\\cd" /x; git log'):
+            with self.subTest(deep=cmd):
+                self.assertTrue(gp.deep_refused(cmd))
+        for levels in (gp.DEEP_NEST - 1, gp.DEEP_NEST, gp.DEEP_NEST + 1, gp.DEEP_NEST * 3, 1200):
+            for inner, want in (("git status", False), ("sudo -D /x git status", True), ("git -C /x log", True)):
+                # a heredoc in each level's body: no level above sees the command inside
+                body = inner
+                for k in range(levels if levels < 1200 else 0):
+                    body = f"cat <<E{k}\n$({body}\n)\nE{k}"
+                for cmd in ('echo "$(' * levels + inner + ')"' * levels, body):
+                    with self.subTest(levels=levels, inner=inner, cmd=cmd[:12]):
+                        refused, n = self.judgments(gp, cmd)
+                        self.assertEqual(refused, want)
+                        self.assertLessEqual(n, gp.DEEP_NEST + 2)
+        # env -S's own text read again and again: `-S-S-S...` peels one at a time
+        for inner, want in (("git status", False), ("git -C /x status", True), ("git status; env -C /x git log", True)):
+            with self.subTest(env_s=inner):
+                refused, n = self.judgments(gp, "env " + "-S" * (gp.DEEP_NEST * 3) + " " + inner)
+                self.assertEqual(refused, want)
+                self.assertLessEqual(n, gp.DEEP_NEST + 2)
+
+    def test_b184b_the_git_rule_reads_through(self):
+        gp = self.gp()
+        for shape, (refused, allowed) in self.B184B_SHAPES.items():
+            for cmd in refused:
+                with self.subTest(shape=shape, refused=cmd):
+                    self.assertTrue(gp.git_refused(cmd))
+            for cmd in allowed:
+                with self.subTest(shape=shape, allowed=cmd):
+                    self.assertFalse(gp.git_refused(cmd))
+
+    def test_b184b_each_shape_is_denied_through_the_hook(self):
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        for shape, (refused, allowed) in self.B184B_SHAPES.items():
+            with self.subTest(shape=shape):
+                self.assert_git_denied(self.bash(refused[0]))
+                self.assertEqual(self.bash(allowed[0]), (0, "", ""))
+
+    def test_b184b_the_git_rule_never_raises(self):
+        # N-3 (R-B184): a crash lets the call run, so a command cut anywhere must still be judged
+        gp = self.gp()
+        cmds = ["echo $((1<<2", 'echo "$(echo \\', "env -S", "env -S 'a", "timeout", "sudo -u", "((", "$(("]
+        for shapes in (self.B13_SHAPES, self.B184_SHAPES, self.B184B_SHAPES, self.B184C_SHAPES):
+            for refused, allowed in shapes.values():
+                cmds += refused + allowed
+        cmds += self.B184D_COMMENTS
+        for cmd in cmds:
+            for k in range(len(cmd) + 1):
+                try:
+                    self.assertIsInstance(gp.git_refused(cmd[:k]), bool)
+                except Exception as e:  # noqa: BLE001  say which cut raised
+                    self.fail(f"git_refused({cmd[:k]!r}) raised {type(e).__name__}: {e}")
+
     def test_b12_hooks_json_runs_the_bash_entry_only_for_git(self):
         # One `if`: the B12 live probe (Claude Code 2.1.332) started it for `cd . && git status` and
         # `cd .; git log -1`; a second `Bash(cd *)` entry only started the same hook twice.
