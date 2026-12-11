@@ -83,4 +83,3 @@ and what you deliberately left alone and why.
 
 - Generic "modernise it" advice yields a restyle that ignores the real defect. Name the
   defects.
-- A role blended from two stacks ("React/Laravel engineer") produces advice for neither.

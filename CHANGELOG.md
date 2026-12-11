@@ -35,6 +35,8 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   ends with `plugin=<version>`, and `:history` counts prompts per version.
 - 2026-12-11 · guide/03-blocks.md §4.21, archetypes/D-slice.md, PROTOCOL.md · the order list that every
   template already shows, and two lines that rows 18 and 20 grade, are gone to pay for these.
+- 2026-12-11 · PROTOCOL.md Standing conventions · an unexpected messaged report is relayed, and the
+  turn ends in one yes/no question about using it. It can arrive before §10.8 is read.
 
 ## 1.8.4 (2026-12-11)
 
