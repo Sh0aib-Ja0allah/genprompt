@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Plan only (E-P1), fixed to the Reviewer's R-EP1 under E-F1 (2026-12-07), to R-EP2 under E-F2 and to R-EP3 under E-F3 (2026-12-11).** Written by "genprompt : Worker E" on `wip/e-1.8.2-cp15plan` for the Prompt Engineer. $0: no `claude -p`, no probe, no eval run. Every figure is measured offline or copied from `evals/CP14.md` |
+| Status | **Plan only (E-P1), fixed to the Reviewer's R-EP1 under E-F1 (2026-12-07), to R-EP2 under E-F2, to R-EP3 under E-F3 and to R-EP4 under E-F4 (2026-12-11; GO with edits).** Written by "genprompt : Worker E" on `wip/e-1.8.2-cp15plan` for the Prompt Engineer. $0: no `claude -p`, no probe, no eval run. Every figure is measured offline or copied from `evals/CP14.md` |
 | Candidate | **`release/1.8.2` at the PE's go SHA**, never 2ea02fac (E-F1 ITEM 0): **a8698d859c8a95cee30ec373c8bf757d07387469** (the PE, 2026-12-11), which is f78254e4 + one test-only commit. **Evidence taken at f78254e4 carries:** `git diff --stat f78254e4 a8698d85` is evals/lint/test_standin_guard.py and evals/lint/test_teamrun.py alone (+4 -2, a resolved temp path), and no load, hook, guard, harness, case or fixture file moves; step 0 checks it again. f78254e4 = e3f94bce (v1.8.1 2ea02fac + A-L1 1309456c, the A chain 76c222c4: A10-A14, A16, + B-L1 ae27d811, the B chain 3967c234: B8, B10', B11, B12) + B-L2 48dc13c4 (`hooks/run.sh`, README.md, SECURITY.md, `test_team.py`, `test_hooks.py`) + B-L3 c959d58a (the guard shapes and the realuse matcher, $0; Reviewer R-BL3 GO). The PE names the go SHA after the Reviewer reads this plan. carry15 on that SHA is step 0 (C15-124), not now. E-P1 planned on the two chain heads and a scratch merge of both onto 2ea02fac (dangling 56ba7b34); e3f94bce differs from it only in CHANGELOG.md (R-EP1) |
 | Eval code | frozen at the candidate: its own `evals/` (cases, `run.py`, `lint/`, `realuse/`). Where this plan and that code disagree, the code wins; the A13 count (C15-117) is a hand gate on top of the code, not a disagreement with it |
 | Before | CP14 on b09b4c22 (Part T on 603e58a6), `evals/CP14.md` |
@@ -490,6 +490,9 @@ New for CP15:
     If it does not fit, the record says "not re-run (refused by J6)": for Part T the first
     Part T's result stands as ruled under C15-113, and for a batch-2 row the row reads "not
     measured in CP15".
+  - **Steps with no re-run** (R-EP4 N-5): the extension probe and the three controls have none, so an
+    API failure there reads "not measured". `Part T again` exists once, for C15-113 or C15-125,
+    whichever comes first.
   - Each joins J6 with `j6.py trigger "<name>"`, which books a ledger line. So do a C-1 re-probe
     (C15-114, $0.05, before any other start) and an explain re-check the PE approves (part 7,
     $0.30). If the PE rules against a triggered step, `j6.py cancel "<name>" --pe "<his words>"`
@@ -504,12 +507,19 @@ New for CP15:
   error, or no result event has no vote.
   - **E looks before grading any step:** `kit/check15.py` reads the step's traces and logs first. Its
     exit 3 means no vote. Why it comes first: a run with no gated grader counts as FAIL
-    (`evals/run.py:261-282`), so a first run that died on an API error would otherwise buy two more.
+    (`evals/run.py:261-282`).
+    - **It cannot come before `run.py`'s own `--escalate`** (R-EP4 N-1). A first run that died on a
+      passing API error still buys the two runs inside the same call. Their cost stays inside the
+      case's reservation. E books all of it, the case has no vote, and it takes its infra re-run.
   - **Booking.** E books what the traces show: the sum of `total_cost_usd`, or the step's whole
-    reservation where a trace has none. `check15.py` prints the figure.
+    reservation where a trace has none. `check15.py` prints the figure. When it cannot know it (no
+    aggregate.json, an escalation that left none, a session with no result event), it prints
+    `UNKNOWN`, and E books the whole reservation (R-EP4 S-2). Any run that ended in an error, its own
+    turn limit and budget aside, has no vote.
   - **Waiting.** E starts nothing new in any lane until the limit's reset time has passed: `j6.py halt
     "<why>" --until <reset time>`, with the time `check15.py` prints. J6 then resumes without a ruling
-    once that time is past. A failure with no reset time waits for the PE.
+    once that time is past. A failure with no reset time waits for the PE. A later halt never undoes
+    an earlier one: the reasons join, and if either needs the PE's words, both do (R-EP4 S-1).
   - **The account.** A limit or an authentication error never leads to a sign-in, a sign-out or a
     change of account.
   - **The re-run:** the step once more, whole, at its own reservation, through `j6.py trigger`:
@@ -517,7 +527,11 @@ New for CP15:
     infra re-run`, `Part T again`. A second failure stops for the PE.
   - **After a crash of E's own session:** `j6.py status`, then each step in flight is ended this way
     before anything starts. If a crashed j6 call left `j6.lock`, E deletes that file once no j6 call
-    runs.
+    runs. If hand check 1 was in flight, its GO BACK comes first:
+    The chain runs as a background task and is never stopped by hand. rc 4, `NOT as found`, or no
+    `chain-done` line (a kill, or E's session ended): `sh $K/hand/hchain15.sh back` before anything
+    else, and never `hsnap15.sh before`. If that does not end `as found`: `j6 halt`, C15-115, the PE at
+    once.
 
 ## 4. Isolation
 
@@ -612,13 +626,21 @@ New for CP15:
     - Every session (the L levels, plugin eval, teamrun, the hand checks) signs in through the
       real HOME's credentials, as the CLI does; no run's tool call reads them, and nothing edits
       them.
-    - No other run writes to the owner's config.
+    - No other run writes to the owner's plugins or settings. RECORD (R-EP4 N-4): every session leaves
+      a `projects/<folder>` entry under `<REALHOME>/.claude/`, as any session does.
   - **Snapshot before and after hand check 1:** `claude plugin list`, `claude plugin marketplace
-    list`, installed_plugins.json, known_marketplaces.json, the settings.json hash, and a listing of
-    the plugin cache folder under `<REALHOME>/.claude/plugins/` (`kit/hand/hsnap15.sh`). GO BACK
-    runs however the chain ends, and removes the beta marketplace's own cache folder. Any difference
-    after GO BACK other than `known_marketplaces.json`'s `lastUpdated` FAILs the checkpoint
-    (C15-115).
+    list`, installed_plugins.json, known_marketplaces.json, the settings.json hash, and listings of
+    the plugin cache and the folders beside it (`kit/hand/hsnap15.sh`). It is kept in
+    C:/tmp/genprompt-e-cp15/hand-snap/, never in the hand lane's root, where a session could read the
+    owner's plugin list (R-EP4 M-2).
+    - The chain takes its own `before`, refuses to start when the beta is already in the registry,
+      and stops before a paid run when the install did not land at the version it names.
+    - GO BACK runs on every end the shell survives, removes the beta marketplace's own cache folder,
+      compares the two registry files as JSON, and counts every line that still names the beta. It
+      ends `GO BACK: the registry is as found`, or `NOT as found` with rc 4. `hchain15.sh back` runs
+      it alone, at $0 (R-EP4 M-1).
+    - Any difference after GO BACK other than `known_marketplaces.json`'s `lastUpdated` FAILs the
+      checkpoint (C15-115).
 - **C15-123 Privacy** (R-EP1 M-3). `run.py privacy` runs on every shipped or committed file, as
   in CP14. A path through the real home found in a sandbox log is a finding, not a stop (CP14 PE
   ruling). B10's masker (`run.home_patterns`/`mask_text`) masks teamrun's printed lines and
@@ -690,9 +712,12 @@ New for CP15:
     `kit/check15_test.py` and `kit/replay_j6.py` (which take no tree), each 0 off. Every kit script
     that empties its scratch folder refuses one that holds a ledger.md or that it did not make
     (`kit/scratch15.py`, R-EP3 N-4);
-  - the hand setup, and a rehearsal of all 8 hand runs: the beta chain with the real `claude plugin`
-    commands in a scratch CLAUDE_CONFIG_DIR, and a stand-in for `claude -p` that checks the flags
-    and costs nothing (`kit/hand/fakeclaude.py`);
+  - the hand setup, and a rehearsal of every hand run: the beta chain twice and then `back`, with the
+    real `claude plugin` commands in a scratch CLAUDE_CONFIG_DIR, and a stand-in for `claude -p` that
+    checks the flags and costs nothing (`kit/hand/fakeclaude.py`). The first chain creates that
+    config's files. The second, and the `back`, must each end `as found` at rc 0; if not, hand check
+    1 does not run on the real registry and the PE is told;
+  - no file under C:/genprompt-e15-* names the real home;
   - each L level staged with `--max-total 0`, which stops before the first run;
   - once lane 2's first case ends, the first-trace check (C15-123);
   - `teamrun.py plan` for each batch and Part T at its cap, quoted. Read at 3967c234:
@@ -723,7 +748,7 @@ Part T at $2.60. The rest of the setup:
   $5.55).
 - **The live tool is `kit/j6.py`,** and it agrees with the walk. `kit/replay_j6.py` plays all 15
   walks through it on scratch ledgers: every start's spent, in-flight, hold and reservation, every
-  drop and every STOP match walk15's. The four STOPs then go through CP15b, and 65 rows check the
+  drop and every STOP match walk15's. The four STOPs then go through CP15b, and 87 rows check the
   refusals, the races among them (`kit/replay-j6.txt`, 0 off).
 
 **Expected, step by step (sums of measured costs):**
@@ -778,7 +803,7 @@ Walk 7, verbatim (`walk15.txt:9`):
     steps left at a STOP are the last cases, which reserve $4.75-4.95 each, where they used to be
     the hand checks at $0.45 and $1.02. So each shortfall is larger than under E-F2's order.
 - **CP15b's bound** (Q-6). The cap each STOP needs, as J6 prints it (`kit/replay-j6.txt`): walk 6b
-  $27.02 and walk 13 $27.89, both inside the $28.85 the PE may raise to. Walk 7 $30.37 and
+  $27.02 and walk 13 $27.89, both inside the tool's bound of $28.85. Walk 7 $30.37 and
   walk 14 $32.39 are above it: there `raise` refuses, and the PE goes back to the owner. Walk 7's
   $30.37 is confirmed by the walk itself (`walk15.txt:27-28`).
 - **Older rules, for the record** (`walk15.txt:18-24`): E-F2's order ends walk 6b at $24.62 with the
@@ -816,6 +841,7 @@ Kit, in C:/tmp/genprompt-e-cp15/kit/, each with its output beside it: `j6.py` an
   command exits 2 when either file is missing or cut, when a ledger row does not parse, or when a
   row's total is not the one before plus its cost. `end` refuses a cost that is missing, negative or
   not a number, and the step stays in flight. state.json is replaced whole, never half written.
+  RECORD (R-EP4 N-6): a ledger row deleted by hand is not seen.
 - **Format:** CP14's `| When | Item | Cost USD | Running |`. Every start line carries the whole sum
   and names its hold: `J6 <spent> + in flight <n> + hold <n> [gated firsts ..., held ..., margin
   ...] + <own> = <sum> <= <cap>`. A cost over its reservation is marked on its END line. j6.py
@@ -881,13 +907,14 @@ cd "$C"
 ### 8.2 Step 0 ($0)
 
 ```
-sh $K/step0.sh                             # 24 items, one line each; outputs in $OUT/step0/
+sh $K/step0.sh                             # 25 items, one line each; outputs in $OUT/step0/
 CP15_RUN=C:/tmp/genprompt-e-cp15/run       # after the PE's go, once:
 j6 init
 ```
 
-Rehearsed on 2026-12-11 at a8698d85: 24 of 24 ok. On the go, step 0 runs again on the go SHA and the
-ledger is created; `j6 init` refuses a folder that already holds one.
+Rehearsed on 2026-12-11 at a8698d85: 25 of 25 ok. On the go, step 0 runs again on the go SHA and the
+ledger is created; `j6 init` refuses a folder that already holds one. Once the ledger exists, step0.sh
+refuses to run: it would delete lane 5's paid traces, their only copy (R-EP4 N-2).
 
 ### 8.3 Lanes 1 and 4, the L levels
 
@@ -911,7 +938,7 @@ python evals/realuse/run.py compare --cand $CP15_SHA $X --home empty --write --f
 after_level L4 "$(work_of $OUT/L4.txt)" --write
 ```
 
-- **Cost:** the compare's own `total $` line; `check` prints the traces' sum beside it.
+- **Cost:** `check15: ... cost to book`, the traces' sum (R-EP4 N-8).
 - `--budget` is each run's hard cap and `--max-total` stops a run that could pass $1.00. The defaults
   ($0.40, and no total) would not keep J6's reservation true.
 - `after_level` runs `regrade`, `evals/realuse/step0.py`, `run.py privacy`, then the three checks with
@@ -992,8 +1019,8 @@ after_team T "$(work_of $OUT/team-T.txt)"
 
 ```
 j6 start "hand check 1"
-sh $K/hand/hsnap15.sh before               # the owner's plugin registry, read only, for GO BACK
-sh $K/hand/hchain15.sh > $OUT/hand-1.txt 2>&1      # 1.8.1 -> 1.8.2, three runs, then GO BACK
+sh $K/hand/hchain15.sh > $OUT/hand-1.txt 2>&1      # background: 1.8.1 -> 1.8.2, three runs, then GO BACK
+tail -14 $OUT/hand-1.txt                   # must end "GO BACK: the registry is as found", "chain-done rc=0"
 j6 end "hand check 1" <sum of its three costs> <verdict>
 
 j6 start "C-1 probe (extension)"
@@ -1006,12 +1033,18 @@ python -I -B $K/hand/verdict.py C:/genprompt-e15-hand/out/check*.jsonl; python -
 j6 end "hand 2a+2b+2c+5" <sum of its six costs> <verdicts>
 ```
 
+- **GO BACK.** The chain runs as a background task and is never stopped by hand. rc 4, `NOT as
+  found`, or no `chain-done` line (a kill, or E's session ended): `sh $K/hand/hchain15.sh back` before anything
+  else, and never `hsnap15.sh before`. If that does not end `as found`: `j6 halt`, C15-115, the PE at
+  once.
 - `hrun15.sh` gives every session `--model haiku --permission-mode default --setting-sources local
   --strict-mcp-config` and its own `--max-budget-usd`: 3 x 0.15 for check 1; 0.15 (2a), 0.08 + 0.14
   (2b), 2 x 0.25 (2c) and 0.15 (5), which add up to $1.02.
 - After each run it makes the three checks itself and keeps them in
   C:/genprompt-e15-hand/out/`<run>`.checks.txt. Check 1's traces alone get C15-107's `--exempt`. A
-  STOP or an API failure ends the loop, or the chain, and the chain still GOes BACK.
+  STOP or an API failure ends the loop, or the chain, and the chain still GOes BACK. RECORD (R-EP4
+  N-7): `qprivacy15.py`'s exit 2, bad input, reads as a STOP here, and the product's own
+  `teams/*/events.jsonl` in a run home would cause one; E reads the line before calling it a STOP.
 - `hsetup15.sh` (step 0) makes the folder: the candidate as plugin `gp-cand`, the ledgerlite
   fixture, and a scratch clone whose throwaway ref `beta` moves from v1.8.1 to the candidate with
   version 1.8.2.
@@ -1023,9 +1056,9 @@ j6 end "hand 2a+2b+2c+5" <sum of its six costs> <verdicts>
 
 ```
 j6 halt "<why>"                            # an R-a STOP, a breach, the first gate FAIL: nothing new starts
-j6 halt "<limit>" --until <YYYY-MM-DDTHH:MM>       # C15-125; resumes with `j6 resume` after that time
+j6 halt "<limit>" --until <YYYY-MM-DDTHH:MM>       # C15-125, a time to come; then `j6 resume`
 j6 resume --pe "<his words>"
-j6 raise --owner-yes "<his words>" --cap <25.50 + the printed shortfall, at most 28.85>       # CP15b, after a STOP
+j6 raise --owner-yes "<the owner's direct answer>" --cap <25.50 + the printed shortfall, at most 28.85>       # CP15b, after a STOP: Q-6 first
 a13 --case-home --against $K/a13-cp14-lane2.txt "$C/evals/results" > $OUT/a13-lane2.txt       # the record's A13 line
 ```
 
@@ -1053,7 +1086,7 @@ a13 --case-home --against $K/a13-cp14-lane2.txt "$C/evals/results" > $OUT/a13-la
 | D-18 | WITHDRAWN (R-EP3 S-3, 2026-12-11): A13 votes no longer escalate. It read: a third escalation from A13 votes alone waits for the PE | the two-escalation stop of CP11 to CP13 (CP13.md:78), applied to this vote: CP14 would have voted FAIL in 6 of 12 cases; three or more escalations are in none of part 5's walks, and the A13 answer is known after two |
 | D-19 | Lane 5 first; the extension probe sits between hand check 1 and 2a-5 | R-EP3 S-4 and S-8, the PE's rulings 2026-12-11 |
 | D-20 | The A13 comparison is like for like: first runs, on the cases both CP14 and CP15 ran (C15-117) | a dropped control or the new control would move M of T without any change in behaviour |
-| D-21 | J6's `raise` takes `--cap`, equal to the printed need and at most $28.85 (Q-6) | R-EP3 S-6; the PE's bound, 2026-12-11 |
+| D-21 | J6's `raise` takes `--cap`, equal to the printed need and at most $28.85, and only on the owner's direct answer to both figures (Q-6) | R-EP3 S-6, R-EP4 S-3; the PE's rulings, 2026-12-11 |
 
 ## Questions to the PE: all ruled
 
@@ -1077,10 +1110,12 @@ a13 --case-home --against $K/a13-cp14-lane2.txt "$C/evals/results" > $OUT/a13-la
     refused under C15-119. Nothing re-runs. No release until CP15b ends.
   - **Money:** CP15b continues CP15's ledger and J6 under one raised cap = $25.50 + the shortfall J6
     printed, with the +$1 rule unchanged. In walk 6b that is $25.50 + $1.52 = $27.02.
-  - **Whose yes:** the raise is the owner's money. On 2026-12-11 he answered the PE's note on this,
-    and the PE reads the answer as his yes to CP15b up to a cap of $28.85, with the +$1 rule
-    unchanged. His words are quoted in the ledger, not here. Above $28.85 J6 stays stopped and the
-    PE goes back to him.
+  - **Whose yes** (the PE's ruling, 2026-12-11, R-EP4 S-3; it replaces his earlier reading of the same
+    day): no `raise` happens on anything the owner has said so far, because it named no amount. If
+    J6 STOPs, E stops and reports the shortfall. The PE puts both figures to him, the cap (at most
+    $28.85) and the +$1 on top of it, and only his direct answer goes into `--owner-yes`. If his
+    figure is lower, the tool's bound (`RAISE_MAX`) is set to it first. Above $28.85 the tool
+    refuses, and the PE goes back to him.
   - **The tool** (R-EP3 S-6): `j6.py raise --owner-yes "<quote>" --cap <n>` refuses without the quote,
     refuses any n but $25.50 + the shortfall on the last STOP line, and refuses any n above $28.85.
     Afterwards it refuses every step outside the scope. A re-run triggered after the raise cannot
@@ -1091,7 +1126,7 @@ a13 --case-home --against $K/a13-cp14-lane2.txt "$C/evals/results" > $OUT/a13-la
   C15-113's "not measured in CP15: stopped at <row> by the coded cap ...". Either way the release
   notes say team mode was not measured in CP15.
 
-## Record notes (R-EP2, R-EP3)
+## Record notes (R-EP2, R-EP3, R-EP4)
 
 Recorded here so the CP15 record carries them; none changes a rule above.
 - **N-2:** the +$1 opens only with nothing in flight. E-F1's walk could open it beside a run; walk15's
@@ -1111,6 +1146,7 @@ Recorded here so the CP15 record carries them; none changes a rule above.
   that ran reads 0 STOP; in the L levels A5 covers it. A trace with no init event skips relative
   paths.
 - **R-EP3 N-9, N-10:** in part 5 and C15-123.
+- **R-EP4 N-4, N-6, N-7:** in C15-122, part 6 and part 8.7.
 
 **[UNVERIFIED]:**
 - that 2.1.341, the extension's binary, shows B12's deny as 2.1.332 does; C15-65 measures it;
