@@ -86,10 +86,11 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
 - A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of 2 send rows
   in CP15), so the send does not happen. The 1.8.1 case, a `--send` with neither `--wait` nor `--go`
   after a lock this chat already accepted, was not run: each request in the test has one of the two.
-  Workaround: paste the archived prompt.
+  Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+  prompt was archived but not sent, paste it.
 - If the generator leaves the `sent` field out of a `--send` record, the archive tool only warns,
-  and the archive then never shows that the prompt was sent (1 send in CP15). The prompt itself goes
-  to the session you named, after the question and your `yes`.
+  and the archive then never shows that the prompt was sent (1 of 1 send in CP15). The prompt itself
+  goes to the session you named, after the question and your `yes`.
 - When a report arrives from a session this chat did not send to, the generator does not act on it,
   but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook, new

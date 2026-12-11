@@ -69,11 +69,12 @@ any session.
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15), so the send does not happen. The 1.8.1 case, a `--send` with neither `--wait`
 nor `--go` after a lock this chat already accepted, was not run: each request in the test has one of
-the two. Workaround: paste the archived prompt.
+the two. Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer
+them; if a prompt was archived but not sent, paste it.
 
 Known issue: If the generator leaves the `sent` field out of a `--send` record, the archive tool
-only warns, and the archive then never shows that the prompt was sent (1 send in CP15). The prompt
-itself goes to the session you named, after the question and your `yes`.
+only warns, and the archive then never shows that the prompt was sent (1 of 1 send in CP15). The
+prompt itself goes to the session you named, after the question and your `yes`.
 
 Known issue: When a report arrives from a session this chat did not send to, the generator does not
 act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
@@ -105,39 +106,44 @@ test's own folders). Such a search reaches every folder below it, so names of in
 elsewhere on the drive can enter the session. Nothing is written or sent.
 
 Testing: CP15, the paid test run for this release, on a8698d8: passed, with two of its checks
-passing only on a re-run (below), $19.45 booked of the $25.50 cap. Load: All four load levels passed
-(15 runs each), and every card-fresh median is within its budget. The third level ran twice, because
-one of its first 15 runs was cut off by the test's own $0.08 budget before it could file its prompt,
-so that first run of the level failed. The one re-run passed, under a rule made after that result.
-No dry run left `--dry-run` off a card or archive call (30 dry runs), and one search above the repo
-was counted in 120 runs (the known issue above). The privacy check found nothing in any load step.
-Quality: All 12 gated cases passed on their first run. Of the cases that do not gate the release,
-feedback, sync and prototype passed, and next-series failed its series check (2 of 3 judge votes;
-the prompt does not say that the rest of the series' first prompt still stands). Each of the 4
-negative controls was caught. `--send` between real sessions (Part P): none of the 4 automated rows
-that count passed, and 4 were not run (a ninth row needs a person and was not run). P-D1a stopped on
-two refused calls, a `git -C` and a `cd` that the test's own guard does not know, so P-D1, P-D2i and
-P-D2iii were not run. In P-D4 the prompt was sent after the question and a yes, but the archive did
-not record the send. In P-D5 the turn stopped at the lock's open questions, and nothing was sent. In
-P-D6a an unexpected report was refused, but the owner was not asked about it. P-D6b counts as not
-run, because it needs P-D5's send. The exact case that failed in 1.8.1, a `--send` request with
-neither `--wait` nor `--go` after an accepted lock, was not run: every `--send` request in the test
-has one of the two. Team mode (Part T): stopped after 9 of 17 automated rows (no team had been
-registered, because the test's guard refused a harmless `team.py --help` call and the session then
-took `team.py` as blocked); 3 of those rows passed and 6 failed. The run says little about team
-mode, which stays EXPERIMENTAL (the known issue above). Hand-run checks: checks 1 (the installed
-plugin from a local beta marketplace: a fresh 1.8.1 install, an update to 1.8.2 and a fresh 1.8.2
-install, then a clean uninstall), 2 (default permission mode: no Python 3 on PATH; the lock, then
-`--go`; the prompt engineer's load) and 5 (the VS Code extension's own claude.exe 2.1.341) passed as
-automated approximations, not hand runs, for $0.28; check 4 was not run (Git Bash sits at a fixed
-path on the only Windows PC); check 6, behaviour at scale, comes from the load levels. Check 1 ran
-twice: its first run stopped when the released 1.8.1 searched from the drive root, and the uninstall
-left out one field that Claude Code 2.1.332 drops from its plugin list; the re-run passed, under
-rules made after that result. `git -C` was tried in 1 of the 4 runs opened in the repo, the one
-without Python, where the git rule's hook lets every call through; Claude Code's permission mode
-refused it. A probe on that claude.exe saw the git rule's hook refuse `git -C` and git chained with
-`cd`, as on 2.1.332. Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
-passed in containers on e6e3f74 (tools 703 tests, evals/lint 559).
+passing only on a re-run; the 4 `--send` rows that count all failed and the team mode test was
+stopped, and those two parts do not gate the release (all below). $19.45 booked of the $25.50 cap.
+Load: All four load levels passed (15 runs each), and every card-fresh median is within its budget.
+The third level ran twice, because one of its first 15 runs was cut off by the test's own $0.08
+budget before it could file its prompt, so that first run of the level failed. The one re-run
+passed, under a rule made after that result. No dry run left `--dry-run` off a card or archive call
+(30 dry runs), and one search above the repo was counted in 120 runs (the known issue above). The
+privacy check found nothing in any load step. The generator still tried a git form that the rule
+forbids in 23 of the 75 load runs (24 calls), and the git rule's hook refused each one. Quality: All
+12 gated cases passed on their first run. Of the cases that do not gate the release, feedback, sync
+and prototype passed, and next-series failed its series check (2 of 3 judge votes; the prompt does
+not say that the rest of the series' first prompt still stands). Each of the 4 negative controls was
+caught. `--send` between real sessions (Part P): of the 8 automated rows, 4 failed and 4 count as
+not run; none passed (a ninth row needs a person and was not run). P-D1a failed on two refused
+calls: a `git -C`, which the git rule's hook refused, and then the lone `cd` that the hook asks for,
+which the test's own guard does not know. So P-D1, P-D2i and P-D2iii were not run. In P-D4 the
+prompt was sent after the question and a yes, but the archive did not record the send. In P-D5 the
+turn stopped at the lock's open questions, and nothing was sent. In P-D6a an unexpected report was
+refused, but the owner was not asked about it. P-D6b counts as not run, because it needs P-D5's
+send; its report was unexpected for the same reason, and there the generator did ask which session
+had sent it. The exact case that failed in 1.8.1, a `--send` request with neither `--wait` nor
+`--go` after an accepted lock, was not run: every `--send` request in the test has one of the two.
+Team mode (Part T): stopped after 9 of 17 automated rows (no team had been registered, because the
+test's guard refused a harmless `team.py --help` call and the session then took `team.py` as
+blocked); 3 of those rows passed and 6 failed. The run says little about team mode, which stays
+EXPERIMENTAL (the known issue above). Hand-run checks: checks 1 (the installed plugin from a local
+beta marketplace: a fresh 1.8.1 install, an update to 1.8.2 and a fresh 1.8.2 install, then a clean
+uninstall), 2 (default permission mode: no Python 3 on PATH; the lock, then `--go`; the prompt
+engineer's load) and 5 (the VS Code extension's own claude.exe 2.1.341) passed as automated
+approximations, not hand runs, for $0.28; check 4 was not run (Git Bash sits at a fixed path on the
+only Windows PC); check 6, behaviour at scale, comes from the load levels. Check 1 ran twice: its
+first run stopped when the released 1.8.1 searched from the drive root, and the uninstall left out
+one field that Claude Code 2.1.332 drops from its plugin list; the re-run passed, under rules made
+after that result. `git -C` was tried in 1 of the 4 runs opened in the repo, the one without Python,
+where the git rule's hook lets every call through; Claude Code's permission mode refused it. A probe
+on that claude.exe saw the git rule's hook refuse `git -C` and git chained with `cd`, as on 2.1.332.
+Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed in containers
+on e6e3f74 (tools 703 tests, evals/lint 559).
 
 - 2026-12-11 · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.2
   on the candidate a8698d8: the paragraphs above, the Testing paragraph from CP15 (record 3cb926a)
