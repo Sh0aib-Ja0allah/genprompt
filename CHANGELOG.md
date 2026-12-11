@@ -4,6 +4,8 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.9.0 ({V190_DATE})
+
 - 2026-12-11 · tools/archive.py, tools/doctor.py · line 1 of an archived prompt ends with
   `plugin=<version>`, the plugin version that wrote it, so that records can be compared by release.
   The tool reads it from `.claude-plugin/plugin.json` and never from the parts file; with no usable
