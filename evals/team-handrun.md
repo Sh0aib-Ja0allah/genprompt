@@ -1310,7 +1310,7 @@ is checked in team mode by T-D2ii inside N2.
 - **Covers:** PLAN section 22.2 row 14 (uninstall steps); the README text BU-18 adds (draft:
   `docs/draft-docs-team-mode.md`, "Uninstalling"). The source's C8(a) had no row for it; BU-15
   lists it.
-- **Depends on:** the README's "Uninstalling" steps for team mode (README.md, Team mode,
+- **Depends on:** the README's "Uninstalling" steps for team mode (`TEAM.md` since 1.9.0,
   "Uninstalling": the plugin from `/plugin`, then `~/.genprompt/teams/`, the
   `# claude-code-runtime` block and the empty `.claude/`). Measured
   (PE-S2): the scheduler
@@ -1379,7 +1379,7 @@ is checked in team mode by T-D2ii inside N2.
 - **EXCEPTION: needs typing in every session:** type `/cost` in each session still open, and read the
   closed ones from the run notes, then add the totals: ______ (cap $5.50). There is no way to read
   another session's cost from the PE window.
-- **README cost note present:** the README's Team mode section has its cost note ("What it
+- **README cost note present:** `TEAM.md` (since 1.9.0) has its cost note ("What it
   costs", BU-18). It says:
   - every prompt the Prompt Engineer writes costs about what one ordinary genprompt run costs (an
     estimate);

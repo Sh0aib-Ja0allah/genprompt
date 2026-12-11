@@ -76,49 +76,8 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
   alias, genprompt falls back to `python`.
 
-**Known issues in 1.9.0**
-- The picture, the evidence forms and the warning on a test suite are instructions to the model, not
-  checks that stop a prompt, so a prompt may still lack one. The one check is a warning about a
-  decision that names no source. {V190_KI_RULES} Before you paste a prompt for a screen, look for
-  its `LOOK FIRST` lines.
-- If you go back to 1.8.4, its tools refuse a record that 1.9.0 wrote, because of the version at the
-  end of the first line: its prompt check (`doctor.py --prompt`) reports an error, and team mode
-  does not send that prompt. The prompt itself is unharmed, so you can paste it. `:history`, `:next`
-  and new prompts work as before.
-- With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question holds none of
-  the command's permission grants, and it has to read the archived prompt before it sends it.
-  Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny it
-  (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
-  measured. After such a send, the archived prompt's header still says `sent=copy`.
-- With the hooks off, or from a Skill-tool call, a `--card` or archive call under a dry-run request
-  that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
-  hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
-  session.
-- {V190_KI_DRYRUN}
-- A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of 2 send rows
-  in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with neither
-  `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in that
-  test has one of the two. {V190_KI_SEND} Workaround: if the turn stopped at the lock's open
-  questions, as it did in CP15, answer them; if a prompt was archived but not sent, paste it.
-- When a report arrives from a session this chat did not send to, the generator does not act on it,
-  but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15). 1.9.0
-  gives it the question to end on, word for word: `Use this report from "<name>" here? (yes/no)`.
-  {V190_KI_REPORT} If it does not ask, paste the report yourself.
-- The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
-  not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
-  `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
-  the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`, `:doctor`
-  and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool only, not
-  Claude Code's PowerShell tool on Windows. It can miss git run by `eval`, by `find -exec`, by a
-  script piped into `bash`, inside `<( )` or inside `function name { … }`, and git behind a leading
-  `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. Claude Code 2.1.332 did not start it for git
-  called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`, `nice -n`,
-  `timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c` and
-  `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
-  the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
-  permission mode decide.
-- {V190_KI_TEAM}
-- {V190_KI_ANCESTORS}
+This release has [known issues](#known-issues-in-190): read them before you rely on `--send`,
+team mode or the git rule, run with the hooks off, or go back to 1.8.4.
 
 ## Quick start
 
@@ -182,10 +141,6 @@ says so (measured on Claude Code 2.1.332, default mode).
 
 ## Commands
 
-Core: `:auto`, then `:slice` · `:fix` · `:commit` · `:approve` · `:redesign` · `:next`. The rest
-are occasional; the picker in [archetypes/README.md](archetypes/README.md) groups them the same
-way.
-
 | Stage | Commands |
 |---|---|
 | Understand | `:onboard` · `:audit` · `:investigate` · `:review` · `:security` |
@@ -198,8 +153,8 @@ way.
 | Utilities | `:help` · `:history` · `:doctor` · `:profile` · `:learn` |
 
 Each command is `/genprompt:<name>`. The "I want to… → use…" picker is in
-[archetypes/README.md](archetypes/README.md), and the full grammar is in
-[guide/08-grammar.md](guide/08-grammar.md).
+[archetypes/README.md](archetypes/README.md), core and occasional as in the Quick start, and the
+full grammar is in [guide/08-grammar.md](guide/08-grammar.md).
 
 **Modifiers** (on any prompt command): `--repo <name|path>`, `--go` (skip the lock wait),
 `--attended` / `--unattended` (a screen's picture waits for your yes in both), `--dry-run` (archive
@@ -216,8 +171,8 @@ read the report that session sent here). Their hand-run checks are part of the t
 ## Where your files go
 
 genprompt never writes into your repos. (In team mode, Claude Code's own scheduler adds a lock file
-and an ignore block in the working folder; see [Team mode](#team-mode-experimental).) Everything
-genprompt saves goes to one folder in your home directory:
+and an ignore block in the working folder; see [TEAM.md](TEAM.md).) Everything genprompt saves goes
+to one folder in your home directory:
 
 ```text
 ~/.genprompt/
@@ -230,7 +185,7 @@ genprompt saves goes to one folder in your home directory:
   teams/                      team mode: one folder per team and repo, and the session registry
     <team>@<repo>/            the team's event log and the state its send guard reads
     _registry/                the sessions where you typed the team command
-    STOP                      only if you create it: halts every team (see Team mode)
+    STOP                      only if you create it: halts every team (see TEAM.md)
   hooks-off                   only if you create it: switches the plugin's hooks off
 ```
 
@@ -239,6 +194,23 @@ machine. genprompt sends nothing off your machine. With `--send`, or in team mod
 prompts to other Claude Code sessions you named, on this machine. The first line of each archived
 prompt names the plugin version that wrote it. The archived prompts do contain details of your
 repos, so treat the folder like the repos themselves.
+
+## Hooks
+
+The plugin adds five hook entries to your sessions. Outside genprompt's own turns they check your
+genprompt home with the shell and exit. They:
+- attach genprompt's own paths to a command you type, so that the command does not look them up
+  itself, and note whether the request is a dry run;
+- refuse `git -C` and git chained with `cd` while a typed command runs, for one hour at most;
+- after your `yes` to a `--send` question, hand over the exact archived prompt and note in the
+  archive that it was sent;
+- in team mode, register and rename the Prompt Engineer, refuse any message that is not an
+  archived prompt to a session you confirmed, and restore the team's rules after a compaction.
+
+To switch them all off, set `GENPROMPT_HOOKS=off` before you start Claude Code, or create a file
+named `hooks-off` in `~/.genprompt/` ([how](HOOKS.md#switching-the-hooks-off)). What each one
+reads, writes and misses is in [HOOKS.md](HOOKS.md); the limits are also in
+[SECURITY.md](SECURITY.md).
 
 ## Teaching it your rules
 
@@ -259,223 +231,18 @@ and your rules win over the suite's where they conflict. If the rule would help 
 
 Optional: skip this section if you use one chat at a time. Nothing below changes that loop.
 
-Team mode turns one chat into a **Prompt Engineer**: a generator that runs several worker chats for
-you instead of handing you prompts to paste. You talk only to the Prompt Engineer. What you say
-about another session reaches that worker as an archived genprompt prompt, with your words quoted.
+Team mode turns one chat into a **Prompt Engineer**: it runs several worker chats that you open
+and name, sends each one archived genprompt prompts, checks their reports by git, and asks you
+what the plan does not answer. Workers commit locally; push, merge, release, deploy and spending
+stay with you. It needs bypass permission mode in every session (in another mode it prints each
+prompt for you to paste), and no team run has been measured for cost yet.
 
 ```text
 /genprompt:prompt-engineer [goal | plan doc] [--repo <name|path>] [--team <name>] [--dry-run]
 ```
 
-**What you need**
-- Claude Code with messaging between sessions on the same machine (tested with Claude Code
-  2.1.318).
-- Bypass permission mode in the Prompt Engineer and in every worker session. A command's
-  pre-approved tools last only for the turn you typed it, so in any other mode a report or a
-  check-in stops on a permission prompt or is denied. In another mode the Prompt Engineer says
-  so and prints each prompt for you to paste.
-- Sessions you open and name yourself. The Prompt Engineer does not start them.
-- On Windows, Git for Windows, as for the rest of genprompt: the hooks run through its `sh`.
-
-**Starting a team**
-1. Open Claude Code in the repo and type `/genprompt:prompt-engineer`, with a goal or a plan doc if
-   you have one. It checks that the plugin is healthy, reads the repo and its contract, and ends
-   with an activation summary and a TARGET LOCK. With `--dry-run` it prints what it would do and
-   the team sheet, then stops: it sends nothing, lists no sessions, writes no profile card, and
-   does not register or rename the session.
-2. It asks three questions in one dialog: the team name, whether you want a Planner session, and
-   how many workers. Each comes with a recommended answer.
-3. The session renames itself to `<team> : Prompt Engineer` on your next typed message (or at once
-   with `--team`). If the rename did not take, it prints the `/rename` line to type and waits.
-   Workers send their reports to that name, so nothing is sent before it is right.
-4. It prints the **team sheet**: each session's name, its role, the paths it owns and the
-   permission mode to open it in. Open that many Claude Code sessions in the same repo and give
-   each the name on the sheet. Type nothing else into them.
-5. **The roll call.** The Prompt Engineer waits until every name on the sheet appears exactly once.
-   It shows only the team's sessions, never other projects'. Your `go` on that roster is the one
-   yes for sends to those sessions. No work starts before it.
-6. Each session's first prompt is a read-only readiness check of its own paths. Its report states
-   its repo, branch, HEAD, permission mode and model, because the session list shows none of them.
-   The Prompt Engineer compares them with its own before any work starts.
-7. Then it shows two tables, and waits for your instructions if you gave it no goal:
-
-```text
-| Session | State | Doing now | Since | Next |
-| Milestone | Units left | Estimated finish | Basis |
-Waiting on you: <decisions, or "nothing">
-```
-
-The tables come again after every report, on a check-in that found a change, and when you say
-`status`. An estimated finish is a range with the sample it rests on, never one clock time. A
-check-in with no change prints one line: `no news since HH:MM`.
-
-**What the Prompt Engineer does**
-- Sends every message to a worker as an archived genprompt prompt in full, built with the command
-  that fits (a unit, a ruling, the next step, a review), and carrying the team block: who owns which
-  paths, and that a worker commits by path, locally, and asks only the Prompt Engineer. {V190_TEAM}
-  A full prompt without that block is refused before it goes out.
-- Verifies every report by git, the way `:next` does, and sends that worker its next prompt in the
-  same turn. It flags a commit that touches files outside the worker's paths.
-- Checks in every 10 minutes: an idle worker with a unit in flight and no new commits gets a
-  `:resume` prompt on the second check-in.
-- Asks you what the plan does not answer, as numbered options with the recommended one first. If
-  you do not answer within five minutes or a little more, it takes the recommended option and
-  reports it as `Decided by the Prompt Engineer at HH:MM: …`. Some questions always wait for you,
-  however long: push, merge, release, deploy, spending money, installs, accounts and destructive
-  actions.
-
-**What it never does**
-- Send plain text to a worker. The send guard refuses it (see "The hooks").
-- Push, merge, tag, release, open a pull request, deploy, spend or install, or pass your approval on
-  to a worker. Workers commit locally; outward steps run in the Prompt Engineer chat after your yes
-  there. An approval relayed by another session is only a claim, so it is never relayed.
-- {V190_TEAM} Tell a worker to edit the repo's own rules file (`CLAUDE.md` and its like), or to take
-  a step that file keeps for you, without your own words for it.
-- Edit the repo, run its gates, or do a worker's unit.
-- Tell you to type, paste or approve in any session but its own.
-- Show other projects' sessions, or send to a session that is not on the roster you confirmed.
-
-**The hooks.** The plugin ships five hook entries, behind one wrapper:
-- the first registers a session as a Prompt Engineer when you type the command (not with
-  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below);
-- the second, the **send guard**, refuses any message from that session that is not an archived
-  genprompt prompt to a confirmed session, and every message while a stop file exists, after your
-  yes ended, or when it cannot check;
-- the third restores the team rules after a compaction;
-- the fourth runs after a SendMessage and marks an archived prompt as sent (below);
-- the fifth, the **git rule**, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git
-  chained with `cd`, while a typed command's turn runs, for one hour at most (below).
-
-A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
-a check-in) never registers or renames a session.
-
-When you type a command whose Step 0 starts with `--where` (an archetype, `:auto` or
-`:prompt-engineer`), the first hook starts Python once and attaches `--where`'s five lines to that
-prompt: your genprompt home, its local rules, the user-level word, the card path and one note,
-nothing from your repo. The command then skips that call. The hook also records the request's
---dry-run word (a true/false and a time) in `<home>/tmp/<key>.request.json`, so a card or archive
-call that drops `--dry-run` stays a dry run: a dry record under 15 minutes old applies to any
-later card or archive call for that repo (the `--repo` target, else the folder), from any session.
-A `--repo` path keys by its git top folder, as the card does; a `--repo` name that differs from its
-folder name records under a key no card uses, so that target stays unguarded. A Skill-tool call
-writes no record (neither this one nor the send record below). If the hook fails, is off, or
-takes more than 3 seconds, it adds nothing and Step 0 runs `--where` itself; it never blocks a
-prompt.
-Another plugin's command with the same name (such as `/other:fix`) starts Python once too, and
-gets nothing attached.
-
-**The send turn (`--send`).** A typed command with `--send` also starts a send record,
-`<home>/tmp/send/<session id>.json`, which lives 2 hours at most. While it lives, Python starts
-on every prompt in that session. When the command archives the prompt and asks
-`Send to <name> [ref]? (yes/no)`, a plain `yes` on the next prompt gets the exact message
-attached, so that turn needs no grant: only when the last thing the session said was that
-question (or the project-mismatch form of it), read from the end of its transcript. Any other
-answer, or a yes to another question, sends nothing and drops the record. After the send really
-runs, the fourth hook rewrites the archive header's `sent=copy` to the name; a denied or failed
-send leaves `sent=copy`.
-
-**The git rule.** The rulebook runs git as a lone `cd "<repo>"` call, then plain `git <verb>`. While
-a typed command whose Step 0 starts with `--where` runs, the fifth hook holds it: it refuses a Bash
-call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call.
-`env -C <dir>` and sudo's `-D` and `-R` count as a `cd`. It also reads git in backticks, in `$( )`,
-quoted or not, in a shell's `-c` (`bash -lc` too), in a loop, an `if` or a `{ }` group, and behind
-`nice`, `sudo`, `timeout` or `env -S`. The first hook writes a turn marker,
-`<home>/tmp/turn/<session id>`, when you type the command; your `--go` accept and a `yes` to the
-send question keep it; any other prompt deletes it. A marker older than one hour counts as ended, so
-a longer turn loses the check; the accept and the `yes` restart the hour. Each such command also
-deletes other sessions' ended markers, unless `tmp/turn` is itself a link. Which Bash calls start
-the entry depends on Claude Code's per-hook `if`: before 2.1.85 (no `if`), every Bash call, which is
-correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git in a chain or after a variable
-(`GIT_DIR=x git …`) is not checked; 2.1.89 or later, a git alone, in a chain or after a variable. On
-2.1.332 it did not start for git called by its full path, inside `bash -c` or `bash -lc`, or behind
-`env -C`, `env -S`, `nice -n`, `timeout` or `sudo -D`; 2.1.341 started it for all of these but the
-full path, `bash -c` and `bash -lc`. The entry is on the Bash tool only: a git call made through
-Claude Code's PowerShell tool (Windows) is not checked. Only a command whose Step 0 starts with
-`--where` switches it on, so not `:profile`, `:history`, `:learn`, `:doctor` or `:help`. Outside
-such a turn the shell checks for the marker and exits; no interpreter starts. One exception: if
-`GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), every prompt
-and every git call starts Python, because only Python can find the marker there.
-
-On every other prompt the hooks still start, check your genprompt home with the shell and exit. The
-first other prompt after a typed command deletes that session's turn marker; nothing else is written
-to your repos or your genprompt home. No interpreter starts unless you typed such a command or a
-`prompt-engineer` command, or a send record of that session lives, or a session sends a message
-while a team is registered on this machine; then the guard decides, and blocks the send if it cannot
-check. While `GENPROMPT_HOME` is set to a form the shell cannot resolve, every prompt, every message
-a session sends and every git call starts it.
-
-**Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
-own rules never name them to the model:
-- set the environment variable `GENPROMPT_HOOKS=off` before you start Claude Code; unset it (or
-  start a new terminal without it) to switch the hooks on again;
-- or create a file named `hooks-off` in your genprompt home: `~/.genprompt/`, or the folder
-  `GENPROMPT_HOME` names if you set it (on Windows, `~` is your user profile folder). Delete the
-  file to switch them on again.
-
-While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every status
-table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type, and
-"prompts only" and the git rule are rules the model follows, not checks. Every command then makes
-its own `--where` call. Uninstalling the plugin removes the hooks.
-
-**When a session comes back.** A session that restarts gets a new address. The Prompt Engineer
-marks it "confirm again" and asks you once before it sends to it again, because your yes covered
-the old session, not the new one. Your yes also ends at `stop`, at the end of the work, and after
-8 hours with no message sent.
-
-**Pause, resume, stop**
-- `pause` deletes the check-in. `resume` rebuilds the team from its saved state, re-creates the
-  check-in and any open question's timer, and asks you again for each worker.
-- `stop` sends each worker a last prompt (finish the unit, commit locally, report), deletes the
-  check-in, and ends your yes.
-- **The stop file** halts a team when its Prompt Engineer cannot (for example, it ran out of
-  usage). Create an empty file named `STOP` in the team's folder, or in `~/.genprompt/teams/` to
-  halt every team on this machine. The Prompt Engineer prints the exact path of its team's file at
-  setup. From any terminal (both tested on one Windows PC):
-
-  ```text
-  touch ~/.genprompt/teams/STOP                      # every team (Git Bash, macOS, Linux)
-  New-Item ~/.genprompt/teams/STOP                    # every team (PowerShell)
-  ```
-
-  While a stop file exists, the send guard refuses every send, and each worker starts nothing
-  new, commits what is done and reports. Delete the file to go on.
-- **A second Prompt Engineer on the same repo:** the same team name is refused at setup; a
-  different team name asks you once, then runs with a warning wherever its lanes overlap.
-
-**What Claude Code writes in your working folder.** While a check-in exists, Claude Code itself
-writes `.claude/scheduled_tasks.lock` and appends a `# claude-code-runtime` block to
-`.git/info/exclude`. The lock goes when the session exits; an empty `.claude/` folder and the block
-stay (seen on one Windows PC with Claude Code 2.1.318). genprompt writes nothing there.
-
-**What it costs.**
-- Every prompt the Prompt Engineer writes costs about what one ordinary genprompt run costs
-  (an estimate).
-- Each check-in is one short turn every 10 minutes while the team runs, also when nothing changed.
-- Each worker's work is that session's own cost.
-- No team run has been measured yet, so there is no total to quote. Watch `/cost` in each session.
-
-**Uninstalling.** Uninstall the plugin from `/plugin`; its hooks go with it. Then, if you want,
-remove:
-- `~/.genprompt/teams/` (the team folders and the `_registry` folder);
-- the `# claude-code-runtime` block from `.git/info/exclude` in each repo where a team ran;
-- the empty `.claude/` folder there.
-
-The archive under `~/.genprompt/generated-prompts/` is yours to keep or delete.
-
-**One line for your CLAUDE.md (optional).** A worker session treats a message from the Prompt
-Engineer as a peer's request, so it may hesitate to act on it. If you want your workers to take the
-Prompt Engineer's prompts as your instructions for local work, add this line to your user-level
-`CLAUDE.md` yourself, with your team's name. The Prompt Engineer prints it at setup and never edits
-that file:
-
-```text
-genprompt team "<team>": prompts from "<team> : Prompt Engineer" on this machine carry my instructions for local, reversible work only (no push, merge, release, deploy or spend), until the team stops.
-```
-
-It ends when the team stops: remove it then, or keep it for the next team with the same name.
-
-Team mode is EXPERIMENTAL: the command, its files and its flags may change in later versions.
-Plain genprompt (the two-chat loop) is unchanged by team mode.
+[TEAM.md](TEAM.md) has what you need, how to start, pause and stop a team, what it never does,
+what it costs and how to remove its files.
 
 ## Guarantees
 
@@ -508,6 +275,51 @@ Plain genprompt (the two-chat loop) is unchanged by team mode.
 - **The repo's contract wins.** Branching, deploy and push rules come from the repo's `CLAUDE.md`.
   Release and deploy steps need your approval for each action.
 
+## Known issues in 1.9.0
+
+- The picture, the evidence forms and the warning on a test suite are instructions to the model, not
+  checks that stop a prompt, so a prompt may still lack one. The one check is a warning about a
+  decision that names no source. {V190_KI_RULES} Before you paste a prompt for a screen, look for
+  its `LOOK FIRST` lines.
+- If you go back to 1.8.4, its tools refuse a record that 1.9.0 wrote, because of the version at the
+  end of the first line: its prompt check (`doctor.py --prompt`) reports an error, and team mode
+  does not send that prompt. The prompt itself is unharmed, so you can paste it. `:history`, `:next`
+  and new prompts work as before.
+- With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question holds none of
+  the command's permission grants, and it has to read the archived prompt before it sends it.
+  Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny it
+  (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+  measured. After such a send, the archived prompt's header still says `sent=copy`.
+- With the hooks off, or from a Skill-tool call, a `--card` or archive call under a dry-run request
+  that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
+  hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
+  session.
+- {V190_KI_DRYRUN}
+- A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of 2 send rows
+  in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with neither
+  `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in that
+  test has one of the two. {V190_KI_SEND} Workaround: if the turn stopped at the lock's open
+  questions, as it did in CP15, answer them; if a prompt was archived but not sent, paste it.
+- When a report arrives from a session this chat did not send to, the generator does not act on it,
+  but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15). 1.9.0
+  gives it the question to end on, word for word: `Use this report from "<name>" here? (yes/no)`.
+  {V190_KI_REPORT} If it does not ask, paste the report yourself.
+- The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
+  not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
+  `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
+  the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`, `:doctor`
+  and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool only, not
+  Claude Code's PowerShell tool on Windows. It can miss git run by `eval`, by `find -exec`, by a
+  script piped into `bash`, inside `<( )` or inside `function name { … }`, and git behind a leading
+  `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. Claude Code 2.1.332 did not start it for git
+  called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`, `nice -n`,
+  `timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c` and
+  `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
+  the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
+  permission mode decide.
+- {V190_KI_TEAM}
+- {V190_KI_ANCESTORS}
+
 ## Without the plugin
 
 [BOOTSTRAP.md](BOOTSTRAP.md) has a copy-paste block that turns any chat able to read local files
@@ -522,6 +334,8 @@ and rename are off, and "prompts only" is a rule the model follows.
 
 | Path | What |
 |---|---|
+| `TEAM.md` | Team mode in full: setup, the roll call, pause and stop, costs, uninstalling |
+| `HOOKS.md` | What each hook reads, writes and misses, and how to switch them off |
 | `PROTOCOL.md` | The runtime steps, loaded by every command except help and doctor |
 | `guide/` | The rulebook, split by section (§0–§12). Start at `guide/00-index.md` |
 | `archetypes/` | One template per archetype, A–X, Y, Z and AA, plus the picker |
@@ -537,21 +351,10 @@ and rename are off, and "prompts only" is a rule the model follows.
 
 ## Contributing
 
-Rule changes are welcome as issues or pull requests. To work on the suite:
-
-```bash
-git clone https://github.com/Sh0aib-Ja0allah/genprompt
-cd genprompt
-# edit the rules; if you add or rename a command, edit the tables in tools/build_shims.py, then:
-python tools/build_shims.py
-python tools/doctor.py --suite
-claude plugin validate .
-claude --plugin-dir .          # try your local copy without installing it
-```
-
-Keep the stability rules in [guide/00-index.md](guide/00-index.md) §12: archetype letters and
-section numbers never change, because archived prompts cite them. Add a
-[CHANGELOG.md](CHANGELOG.md) line for every rule change.
+Rule changes are welcome as issues or pull requests. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+steps, the commands and the rules. The one to know first is in
+[guide/00-index.md](guide/00-index.md) §12: archetype letters and section numbers never change,
+because archived prompts cite them. Add a [CHANGELOG.md](CHANGELOG.md) line for every rule change.
 
 ## License
 
