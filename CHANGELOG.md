@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-11 · archetypes/README.md · the Index table, the list of what an archetype file holds and
+  the rules PROTOCOL already states are gone: the picker names every letter and command, and the
+  file name follows from them. `:auto`, `:help` and `:prompt-engineer` load 2,171 bytes less.
+- 2026-12-11 · PROTOCOL.md · seven sentences that repeat a later step, the lock template, the §6
+  rows or §4.27 are gone: 630 bytes less in each command that loads it. No rule was dropped.
+
 ## 1.8.4 (2026-12-11)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.

@@ -1,11 +1,7 @@
 # 5. Archetypes
 
-Archetypes compose. Pick the dominant letter, name the ones folded in, and take blocks from
-each. The label is honest (`J+L`, `D+H`, `P+Q`); do not force a single letter. Labels join letters with
-`+` only. `B→I` in prose means two separate prompts in sequence, and is never a label. The filename
-uses the command words in the same order (`next+fix`).
-
-Letters are permanent: archived prompts reference them. New archetypes take the next letter.
+Pick the dominant letter and name the ones folded in (`J+L`, `D+H`); do not force a single letter.
+Each archetype is `archetypes/<letter>-<command>.md` (`D-slice.md`).
 
 ## Picker: "I want to…"
 
@@ -45,45 +41,6 @@ Letters are permanent: archived prompts reference them. New archetypes take the 
 | answer a PR's review comments or failing checks | `:feedback` | Y | MODE or gate + approval per push | Focused |
 | catch a branch up with its base, resolve merge conflicts | `:sync` | Z | gate (or MODE) + approval per push | Focused |
 | start a new project or prototype with no reference repo | `:prototype` | AA | docs → gate → code | Program |
-
-## Index
-
-| # | Archetype | Command | File |
-|---|---|---|---|
-| A | Single-artifact redesign | `:redesign` | `A-redesign.md` |
-| B | Audit / read-only assessment | `:audit` | `B-audit.md` |
-| C | Kickoff with dirty WIP | `:kickoff` | `C-kickoff.md` |
-| D | Slice execution | `:slice` | `D-slice.md` |
-| E | Approval / rulings / amendment | `:approve` | `E-approve.md` |
-| F | Planning-only | `:plan` | `F-plan.md` |
-| G | Greenfield from a reference repo | `:greenfield` | `G-greenfield.md` |
-| H | Commit & push (incl. --verify, --pr) | `:commit` | `H-commit.md` |
-| I | Roadmap / backlog execution | `:roadmap` | `I-roadmap.md` |
-| J | Continuation | `:next` | `J-next.md` |
-| K | Resume after compaction | `:resume` | `K-resume.md` |
-| L | Defect-driven fix slice | `:fix` | `L-fix.md` |
-| M | Onboard / discovery | `:onboard` | `M-onboard.md` |
-| N | Design / spike / ADR | `:design` | `N-design.md` |
-| O | Test engineering | `:test` | `O-test.md` |
-| P | Code review | `:review` | `P-review.md` |
-| Q | Security review and hardening | `:security` | `Q-security.md` |
-| R | Performance | `:perf` | `R-perf.md` |
-| S | Upgrade and migration | `:upgrade` | `S-upgrade.md` |
-| T | Release and deploy | `:release` | `T-release.md` |
-| U | Hotfix / incident | `:hotfix` | `U-hotfix.md` |
-| V | Cleanup / maintenance | `:cleanup` | `V-cleanup.md` |
-| W | Documentation | `:docs` | `W-docs.md` |
-| X | Investigate / root cause | `:investigate` | `X-investigate.md` |
-| Y | PR feedback | `:feedback` | `Y-feedback.md` |
-| Z | Branch sync | `:sync` | `Z-sync.md` |
-| AA | Prototype from nothing | `:prototype` | `AA-prototype.md` |
-
-Every archetype file has the same shape:
-1. a header table: use when · not when · autonomy · baseline delta · length tier · deliverable
-2. generator steps before emitting
-3. required blocks (§4)
-4. the template (§4.0 notation)
-5. traps, where they apply
 
 Common lifecycles (each arrow is a new prompt):
 - New repo: `prototype → plan → roadmap → review → commit → release` (`onboard` first only to map it and draft its contract)

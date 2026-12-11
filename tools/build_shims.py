@@ -484,7 +484,7 @@ BLOCKS_DIR = "guide/blocks"
 # grounding and interpretations (§4.1-§4.3, Step 6.3), the report (§4.14), the length budget
 # (§4.21, Step 5.4) and verify-at-start (§4.22, Step 4). Anchor, source of truth, skepticism and
 # the stop-list (§4.5-§4.7, §4.13) come in only where the archetype names them; otherwise the
-# generator composes them from Step 5's carry list and §6.
+# generator composes them from the §6 rows (Step 5.3).
 COMMON_BLOCKS = ("4.0", "4.1", "4.2", "4.3", "4.14", "4.21", "4.22")
 _SEC_HEAD = re.compile(r"^### (4\.\d+)\b", re.M)
 _SEC_REF = re.compile(r"§(4\.\d+)")
