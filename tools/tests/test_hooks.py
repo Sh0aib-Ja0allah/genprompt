@@ -1392,7 +1392,8 @@ class Hooks(unittest.TestCase):
             ("timeout 5 npm test", "timeout 5 git status")),
         "a quoted ) inside $( )": (
             ("echo \"$(echo ')'; git -C /x status)\"", 'echo "$(echo ")"; git -C /x status)"',
-             'echo "$(echo \\); git -C /x status)"', "echo $(echo ')'; git -C /x status)",
+             'echo "$(echo \\); git -C /x status)"', 'echo "$(echo "a\\")"; git -C /x status)"',
+             "echo $(echo ')'; git -C /x status)",
              # sh parses a command line inside $( ) in an unquoted heredoc body too (Git Bash
              # prints `)` for `$(echo ')')` there)
              "cat <<EOF\n$(echo ')'; git -C /x status)\nEOF"),
@@ -1532,6 +1533,68 @@ class Hooks(unittest.TestCase):
                 self.assert_git_denied(self.bash(refused[0]))
                 self.assertEqual(self.bash(allowed[0]), (0, "", ""))
 
+    # B-184d (R-B184c S-1): a comment runs nothing, with arithmetic before it too
+    B184D_COMMENTS = ("echo \"total: $((a+b))\"\n# don't run `cd /x && git log` here\ngit status",
+                      "n=$((n+1))\ngit status # never `git -C /x log` here",
+                      "(( n > 3 )) && git status # see $(git -C /x log)")
+
+    def test_b184d_a_comment_after_arithmetic_is_not_read(self):
+        gp = self.gp()
+        for cmd in self.B184D_COMMENTS:
+            with self.subTest(allowed=cmd):
+                self.assertFalse(gp.git_refused(cmd))
+        # after a (( that closes as no arithmetic, bash may still read it as arithmetic (M-2)
+        self.assertTrue(gp.git_refused("(( x #`git -C /x status` ))"))
+        self.make_repo()
+        self.typed("/genprompt:fix x")
+        self.assertEqual(self.bash(self.B184D_COMMENTS[0]), (0, "", ""))
+
+    def judgments(self, gp, cmd: str) -> tuple[bool, int]:
+        """git_refused's answer and how many texts it was asked about, its own recursion included."""
+        with mock.patch.object(gp, "git_refused", side_effect=gp.git_refused) as judged:
+            return gp.git_refused(cmd), judged.call_count
+
+    def test_b184d_a_nest_is_judged_once_a_level(self):
+        # S-2: by count, never by time: a nest deep enough to be slow would hang the suite when red
+        gp = self.gp()
+        for opening, closing, levels, most in (("$(( ", " + 1 ))", 12, 30), ("$(( $(echo ", ") + 1 ))", 8, 40)):
+            with self.subTest(opening=opening, levels=levels):
+                self.assertFalse(gp.git_refused("echo " + opening * levels + "1" + closing * levels))
+                refused, n = self.judgments(gp, "echo " + opening * levels + "$(git status)" + closing * levels)
+                self.assertFalse(refused)
+                self.assertLess(n, most)
+                self.assertTrue(gp.git_refused("echo " + opening * levels + "$(git -C /x log)" + closing * levels))
+
+    def test_b184d_past_the_depth_the_text_is_read_by_its_letters(self):
+        # N-1: past DEEP_NEST levels nothing is let through that a full read refuses, and nothing raises
+        gp = self.gp()
+        for shapes in (self.B13_SHAPES, self.B184_SHAPES, self.B184B_SHAPES, self.B184C_SHAPES):
+            for refused, _ in shapes.values():
+                for cmd in refused:
+                    with self.subTest(deep=cmd):
+                        self.assertTrue(gp.deep_refused(cmd))
+        for cmd in self.GIT_REFUSED + ("sudo -D /x git status", "sudo --chroot=/x git log", "g''it -C /x log",
+                                       "env -'C' /x git log", '"C:\\bin\\cd" /x; git log'):
+            with self.subTest(deep=cmd):
+                self.assertTrue(gp.deep_refused(cmd))
+        for levels in (gp.DEEP_NEST - 1, gp.DEEP_NEST, gp.DEEP_NEST + 1, gp.DEEP_NEST * 3, 1200):
+            for inner, want in (("git status", False), ("sudo -D /x git status", True), ("git -C /x log", True)):
+                # a heredoc in each level's body: no level above sees the command inside
+                body = inner
+                for k in range(levels if levels < 1200 else 0):
+                    body = f"cat <<E{k}\n$({body}\n)\nE{k}"
+                for cmd in ('echo "$(' * levels + inner + ')"' * levels, body):
+                    with self.subTest(levels=levels, inner=inner, cmd=cmd[:12]):
+                        refused, n = self.judgments(gp, cmd)
+                        self.assertEqual(refused, want)
+                        self.assertLessEqual(n, gp.DEEP_NEST + 2)
+        # env -S's own text read again and again: `-S-S-S...` peels one at a time
+        for inner, want in (("git status", False), ("git -C /x status", True), ("git status; env -C /x git log", True)):
+            with self.subTest(env_s=inner):
+                refused, n = self.judgments(gp, "env " + "-S" * (gp.DEEP_NEST * 3) + " " + inner)
+                self.assertEqual(refused, want)
+                self.assertLessEqual(n, gp.DEEP_NEST + 2)
+
     def test_b184b_the_git_rule_reads_through(self):
         gp = self.gp()
         for shape, (refused, allowed) in self.B184B_SHAPES.items():
@@ -1557,6 +1620,7 @@ class Hooks(unittest.TestCase):
         for shapes in (self.B13_SHAPES, self.B184_SHAPES, self.B184B_SHAPES, self.B184C_SHAPES):
             for refused, allowed in shapes.values():
                 cmds += refused + allowed
+        cmds += self.B184D_COMMENTS
         for cmd in cmds:
             for k in range(len(cmd) + 1):
                 try:

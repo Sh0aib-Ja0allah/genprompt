@@ -83,6 +83,10 @@ HEREDOC_OP = re.compile(r"<<(?P<dash>-?)[ \t]*(?P<bs>\\?)(?P<q>['\"]?)(?P<word>[
 # B-184 N-2: after one of these a `#` starts a comment, as in sh (B-184b M-3: never after a `)` that
 # closes a $( ) or an arithmetic span, nor after a character a `\` takes)
 WORD_BREAK = " \t\n;&|()"
+# B-184d: git_refused reads this many levels of nesting in full, and this many env -S texts in one
+# line; past it, deep_refused judges the text. 84,294 recorded Bash calls nest at most 3 levels.
+DEEP_NEST = 20
+DEEP_PLACE = re.compile(r"-[CDR]|--(?:git-dir|work-tree|chdir|chroot)|GIT_(?:DIR|WORK_TREE)=|\b(?i:cd|pushd)\b")
 
 
 def plugin_name() -> str:
@@ -254,12 +258,14 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     i, n = 0, len(command)
     ws = True                                       # whether command[i] starts a word (B-184b M-3)
     closes: dict[int, int] = {}                     # a ( arith_end has read: its ), or n for none
+    doubt = False                                   # a (( was no arithmetic to arith_end (B-184d)
 
     def arith_end(j: int) -> int:
         """B-184 N-1: from just inside `$((` or `((`, the index after its `))`: a `<<` in it is a
         shift, no heredoc. 0 when it is no arithmetic (B-184b M-2): the `)` that closes the inner (
         has no `)` right after it, as in `((a) )`, which sh reads as nested subshells, or there is
         none. Quoted, escaped and commented parentheses do not count. Each ( is read once."""
+        nonlocal doubt
         if j - 1 not in closes:
             opens, k = [j - 1], j
             while k < n and opens:
@@ -279,7 +285,10 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
                 k += 1
             closes.update(dict.fromkeys(opens, n))
         k = closes[j - 1] + 1
-        return k + 1 if command[k:k + 1] == ")" else 0
+        if command[k:k + 1] == ")":
+            return k + 1
+        doubt = True
+        return 0
 
     while i < n:
         c = command[i]
@@ -344,8 +353,8 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
             if top == "`":
                 k = command.find("`", i, j)
                 j = j if k < 0 else k
-            if closes:
-                live.append(command[i:j])           # after a ((, bash may read it as arithmetic (M-2)
+            if doubt:
+                live.append(command[i:j])           # bash may still read that (( as arithmetic (M-2)
             i = j
             continue
         if (command.startswith("$((", i) or (command.startswith("((", i) and word_start)) and (
@@ -422,13 +431,23 @@ def substitution_end(command: str, j: int) -> tuple[int, bool]:
     """B-184: from just inside `$(`, the index after its `)` and whether there was one. sh parses
     a command line in there, in a heredoc body too, so single quotes, double quotes (with their
     own nested $( )) and `\\` hide ( and ) from the count. B-184b M-1: so does a comment, read
-    as split_heredocs reads one (WORD_BREAK; a `)` that closes a $( ) starts no word)."""
+    as split_heredocs reads one (WORD_BREAK; a `)` that closes a $( ) starts no word). One loop, so
+    no depth of "$( )" raises (B-184d)."""
     n = len(command)
-    opens, ws = [True], True                        # each open (: whether it was a $( ; a word start
+    opens, ws = ["$("], True                        # what is open, "$(", "(" or '"'; a word start
     while j < n:
         c = command[j]
         word_start, ws = ws, False
-        if c == "\\":
+        if opens[-1] == '"':
+            if command.startswith("$(", j):
+                opens.append("$(")
+                ws = True
+                j += 2
+            else:
+                if c == '"':
+                    opens.pop()
+                j += 2 if c == "\\" else 1
+        elif c == "\\":
             ws = word_start and command[j + 1:j + 2] == "\n"
             j += 2
         elif c == "#" and word_start:
@@ -438,22 +457,15 @@ def substitution_end(command: str, j: int) -> tuple[int, bool]:
             k = command.find("'", j + 1)
             j = n if k < 0 else k + 1
         elif c == '"':
-            j += 1
-            while j < n and command[j] != '"':
-                if command[j] == "\\":
-                    j += 2
-                elif command.startswith("$(", j):
-                    j = substitution_end(command, j + 2)[0]
-                else:
-                    j += 1
+            opens.append(c)
             j += 1
         else:
             j += 1
             ws = c in WORD_BREAK
             if c == "(":
-                opens.append(command[j - 2:j - 1] == "$")
+                opens.append("$(" if command[j - 2:j - 1] == "$" else c)
             elif c == ")":
-                ws = not opens.pop()
+                ws = opens.pop() == "("
                 if not opens:
                     return j, True
     return n, False
@@ -504,7 +516,15 @@ def loose_refused(text: str) -> bool:
     return re.search(r"\bgit\b", text) is not None and bool(LOOSE_PLACE.search(text) or LOOSE_CD.search(text))
 
 
-def git_refused(command: object) -> bool:
+def deep_refused(text: str) -> bool:
+    """B-184d: a text nested past DEEP_NEST, read by its letters with and without quotes and
+    backslashes: refused when it names git and any place change git_refused knows. So it lets
+    nothing through that a full read would refuse; a deep git with no place change still passes."""
+    text += "\n" + re.sub(r"\\\n|[\\'\"]", "", text)
+    return "git" in text.lower() and DEEP_PLACE.search(text) is not None
+
+
+def git_refused(command: object, depth: int = 0, seen: set[str] | None = None) -> bool:
     """Whether a Bash command breaks the git rule: git with -C, --git-dir or --work-tree before its
     verb, GIT_DIR or GIT_WORK_TREE set for it, or git and cd (or pushd, env -C, sudo -D or -R) in
     one call, chained or nested: in a shell's -c (-lc too), in backticks or $( ), quoted or not,
@@ -514,19 +534,28 @@ def git_refused(command: object) -> bool:
     -u, timeout -s and its duration) are skipped with their value; env -S's text is read as env's
     own arguments; a shell's --rcfile/--init-file file is no script; and a quoted or escaped `)`
     does not end a $( ). B-184c: a shell keyword before a command (if, then, do, !, {) and a line
-    continuation are read past."""
+    continuation are read past. B-184d: depth and seen are the recursion's own. A True ends the
+    whole read, so a text in seen was judged and passed: it is not read again (an arithmetic span is
+    reached by two ways at each level). Past DEEP_NEST levels the text is deep_refused's."""
     if not isinstance(command, str) or not command.strip():
         return False
+    seen = set() if seen is None else seen
+    if command in seen:
+        return False
+    seen.add(command)
+    if depth > DEEP_NEST:
+        return deep_refused(command)
     command, bodies = split_heredocs(command)        # P-1: a heredoc body is data
-    if any(git_refused(sub) for body in bodies for sub in substitutions(body, quotes=False)):
+    if any(git_refused(sub, depth + 1, seen) for body in bodies for sub in substitutions(body, quotes=False)):
         return True
     try:
         segs = shell_segments(command)
     except ValueError:
         return loose_refused(command)
-    if any(git_refused(sub) for sub in substitutions(command)):     # B13: `...` and "$(...)"
+    if any(git_refused(sub, depth + 1, seen) for sub in substitutions(command)):    # B13: `...` and "$(...)"
         return True
     has_git = has_cd = env = False
+    splits = 0                                       # env -S texts read in this line
     for words in segs:
         i, chdir, start = 0, False, True            # start: a keyword may stand here, as in sh (B-184c)
         while i < len(words) and (ASSIGN.match(words[i]) or words[i] in WRAPPERS
@@ -545,10 +574,13 @@ def git_refused(command: object) -> bool:
                     # B-184: env -S splits its text into its own next arguments (GNU env). It is
                     # judged as a line too: GNU env passes `&&` on as a word, so `cd /x && git log`
                     # there runs no git, but a git and a cd in one call is the form refused.
+                    splits += 1
+                    if splits > DEEP_NEST:           # B-184d: `-S-S-S...` peels one -S at a time
+                        return deep_refused(command)
                     whole = opt in ENV_SPLIT
                     text = (words[i + 1] if i + 1 < len(words) else "") if whole else (
                         opt.split("=", 1)[1] if opt.startswith("--") else opt[2:])
-                    if git_refused(text):
+                    if git_refused(text, depth + 1, seen):
                         return True
                     try:
                         split = shlex.split(text)
@@ -573,7 +605,7 @@ def git_refused(command: object) -> bool:
         rest = words[i + 1:]
         if name in SHELLS:
             inner = shell_c_command(rest)            # B13: -lc, -l -c, -o x -c; never a script's -c
-            if inner is not None and git_refused(inner):
+            if inner is not None and git_refused(inner, depth + 1, seen):
                 return True
         elif name in CD_WORDS:
             has_cd = True
