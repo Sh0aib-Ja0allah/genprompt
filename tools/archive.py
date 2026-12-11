@@ -311,12 +311,11 @@ def say_tool_rows(verdicts: dict[int, tuple[str, str]], notes: list[str]) -> Non
         say(f"NOTE  {n}")
 
 
-# 1.9.0: a study of about 1,260 archived prompts found `landed=-` in most prompts that follow one, one
-# reason pasted down whole self-check tables, and grounding notes reused for days across units. Such
-# a record says a check was made that was not, so archive.py says so. WARN only, and once: the prompt
-# is already printed. Thresholds are measured on that archive: a table's commonest reason fills
-# either under 30% of its PASS rows or 80% and more, and in a run of prompts that share their notes
-# nearly every one has a neighbour with the same notes within the hour before it.
+# 1.9.0: a record can say a check was made that was not: `landed=-` on a prompt that follows one, one
+# reason pasted down a whole self-check table, grounding notes reused across units. archive.py says
+# so. WARN only, and once: the prompt is already printed. The thresholds sit well clear of honest
+# records: a table's commonest reason fills either a small part of its PASS rows or nearly all of
+# them, and prompts written as one batch share their notes within the hour.
 ONE_REASON_SHARE = 0.5
 COPY_BATCH_S = 3600         # the same notes this recently are one running batch: sharing is honest
 COPY_FILES = 40             # the newest files of the key's folder that are read, so the cost is bounded
@@ -722,8 +721,8 @@ def plugin_version(root: Path = doctor.HOME) -> str | None:
 
 
 def header_line(p: dict) -> str:
-    """Line 1. `plugin` is this plugin's version, never the parts' (1.9.0): the study behind it
-    could not tell which release wrote a prompt, so no release could be compared with another."""
+    """Line 1. `plugin` is this plugin's version, never the parts' (1.9.0):
+    without it no release's prompts could be told from another's."""
     fields = [("key", p["key"]), ("repo", p["repo"]), ("path", p["path"]), ("date", p["date"]),
               ("archetype", p["archetype"]), ("follows", p.get("follows") or "-")]
     p = {**p, "plugin": plugin_version()}

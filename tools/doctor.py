@@ -1031,10 +1031,9 @@ def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
     return hits
 
 
-# 1.9.0 (§4.10): the commonest fault of the archived prompts was an unchecked fact written as a locked
-# decision, so each decision line ends in the evidence read this run, the owner's words, or ASSUMED
-# with the check to make first. Only the marked form is matched: any looser idea of a source (a path,
-# a SHA, a name) flagged half the honest prompts of a real archive and almost none of the faults.
+# 1.9.0 (§4.10): a fact nobody checked must not read as a locked decision, so each decision line ends
+# in the evidence read this run, the owner's words, or ASSUMED with the check to make first. Only the
+# marked form is matched: a looser idea of a source (a path, a SHA, a name) flags honest prompts.
 DECISIONS_RE = re.compile(r"^(?!\s*(?:[-*+•]|\d+[.)])\s)\W*(?:DECISIONS ALREADY MADE|CONSTRAINTS ALREADY DECIDED)\b")
 DECISION_ITEM_RE = re.compile(r"^(\s*)(?:[-*+•]|\d+[.)])\s+(?=\S)")
 DECISION_FORM_RE = re.compile(r"""\(read:\s*[^\s)]|\(owner:\s*["“]|\bASSUMED:\s*\S""")
