@@ -26,6 +26,7 @@ Emits no worker prompt. Read-only.
      retired `--brief`, which older archives carry)
    - `sent` (only prompts requested with `--send`, §10.8): sent (a session name) vs declined
      (`copy`)
+   - `plugin` (since 1.9.0): how many prompts each plugin version wrote, and how many lack the field
 
    Count only files whose header has `flags`, `via` or `lock`, and say how many older files predate
    the fields ("N older files predate the fields"). Don't flag those files: they are valid.

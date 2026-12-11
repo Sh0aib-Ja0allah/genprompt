@@ -275,7 +275,7 @@ class DispatchText(unittest.TestCase):
         exits = " ".join(section(lib, "### 10.6 archive.py exit codes").split())
         self.assertIn("3: the file already exists. A new request is a new record: pick a new slug "
                       "(`<slug>-reissue-<n>`) even when the text is the same. `--replace` only "
-                      "re-archives this same request (exit 1, §10.8 item 8).", exits)
+                      "re-archives this same request (exit 1, a record WARN under 0, §10.8 item 8).", exits)
         self.assertNotIn("only if it is the same prompt", exits)
         send = " ".join(section(lib, "### 10.8 Dispatch").split())
         self.assertIn("A text equal to an earlier archived one still gets its own new file (5; "

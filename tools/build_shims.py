@@ -649,7 +649,8 @@ CHECK_COMPACT = {
        "no unscanned file named",
     5: "Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist",
     6: "Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J)",
-    7: "Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented",
+    7: "Load-bearing claims at `file:line`, in steps, specs and baselines too; unchecked ones in row "
+       "23's `ASSUMED` form, or `[UNVERIFIED]` if nothing rests on them; nothing invented",
     8: "Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` "
        "if true; ⚠ destructive; a suite call out with no fake or block found: ⚠ may "
        "reach, checked before its first run; remote-code or outside-repo gate: its own ⚠ prompt line with the "

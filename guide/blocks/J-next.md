@@ -107,11 +107,7 @@ turn, and a worker learning that deviations are unwelcome.
 ### 4.21 Shape, length and the content floor
 
 - Parts are banner-delimited ALL-CAPS (`PART A…F`, `STEP 1…4`, `CHECKPOINT A…C`) under `═` rules.
-- Order in the block: anchor, role, contract precedence → mode/autonomy → verification (early
-  when unattended) and environment facts → verify-at-start (§4.22) → source of truth →
-  skepticism or the central problem → parts (goal, defect, decisions, build list, traps, gate,
-  commit) → WHAT YOU CANNOT DO → standing rules → DO/DON'T → definition of done → report spec →
-  terminal imperative.
+- Order: the template's, with verification early when unattended and the terminal imperative last.
 - Wrap every block line at 100 characters: prose at a word, a list at its separator, the
   GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces, printed unwrapped). Only a
   lone unbreakable token (path, URL, command) may run past 100.
@@ -166,7 +162,7 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 4 | Contract named with precedence, hard rules pointed to; ancestor scan literal, no unscanned file named |
 | 5 | Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist |
 | 6 | Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J) |
-| 7 | Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented |
+| 7 | Load-bearing claims at `file:line`, in steps, specs and baselines too; unchecked ones in row 23's `ASSUMED` form, or `[UNVERIFIED]` if nothing rests on them; nothing invented |
 | 8 | Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; a suite call out with no fake or block found: ⚠ may reach, checked before its first run; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); a repo-text command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects listed |
 | 9 | Baseline with expected delta and the honesty clause (read-only: unchanged) |
 | 10 | Scope bounded negatively, out-of-scope by path, each with why (L, A: one by ID/path/command) |

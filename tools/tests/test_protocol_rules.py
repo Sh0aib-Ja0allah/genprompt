@@ -45,6 +45,18 @@ class DecisionEvidence(unittest.TestCase):
         for form in ("(read: …)", '(owner: "…")', "ASSUMED: check … first; if it is false, stop"):
             self.assertIn(form, row.group(0))
 
+    def test_the_form_reaches_every_claim_not_only_decisions(self):
+        # a decisions section is one place of many. Step 4 is in every command, and row 7 ends every
+        # excerpt, so every archetype has the rule and its check.
+        rule = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        rule = rule[rule.index("**Every instruction must rest"):rule.index("**Verify by reading")]
+        for words in ("wherever it stands: a step, a spec, a baseline", self.ASSUMED,
+                      "`[UNVERIFIED]` when nothing in the prompt rests on it"):
+            self.assertIn(words, rule)
+        for p in (ROOT / "guide" / "blocks").glob("*-*.md"):
+            row = re.search(r"^\| 7 \|.*$", p.read_text(encoding="utf-8"), re.M).group(0)
+            self.assertIn("in steps, specs and baselines too; unchecked ones in row 23's `ASSUMED` form", row, p.name)
+
     def test_every_decision_line_of_the_block_shows_a_form(self):
         blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
         sec = blocks[blocks.index("DECISIONS ALREADY MADE"):blocks.index("### 4.11 ")]

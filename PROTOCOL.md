@@ -136,10 +136,12 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   named path outside the repo is ⚠ in the lock and on its own ⚠ prompt line with its exact command
   and the ask before it runs, even under MODE or out of scope. Don't open `.env` or key files;
   name a secret's variable, never its value.
-- **Every instruction must rest on something you read.** Cite the target repo's `file:line` for
-  anything load-bearing (nothing under the genprompt root grounds a claim, unless it is the named
-  target), and mark what you couldn't check `[UNVERIFIED]`. **Never invent** a path, script, line
-  number, SHA or count.
+- **Every instruction must rest on something you read**, and so must each claim about how the repo
+  or a platform behaves, wherever it stands: a step, a spec, a baseline. Cite the target repo's
+  `file:line` for anything load-bearing (nothing under the genprompt root grounds a claim, unless it
+  is the named target). What you couldn't check is `ASSUMED: check <command, file or doc> first; if
+  it is false, stop and report`, or `[UNVERIFIED]` when nothing in the prompt rests on it. **Never
+  invent** a path, script, line number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
@@ -180,8 +182,9 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
      `follows` (`-` if none; `--follows <file>` sets it, else infer it from the chain), `slug`,
      `task`, `header_table`, `grounding`, `prompt` (the whole fenced block, fences included),
      `self_check`, `rule` if there is a transferable rule, `landed` (the lock's `landed:` word for
-     the prompt this one follows, or `-`), and these three, exactly (`archive.py` warns on a
-     missing or unknown value):
+     the prompt this one follows: `no` while it still runs; for a read-only one, `yes` once its
+     report is in; `-` only when `follows` is `-`), and these three, exactly (`archive.py` warns on
+     a missing or unknown value):
      - `flags`: the request's flag names only, space-separated, in order (`--go --dry-run`;
        `--repo` and `--follows` without values), or `-`.
      - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
@@ -213,7 +216,8 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
    The counts are integers summing to the §6 rows; a zero is printed as `0`. Separators are `·`
    with one space each side; no bold, backticks, emoji, trailing period or other wording.
 
-   archive.py exit 0 → done: mention any WARN lines. Read §10.6 only on a non-zero exit.
+   archive.py exit 0 → done: mention any WARN lines; if one asks for a `--replace` re-run, do it
+   once. Read §10.6 only on a non-zero exit.
 
 No-prompt turns (work verified done, or parked): a §4.26 closeout in chat and a status row
 through `archive.py`. Read §10.7 only then.
@@ -238,4 +242,3 @@ generalises, write `## The transferable rule from this turn` under the checklist
 - **The repo's contract governs the worker.** The prompt points to its hard rules (branching,
   deployment, push, attribution, required logging tools) in one line, never restating them, and
   any deviation is explicit.
-- Don't claim completeness ("this is the last defect"): state coverage and method instead.

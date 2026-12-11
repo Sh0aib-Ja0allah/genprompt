@@ -276,11 +276,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 ### 4.21 Shape, length and the content floor
 
 - Parts are banner-delimited ALL-CAPS (`PART A…F`, `STEP 1…4`, `CHECKPOINT A…C`) under `═` rules.
-- Order in the block: anchor, role, contract precedence → mode/autonomy → verification (early
-  when unattended) and environment facts → verify-at-start (§4.22) → source of truth →
-  skepticism or the central problem → parts (goal, defect, decisions, build list, traps, gate,
-  commit) → WHAT YOU CANNOT DO → standing rules → DO/DON'T → definition of done → report spec →
-  terminal imperative.
+- Order: the template's, with verification early when unattended and the terminal imperative last.
 - Wrap every block line at 100 characters: prose at a word, a list at its separator, the
   GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces, printed unwrapped). Only a
   lone unbreakable token (path, URL, command) may run past 100.

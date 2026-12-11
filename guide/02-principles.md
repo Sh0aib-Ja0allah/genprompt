@@ -9,8 +9,9 @@
 5. Back skepticism with a falsifying artifact. "Don't trust green tests" is a posture, and a
    posture is ignorable. A finding is not: *"`<a test file>` passes for `<a thing that does not
    work>`, because `<the reason>`."* The artifact must come from this repo.
-6. Ground every instruction. Cite `file:line` for anything load-bearing, and mark the rest
-   `[UNVERIFIED]`. Never invent a path, a script name, a line number or a count.
+6. Ground every instruction. Cite `file:line` for anything load-bearing, and write
+   the rest as ASSUMED with its check (§4.10), or `[UNVERIFIED]` when nothing rests on it. Never
+   invent a path, a script name, a line number or a count.
 7. Make scope items mechanisms, not bullets. Each one names the mechanism at `file:line`, the
    causal chain, and the consequence a user sees.
 8. Constrain hard and negatively. Name what is out of scope, by path, and what must not be
