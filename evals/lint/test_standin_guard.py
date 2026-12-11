@@ -1557,7 +1557,8 @@ class B10HomeAndAncestors(unittest.TestCase):
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        base = Path(self._tmp.name)
+        # resolved: the guard wants the ancestor as its true path, and CI's TEMP is an 8.3 form
+        base = Path(os.path.realpath(self._tmp.name))
         self.work = base / "lane3" / "genprompt-team-x"
         self.co = self.work / "a" / "ledgerlite"
         self.co.mkdir(parents=True)
