@@ -13,10 +13,10 @@ Nothing yet.
 itself, and it makes the archive tool stricter about `--send`. No instruction that the model reads
 has changed.
 
-The hook reads more ways to write the same git call. It now also refuses `git -C`, or git with `cd`,
-inside backticks or a quoted `$( )`, and inside a shell's `-c` with other options, such as
-`bash -lc`. `env -C <dir> git` is refused too. Claude Code decides which Bash calls reach the hook,
-so a form it does not pass on is still not checked (the known issue below).
+The hook reads more ways to write the same git call: `git -C`, or git with `cd`, inside backticks or
+a quoted `$( )`, inside a shell's `-c` with other options, such as `bash -lc`, and after
+`env -C <dir>`. It can refuse only a call that Claude Code passes to it, and Claude Code does not
+pass every form (the known issue below).
 
 The hook's marker now has an end. While a prompt-writing command, `:auto` or `:prompt-engineer`
 runs, the hook keeps a small file in `~/.genprompt/tmp/turn/`. In 1.8.2 that file stayed for good
@@ -28,9 +28,9 @@ prompt now ends the rule there too. On such a home every prompt starts Python.
 
 The archive tool refuses more wrong `--send` records. The record of a prompt to be sent must say
 `sent=copy` until the send has happened, because the hook writes the session's name only over that
-word. Before, a record without it was filed, the prompt went out, and the archive never showed it.
-Now nothing is filed and the generator is told what to correct. In team mode, each name in the
-record must be a plain session name.
+word. Before, a record without it could be filed, and a send made after that never showed in the
+archive. Now nothing is filed and the generator is told what to correct, on a dry run too. In team
+mode, each name in the record must be a plain session name.
 
 For contributors: the template width test caps a filled `<…>` or `[INSERT …]` at three lines and
 measures the text a conditional emits. The `next-series` case keeps the record of its seeded files
@@ -39,6 +39,9 @@ than half their tests when run as a script now run them all, and a test guards e
 of the stand-in guard's and the git rule's edge cases are pinned.
 
 It includes everything in 1.8.2.
+
+Known issue: 1.8.3 had no full paid test run. Every CP15 figure in this list is from 1.8.2's run,
+made before 1.8.3's changes to the git rule's hook and to the archive tool's `--send` check.
 
 Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
 holds none of the command's permission grants, and it has to read the archived prompt before it
@@ -71,18 +74,19 @@ Known issue: {V183_KI_TEAM}
 Known issue: {V183_KI_ANCESTORS}
 
 Testing: 1.8.3 had no full paid test run. 1.8.2's was CP15, and its results are in the 1.8.2 notes.
-Since then the plugin's code changed in three files only: the git rule's hook (`hooks/gp_hook.py`,
-`hooks/run.sh`) and the archive tool (`tools/archive.py`). No command, template or guide file
-changed. What 1.8.3 rests on: the automated tests (`tools/g6.py`), which CI runs on Windows and
-Linux; a Linux check in containers; and one small live probe of the hook. Probe: {V183_PROBE} Linux:
-every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed on {V183_LINUX_SHA}
-(tools {V183_LINUX_TOOLS} tests, evals/lint {V183_LINUX_LINT}).
+Since then, of the files a session runs or reads, three changed: the git rule's hook
+(`hooks/gp_hook.py`, `hooks/run.sh`) and the archive tool (`tools/archive.py`), plus the description
+line of `hooks/hooks.json`. No command, template or guide file changed. What 1.8.3 rests on: the
+automated tests (`tools/tests`, `evals/lint`), which CI runs on Windows and Linux, and a Linux check
+in containers. Live probe of the hook: {V183_PROBE} Linux: every gate in `tools/g6.py` and hand-run
+check 3 (the launcher on Linux) passed on {V183_LINUX_SHA} (tools {V183_LINUX_TOOLS} tests,
+evals/lint {V183_LINUX_LINT}).
 
 - {V183_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md, CONTRIBUTING.md,
-  hooks/hooks.json · Release prep: version 1.8.3. README, SECURITY.md and CONTRIBUTING.md say how
-  long the git rule's marker lives, who deletes it, which forms the hook reads, and that every
-  prompt starts Python on a home the shell cannot resolve. hooks.json: the description says the
-  same; no hook entry changes. Loads: all 34 commands as in 1.8.2.
+  hooks/hooks.json · Release prep: version 1.8.3. README and SECURITY.md say how long the git rule's
+  marker lives, who deletes it and which forms the hook reads. They, CONTRIBUTING.md and
+  hooks.json's description say that every prompt starts Python on a home the shell cannot resolve;
+  no hook entry changes. Loads: all 34 commands as in 1.8.2.
 
 - 2026-12-11 · hooks/gp_hook.py, tools/tests/test_hooks.py · The turn marker has an end of life.
   Past 3600 s by its file time, or more than that ahead of the clock, it is ignored and deleted at
@@ -104,9 +108,9 @@ every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed 
   home a plain prompt still starts none. No command's load moves.
 
 - 2026-12-06 · hooks/gp_hook.py · The git rule's hook also refuses, when the call reaches it: git in
-  a shell's `-c` with other options (`bash -lc`, `sh -lc`, `bash -l -c`), `env -C <dir>` or
-  `env --chdir=<dir>` before git, git in backticks, and git in backticks or `$( )` inside double
-  quotes (single quotes stay literal), plus git by its full path (`/usr/bin/git`,
+  a shell's `-c` with other options (`bash -lc`, `sh -lc`; `bash -l -c` was read already),
+  `env -C <dir>` or `env --chdir=<dir>` before git, git in backticks, and git in backticks or `$( )`
+  inside double quotes (single quotes stay literal), plus git by its full path (`/usr/bin/git`,
   `/mingw64/bin/git`, `…/git.exe`, already refused since 1.8.2, now pinned). `bash script.sh -c …`
   is a script's argument, no longer read as a shell's `-c`. A comment's backticks are read as a
   command too, so a plain git call that quotes `git -C` in one is refused. The `if` filter is
@@ -117,10 +121,11 @@ every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed 
   2, nothing written) unless `sent` is `copy`: a session name, any other value and a missing `sent`
   alike, on a plain run, `--dry-run` and `--replace`, not only with a `send_request`. Why: §10.8
   item 5, only the hook writes a name, after the yes and the send, and it needs `sent=copy` in the
-  header; without it the hook skipped without a word and the archive never showed the send. With
+  header; without it the hook skips without a word and the archive never shows the send. With
   `--send --team`, `sent` is `copy` or bare session names joined by ", " (§10.9 item 4); a `[ref]`,
-  an empty name or a double space is refused, and a missing one stays a lint WARN. doctor's reader
-  side is unchanged, so old headers that name a session still read clean. No command's load moves.
+  an empty name before or between names and a double space are refused, and a missing one stays a
+  lint WARN. doctor's reader side is unchanged, so old headers that name a session still read clean.
+  No command's load moves.
 
 - 2026-12-06 · tools/tests/test_protocol_rules.py · The template width test lets a filled `<…>`,
   `[INSERT …]` or `[generator: …]` cover at most 3 lines, so a stray `<` with a `>` further on no
