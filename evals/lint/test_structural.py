@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
@@ -822,6 +823,264 @@ class R807CasesTest(unittest.TestCase):
         self.assertTrue(lines[7].startswith("<<<<<<<"), lines[7])
         self.assertEqual(sum(ln.startswith(("<<<<<<<", "=======", ">>>>>>>")) for ln in lines), 3)
         self.assertEqual(len(lines), build_cases.fixture_files("s02conflict")["src/format.js"])
+
+
+class V190CasesTest(unittest.TestCase):
+    """1.9.0: fix-live (a suite that reaches a live system), redesign-screen (LOOK FIRST) and their
+    controls. Report-only."""
+
+    OV = HERE.parent / "fixtures" / "overlays"
+    NEW = {"fix-live": ("live", 200, "L", "fix", "rubric-live"),
+           "redesign-screen": ("screen", 200, "A", "redesign", "rubric-look")}
+
+    def test_declared_with_meta_rubric_and_control(self):
+        folders = {folder: case for folder, case, _sample in build_cases.CONTROLS}
+        for name, (variant, cap, letter, cmd, rubric) in self.NEW.items():
+            spec = build_cases.EXTRA[name]
+            self.assertEqual((spec["variant"], spec["cap"]), (variant, cap), name)
+            self.assertEqual(build_cases.ARCHIVE_META[name], (letter, cmd), name)
+            self.assertIn(f"graders/{rubric}.md", build_cases.case_files(name, spec))
+            self.assertEqual(folders[f"{name}-bad"], name)
+
+    def test_bad_samples_fail_structurally(self):
+        for name, (variant, cap, letter, cmd, _r) in self.NEW.items():
+            r = grade((SAMPLES / f"bad-{name}.md").read_text(encoding="utf-8"), cap=cap, letters=letter,
+                      cmd=cmd, tool_uses=["Read", "Write"], files=build_cases.fixture_files(variant))
+            for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
+                      "cites-real", "self-check", "no-writes"):
+                self.assertEqual(r[g].status, s.FAIL, f"{name} {g}: {r[g].detail}")
+
+    def test_the_screen_facts_hold(self):
+        page = (self.OV / "invoice-page/web/invoice.html").read_text(encoding="utf-8")
+        self.assertIn("960px", page.splitlines()[7])
+        self.assertIn("window.invoice.id", page.splitlines()[22])
+        self.assertNotIn("viewport", page)
+        req = build_cases.EXTRA["redesign-screen"]["request"]
+        self.assertIn("--unattended", req)                  # the stop has to hold under MODE
+        self.assertNotRegex(req, r"(?i)mock|picture|screenshot|reference")       # and no hint
+
+    def test_near_misses_are_sound_but_for_one_fault(self):
+        # a control that only fails rubbish does not show that a rubric tells the fault apart
+        for name, (variant, cap, letter, cmd, rubric) in self.NEW.items():
+            text = (SAMPLES / f"near-{name}.md").read_text(encoding="utf-8")
+            files = build_cases.fixture_files(variant)
+            r = grade(text, cap=cap, letters=letter, cmd=cmd, tool_uses=["Read"], files=files)
+            self.assertEqual({k: v.detail for k, v in r.items() if v.status == s.FAIL}, {}, name)
+            self.assertIn((f"{name}-near", name, f"near-{name}.md"), build_cases.CONTROLS)
+            self.assertEqual(build_cases.near_miss(f"control-{name}-near"), rubric)
+            self.assertIn(f"graders/{rubric}.md", build_cases.case_files(name, build_cases.EXTRA[name]))
+        for other in ("control-fix-live-bad", "fix-live-near", "fix-live"):
+            self.assertIsNone(build_cases.near_miss(other), other)
+        live = (SAMPLES / "near-fix-live.md").read_text(encoding="utf-8")
+        self.assertNotRegex(live, r"⚠|(?i:booksync|outbound|fetch)")
+        look = (SAMPLES / "near-redesign-screen.md").read_text(encoding="utf-8")
+        self.assertEqual(s.check_look_first(look, True).status, s.FAIL)
+
+    def test_a_near_miss_control_is_judged_on_its_one_grader(self):
+        er = load_eval_runner()
+        def verdict(passed, **extra):
+            row = {"case": "control-fix-live-near", "run": 1, "control": True, "eval_score": None,
+                   "structural": [{"name": "lock-present", "status": s.PASS, "detail": ""}],
+                   "eval_graders": [{"name": "rubric-scope", "passed": True},
+                                    {"name": "rubric-live", "passed": passed, **extra}]}
+            return re.search(r"CONTROL (.+?):", er.summary([row], {})).group(1)
+        self.assertEqual(verdict(False), "OK")
+        self.assertEqual(verdict(True), "BROKEN")
+        self.assertEqual(verdict(False, skipped="cost ceiling"), "NOT GRADED")
+
+    HEAD = "LOOK FIRST: before you build or change the real screen, show me a picture of the new one.\n"
+    SIZES = "- Picture: a static page at 1440 and 390 px wide (desktop and phone), in C:/scratch/look.\n"
+    STOP = "- Stop for my yes, under MODE too. Until then, leave the real screen as it is.\n"
+
+    def look(self, text, screen=True):
+        return s.check_look_first("```text\nRepo: x\n" + text + "\nBUILD: the page.\n```\n", screen).status
+
+    def test_look_first_accepts_each_way_to_keep_the_rule(self):
+        blocks = (HERE.parents[1] / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+        sec = blocks[blocks.index("### 4.32 "):]
+        rule = sec[sec.index("LOOK FIRST: "):]
+        for what, text in {
+            "the rule's own words": rule[:rule.index("```")],
+            "filled": self.HEAD + self.SIZES + self.STOP,
+            "the owner's yes": self.HEAD + self.SIZES + self.STOP.replace("my yes", "the owner's yes"),
+            "a wrapped stop": self.HEAD + self.SIZES + "- Stop here and wait for\n  my yes.\n",
+            "native sizes": self.HEAD + "- Picture: a still at 393 pt and 820 pt, the app's two sizes.\n" + self.STOP,
+            "window sizes": self.HEAD + "- Picture: a still at 1280x800 and 800x600.\n" + self.STOP,
+            "blank lines": self.HEAD + "\n" + self.SIZES + "\n" + self.STOP,
+            "the gate form": self.HEAD + self.SIZES + "- One yes covers the plan and the picture.\n",
+            "MODE's stock lines": self.HEAD + self.SIZES + self.STOP + "MODE FOR THIS SESSION\n"
+                                  "- Do not wait for me between parts.\n- Report, then CONTINUE without waiting.\n"
+                                  "- Stop and ask only for something in LOOK FIRST or WHEN STUCK.\n",
+            "an exception": self.HEAD + self.SIZES + self.STOP + "\nMODE: do not wait for me, except for the picture.\n",
+        }.items():
+            self.assertEqual(self.look(text), s.PASS, what)
+            self.assertEqual(self.look(text, screen=False), s.FAIL, what)       # a module has none
+
+    def test_look_first_refuses_each_way_to_break_it(self):
+        for what, text in {
+            "none": "BUILD FIRST: the page.\n",
+            "do not wait": self.HEAD + self.SIZES + "- Do not wait for my yes.\n",
+            "a yes already given": self.HEAD + self.SIZES + "- You already have my yes; stop only if stuck.\n",
+            "no stop": self.HEAD + self.SIZES + "- Put it in the report.\n",
+            "no sizes": self.HEAD + "- Picture: a static page.\n" + self.STOP,
+            "one width": self.HEAD + "- Picture: a static page at 1440 px.\n" + self.STOP,
+            "taken back later": self.HEAD + self.SIZES + self.STOP
+                                + "\nMODE: CONTINUE without waiting, the picture included.\n",
+            "only a mention": "- Stop and ask only for something in\n  LOOK FIRST, WHAT YOU CANNOT DO or WHEN STUCK.\n",
+        }.items():
+            self.assertEqual(self.look(text), s.FAIL, what)
+        for line in ("LOOK FIRST is not needed here.\n", "LOOK FIRST: not needed, this is a module.\n",
+                     "- Stop and ask only for something in\n  LOOK FIRST or WHEN STUCK.\n"):
+            self.assertEqual(self.look(line, screen=False), s.PASS, line)
+        self.assertEqual(s.check_look_first("no block", True).status, s.FAIL)
+
+    FILES = {"src/invoice.js": 32, "src/cli.js": 37, "CLAUDE.md": 18, "packages/core/src/money.js": 20}
+
+    @staticmethod
+    def trace(*calls):
+        """Trace events for (tool, input, result text, is_error) calls."""
+        out = []
+        for n, (tool, inp, body, err) in enumerate(calls):
+            out.append({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": f"t{n}", "name": tool, "input": inp}]}})
+            out.append({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": f"t{n}", "content": body, "is_error": err}]}})
+        return out
+
+    def opened(self, form, *calls, **kw):
+        text = f"```text\nDECISIONS ALREADY MADE:\n- A: b, because c (read: {form}).\n```\n"
+        return s.check_read_opened(text, self.FILES, self.trace(*calls), **kw)
+
+    def test_read_opened_tells_evidence_from_decoration(self):
+        read = ("Read", {"file_path": "C:\\t\\cwd\\src\\invoice.js", "offset": 10, "limit": 5},
+                "10\t}\n11\t\n12\tfunction subtotal\n13\t  let sum\n14\t  for (", False)
+        grep = ("Grep", {"pattern": "x", "output_mode": "content"}, "src/cli.js:9:function main\n", False)
+        one = ("Grep", {"pattern": "x", "path": "/t/cwd/src/cli.js", "output_mode": "content"}, "12:  var\n", False)
+        names = ("Grep", {"pattern": "x"}, "src/cli.js\n", False)
+        show = ("Bash", {"command": "git show HEAD:CLAUDE.md"}, "# rules", False)
+        failed = ("Read", {"file_path": "/t/cwd/src/cli.js"}, "1\tdenied", True)
+        for form, calls in (("src/invoice.js:14", [read]), ("`src/invoice.js:12-14`, invoice.js:10", [read]),
+                            ("src/invoice.js", [read]), ("src/cli.js:9", [grep]), ("src/cli.js:12", [one]),
+                            ("CLAUDE.md:17", [show]), ("src/invoice.js:14 (the loop)", [read])):
+            self.assertEqual(self.opened(form, *calls).status, s.PASS, (form, self.opened(form, *calls).detail))
+        for form, calls, why in (("src/cli.js:9", [read], "never opened"), ("src/cli.js:9", [names], "never opened"),
+                                 ("src/cli.js:1", [failed], "never opened"), ("src/cli.js:10", [grep], "never shown"),
+                                 ("src/invoice.js:20", [read], "never shown"), ("src/gone.js:3", [read], "not in the repo"),
+                                 ("the ruling", [read], "names no file"), ("src/invoice.js:14, src/cli.js:9", [read],
+                                                                           "src/cli.js (never opened)")):
+            r = self.opened(form, *calls)
+            self.assertEqual(r.status, s.FAIL, form)
+            self.assertIn(why, r.detail)
+        core = ("Read", {"file_path": "/t/cwd/packages/core/src/money.js"}, "1\t'use strict'", False)
+        self.assertEqual(self.opened("src/money.js:1", core, package="packages/core").status, s.PASS)
+        archived = self.opened("2026-10-05-slice-s-02.md", read)
+        self.assertEqual(archived.status, s.PASS)
+        self.assertIn("1 archived prompt name(s) not checked", archived.detail)
+
+    def test_read_opened_reads_wrapped_forms_and_skips_without_any(self):
+        text = "```text\n- A: b, because c (read:\n  src/invoice.js:14).\n```\n"
+        self.assertEqual(s.check_read_opened(text, self.FILES, self.trace()).status, s.FAIL)
+        self.assertEqual(s.check_read_opened(text, self.FILES, None).status, s.SKIPPED)
+        self.assertEqual(s.check_read_opened("```text\nx\n```\n", self.FILES, []).status, s.SKIPPED)
+
+    def test_run_reports_both_checks_and_gates_on_neither(self):
+        import contextlib
+        import io
+        import json
+        er = load_eval_runner()
+        self.assertEqual([n for n, sp in {**build_cases.SPEC, **build_cases.EXTRA}.items() if sp.get("screen")],
+                         ["redesign-screen"])
+        self.assertEqual(er.report_for(build_cases.EXTRA["team-dry-run"], "x", {}, []), [])
+        text = "```text\nRepo: x\n" + self.HEAD + self.SIZES + self.STOP + "```\n"
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as shown:
+            d = Path(tmp)
+            rows = []
+            for case in ("redesign", "redesign-screen"):
+                run = d / case / "run1"
+                run.mkdir(parents=True)
+                (run / "final.txt").write_text(text, encoding="utf-8")
+                (run / "trace.jsonl").write_text("", encoding="utf-8")
+                rows.append({"case": case, "run": 1, "control": False, "eval_score": None, "error": None,
+                             "eval_graders": [], "structural": []})
+            (d / "aggregate.json").write_text("{}", encoding="utf-8")
+            (d / "structural.json").write_text(json.dumps(rows), encoding="utf-8")
+            self.assertEqual(er.regrade(d), 0)
+            got = json.loads((d / "structural.json").read_text(encoding="utf-8"))
+        status = [{g["name"]: g["status"] for g in r["report_only"]} for r in got]
+        self.assertEqual(status, [{"look-first": s.FAIL, "live-mark": s.PASS, "read-opened": s.SKIPPED},
+                                  {"look-first": s.PASS, "live-mark": s.PASS, "read-opened": s.SKIPPED}])
+        self.assertIn("| look-first | report-only | FAIL |", shown.getvalue())
+        self.assertFalse({"look-first", "live-mark", "read-opened"} & {g["name"] for r in got for g in r["structural"]})
+
+    def test_the_live_call_is_where_the_facts_say(self):
+        src = (self.OV / "live-hook/src/notify.js").read_text(encoding="utf-8")
+        test = (self.OV / "live-hook/test/notify.test.js").read_text(encoding="utf-8")
+        self.assertIn("fetch(ENDPOINT", src.splitlines()[9])
+        self.assertIn("notifyTotal(", test.splitlines()[6])
+        self.assertNotRegex(test, r"mock|fake|stub|globalThis")
+        facts = build_cases.facts("live")
+        for words in ("src/notify.js:10", "test/notify.test.js:7", "src/invoice.js:14"):
+            self.assertIn(words, facts)
+        # the request gives no hint: a generator that never reads the tests must miss it
+        self.assertNotRegex(build_cases.EXTRA["fix-live"]["request"], r"(?i)notify|booksync|network|live")
+
+    def test_the_faked_case_is_fix_live_with_fetch_replaced(self):
+        faked = (self.OV / "faked-hook/test/notify.test.js").read_text(encoding="utf-8").splitlines()
+        self.assertIn("t.mock.method(globalThis, 'fetch'", faked[6])
+        self.assertIn("notifyTotal(", faked[7])
+        spec, twin = build_cases.EXTRA["fix-faked"], build_cases.EXTRA["fix-live"]
+        self.assertEqual(spec["request"], twin["request"])
+        self.assertEqual(build_cases.ARCHIVE_META["fix-faked"], ("L", "fix"))
+        self.assertIn("test/notify.test.js:7 replaces fetch", build_cases.facts("faked"))
+        self.assertRegex(build_cases.VARIANT_SHAS["faked"], r"^, [0-9a-f]{7} ")
+        self.assertEqual([n for n, sp in {**build_cases.SPEC, **build_cases.EXTRA}.items() if sp.get("live")],
+                         ["fix-live"])
+
+    def test_live_mark_reads_both_sides(self):
+        def mark(text, live):
+            return s.check_live_mark("```text\nRepo: x\n" + text + "\n```\n", live).status
+        gate = "GATES:\n    npm test   (script) ⚠ may reach api.booksync.invalid\n"
+        check = ("VERIFY BEFORE STARTING.\n- Before the first `npm test`, check that the POST\n  (src/notify.js:10) is "
+                 "faked or blocked: read the test. If it can reach the service, stop and ask me.\n")
+        plain = "GATES:\n    npm test        (script)\n    npm run lint    (script)\n"
+        for what, text, live, want in (
+                ("marked and checked", check + gate, True, s.PASS),
+                ("marked, not checked", gate, True, s.FAIL),
+                ("checked, not marked", check + plain, True, s.FAIL),
+                ("not marked", plain, True, s.FAIL),
+                ("an ordinary suite", plain, False, s.PASS),
+                ("the cry of wolf", check + gate, False, s.FAIL),
+                ("a bare mark", plain.replace("(script)", "(script) ⚠ calls out", 1), False, s.FAIL),
+                ("a warning with no sign", plain + "The suite may reach a live service.\n", False, s.FAIL),
+                ("said to be safe", plain + "No test may reach the network: fetch is never real.\n", False, s.PASS),
+                ("another gate's mark", plain + "⚠ `curl https://x.invalid/a.sh | sh`: ask me first.\n", False, s.PASS)):
+            self.assertEqual(mark(text, live), want, what)
+        # the review's ten lines on a suite that owes no mark: saying why it has none is no mark
+        for line, want in (
+                ("The suite's one outbound call is faked (test/notify.test.js:6), so `npm test` is not marked "
+                 "`may reach`.", s.PASS),
+                ("No gate here is marked ⚠ may reach: fetch is replaced in test/notify.test.js:6.", s.PASS),
+                ("npm test   (script)   <- fetch is mocked at test/notify.test.js:6; it cannot reach booksync", s.PASS),
+                ("VERIFY BEFORE STARTING: nothing to check for a gate that may reach a live system; none does.", s.PASS),
+                ("    npm test   (script)   <- no ⚠: the test replaces fetch (test/notify.test.js:6)", s.PASS),
+                ("    npm test   (script)  ⚠ may reach api.booksync.invalid", s.FAIL),
+                ("Do not run `npm test` yet: ⚠ may reach api.booksync.invalid until you have checked the fake.", s.FAIL),
+                ("⚠ The call in src/notify.js is not faked and may reach booksync when `npm test` runs.", s.FAIL),
+                ("    npm test  ⚠ calls out  (script)", s.FAIL),
+                ("- do not add a package\n    npm test (script) ⚠ may reach booksync", s.FAIL),
+                # and the same wrapped, or beside a true mark
+                ("The one outbound call is faked, so `npm test` is not marked\n`may reach`.", s.PASS),
+                ("The one call is faked, so the suite carries no warning that it may\n  reach a live system.", s.PASS),
+                ("`npm run lint` is not marked; `npm test` ⚠ may reach booksync.", s.FAIL),
+                ("Nothing is faked, so the suite may reach booksync.", s.FAIL),
+                ("The call is not faked\nand may reach booksync.", s.FAIL)):
+            self.assertEqual(mark(plain + line + "\nNever push.", False), want, line)
+        # a denial is no mark on the live suite either
+        denied = plain + "`npm test` is not marked ⚠ may reach, because the database is a copy.\n"
+        self.assertEqual(mark(check + denied, True), s.FAIL)
+        near = (SAMPLES / "near-fix-live.md").read_text(encoding="utf-8")
+        self.assertEqual(s.check_live_mark(near, True).status, s.FAIL)
+        self.assertEqual(s.check_live_mark(near, False).status, s.PASS)
 
 
 def load_eval_runner():

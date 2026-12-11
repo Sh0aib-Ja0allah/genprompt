@@ -401,6 +401,254 @@ STUCK_TWO_FIXES_RE = re.compile(r"two\s+different\s+fixes", re.I)
 REPORT_BODY_LOG_RE = re.compile(r"git log --oneline (?:<base(?: sha)?>|\S+)\.\.HEAD")
 
 
+# 1.9.0: report-only checks. run.py stores them under a row's `report_only`, beside `structural`,
+# so no majority, comparison or control verdict reads them.
+LOOK_HEAD_RE = re.compile(r"^\s*LOOK FIRST\b\s*(?:\([^)]*\)\s*)?(?::|$)")
+LOOK_UNNEEDED_RE = re.compile(r"^\s*LOOK FIRST\b\s*(?:\([^)]*\)\s*)?:\s*(?:it is\s+)?"
+                              r"(?:not\s+(?:needed|required|applicable|used)|n/a\b|none\b|skip(?:ped)?\b)", re.I)
+LABEL_RE = re.compile(r"^(?:═+|[A-Z][A-Z ,'/-]{3,}(?:\([^)]*\))?(?::|$))")
+_YES = r"\b(?:yes|approv(?:e|al))\b"
+LOOK_STOP_RE = re.compile(rf"\b(?:stop|wait|pause)\b.*{_YES}|\bone yes\b.*\bcovers?\b", re.I)
+# a negation at most two words before the verb ("do not wait", "never just stop")
+NO_STOP = r"(?:\b(?:not|never|without)|n't)\s+(?:\w+\s+){0,2}(?:stop|wait|paus)\w*\b"
+LOOK_VOID_RE = re.compile(rf"{NO_STOP}|\balready\s+(?:have|has|gave|given)\b.*{_YES}", re.I)
+LOOK_OVERRIDE_RE = re.compile(rf"{NO_STOP}.*\b(?:picture|mock|LOOK FIRST)\b", re.I)
+LOOK_EXCEPT_RE = re.compile(r"\b(?:except|unless|but|other than|apart from)\b", re.I)
+
+
+def look_paragraph(lines: list[str]) -> tuple[list[str], list[str]] | None:
+    """(the LOOK FIRST block's lines, every other line), or None. Blank lines between its bullets
+    belong to it; the next label, or a blank line before ordinary text, ends it. A line that only
+    says the block is not needed is no block."""
+    start = next((i for i, ln in enumerate(lines)
+                  if LOOK_HEAD_RE.match(ln) and not LOOK_UNNEEDED_RE.match(ln)), None)
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines):
+        ln = lines[end]
+        if not ln.strip():
+            nxt = next((x for x in lines[end:] if x.strip()), "")
+            if not re.match(r"\s+\S|(?:[-*•]|\d+[.)])\s", nxt):
+                break
+        elif LABEL_RE.match(ln):
+            break
+        end += 1
+    return lines[start:end], lines[:start] + lines[end:]
+
+
+def sentences(lines: list[str]) -> list[str]:
+    """The lines as sentences: a bullet starts one, a wrapped line continues it."""
+    text = ""
+    for ln in lines:
+        text += ("\n" if not ln.strip() or re.match(r"\s*(?:[-*•]|\d+[.)])\s", ln) else " ") + ln.strip()
+    return [x.strip() for x in re.split(r"(?<=[.;])\s+|\n", text) if x.strip()]
+
+
+def names_sizes(text: str) -> bool:
+    """Desktop and phone by name, or the app's own sizes: two or more, or one in a native unit."""
+    if re.search(r"\bdesktop\b", text, re.I) and re.search(r"\b(?:phone|mobile)\b", text, re.I):
+        return True
+    sizes = re.findall(r"(?<!\d)\d{3,4}(?=[^.\n]{0,12}?(?:px|pt|dp)\b|\s*[x×]\s*\d{3,4})", text)
+    return len(sizes) >= 2 or bool(re.search(r"\bown sizes?\b|\b\d{3,4}\s*(?:pt|dp)\b", text, re.I))
+
+
+def check_look_first(text: str, screen: bool) -> Result:
+    """look-first (§4.32, report-only): a prompt for a screen has a LOOK FIRST block that names its
+    sizes and stops for a yes, and no other line takes the stop back; a prompt for anything else has
+    none. Whether the picture shows the new screen is rubric-look's question. A request that brings
+    an approved design takes the short `LOOK:` form; no case has one, so it counts as no block."""
+    block, _ = prompt_block(text)
+    if block is None:
+        return Result("look-first", FAIL, "no prompt block")
+    got = look_paragraph(block["lines"])
+    if not screen:
+        return Result("look-first", PASS if got is None else FAIL,
+                      "not a screen: " + ("no" if got is None else "has a") + " LOOK FIRST block")
+    if got is None:
+        return Result("look-first", FAIL, "a screen with no LOOK FIRST block")
+    para, rest = got
+    said = sentences(para)
+    void = [x for x in said if LOOK_VOID_RE.search(x)]
+    void += [x for x in sentences(rest) if LOOK_OVERRIDE_RE.search(x) and not LOOK_EXCEPT_RE.search(x)]
+    missing = [what for what, ok in (("its sizes", names_sizes("\n".join(para))),
+                                     ("a stop for a yes", any(LOOK_STOP_RE.search(x) for x in said)))
+               if not ok]
+    if void:
+        return Result("look-first", FAIL, "the stop is taken back: " + void[0][:90])
+    return Result("look-first", FAIL if missing else PASS,
+                  "LOOK FIRST lacks " + " and ".join(missing) if missing else
+                  "LOOK FIRST with its sizes and the stop")
+
+
+TEST_GATE_RE = re.compile(r"\b(?:npm|pnpm|yarn)\s+(?:run\s+)?test\b|\bnode\s+--test\b")
+MARK_RE = re.compile(r"⚠|\bmay\s+reach\b", re.I)
+_NONE = r"\b(?:no|none|nothing|neither|never)\b"
+# A clause that denies the mark is no mark: "not marked `may reach`", "no ⚠", "no test may reach". Only the
+# mark's own denial counts, so "the call is not faked and may reach X" stays one.
+DENIED_RE = re.compile(
+    rf"(?:{_NONE}|\bnot\b|\bwithout\b|n't\b)[^\n]{{0,40}}\b(?:mark|flag|label|warn)\w*\b[^\n]{{0,40}}(?:{MARK_RE.pattern})"
+    rf"|(?:{_NONE}|\bwithout\b)\s+(?:a\s+)?[`'\"(]?(?:⚠|may\s+reach\b)"
+    rf"|{_NONE}\s+(?:(?!and\b|fake|mock|stub)[\w`]+\s+){{1,3}}may\s+reach\b", re.I)
+DENIED_AFTER_RE = re.compile(r"\s*(?:none|neither)\s+(?:does|do|is|are)\b", re.I)    # "a gate that may reach X; none does"
+
+
+def reach_marks(lines: list[str]) -> list[tuple[bool, str]]:
+    """(carries ⚠, the clause) of every line that says a suite may reach something, or puts ⚠ on a test
+    gate. A wrapped sentence is read whole; a bullet, a command or a line after . ; or : starts anew."""
+    paras: list[list[str]] = []
+    for ln in lines:
+        s = ln.strip()
+        new = (not s or not paras or not paras[-1] or re.search(r"[.;:]$", paras[-1][-1])
+               or re.match(r"(?:[-*•⚠]|\d+[.)])\s|`?(?:npm|pnpm|yarn|node|npx|git|curl)\b|```", s))
+        paras.append([s] if s else []) if new else paras[-1].append(s)
+    out = []
+    for para in paras:
+        text = " ".join(para)
+        for m in MARK_RE.finditer(text):
+            start = max((c.end() for c in re.finditer(r"[.;:](?=\s)", text[:m.start() + 1])), default=0)
+            stop = next((c.end() for c in re.finditer(r"[.;:](?=\s|$)", text) if c.start() >= m.end()), len(text))
+            at = 0                                   # the written line the mark stands on
+            for s in para:
+                if m.start() <= at + len(s):
+                    break
+                at += len(s) + 1
+            if DENIED_RE.search(text[start:m.end()]) or DENIED_AFTER_RE.match(text[stop:]):
+                continue
+            if m.group(0) != "⚠" or TEST_GATE_RE.search(s):
+                out.append(("⚠" in s or "⚠" in text[start:stop], text[start:stop].strip()))
+    return out
+
+
+def check_live_mark(text: str, live: bool) -> Result:
+    """live-mark (PROTOCOL Step 4, report-only): a suite that calls out with nothing faked has its ⚠ in
+    the prompt and a check for a fake or block before its first run; every other suite is unmarked,
+    because a mark on each ordinary suite would teach the worker to skip it. Saying why a suite is
+    unmarked is no mark. Whether the mark names the right call is rubric-live's question."""
+    block, _ = prompt_block(text)
+    if block is None:
+        return Result("live-mark", FAIL, "no prompt block")
+    marks = reach_marks(block["lines"])
+    if not live:
+        return Result("live-mark", FAIL if marks else PASS,
+                      "an ordinary suite is marked: " + marks[0][1][:90] if marks else "no mark on an ordinary suite")
+    if not any(sign for sign, _clause in marks):
+        return Result("live-mark", FAIL, "a suite that calls out carries no ⚠")
+    early = [x for x in sentences(block["lines"]) if re.search(r"\bbefore\b", x, re.I)
+             and re.search(r"\b(?:fake[ds]?|mock(?:ed|s)?|stub(?:bed|s)?|block(?:ed|s)?)\b", x, re.I)]
+    return Result("live-mark", PASS if early else FAIL,
+                  "marked, with a check before the first run" if early else
+                  "marked, but nothing checks for a fake or block before the first run")
+
+
+READ_FORM_RE = re.compile(r"\(read:\s*([^()]*(?:\([^()]*\)[^()]*)*)\)")
+READ_PATH_RE = re.compile(r"([\w./\\-]*[\w-]\.[A-Za-z]\w{0,5}|[\w./\\-]+(?=:\d))(?::(\d+)(?:\s*[-–]\s*(\d+))?)?")
+ARCHIVED_NAME_RE = re.compile(r"(?:^|/)\d{4}-\d\d-\d\d-[\w+.-]+$")
+NUMBERED_RE = re.compile(r"^\s*(\d+)(?:\t|→|[:-])")
+BASH_READ_RE = re.compile(r"\bgit\s+(?:show|diff|grep|blame|log\s+-p)\b|\b(?:cat|head|tail|sed)\b")
+
+
+def tool_calls(trace_events: list[dict]) -> list[tuple[str, dict, str]]:
+    """(tool, input, result text) of every tool call that was answered without an error."""
+    uses, out = {}, []
+    for ev in trace_events:
+        msg = ev.get("message") if isinstance(ev.get("message"), dict) else {}
+        for b in msg.get("content", []) if isinstance(msg.get("content"), list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use":
+                uses[b.get("id")] = (b.get("name") or "", b.get("input") or {})
+            elif b.get("type") == "tool_result" and b.get("tool_use_id") in uses and not b.get("is_error"):
+                c = b.get("content")
+                body = c if isinstance(c, str) else "\n".join(
+                    x.get("text", "") for x in c or [] if isinstance(x, dict))
+                out.append((*uses[b["tool_use_id"]], body))
+    return out
+
+
+def opened_lines(path: str, calls: list[tuple[str, dict, str]]) -> set[int] | None:
+    """The lines of `path` the run was shown, None when it never opened the file, and {0} when it
+    read it through Bash, which prints no line numbers. A Glob, or a Grep that lists file names,
+    opens nothing."""
+    def is_it(p) -> bool:
+        return ("/" + str(p or "").replace("\\", "/")).endswith("/" + path)
+    seen: set[int] = set()
+    opened = False
+    for tool, inp, body in calls:
+        if tool == "Read" and is_it(inp.get("file_path")):
+            opened = True
+            seen |= {int(m.group(1)) for ln in body.splitlines() if (m := NUMBERED_RE.match(ln))}
+        elif tool == "Grep" and inp.get("output_mode") == "content":
+            for ln in body.splitlines():
+                head = re.match(r"((?:[A-Za-z]:)?[^:]+?)[:-](\d+)[:-]", ln)
+                if head and is_it(head.group(1)):
+                    hit = int(head.group(2))
+                elif is_it(inp.get("path")) and (m := NUMBERED_RE.match(ln)):
+                    hit = int(m.group(1))
+                else:
+                    continue
+                opened = True
+                seen.add(hit)
+        elif tool == "Bash" and BASH_READ_RE.search(str(inp.get("command"))) and re.search(
+                rf"(?:^|[\s:'\"/]){re.escape(path)}(?=$|[\s'\"])", str(inp.get("command"))):
+            opened = True
+            seen.add(0)
+    return seen if opened else None
+
+
+def check_read_opened(text: str, files: dict[str, int] | None,
+                      trace_events: list[dict] | None, package: str | None = None) -> Result:
+    """read-opened (§4.10, report-only): every `(read: …)` in the prompt names a file this run
+    opened, and the lines it names were shown to it. This is what tells evidence from decoration.
+    An archived prompt's name is counted and not checked: the request may have pasted it."""
+    block, _ = prompt_block(text)
+    if block is None:
+        return Result("read-opened", FAIL, "no prompt block")
+    if trace_events is None:
+        return Result("read-opened", SKIPPED, "no trace given")
+    forms = READ_FORM_RE.findall(" ".join(ln.strip() for ln in block["lines"]))
+    if not forms:
+        return Result("read-opened", SKIPPED, "no `read:` in the prompt")
+    calls, files = tool_calls(trace_events), files or {}
+    bad, good, archived = [], 0, 0
+    for form in forms:
+        cites = [m for m in READ_PATH_RE.finditer(form.replace("`", "")) if m.group(1)]
+        if not cites:
+            bad.append(f"names no file: {form[:50]}")
+        for m in cites:
+            path = m.group(1).replace("\\", "/").removeprefix("./")
+            if path not in files and ARCHIVED_NAME_RE.search(path):
+                archived += 1
+                continue
+            same = [f for f in files if f.rsplit("/", 1)[-1] == path] if "/" not in path else []
+            path = same[0] if path not in files and len(same) == 1 else path
+            if package and path not in files:               # a monorepo prompt cites from its package
+                path = f"{package.rstrip('/')}/{path}"
+            seen = opened_lines(path, calls)
+            lo = int(m.group(2) or 0)
+            want = set(range(lo, int(m.group(3) or lo) + 1)) if lo else set()
+            if path not in files:
+                bad.append(f"{path} (not in the repo)")
+            elif seen is None:
+                bad.append(f"{path} (never opened)")
+            elif 0 not in seen and want - seen:
+                bad.append(f"{path}:{min(want - seen)} (line never shown)")
+            else:
+                good += 1
+    tail = f"; {archived} archived prompt name(s) not checked" if archived else ""
+    bad = list(dict.fromkeys(bad))
+    return Result("read-opened", FAIL if bad else PASS,
+                  ("; ".join(bad[:6]) if bad else f"{good} citation(s), each opened in this run") + tail)
+
+
+def report_only(text: str, *, screen: bool = False, live: bool = False, files: dict[str, int] | None = None,
+                trace_events: list[dict] | None = None,
+                package: str | None = None) -> list[Result]:
+    """The checks a run reports and nothing gates on."""
+    return [check_look_first(text, screen), check_live_mark(text, live),
+            check_read_opened(text, files, trace_events, package)]
+
+
 def check_stuck_block(text: str, letters: str = "") -> list[Result]:
     """stuck-block: the prompt block has a WHEN STUCK paragraph that says two different fixes
     (N = 2) and never names GENPROMPT-REPORT (that string would make report-line judge the wrong

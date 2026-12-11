@@ -26,9 +26,9 @@
 - Name what not to start. Read the roadmap or backlog doc and list every open item that
   touches the same files, by ID or path, under SCOPE. A fix prompt that names no out-of-scope item
   fails §6 row 10.
-- Mark every claim you could not read at a line `[UNVERIFIED]`; label each count `verified by
-  artifact` or `reported, not confirmed`; order the source of truth with one staleness or
-  exclusion note, and the code wins over docs.
+- Mark every claim you could not read at a line `[UNVERIFIED]`, or ASSUMED where the fix rests on
+  it; label each count `verified by artifact` or `reported, not confirmed`; order the source of
+  truth with one staleness or exclusion note, and the code wins over docs.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -58,6 +58,8 @@ MECHANISM: <file:line>: <what the code actually does>
 CONSEQUENCE: <the observable lie or failure a real user hits>
 REPRO: <the exact call/state that triggers it>
 FIX: <what to change, or "your call, but say why" where the design is genuinely open>
+<A fix that rests on something you did not read, such as how a framework or tool behaves:
+ "ASSUMED: check <command, file or doc> first; if it is false, stop and report.">
 ACCEPTANCE: <the assertion that proves it; the assertion that proves the fix is load-bearing; the
             assertion that the legitimate case still succeeds>
 TRAPS: <what will break a naive fix>, because <mechanism> (<file:line>)

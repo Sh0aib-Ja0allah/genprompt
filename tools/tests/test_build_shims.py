@@ -761,7 +761,12 @@ class BuildShims(unittest.TestCase):
     def test_front_door_leads_with_auto_and_six_core_commands(self):
         core = ["slice", "fix", "commit", "approve", "redesign", "next"]
         picker = (ROOT / "archetypes" / "README.md").read_text(encoding="utf-8")
-        sec = picker[picker.index("## Picker"):picker.index("## Index")]
+        # 1.9.0: the picker is the only table. The old Index repeated its letters and commands and
+        # added only file names, which follow from them; the intro line says how, and this pins it.
+        sec = picker[picker.index("## Picker"):picker.index("Common lifecycles")]
+        self.assertIn("`archetypes/<letter>-<command>.md`", picker)
+        for r in load_build_shims().ARCHETYPES:
+            self.assertEqual(r.stem, f"{r.letter}-{r.cmd}")
         core_part, occ_part = sec.split("### Occasional")
         self.assertIn("### Core", core_part)
         row = re.compile(rf"^\| [^|]+ \| `:([a-z]+)` \| ({LETTER}) \|", re.M)

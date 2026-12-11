@@ -14,8 +14,6 @@
 - Scope items are outcomes a user can observe, each with how it is accepted. A slice that closes
   a defect uses a §4.9 defect instead: `file:line`, the causal chain and the consequence. Ground
   each one.
-- If this follows a prior slice, put the relationship in the header, and confirm the prior
-  instruction landed on the branch.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -25,8 +23,9 @@
 - §4.9 when the slice closes a defect
 - §4.12 wherever the majority pattern is the trap
 - §4.13 if anything is blocked
-- §4.22 if the prompt builds on volatile facts
+- §4.22 if the prompt builds on volatile facts or a test gate is ⚠
 - §4.8 or §4.19
+- §4.32 when the slice builds or reshapes a screen
 
 ## Template
 
@@ -38,7 +37,8 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 NOW: <slice id>, which <what it closes>.
 
 [INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
-[INSERT §4.22 verify-at-start, if the prompt builds on volatile facts]
+[INSERT §4.32 LOOK FIRST, if the slice builds or reshapes a screen]
+[INSERT §4.22 verify-at-start, if the prompt builds on volatile facts or a test gate is ⚠]
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: a falsifying artifact from this repo]
 

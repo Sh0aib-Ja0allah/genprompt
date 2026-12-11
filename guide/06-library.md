@@ -115,8 +115,9 @@ by file mtime, because legacy backfilled rows are not strictly ordered.
   file: `Follows` and `Amends` references point at exact filenames.
 - Shard rows may be normalised (format, order, duplicates), but only with a snapshot copy in
   `~/.genprompt/history/` first. Prompt files are never edited after they are archived. The one
-  exception is `archive.py --replace` in the same turn, to fix a prompt it flagged with a FAIL:
-  it rewrites that file and its shard row in place.
+  exception is `archive.py --replace` in the same turn, to fix a prompt it flagged with a FAIL, or
+  once to mend a record it flagged `landed`, `one-reason` or `copied` (§10.6): it rewrites that file
+  and its shard row in place.
 - `doctor.py --suggest-fixes --apply` (the user's own terminal step, never the generator's) writes
   the plan's derivable shard fixes after a snapshot of each shard in `~/.genprompt/history/` and a
   typed `yes` (`--yes` skips the question); it never edits a prompt file.
@@ -127,7 +128,9 @@ by file mtime, because legacy backfilled rows are not strictly ordered.
 
 `archive.py` checks the composed prompt before it writes anything (IMP-02, 1.6.0), so a broken
 prompt never lands in the archive; the parts file keeps the whole prompt until it does.
-- 0: archived. WARN lines are advisory; mention them.
+- 0: archived. WARN lines are advisory; mention them. A `landed`, `one-reason` or `copied` WARN is
+  about the record: do what it asks, correct the parts file and re-run once with `--replace`, in
+  the same turn. Never do that to a record staged to be sent; get it right in the next prompt.
 - 4: refused: a check FAILED and nothing was written. Show its FAIL lines, mark self-check row 22
   FAIL, fix the parts file and re-run (no `--replace`: no file was written).
 - 1: archived, but a check that needs the written state failed (the shard row does not parse back,
@@ -135,14 +138,15 @@ prompt never lands in the archive; the parts file keeps the whole prompt until i
   `--replace` (same file, shard row rewritten in place).
 - 3: the file already exists. A new request is a new record: pick a new slug
   (`<slug>-reissue-<n>`) even when the text is the same. `--replace` only re-archives this same
-  request (exit 1, §10.8 item 8).
+  request (exit 1, a record WARN under 0, §10.8 item 8).
 - 2: a structural field (key, date, slug, letters, repo, path) is wrong and nothing was
   written. Fix it and re-run.
 
 The file it produces and the shard row are specified in §10.1–§10.3. Since 2026-11-07 the line-1
 header also carries `flags`, `via` and `lock` after `follows`, and since 1.6.0 `landed` after
 `lock` (yes|partial|no for the prompt it follows, or -; IMP-09); older files lack them. A
-`--send` request adds `sent` last (§10.8).
+`--send` request adds `sent` (§10.8). Since 1.9.0 the line ends with `plugin=<version>`, the plugin
+that wrote the record: archive.py adds it, and it never goes in the parts file.
 
 The parts file in `~/.genprompt/tmp/` is scratch: it is not deleted, because a `--replace` re-run
 needs it and the generator has no delete permission; the next run with the same slug overwrites it.

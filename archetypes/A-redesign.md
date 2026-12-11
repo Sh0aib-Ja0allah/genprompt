@@ -18,8 +18,9 @@
   use it verbatim.
 - Pull the contract's rules for this kind of artifact: design-system components, tokens,
   typing, RTL, accessibility, naming.
-- Decide UI versus non-UI. A UI artifact gets the UI/UX step. A module or controller gets the
-  API-surface / error-handling / boundaries step instead.
+- Decide UI versus non-UI. A UI artifact gets the UI/UX step and §4.32, naming the user's visual
+  reference if the request or the repo has one. A module or controller gets the API-surface /
+  error-handling / boundaries step instead.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 - A deliberately missing input is "a path that does not exist (e.g. a missing file)", never an
@@ -30,6 +31,7 @@
 - §4.5 (inline: the "Read <PROFILE.contract> first" lines), §4.6 (short), §4.7 (a falsifying
   artifact about this file), §4.13, §4.14
 - §4.19 or §4.8
+- §4.32 for a UI artifact
 
 ## Template
 
@@ -64,6 +66,7 @@ OUT OF SCOPE: do not start these, do not drift into them:
 - <roadmap items by ID>, because <they are separate slices>
 
 [INSERT §4.19 approval gate, or §4.8 MODE if unattended]
+[INSERT §4.32 LOOK FIRST, for a UI artifact]
 Constraints: <PROFILE.contract> wins over this prompt. No new packages, no new env vars.
 <git posture>. Out of bounds: <PROFILE.forbidden>.
 
@@ -80,4 +83,3 @@ and what you deliberately left alone and why.
 
 - Generic "modernise it" advice yields a restyle that ignores the real defect. Name the
   defects.
-- A role blended from two stacks ("React/Laravel engineer") produces advice for neither.

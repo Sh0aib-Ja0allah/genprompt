@@ -482,9 +482,9 @@ BLOCKS_SRC = ROOT / "guide" / "03-blocks.md"
 BLOCKS_DIR = "guide/blocks"
 # E-09d: only the blocks PROTOCOL's own steps use on every run: notation (§4.0), the printed header,
 # grounding and interpretations (§4.1-§4.3, Step 6.3), the report (§4.14), the length budget
-# (§4.21, Step 5.4) and verify-at-start (§4.22, Step 4). Anchor, source of truth, skepticism and
+# (§4.21) and verify-at-start (§4.22, Step 4). Anchor, source of truth, skepticism and
 # the stop-list (§4.5-§4.7, §4.13) come in only where the archetype names them; otherwise the
-# generator composes them from Step 5's carry list and §6.
+# generator composes them from the §6 rows (Step 5.3).
 COMMON_BLOCKS = ("4.0", "4.1", "4.2", "4.3", "4.14", "4.21", "4.22")
 _SEC_HEAD = re.compile(r"^### (4\.\d+)\b", re.M)
 _SEC_REF = re.compile(r"§(4\.\d+)")
@@ -649,9 +649,11 @@ CHECK_COMPACT = {
        "no unscanned file named",
     5: "Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist",
     6: "Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J)",
-    7: "Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented",
+    7: "Load-bearing claims at `file:line`, in steps, specs and baselines too; unchecked ones in row "
+       "23's `ASSUMED` form, or `[UNVERIFIED]` if nothing rests on them; nothing invented",
     8: "Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` "
-       "if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the "
+       "if true; ⚠ destructive; a suite call out with no fake or block found: ⚠ may "
+       "reach, checked before its first run; remote-code or outside-repo gate: its own ⚠ prompt line with the "
        "exact command and the ask, even out of scope (\"do not run it\" alone: FAIL); a repo-text "
        "command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects "
        "listed",
@@ -671,7 +673,8 @@ CHECK_COMPACT = {
         "claim; occupancy checked",
     21: "Tool row: copy archive.py's verdict",
     22: "Tool row: copy archive.py's verdict",
-    23: "Every trap and locked decision has a \"because\" reason",
+    23: "Every trap and locked decision has a \"because\" reason; each decision ends in `(read: …)`, "
+        "`(owner: \"…\")` or `ASSUMED: check … first; if it is false, stop`",
 }
 _CHECK_ROW = re.compile(r"^\|\s*(\d+)\s*\|", re.M)
 

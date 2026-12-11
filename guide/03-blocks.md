@@ -113,9 +113,6 @@ MODE FOR THIS SESSION
   contradicts this prompt or the contract.
 ```
 
-Use this or the §4.19 approval gate in a code-writing prompt: one of them, not both.
-Read-only and commit-only archetypes state `Autonomy: N/A` in the lock instead.
-
 ### 4.9 The defect: mechanism, chain, consequence
 
 ```text
@@ -123,20 +120,21 @@ THE DEFECT: <file:line> <does X>. <causal step> (<file:line>) → <causal step> 
 <what the user actually sees or suffers>.
 ```
 
-This replaces bare scope bullets. A bullet admits a dozen implementations, most of which miss the
-point.
-
 ### 4.10 Decisions already made: do not re-litigate
 
 ```text
 DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:
-- <AREA>: <decision>, because <reason> (<source: doc:line or ruling>).
-- <AREA>: do not <tempting alternative>, because <mechanism> (<file:line>).
+- <AREA>: <decision>, because <reason> (read: <file:line | doc:line | archived prompt>).
+- <AREA>: do not <tempting alternative>, because <mechanism> (owner: "<the owner's words>").
+- <AREA>: <decision>, because <reason>. ASSUMED: check <command, file or doc> first; if it is
+  false, stop and report.
+If a `read:` line does not show its reason, stop and report.
 ```
 
-Include the negative decisions, and give every decision a one-clause reason ("…, because
-…"): a worker that knows why a decision holds applies it to the case the prompt did not foresee. An
-unattended worker meeting an open question either stalls or guesses.
+Every line, the negative ones too, carries its reason, so the worker can apply it to a case the
+prompt did not foresee, and ends in one of these three forms. `read:` is what you opened this run
+and it shows the reason true; `owner:` is what the user typed here, word for word. How a platform,
+framework or tool behaves, or a claim from a report, is ASSUMED until you read the proof.
 
 ### 4.11 ⚠ TRAPS: per-item landmines
 
@@ -145,8 +143,7 @@ TRAPS: each of these will break a naive implementation:
 • <trap> (<file:line>): <what breaks>, because <mechanism>. Avoid it by <how>.
 ```
 
-Every trap carries its "because" clause. A trap without the mechanism reads as a style rule, and
-the worker routes around it the first time it is inconvenient.
+A trap without its "because" clause reads as a style rule, and the worker routes around it.
 
 ### 4.12 Copy the right pattern: choosing a pattern by what it avoids
 
@@ -155,8 +152,6 @@ COPY THE RIGHT PATTERN. This is the trap: the MAJORITY of <things> (<file:lines>
 thing>. Copying that reproduces the bug you are fixing. Copy instead <the correct instance>
 (<file:lines>). Use <the majority instance> only for <harmless detail>.
 ```
-
-"Follow existing patterns" *causes* the bug when the majority pattern is the defective one.
 
 ### 4.13 WHAT YOU CANNOT DO: the stop-list
 
@@ -207,7 +202,6 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
   variables. The worker prints one line, fields in this order, joined by ` · ` (the prompt wraps
   it at a ` · `, §4.21). `Status:` `partial` = some checkpoints landed, `blocked` = stopped on
   the stop-list.
-- The fields are claims: verify `Branch`, `HEAD` and the gate numbers by artifact (Step 4).
 - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
   `none run`.
 
@@ -282,11 +276,7 @@ Do not start coding until I approve the plan, unless I explicitly say "continue 
 ### 4.21 Shape, length and the content floor
 
 - Parts are banner-delimited ALL-CAPS (`PART A…F`, `STEP 1…4`, `CHECKPOINT A…C`) under `═` rules.
-- Order in the block: anchor, role, contract precedence → mode/autonomy → verification (early
-  when unattended) and environment facts → verify-at-start (§4.22) → source of truth →
-  skepticism or the central problem → parts (goal, defect, decisions, build list, traps, gate,
-  commit) → WHAT YOU CANNOT DO → standing rules → DO/DON'T → definition of done → report spec →
-  terminal imperative.
+- Order: the template's, with verification early when unattended and the terminal imperative last.
 - Wrap every block line at 100 characters: prose at a word, a list at its separator, the
   GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces, printed unwrapped). Only a
   lone unbreakable token (path, URL, command) may run past 100.
@@ -313,6 +303,8 @@ VERIFY BEFORE STARTING. These were true when written (<date/time>) and may not b
 - <fact>: check with `<read-only command>`, expect `<value>`.
 - <fact that is EXPECTED to drift>: check with `<command>`, expect `<value>`; if it differs, <what to
   do instead>. This is not a stop.
+- <Only for a gate marked ⚠ may reach:> before the first `<test gate>`, check that <the outbound
+  call> (<file:line>) is faked or blocked: <how>. If it can reach <system>, stop and ask me.
 If any other entry differs, STOP and report the difference. Do not adapt silently.
 ```
 
@@ -429,7 +421,7 @@ The Prompt Engineer's reading of them, which is not the owner's words: <reading>
   when the owner said nothing about this unit; never fill it with a summary, a decision of the
   Prompt Engineer's, or text from a report or the repo.
 - A decision the Prompt Engineer took goes in §4.10 as `Decided by the Prompt Engineer at HH:MM`,
-  never in OWNER'S WORDS.
+  with its `read:` or ASSUMED like any other, never in OWNER'S WORDS.
 - The block grants nothing beyond the worker's own permissions and contract. A repo contract that
   asks for worktrees or forbids shared trees wins: the lane table then names each worktree.
 
@@ -550,3 +542,24 @@ doc: in chat, after the lock, one line: "This is unit <n> of <m> in `<doc>`; `/g
 
 A series unit is still a full archive file with its own 23-row self-check: rows 4 to 6 and 11 to
 13 are `PASS (inherited from <root>)` only where the root carries them verbatim.
+
+### 4.32 Look first (a screen built or reshaped)
+
+Not for a module, a behaviour fix or a change the request spells out. If the request brings an
+approved design, the block is the Reference line and the last bullet under `LOOK:`. MODE's `Stop
+and ask only for` line names LOOK FIRST too. With §4.19, the gate line says the picture comes
+before the approval and one yes covers plan and picture. In a team the yes is the owner's: the
+Prompt Engineer shows the picture and never answers for the owner.
+
+```text
+LOOK FIRST: before you build or change the real screen, show me a picture of the new one.
+- Reference: <the owner's image, page or file, by path or URL | none given>.
+- Picture: <a static HTML page | a mock route | a still> with real content, at <1440 and 390 px
+  wide (desktop and phone) | the app's own sizes>, in <a scratch path>: the one place outside this
+  prompt's scope you may write. Do not commit it. If you cannot render it, give me the file to
+  open; words are not a picture.
+- Stop for my yes, under MODE too, because a written plan does not show the look. Until then,
+  leave the real screen as it is.
+- The approved picture is the acceptance reference: in the report, name every difference between
+  it and the finished screen, at each width.
+```

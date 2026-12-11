@@ -17,6 +17,8 @@
   worker never told "you were right" learns to suppress deviations.
 - A mid-session E inherits the running prompt's constraints. State only the deltas. But if
   code changes follow, **restate the literal gates** (principle 9): never "same as before".
+- End every ruling and decision in one of item 3's three forms. `read:` is what you opened this run,
+  `owner:` the user's words verbatim; a claim from the report alone is ASSUMED.
 - Sequencing decisions carry their rationale (§4.20). Order is load-bearing when one ordering
   ships a disclosure.
 - Amendment mode (a prompt is already running):
@@ -54,7 +56,9 @@ STOP AND INSERT THIS BEFORE PART <X>.
 
 2. [INSERT §4.16 CORRECTIONS TO MY PREVIOUS PROMPT, when the worker was right]
 
-3. <DECISION>: <option chosen>. <one-line rationale>.
+3. <DECISION>: <option chosen>, because <reason> <one of: (read: <file:line | doc:line | archived
+   prompt>) | (owner: "<the owner's words>") | ASSUMED: check <command, file or doc> first; if it
+   is false, stop and report.>
    <Sequencing constraint and its rationale, if order matters (§4.20)>
 
 [INSERT §4.15 falsifiability standard, if this rules on a fix]

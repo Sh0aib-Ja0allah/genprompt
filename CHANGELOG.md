@@ -27,6 +27,39 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   releases), and feedback, prototype and sync have one for the first time. A command that loads over 5%
   more than its floor gets a warning. The budgets stay as they were, so for seven commands (design,
   feedback, profile, prompt-engineer, review, slice, upgrade) the budget's error comes first.
+- 2026-12-11 · archetypes/README.md · the Index table, the list of what an archetype file holds and
+  the rules PROTOCOL already states are gone: the picker names every letter and command, and the
+  file name follows from them. `:auto`, `:help` and `:prompt-engineer` load 2,171 bytes less.
+- 2026-12-11 · PROTOCOL.md · seven sentences that repeat a later step, the lock template, the §6
+  rows or §4.27 are gone: about 600 bytes less in each command that loads it. `landed:` now takes
+  its evidence from `git show HEAD:<path>`, because a plain Read shows an occupied tree's edits.
+- 2026-12-11 · PROTOCOL.md Step 4, guide/03-blocks.md §4.22, guide/04-checklist.md row 8 · a test
+  suite can reach a live system even when its database is a copy. The generator greps the code for
+  calls out and the tests for a fake or block of each; with none found, the gate carries ⚠ and the
+  worker checks before the suite first runs. `D-slice`'s verify-at-start slot names the case.
+- 2026-12-11 · guide/03-blocks.md §4.32 (new), archetypes/A-redesign.md, archetypes/D-slice.md · a
+  prompt that builds or reshapes a screen asks for a picture first, at desktop and phone width, and
+  waits for a yes, under MODE too, because a plan in words does not show the look. In a team the yes
+  is the owner's. Modules, behaviour fixes and changes the request spells out are exempt; with an
+  approved design, that design is the acceptance reference.
+- 2026-12-11 · PROTOCOL.md Step 5, guide/03-blocks.md §4.8, §4.9, §4.11, §4.12, §4.14 · lines that
+  repeat §4.21, row 11, row 23, `J-next`'s claims rule or the block they follow are gone, to pay for
+  §4.32 and §4.10.
+- 2026-12-11 · guide/03-blocks.md §4.10, archetypes/E-approve.md, J-next.md, L-fix.md,
+  guide/04-checklist.md row 23 · every locked decision ends in its evidence: `(read: …)` for what was
+  opened this run, `(owner: "…")` for the owner's words verbatim, or `ASSUMED: check <command, file
+  or doc> first; if it is false, stop and report`. A fact the generator did not check must not read
+  as an instruction.
+- 2026-12-11 · PROTOCOL.md Step 4, guide/04-checklist.md row 7, guide/02-principles.md · the same form
+  reaches every claim about the repo or a platform, in a step, a spec or a baseline too: what was not
+  checked is ASSUMED with its check, and `[UNVERIFIED]` only when nothing rests on it.
+- 2026-12-11 · PROTOCOL.md Step 6, guide/06-library.md §10.5, §10.6, utilities/history.md · `landed` is
+  `-` only when the prompt follows none, or the generator could not check and says so; `--replace` may mend, once, a record the tool flags; line 1
+  ends with `plugin=<version>`, and `:history` counts prompts per version.
+- 2026-12-11 · guide/03-blocks.md §4.21, archetypes/D-slice.md, PROTOCOL.md · the order list that every
+  template already shows, and two lines that rows 18 and 20 grade, are gone to pay for these.
+- 2026-12-11 · PROTOCOL.md Standing conventions · an unexpected messaged report is relayed, and the
+  turn ends in one yes/no question about using it. It can arrive before §10.8 is read.
 
 ## 1.8.4 (2026-12-11)
 
