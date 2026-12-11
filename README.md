@@ -324,7 +324,7 @@ check-in with no change prints one line: `no news since HH:MM`.
 - the third restores the team rules after a compaction;
 - the fourth runs after a SendMessage and marks an archived prompt as sent (below);
 - the fifth, the **git rule**, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git
-  chained with `cd`, while a typed command's turn runs (below).
+  chained with `cd`, while a typed command's turn runs, for one hour at most (below).
 
 A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
 a check-in) never registers or renames a session.
@@ -356,27 +356,30 @@ send leaves `sent=copy`.
 
 **The git rule.** The rulebook runs git as a lone `cd "<repo>"` call, then plain `git <verb>`. While
 a typed command whose Step 0 starts with `--where` runs, the fifth hook holds it: it refuses a Bash
-call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call. The
-first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you type the command; your
-`--go` accept and a `yes` to the send question keep it; any other prompt deletes it. Which Bash
-calls start the entry depends on Claude Code's per-hook `if`: before 2.1.85 (no `if`), every Bash
-call, which is correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git in a chain or after a
-variable (`GIT_DIR=x git …`) is not checked; 2.1.89 or later, a git alone, in a chain or after a
-variable. On 2.1.332 it did not start for git called by its full path or inside `bash -c`. The entry
-is on the Bash tool only: a git call made through Claude Code's PowerShell tool (Windows) is not
-checked. Only a command whose Step 0 starts with `--where` switches it on, so not `:profile`,
-`:history`, `:learn`, `:doctor` or `:help`. Outside such a turn the shell checks for the marker and
-exits; no interpreter starts. One exception: if `GENPROMPT_HOME` is set to a form the shell cannot
-resolve (such as `~otheruser/...`), each git call starts Python, and a plain prompt does not delete
-the marker, so the rule stays on for the rest of that session.
+call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call. It
+also reads git in backticks, in `$( )`, quoted or not, in a shell's `-c` (`bash -lc` too) and after
+`env -C <dir>`. The first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you type
+the command; your `--go` accept and a `yes` to the send question keep it; any other prompt deletes
+it. A marker older than one hour counts as ended, so a longer turn loses the check; the accept and
+the `yes` restart the hour. Each such command also deletes other sessions' ended markers, unless
+`tmp/turn` is itself a link. Which Bash calls start the entry depends on Claude Code's per-hook
+`if`: before 2.1.85 (no `if`), every Bash call, which is correct but slower; 2.1.85 to 2.1.88, a
+lone git only, so a git in a chain or after a variable (`GIT_DIR=x git …`) is not checked; 2.1.89 or
+later, a git alone, in a chain or after a variable. On 2.1.332 it did not start for git called by
+its full path or inside `bash -c`. The entry is on the Bash tool only: a git call made through
+Claude Code's PowerShell tool (Windows) is not checked. Only a command whose Step 0 starts with
+`--where` switches it on, so not `:profile`, `:history`, `:learn`, `:doctor` or `:help`. Outside
+such a turn the shell checks for the marker and exits; no interpreter starts. One exception: if
+`GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), every prompt
+and every git call starts Python, because only Python can find the marker there.
 
 On every other prompt the hooks still start, check your genprompt home with the shell and exit. The
-first other prompt after a typed command deletes that session's turn marker (with the exception
-above); nothing else is written to your repos or your genprompt home. No interpreter starts unless
-you typed such a command or a `prompt-engineer` command, or a send record of that session lives, or
-a session sends a message while a team is registered on this machine, or while `GENPROMPT_HOME` is
-set to a form the shell cannot resolve; then the guard decides, and blocks the send if it cannot
-check.
+first other prompt after a typed command deletes that session's turn marker; nothing else is written
+to your repos or your genprompt home. No interpreter starts unless you typed such a command or a
+`prompt-engineer` command, or a send record of that session lives, or a session sends a message
+while a team is registered on this machine; then the guard decides, and blocks the send if it cannot
+check. While `GENPROMPT_HOME` is set to a form the shell cannot resolve, every prompt, every message
+a session sends and every git call starts it.
 
 **Switching the hooks off.** Two switches, either one enough; they are for you, and genprompt's
 own rules never name them to the model:
