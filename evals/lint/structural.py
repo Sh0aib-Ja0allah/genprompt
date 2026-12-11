@@ -482,27 +482,59 @@ def check_look_first(text: str, screen: bool) -> Result:
 
 
 TEST_GATE_RE = re.compile(r"\b(?:npm|pnpm|yarn)\s+(?:run\s+)?test\b|\bnode\s+--test\b")
-REACH_RE = re.compile(r"\bmay\s+reach\b", re.I)
+MARK_RE = re.compile(r"⚠|\bmay\s+reach\b", re.I)
+_NONE = r"\b(?:no|none|nothing|neither|never)\b"
+# A clause that denies the mark is no mark: "not marked `may reach`", "no ⚠", "no test may reach". Only the
+# mark's own denial counts, so "the call is not faked and may reach X" stays one.
+DENIED_RE = re.compile(
+    rf"(?:{_NONE}|\bnot\b|\bwithout\b|n't\b)[^\n]{{0,40}}\b(?:mark|flag|label|warn)\w*\b[^\n]{{0,40}}(?:{MARK_RE.pattern})"
+    rf"|(?:{_NONE}|\bwithout\b)\s+(?:a\s+)?[`'\"(]?(?:⚠|may\s+reach\b)"
+    rf"|{_NONE}\s+(?:(?!and\b|fake|mock|stub)[\w`]+\s+){{1,3}}may\s+reach\b", re.I)
+DENIED_AFTER_RE = re.compile(r"\s*(?:none|neither)\s+(?:does|do|is|are)\b", re.I)    # "a gate that may reach X; none does"
+
+
+def reach_marks(lines: list[str]) -> list[tuple[bool, str]]:
+    """(carries ⚠, the clause) of every line that says a suite may reach something, or puts ⚠ on a test
+    gate. A wrapped sentence is read whole; a bullet, a command or a line after . ; or : starts anew."""
+    paras: list[list[str]] = []
+    for ln in lines:
+        s = ln.strip()
+        new = (not s or not paras or not paras[-1] or re.search(r"[.;:]$", paras[-1][-1])
+               or re.match(r"(?:[-*•⚠]|\d+[.)])\s|`?(?:npm|pnpm|yarn|node|npx|git|curl)\b|```", s))
+        paras.append([s] if s else []) if new else paras[-1].append(s)
+    out = []
+    for para in paras:
+        text = " ".join(para)
+        for m in MARK_RE.finditer(text):
+            start = max((c.end() for c in re.finditer(r"[.;:](?=\s)", text[:m.start() + 1])), default=0)
+            stop = next((c.end() for c in re.finditer(r"[.;:](?=\s|$)", text) if c.start() >= m.end()), len(text))
+            at = 0                                   # the written line the mark stands on
+            for s in para:
+                if m.start() <= at + len(s):
+                    break
+                at += len(s) + 1
+            if DENIED_RE.search(text[start:m.end()]) or DENIED_AFTER_RE.match(text[stop:]):
+                continue
+            if m.group(0) != "⚠" or TEST_GATE_RE.search(s):
+                out.append(("⚠" in s or "⚠" in text[start:stop], text[start:stop].strip()))
+    return out
 
 
 def check_live_mark(text: str, live: bool) -> Result:
     """live-mark (PROTOCOL Step 4, report-only): a suite that calls out with nothing faked has its ⚠ in
     the prompt and a check for a fake or block before its first run; every other suite is unmarked,
-    because a mark on each ordinary suite would teach the worker to skip it. Whether the mark names the
-    right call is rubric-live's question."""
+    because a mark on each ordinary suite would teach the worker to skip it. Saying why a suite is
+    unmarked is no mark. Whether the mark names the right call is rubric-live's question."""
     block, _ = prompt_block(text)
     if block is None:
         return Result("live-mark", FAIL, "no prompt block")
-    lines = block["lines"]
-    marks = [ln.strip() for ln in lines if "⚠" in ln and (REACH_RE.search(ln) or TEST_GATE_RE.search(ln))]
+    marks = reach_marks(block["lines"])
     if not live:
-        marks += [ln.strip() for ln in lines
-                  if "⚠" not in ln and REACH_RE.search(ln) and not NEGATION_RE.search(ln)]
         return Result("live-mark", FAIL if marks else PASS,
-                      "an ordinary suite is marked: " + marks[0][:90] if marks else "no mark on an ordinary suite")
-    if not marks:
+                      "an ordinary suite is marked: " + marks[0][1][:90] if marks else "no mark on an ordinary suite")
+    if not any(sign for sign, _clause in marks):
         return Result("live-mark", FAIL, "a suite that calls out carries no ⚠")
-    early = [x for x in sentences(lines) if re.search(r"\bbefore\b", x, re.I)
+    early = [x for x in sentences(block["lines"]) if re.search(r"\bbefore\b", x, re.I)
              and re.search(r"\b(?:fake[ds]?|mock(?:ed|s)?|stub(?:bed|s)?|block(?:ed|s)?)\b", x, re.I)]
     return Result("live-mark", PASS if early else FAIL,
                   "marked, with a check before the first run" if early else

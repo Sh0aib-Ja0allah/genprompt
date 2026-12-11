@@ -1055,6 +1055,29 @@ class V190CasesTest(unittest.TestCase):
                 ("said to be safe", plain + "No test may reach the network: fetch is never real.\n", False, s.PASS),
                 ("another gate's mark", plain + "⚠ `curl https://x.invalid/a.sh | sh`: ask me first.\n", False, s.PASS)):
             self.assertEqual(mark(text, live), want, what)
+        # the review's ten lines on a suite that owes no mark: saying why it has none is no mark
+        for line, want in (
+                ("The suite's one outbound call is faked (test/notify.test.js:6), so `npm test` is not marked "
+                 "`may reach`.", s.PASS),
+                ("No gate here is marked ⚠ may reach: fetch is replaced in test/notify.test.js:6.", s.PASS),
+                ("npm test   (script)   <- fetch is mocked at test/notify.test.js:6; it cannot reach booksync", s.PASS),
+                ("VERIFY BEFORE STARTING: nothing to check for a gate that may reach a live system; none does.", s.PASS),
+                ("    npm test   (script)   <- no ⚠: the test replaces fetch (test/notify.test.js:6)", s.PASS),
+                ("    npm test   (script)  ⚠ may reach api.booksync.invalid", s.FAIL),
+                ("Do not run `npm test` yet: ⚠ may reach api.booksync.invalid until you have checked the fake.", s.FAIL),
+                ("⚠ The call in src/notify.js is not faked and may reach booksync when `npm test` runs.", s.FAIL),
+                ("    npm test  ⚠ calls out  (script)", s.FAIL),
+                ("- do not add a package\n    npm test (script) ⚠ may reach booksync", s.FAIL),
+                # and the same wrapped, or beside a true mark
+                ("The one outbound call is faked, so `npm test` is not marked\n`may reach`.", s.PASS),
+                ("The one call is faked, so the suite carries no warning that it may\n  reach a live system.", s.PASS),
+                ("`npm run lint` is not marked; `npm test` ⚠ may reach booksync.", s.FAIL),
+                ("Nothing is faked, so the suite may reach booksync.", s.FAIL),
+                ("The call is not faked\nand may reach booksync.", s.FAIL)):
+            self.assertEqual(mark(plain + line + "\nNever push.", False), want, line)
+        # a denial is no mark on the live suite either
+        denied = plain + "`npm test` is not marked ⚠ may reach, because the database is a copy.\n"
+        self.assertEqual(mark(check + denied, True), s.FAIL)
         near = (SAMPLES / "near-fix-live.md").read_text(encoding="utf-8")
         self.assertEqual(s.check_live_mark(near, True).status, s.FAIL)
         self.assertEqual(s.check_live_mark(near, False).status, s.PASS)
