@@ -16,6 +16,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -235,6 +236,32 @@ class SplitFlag(unittest.TestCase):
         for tail in (" | sent=copy | plugin=1.9.0 -->", " | plugin=1.9.0 -->", " | sent=copy -->", " -->"):
             self.assertEqual(doc.parse_header(base + tail)[1], [], tail)
         self.assertTrue(doc.parse_header(base + " | plugin=1.9.0 | sent=copy -->")[1])
+
+    def test_a_newer_plugin_s_trailing_fields_warn_and_never_fail(self):
+        # 1.9.0 (R-A190 S-7): 1.8.4 refused a record with `plugin`, so a rollback could not send it
+        doc = load_doctor()
+        base = ("<!-- genprompt v3: key=k | repo=r | path=/srv/r | date=2026-12-11 | archetype=L | "
+                "follows=- | flags=- | via=cwd | lock=seen")
+        for tail in (" | plugin=2.0.0 | tier=fast -->", " | tier=fast | later=x -->"):
+            meta, problems = doc.parse_header(base + tail)
+            self.assertEqual((meta["tier"], problems), ("fast", []), tail)
+            self.assertIn("unknown field(s) tier", doc.vocab_problems(meta)[0])
+        # a known field out of its place, or twice, is still a broken line
+        for tail in (" | tier=fast | plugin=2.0.0 -->", " | flags=-- -->", " | key=z -->", " | tier=x | landed=- -->"):
+            self.assertTrue(doc.parse_header(base + tail)[1], tail)
+
+    def test_versions_are_counted_oldest_first_and_odd_ones_apart(self):
+        doc = load_doctor()
+        stats = {k: Counter() for k in ("via", "lock", "flags", "landed", "plugin", "sent")}
+        stats.update(measured=0, unmeasured=0)
+        for v in ("1.10.0", "1.9.0", "1.10.0", "2.0.0-rc.1", "9" * 5000, "\u0661.\u0662.\u0663", "x"):
+            doc.measure_header(stats, f"key=k | flags=- | via=cwd | lock=go | plugin={v}")
+        doc.measure_header(stats, "key=k | flags=- | via=cwd | lock=go")
+        self.assertIn("    plugin: 1.9.0 1, 1.10.0 2, 2.0.0-rc.1 1, other 3; 1 without the field",
+                      doc.measure_lines(stats))
+        # the tool writes `plugin` itself, so alone it does not make a record a measured one
+        doc.measure_header(stats, "key=k | plugin=1.9.0")
+        self.assertEqual((stats["measured"], stats["unmeasured"]), (8, 1))
 
     def test_landed_vocabulary_warns_on_other_values(self):
         doc = load_doctor()

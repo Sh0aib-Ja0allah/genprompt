@@ -8,7 +8,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   `plugin=<version>`, the plugin version that wrote it, so that records can be compared by release.
   The tool reads it from `.claude-plugin/plugin.json` and never from the parts file; with no usable
   `plugin.json` the field is left out. `/genprompt:doctor` counts the records per version. Older
-  records stay valid.
+  records stay valid. The other way round, 1.8.4 and earlier refuse a 1.9.0 record: after a rollback,
+  `doctor.py --prompt` fails it and team mode does not send it. From 1.9.0 on, a trailing field that
+  the tools do not know is a warning, so the next new field will not do this again.
 - 2026-12-11 · tools/archive.py · three new warnings about a record that cannot be trusted later:
   `landed` (the prompt follows another, but whether that one landed is left open), `one-reason` (one
   reason fills at least half the PASS rows of the self-check) and `copied` (the grounding notes or the

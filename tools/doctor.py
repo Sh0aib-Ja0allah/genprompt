@@ -697,6 +697,8 @@ HEADER_KEYS = ("key", "repo", "path", "date", "archetype", "follows")
 # 1.9.0: `plugin`, the plugin version that wrote the record. archive.py writes it, last, so the
 # hook's `sent=copy` rewrite leaves it alone; older files and a skill folder with no plugin.json lack it.
 HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent", "plugin")
+# The versions archive.py writes into `plugin`; a hand-made value is counted as "other".
+VERSION_RE = re.compile(r"\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][\w.+-]{1,40})?", re.ASCII)
 LANDED_VALUES = ("yes", "partial", "no", "-")
 # The E-05 vocabulary (PROTOCOL Step 6 item 2). Required for new prompts (a WARN from the lint when
 # missing or unknown); files archived before it lack the fields and stay valid in --archive.
@@ -728,6 +730,9 @@ def known_flags() -> set[str]:
 def vocab_problems(meta: dict[str, str], flags_known: set[str] | None = None) -> list[str]:
     """Missing or unknown flags/via/lock values in a parsed header (empty list = all good)."""
     out = []
+    new = [k for k in meta if k not in HEADER_KEYS + HEADER_OPTIONAL]
+    if new:
+        out.append(f"unknown field(s) {', '.join(new)}: written by a newer plugin, or a typing error")
     flags = meta.get("flags")
     if not flags:
         out.append("flags missing (flag names space-separated, or -)")
@@ -931,7 +936,10 @@ def parse_header(line: str) -> tuple[dict[str, str] | None, list[str]]:
     if tuple(keys[:len(HEADER_KEYS)]) != HEADER_KEYS:
         problems.append(f"fields must start {', '.join(HEADER_KEYS)} in that order (got {', '.join(keys)})")
     extra = keys[len(HEADER_KEYS):]
-    if extra != [k for k in HEADER_OPTIONAL if k in extra]:
+    known = [k for k in HEADER_OPTIONAL if k in extra]
+    # 1.9.0: fields this version does not know, after the ones it does, are a newer plugin's: kept, and
+    # a WARN (vocab_problems). 1.8.4 refused them, so a rollback could not send a 1.9.0 record.
+    if extra[:len(known)] != known or any(k in HEADER_OPTIONAL + HEADER_KEYS for k in extra[len(known):]):
         problems.append(f"optional trailing fields must be a subset of {', '.join(HEADER_OPTIONAL)} "
                         f"in that order (got {', '.join(extra)})")
     if meta.get("date") and not DATE_RE.match(meta["date"]):
@@ -1391,7 +1399,8 @@ def check_profiles(today: dt.date) -> None:
 def measure_header(stats: dict, fields: str) -> None:
     """Count the E-05 fields of one v3 header. Files without them are counted, never flagged."""
     meta = {k.strip(): v.strip() for k, v in (kv.split("=", 1) for kv in fields.split(" | ") if "=" in kv)}
-    stats["plugin"][meta.get("plugin") or ""] += 1
+    version = meta.get("plugin") or ""
+    stats["plugin"][version if not version or VERSION_RE.fullmatch(version) else "other"] += 1
     if not any(meta.get(k) for k in HEADER_OPTIONAL if k != "plugin"):      # the tool's, not the model's
         stats["unmeasured"] += 1
         return
@@ -1433,10 +1442,10 @@ def measure_lines(stats: dict) -> list[str]:
                    f"; first pass {first} (of {judged} follow-ups)")
     plugin = stats.get("plugin") or Counter()
     if any(plugin):                             # 1.9.0: records per plugin version, oldest first
-        out.append("    plugin: " + ", ".join(
-            f"{v} {plugin[v]}" for v in sorted(filter(None, plugin), key=lambda v: [
-                int(x) for x in re.findall(r"[0-9]+", v)])) +
-            f"; {plugin['']} without the field")
+        versions = sorted((v for v in plugin if v not in ("", "other")),
+                          key=lambda v: [int(x) for x in re.findall(r"\d+", v)])
+        out.append("    plugin: " + ", ".join(f"{v} {plugin[v]}" for v in versions + ["other"] if plugin[v]) +
+                   f"; {plugin['']} without the field")
     sent = stats.get("sent") or Counter()
     if sent:
         out.append(f"    send:  sent {sent['sent']}, declined {sent['declined']} (of "

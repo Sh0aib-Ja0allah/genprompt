@@ -677,15 +677,12 @@ def normalise_task(task: str) -> tuple[str, list[str]]:
     return task, notes
 
 
-VERSION_RE = re.compile(r"\d+\.\d+\.\d+(?:[-+][\w.+-]{1,40})?")
-
-
 def plugin_version(root: Path = doctor.HOME) -> str | None:
     """The version in the plugin's own plugin.json, or None when there is no usable one: a skill
     folder may keep it elsewhere or not at all, and a missing version never fails an archive."""
     try:
         v = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8-sig"))["version"]
-        return v if VERSION_RE.fullmatch(v) else None
+        return v if doctor.VERSION_RE.fullmatch(v) else None
     except (OSError, ValueError, TypeError, KeyError, IndexError):
         return None
 
