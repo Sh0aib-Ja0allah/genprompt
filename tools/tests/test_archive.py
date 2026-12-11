@@ -23,6 +23,12 @@ PASS_FILE = FIXTURES / "lint" / "2026-10-07-slice-s02-lint-pass.md"
 BODY = PASS_FILE.read_text(encoding="utf-8").split("\n", 1)[1]
 
 
+# 1.9.0: archive.py writes the plugin's own version as line 1's last field
+VERSION = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+PLUGIN = f" | plugin={VERSION} -->"
+ARCHIVED = PASS_FILE.read_text(encoding="utf-8").replace(" -->", PLUGIN, 1)
+
+
 def parts(**over) -> dict:
     p = {"key": "lint-demo", "repo": "lint-demo", "path": "/srv/repos/lint-demo",
          "date": "2026-10-07", "archetype": "D", "follows": "-", "slug": "s02-lint-pass",
@@ -80,7 +86,7 @@ class ArchiveWriter(unittest.TestCase):
         self.assertEqual(lines[2], "# schema: v3")
         self.assertEqual(lines[3], "2026-10-07 | D | s02-lint-pass | 2026-10-07-slice-s02-lint-pass.md | "
                                    "Slice S02: add the settings page")
-        self.assertEqual(self.file.read_text(encoding="utf-8"), PASS_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(self.file.read_text(encoding="utf-8"), ARCHIVED)
         # doctor agrees: the per-file lint and the whole-archive check are both clean
         code, out = run_tool(DOCTOR, "--prompt", str(self.file))
         self.assertEqual(code, 0, out)
@@ -159,7 +165,7 @@ class ArchiveWriter(unittest.TestCase):
         self.assertEqual(self.run_archive(parts(body=bad))[0], 4)
         code, out = self.run_archive(parts(task="Slice S02, fixed"))
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.file.read_text(encoding="utf-8"), PASS_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(self.file.read_text(encoding="utf-8"), ARCHIVED)
         self.assertEqual(self.data_rows(), ["2026-10-07 | D | s02-lint-pass | 2026-10-07-slice-s02-lint-pass.md | "
                                             "Slice S02, fixed"])
         code, out = self.run_archive(parts(task="Slice S02, again"), "--replace")
@@ -256,7 +262,7 @@ class ArchiveWriter(unittest.TestCase):
         code, out = self.run_archive(parts(lock="go", flags="--go", via="cwd"))
         self.assertEqual(code, 0, out)
         first = self.file.read_text(encoding="utf-8").splitlines()[0]
-        self.assertTrue(first.endswith("| follows=- | flags=--go | via=cwd | lock=go -->"), first)
+        self.assertTrue(first.endswith("| follows=- | flags=--go | via=cwd | lock=go" + PLUGIN), first)
 
     # E-12 (§10.8): `sent` is written only with --send, and no --send means no field at all.
     # A17 (1.8.3, the PE's ruling (i)): §10.8 item 5, the parts always carry copy and only the hook
@@ -264,9 +270,9 @@ class ArchiveWriter(unittest.TestCase):
     # here became a team record (§10.9 item 4), whose ", "-joined names list archive.py still takes.
     def test_sent_field_records_delivered_declined_or_nothing(self):
         team = "genprompt : Worker B, genprompt : Worker C"
-        cases = [("s30-team", "--send --team", team, f"| lock=accepted | sent={team} -->"),
-                 ("s31-copy", "--go --send", "copy", "| lock=go | sent=copy -->"),
-                 ("s32-none", "-", None, "| lock=accepted -->")]
+        cases = [("s30-team", "--send --team", team, f"| lock=accepted | sent={team}"),
+                 ("s31-copy", "--go --send", "copy", "| lock=go | sent=copy"),
+                 ("s32-none", "-", None, "| lock=accepted")]
         for slug, flags, sent, tail in cases:
             data = parts(slug=slug, flags=flags, lock="go" if "--go" in flags else "accepted")
             if sent is not None:
@@ -276,7 +282,7 @@ class ArchiveWriter(unittest.TestCase):
             self.assertNotIn("WARN  header-vocab", out)
             path = self.arch / "lint-demo" / f"2026-10-07-slice-{slug}.md"
             first = path.read_text(encoding="utf-8").splitlines()[0]
-            self.assertTrue(first.endswith(tail), first)
+            self.assertTrue(first.endswith(tail + PLUGIN), first)
             if sent is None:
                 self.assertNotIn("sent=", first)
         code, out = run_tool(DOCTOR, "--archive", home=self.home)
@@ -418,7 +424,7 @@ class Landed(unittest.TestCase):
         code, out = self.run_archive(parts(landed="partial", follows="2026-10-06-plan-settings.md"))
         self.assertEqual(code, 0, out)
         first = self.file.read_text(encoding="utf-8").splitlines()[0]
-        self.assertIn("| lock=accepted | landed=partial -->", first)
+        self.assertIn("| lock=accepted | landed=partial" + PLUGIN, first)
         self.assertIn("PASS  header-vocab", out)
 
     def test_archive_summary_counts_landed(self):
@@ -426,6 +432,56 @@ class Landed(unittest.TestCase):
             self.assertEqual(self.run_archive(parts(slug=slug, landed=word))[0], 0)
         code, out = run_tool(DOCTOR, "--archive", home=self.home)
         self.assertIn("landed: yes 2, no 1; first pass 67% landed (of 3 follow-ups)", out)
+
+
+class PluginVersion(unittest.TestCase):
+    """1.9.0: line 1 ends with the plugin version that wrote the record, read by the tool from
+    plugin.json, so records can be compared by version. Never from the parts, never a failure."""
+    setUp, tearDown, run_archive = ArchiveWriter.setUp, ArchiveWriter.tearDown, ArchiveWriter.run_archive
+
+    def first(self) -> str:
+        return self.file.read_text(encoding="utf-8").splitlines()[0]
+
+    def test_the_tool_writes_it_last_and_ignores_the_parts(self):
+        self.assertEqual(self.run_archive(parts(plugin="9.9.9", flags="--send", sent="copy"))[0], 0)
+        self.assertTrue(self.first().endswith("| lock=accepted | sent=copy" + PLUGIN), self.first())
+        self.assertNotIn("9.9.9", self.first())
+        code, out = run_tool(DOCTOR, "--prompt", str(self.file))
+        self.assertIn("PASS  header ", out)
+        code, out = run_tool(DOCTOR, "--archive", home=self.home)
+        self.assertEqual(error_lines(out), [], out)
+
+    def test_replace_over_an_older_record_adds_it(self):
+        self.run_archive(parts())
+        self.file.write_text(PASS_FILE.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+        self.assertNotIn("plugin=", self.first())
+        code, out = self.run_archive(parts(), "--replace")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.first().endswith(PLUGIN), self.first())
+
+    def test_no_usable_plugin_json_leaves_the_field_out(self):
+        # a skill folder may keep plugin.json elsewhere, or not at all
+        arc = _load_archive()
+        meta = self.home / ".claude-plugin" / "plugin.json"
+        self.assertIsNone(arc.plugin_version(self.home))
+        meta.parent.mkdir()
+        for raw in ("", "[]", "{}", '{"version": 2}', '{"version": "1 | x=2"}', '{"version": "-->"}', "\xff"):
+            meta.write_bytes(raw.encode("latin-1"))
+            self.assertIsNone(arc.plugin_version(self.home), raw)
+        with mock.patch.object(arc, "plugin_version", return_value=None):
+            line = arc.header_line(parts())
+        self.assertTrue(line.endswith("| lock=accepted -->"), line)
+        for good in ("1.9.0", "2.0.0-rc.1"):
+            meta.write_text(json.dumps({"version": good}), encoding="utf-8")
+            self.assertEqual(arc.plugin_version(self.home), good)
+
+    def test_doctor_counts_the_versions(self):
+        self.run_archive(parts(slug="a-1"))
+        self.run_archive(parts(slug="a-2"))
+        old = self.arch / "lint-demo" / "2026-10-07-slice-a-2.md"
+        old.write_text(old.read_text(encoding="utf-8").replace(PLUGIN, " -->", 1), encoding="utf-8")
+        _code, out = run_tool(DOCTOR, "--archive", home=self.home)
+        self.assertIn(f"plugin: {VERSION} 1; 1 without the field", out)
 
 
 class ToolRows(unittest.TestCase):
@@ -678,6 +734,9 @@ class DryRunGuard(unittest.TestCase):
     WHERE_NOTE_ROW = re.compile(
         r'^note "Permission to use Bash has been denied" refuses only that command, .*\r?\n', re.M)
 
+    # 1.9.0 ends line 1 with the plugin's version; dropped the same way.
+    PLUGIN_FIELD = re.compile(r"(?<=\S) \| plugin=\S+(?= -->)")
+
     def test_where_and_a_clean_dry_run_are_byte_identical_to_the_base(self):
         self.src.write_text(json.dumps(parts()), encoding="utf-8")
         for args in (["--where"], ["--dry-run", str(self.src)]):
@@ -693,6 +752,8 @@ class DryRunGuard(unittest.TestCase):
                 self.assertEqual(notes, 1 if args[0] == "--where" else 0, new[1])
                 new_out = self.WHERE_NOTE_ROW.sub("", self.CARD_WARN_ROW.sub("", self.USER_LEVEL_ROW.sub(
                     "", self.HOME_PATH_ROW.sub("", new[1]))))
+                new_out, fields = self.PLUGIN_FIELD.subn("", new_out)
+                self.assertEqual(fields, 1 if args[0] == "--dry-run" else 0, new[1])
                 self.assertEqual((new[0], new_out), base)
                 self.assertEqual(base[0], 0, base[1])
         self.assertFalse(self.home.exists())
@@ -1404,7 +1465,7 @@ class SendStaging(unittest.TestCase):
         rec = json.loads(self.rec.read_text(encoding="utf-8"))
         self.assertEqual((rec["file"], rec["key"], rec["repo_path"], rec["send_to"], rec["send_from"]),
                          (self.file.name, "lint-demo", "/srv/repos/lint-demo", self.TO, self.FROM))
-        self.assertIn(" | sent=copy -->", self.file.read_text(encoding="utf-8").splitlines()[0])
+        self.assertIn(" | sent=copy |", self.file.read_text(encoding="utf-8").splitlines()[0])
 
     def test_no_fresh_record_warns_and_still_archives(self):
         for n, setup in enumerate((lambda: None, lambda: self.hook_record(nonce="other0000000"),
@@ -1439,7 +1500,7 @@ class SendStaging(unittest.TestCase):
         self.assertFalse(arc.mark_sent(self.home, "lint-demo", "../x.md", self.TO))
         self.assertTrue(arc.mark_sent(self.home, "lint-demo", self.file.name, self.TO))
         after = self.file.read_text(encoding="utf-8")
-        self.assertEqual(after, before.replace(" | sent=copy -->", f" | sent={self.TO} -->", 1))
+        self.assertEqual(after, before.replace(" | sent=copy |", f" | sent={self.TO} |", 1))
         self.assertFalse(arc.mark_sent(self.home, "lint-demo", self.file.name, self.TO), "once only")
         code, dout = run_tool(DOCTOR, "--archive", home=self.home)
         self.assertNotIn("sent=", "\n".join(error_lines(dout)), dout)

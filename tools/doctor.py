@@ -692,7 +692,9 @@ PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 HEADER_KEYS = ("key", "repo", "path", "date", "archetype", "follows")
 # E-05 fields: optional, trailing, in this order. IMP-09 (1.6.0): `landed`, the lock's `landed:` word
 # for the prompt this one follows (yes|partial|no, or - when it follows nothing).
-HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent")
+# 1.9.0: `plugin`, the plugin version that wrote the record. archive.py writes it, last, so the
+# hook's `sent=copy` rewrite leaves it alone; older files and a skill folder with no plugin.json lack it.
+HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent", "plugin")
 LANDED_VALUES = ("yes", "partial", "no", "-")
 # The E-05 vocabulary (PROTOCOL Step 6 item 2). Required for new prompts (a WARN from the lint when
 # missing or unknown); files archived before it lack the fields and stay valid in --archive.
@@ -1342,7 +1344,8 @@ def check_profiles(today: dt.date) -> None:
 def measure_header(stats: dict, fields: str) -> None:
     """Count the E-05 fields of one v3 header. Files without them are counted, never flagged."""
     meta = {k.strip(): v.strip() for k, v in (kv.split("=", 1) for kv in fields.split(" | ") if "=" in kv)}
-    if not any(meta.get(k) for k in HEADER_OPTIONAL):
+    stats["plugin"][meta.get("plugin") or ""] += 1
+    if not any(meta.get(k) for k in HEADER_OPTIONAL if k != "plugin"):      # the tool's, not the model's
         stats["unmeasured"] += 1
         return
     stats["measured"] += 1
@@ -1381,6 +1384,12 @@ def measure_lines(stats: dict) -> list[str]:
         first = f"{100 * landed['yes'] / judged:.0f}% landed" if judged else "none judged yet"
         out.append("    landed: " + ", ".join(f"{k} {landed[k]}" for k in LANDED_VALUES if landed[k]) +
                    f"; first pass {first} (of {judged} follow-ups)")
+    plugin = stats.get("plugin") or Counter()
+    if any(plugin):                             # 1.9.0: records per plugin version, oldest first
+        out.append("    plugin: " + ", ".join(
+            f"{v} {plugin[v]}" for v in sorted(filter(None, plugin), key=lambda v: [
+                int(x) for x in re.findall(r"[0-9]+", v)])) +
+            f"; {plugin['']} without the field")
     sent = stats.get("sent") or Counter()
     if sent:
         out.append(f"    send:  sent {sent['sent']}, declined {sent['declined']} (of "
@@ -1391,7 +1400,7 @@ def measure_lines(stats: dict) -> list[str]:
 def check_archive(letters_by_word: dict[str, str]) -> dict:
     stats: dict = {"rows": Counter(), "arche": Counter(), "latest": {}, "files": 0,
                    "via": Counter(), "lock": Counter(), "flags": Counter(), "sent": Counter(),
-                   "landed": Counter(), "measured": 0, "unmeasured": 0}
+                   "landed": Counter(), "plugin": Counter(), "measured": 0, "unmeasured": 0}
     if not SHARDS.is_dir():
         stats["empty"] = True       # a fresh install: nothing archived yet is not an error
         return stats

@@ -227,6 +227,15 @@ class SplitFlag(unittest.TestCase):
         _meta, problems = doc.parse_header(base.replace(" | lock=seen", " | landed=yes | lock=seen") + " -->")
         self.assertTrue(problems)                                           # order is fixed
 
+    def test_plugin_is_the_last_optional_header_key(self):
+        # 1.9.0: the plugin version that wrote the record, after `sent`; older files lack it
+        doc = load_doctor()
+        base = ("<!-- genprompt v3: key=k | repo=r | path=/srv/r | date=2026-12-11 | archetype=L | "
+                "follows=- | flags=--send | via=cwd | lock=seen | landed=-")
+        for tail in (" | sent=copy | plugin=1.9.0 -->", " | plugin=1.9.0 -->", " | sent=copy -->", " -->"):
+            self.assertEqual(doc.parse_header(base + tail)[1], [], tail)
+        self.assertTrue(doc.parse_header(base + " | plugin=1.9.0 | sent=copy -->")[1])
+
     def test_landed_vocabulary_warns_on_other_values(self):
         doc = load_doctor()
         ok = {"flags": "-", "via": "cwd", "lock": "accepted"}

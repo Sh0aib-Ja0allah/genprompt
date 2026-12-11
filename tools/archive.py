@@ -15,6 +15,8 @@ Input: one JSON object.
   vocab     flags, via, lock: required for every new prompt (values pinned in PROTOCOL Step 6
             item 2), written as trailing header fields; a missing or unknown value is a WARN from
             the lint (header-vocab), never a block
+  plugin    never read from the parts: the tool writes this plugin's version as line 1's last
+            field (1.9.0), or leaves it out when plugin.json is missing
   sent      only with --send (guide/06-library.md §10.8): "copy" (item 5: the hook writes the
             bare session name after the yes and the send; anything else, or no sent, is refused,
             exit 2), or with --team the ", "-joined bare names the prompt went to (§10.9 item 4;
@@ -566,9 +568,25 @@ def normalise_task(task: str) -> tuple[str, list[str]]:
     return task, notes
 
 
+VERSION_RE = re.compile(r"\d+\.\d+\.\d+(?:[-+][\w.+-]{1,40})?")
+
+
+def plugin_version(root: Path = doctor.HOME) -> str | None:
+    """The version in the plugin's own plugin.json, or None when there is no usable one: a skill
+    folder may keep it elsewhere or not at all, and a missing version never fails an archive."""
+    try:
+        v = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8-sig"))["version"]
+        return v if VERSION_RE.fullmatch(v) else None
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
 def header_line(p: dict) -> str:
+    """Line 1. `plugin` is this plugin's version, never the parts' (1.9.0): the study behind it
+    could not tell which release wrote a prompt, so no release could be compared with another."""
     fields = [("key", p["key"]), ("repo", p["repo"]), ("path", p["path"]), ("date", p["date"]),
               ("archetype", p["archetype"]), ("follows", p.get("follows") or "-")]
+    p = {**p, "plugin": plugin_version()}
     fields += [(k, p[k]) for k in doctor.HEADER_OPTIONAL if p.get(k)]
     return "<!-- genprompt v3: " + " | ".join(f"{k}={v}" for k, v in fields) + " -->"
 
