@@ -313,6 +313,8 @@ VERIFY BEFORE STARTING. These were true when written (<date/time>) and may not b
 - <fact>: check with `<read-only command>`, expect `<value>`.
 - <fact that is EXPECTED to drift>: check with `<command>`, expect `<value>`; if it differs, <what to
   do instead>. This is not a stop.
+- <Only for a gate marked ⚠ may reach:> before the first `<test gate>`, check that <the outbound
+  call> (<file:line>) is faked or blocked: <how>. If it can reach <system>, stop and ask me.
 If any other entry differs, STOP and report the difference. Do not adapt silently.
 ```
 

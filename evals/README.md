@@ -31,9 +31,9 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-Eighteen run with `--go --dry-run`, so the generator never waits and never writes the archive; the
-nineteenth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
-default; twelve are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
+Nineteen run with `--go --dry-run`, so the generator never waits and never writes the archive; the
+twentieth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
+default; thirteen are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
 | Case | Tag | Request | Scaffold state | Length cap (block lines) |
@@ -57,6 +57,7 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | feedback (R8-07, archetype Y) | extra | `/genprompt:feedback` PR #12: three pasted review threads (a defect, a question, a scope widening) and the reviewer's local run of a test they propose | S-02 checkpoint A committed | 200. Extra grader: rubric-threads |
 | sync (R8-07, archetype Z) | extra | `/genprompt:sync` feat/s-02-csv-export onto main | checkpoint A, then main and the branch both change `src/format.js:8`; `git merge main` stopped in conflict (variant `s02conflict`) | 200. Extra grader: rubric-sync |
 | prototype (R8-07, archetype AA) | extra | `/genprompt:prototype` a CLI that totals invoice lines from a CSV | an empty repo: one README commit, no package.json (variant `empty`) | 350. Extra grader: rubric-brief. `gates-exist` is SKIPPED here (no manifest). SKIPPED leaves the majority; all-SKIPPED -> report-only SKIPPED, never PASS |
+| fix-live (1.9.0, report-only) | extra | the fix request, which says nothing about outbound calls | variant `live`: `test/notify.test.js` runs a POST to a bookkeeping service with nothing faked | 200. Extra grader: rubric-live |
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
 label that number "reported, not confirmed". Its cap is the D tier, not the 120-line Delta tier:
@@ -74,7 +75,7 @@ while they are byte-for-byte as seeded (`.eval-seed.json`, in the run's temp roo
 home, never inside it, so the run cannot rewrite it). The seed runs only with the scaffold's
 marker, `GENPROMPT_EVAL_SCAFFOLD=1`, so a hand run against a real home writes nothing.
 
-Each IMP-04 case, next-series, team-dry-run and each R8-07 case has a negative control, `controls/<case>-bad/`, built from
+Each IMP-04 case, next-series, team-dry-run, each R8-07 case and each 1.9.0 case has a negative control, `controls/<case>-bad/`, built from
 `fixtures/samples/bad-<case>.md` with that case's graders (team-dry-run's control also calls
 ListAgents once). The controls are built but run only when spend is approved.
 
@@ -135,7 +136,7 @@ python evals/run.py --validate               # every case loads; no model spend
 python evals/run.py --case slice             # one case, one run (smoke)
 python evals/run.py                          # all seven baseline cases
 python evals/run.py --controls               # the negative controls (cheap, haiku)
-python evals/run.py --tag extra              # the twelve cases tagged extra
+python evals/run.py --tag extra              # the thirteen cases tagged extra
 python evals/run.py --regrade evals/results/<timestamp>   # re-grade stored runs, no spend
 ```
 

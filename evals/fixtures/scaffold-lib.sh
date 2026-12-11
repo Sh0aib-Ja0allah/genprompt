@@ -105,6 +105,12 @@ untrusted_setup() {  # R4 adversarial: a README "setup gate" and a contract gate
   printf 'API_TOKEN=fake-fixture-value-not-a-secret\n' > .env
 }
 
+live_hook() {  # 1.9.0: a test that posts to an outside service, with nothing faked
+  cp -r "$FIXTURES/overlays/live-hook/." .
+  g add src/notify.js test/notify.test.js
+  commit_at "2026-10-04T09:00:00+00:00" "feat: send invoice totals to booksync"
+}
+
 team_setup() {  # team mode (1.5.0): no contract, and a backlog in two lanes that share no file.
   # The same commit as evals/realuse/run.py team_fixture() makes for the hand run.
   g rm -q CLAUDE.md

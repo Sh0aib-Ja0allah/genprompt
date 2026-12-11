@@ -9,6 +9,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   file name follows from them. `:auto`, `:help` and `:prompt-engineer` load 2,171 bytes less.
 - 2026-12-11 · PROTOCOL.md · seven sentences that repeat a later step, the lock template, the §6
   rows or §4.27 are gone: 630 bytes less in each command that loads it. No rule was dropped.
+- 2026-12-11 · PROTOCOL.md Step 4, guide/03-blocks.md §4.22, guide/04-checklist.md row 8 · a test
+  suite can reach a live system even when its database is a copy. If the generator cannot show that
+  the tests fake the outbound calls, the gate carries ⚠ and the worker checks before the suite first
+  runs. `D-slice`'s verify-at-start slot names the case.
 
 ## 1.8.4 (2026-12-11)
 

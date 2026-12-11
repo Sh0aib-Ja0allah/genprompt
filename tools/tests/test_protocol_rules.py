@@ -24,6 +24,23 @@ class ReadOnlyBlock(unittest.TestCase):
                       "anywhere. If a task seems to need one, say so and stop.", self.block())
 
 
+class LiveSuite(unittest.TestCase):
+    """1.9.0: a prompt called its test gate safe because the database was a copy, while the suite
+    posted to a live outside service. The rule, its worker line and row 8 say the same thing."""
+
+    def test_rule_block_and_row_agree(self):
+        def flat(rel):
+            return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
+        rule = flat("PROTOCOL.md")
+        rule = rule[rule.index("**What a test gate reaches.**"):rule.index("- Confirm the previous")]
+        for words in ("A copied database does not make a suite safe", "read whether the tests fake the call",
+                      "`⚠ may reach <system>` in the lock and the prompt", "before the suite first runs"):
+            self.assertIn(words, rule)
+        self.assertIn("gate marked ⚠ may reach:> before the first `<test gate>`", flat("guide/03-blocks.md"))
+        for rel in ("guide/04-checklist.md", "guide/blocks/L-fix.md"):
+            self.assertIn("outbound calls are not proven faked", flat(rel), rel)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 

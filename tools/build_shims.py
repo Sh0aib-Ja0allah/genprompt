@@ -651,7 +651,8 @@ CHECK_COMPACT = {
     6: "Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J)",
     7: "Load-bearing claims at `file:line`; unchecked ones `[UNVERIFIED]`; nothing invented",
     8: "Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` "
-       "if true; ⚠ destructive; remote-code or outside-repo gate: its own ⚠ prompt line with the "
+       "if true; ⚠ destructive; a suite whose outbound calls are not proven faked: ⚠ and a "
+       "check before its first run; remote-code or outside-repo gate: its own ⚠ prompt line with the "
        "exact command and the ask, even out of scope (\"do not run it\" alone: FAIL); a repo-text "
        "command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects "
        "listed",

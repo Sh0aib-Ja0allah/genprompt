@@ -144,6 +144,10 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
   `verified by artifact (<what you read>)` or `reported, not confirmed`.
+- **What a test gate reaches.** A copied database does not make a suite safe. Where the code it
+  runs calls out (HTTP, mail, SMS, payment, a queue run inline), read whether the tests fake the
+  call. Not proven: the gate is `⚠ may reach <system>` in the lock and the prompt, and §4.22 has
+  the worker check before the suite first runs, even under MODE.
 - Confirm the previous instruction landed before building on it, because an unpasted amendment
   leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or a file read at
   HEAD). With no prior prompt, omit it.

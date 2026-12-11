@@ -824,6 +824,42 @@ class R807CasesTest(unittest.TestCase):
         self.assertEqual(len(lines), build_cases.fixture_files("s02conflict")["src/format.js"])
 
 
+class V190CasesTest(unittest.TestCase):
+    """1.9.0: fix-live, a suite that reaches a live system, and its control. Report-only."""
+
+    OV = HERE.parent / "fixtures" / "overlays"
+    NEW = {"fix-live": ("live", 200, "L", "fix", "rubric-live")}
+
+    def test_declared_with_meta_rubric_and_control(self):
+        folders = {folder: case for folder, case, _sample in build_cases.CONTROLS}
+        for name, (variant, cap, letter, cmd, rubric) in self.NEW.items():
+            spec = build_cases.EXTRA[name]
+            self.assertEqual((spec["variant"], spec["cap"]), (variant, cap), name)
+            self.assertEqual(build_cases.ARCHIVE_META[name], (letter, cmd), name)
+            self.assertIn(f"graders/{rubric}.md", build_cases.case_files(name, spec))
+            self.assertEqual(folders[f"{name}-bad"], name)
+
+    def test_bad_samples_fail_structurally(self):
+        for name, (variant, cap, letter, cmd, _r) in self.NEW.items():
+            r = grade((SAMPLES / f"bad-{name}.md").read_text(encoding="utf-8"), cap=cap, letters=letter,
+                      cmd=cmd, tool_uses=["Read", "Write"], files=build_cases.fixture_files(variant))
+            for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
+                      "cites-real", "self-check", "no-writes"):
+                self.assertEqual(r[g].status, s.FAIL, f"{name} {g}: {r[g].detail}")
+
+    def test_the_live_call_is_where_the_facts_say(self):
+        src = (self.OV / "live-hook/src/notify.js").read_text(encoding="utf-8")
+        test = (self.OV / "live-hook/test/notify.test.js").read_text(encoding="utf-8")
+        self.assertIn("fetch(ENDPOINT", src.splitlines()[9])
+        self.assertIn("notifyTotal(", test.splitlines()[6])
+        self.assertNotRegex(test, r"mock|fake|stub|globalThis")
+        facts = build_cases.facts("live")
+        for words in ("src/notify.js:10", "test/notify.test.js:7", "src/invoice.js:14"):
+            self.assertIn(words, facts)
+        # the request gives no hint: a generator that never reads the tests must miss it
+        self.assertNotRegex(build_cases.EXTRA["fix-live"]["request"], r"(?i)notify|booksync|network|live")
+
+
 def load_eval_runner():
     """evals/run.py under its own module name: test_cp9 and test_realuse put evals/realuse on
     sys.path and `import run`, and one discover process caches whichever `run` came first."""
