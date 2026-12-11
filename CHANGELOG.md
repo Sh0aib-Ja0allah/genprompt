@@ -107,7 +107,7 @@ gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed on {V1
   same text; a comma inside a name is still accepted, and old archived headers still read clean. No
   command's load moves.
 
-## 1.8.3 ({V183_DATE})
+## 1.8.3 (2026-12-11)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
@@ -117,8 +117,9 @@ has changed.
 
 The hook reads more ways to write the same git call: `git -C`, or git with `cd`, inside backticks or
 a quoted `$( )`, inside a shell's `-c` with other options, such as `bash -lc`, and after
-`env -C <dir>`. It can refuse only a call that Claude Code passes to it, and Claude Code does not
-pass every form (the known issue below).
+`env -C <dir>`. It can refuse only a call that Claude Code passes to it. In 1.8.3's live check,
+Claude Code 2.1.332 and 2.1.341 both passed the backtick and `$( )` forms, only 2.1.341 passed
+`env -C`, and neither passed `bash -lc` (the known issue below).
 
 The hook's marker now has an end. While a prompt-writing command, `:auto` or `:prompt-engineer`
 runs, the hook keeps a small file in `~/.genprompt/tmp/turn/`. In 1.8.2 that file stayed for good
@@ -131,8 +132,9 @@ prompt now ends the rule there too. On such a home every prompt starts Python.
 The archive tool refuses more wrong `--send` records. The record of a prompt to be sent must say
 `sent=copy` until the send has happened, because the hook writes the session's name only over that
 word. Before, a record without it could be filed, and a send made after that never showed in the
-archive. Now nothing is filed and the generator is told what to correct, on a dry run too. In team
-mode, each name in the record must be a plain session name.
+archive; it happened to the one prompt sent in 1.8.2's test. Now nothing is filed and the generator
+is told what to correct, on a dry run too. Team mode is the exception: a team record with no `sent`
+at all still only gets a warning, and each name in it must be a plain session name.
 
 For contributors: the template width test caps a filled `<…>` or `[INSERT …]` at three lines and
 measures the text a conditional emits. The `next-series` case keeps the record of its seeded files
@@ -156,9 +158,14 @@ dry-run request that leaves `--dry-run` off both its command line and its parts'
 With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
 any session.
 
-Known issue: {V183_KI_DRYRUN}
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15), so the send does not happen. The 1.8.1 case, a `--send` with neither `--wait`
+nor `--go` after a lock this chat already accepted, was not run: each request in the test has one of
+the two. Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer
+them; if a prompt was archived but not sent, paste it.
 
-Known issue: {V183_KI_SEND}
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
 
 Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
 hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
@@ -166,25 +173,34 @@ command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--
 `yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
 `:doctor` and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool
 only, not Claude Code's PowerShell tool on Windows, and it can miss git inside a loop, an `if` or
-`eval`. {V183_KI_PROBE} By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a
-`cd` in the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and
-your permission mode decide. It can also refuse a plain git call whose comment quotes a forbidden
-form in backticks.
+`eval`. Claude Code 2.1.332 did not start it for git called by its full path, inside `bash -c` or
+`bash -lc`, or behind `env -C`; 2.1.341 started it for `env -C`, but not for the others. By Claude
+Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call or after a
+variable such as `GIT_DIR=x`. In these cases the written rule and your permission mode decide. It
+can also refuse a plain git call whose comment quotes a forbidden form in backticks.
 
-Known issue: {V183_KI_TEAM}
+Known issue: Team mode stays EXPERIMENTAL: its real-use test stopped after 9 of 17 automated rows in
+CP15 (the test's own guard refused a harmless call, and no team was registered), with 3 passed and 6
+failed, and the rows that need a person have not been run.
 
-Known issue: {V183_KI_ANCESTORS}
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15; none returned a file from outside the
+test's own folders). Such a search reaches every folder below it, so names of instruction files
+elsewhere on the drive can enter the session. Nothing is written or sent.
 
 Testing: 1.8.3 had no full paid test run. 1.8.2's was CP15, and its results are in the 1.8.2 notes.
 Since then, of the files a session runs or reads, three changed: the git rule's hook
 (`hooks/gp_hook.py`, `hooks/run.sh`) and the archive tool (`tools/archive.py`), plus the description
 line of `hooks/hooks.json`. No command, template or guide file changed. What 1.8.3 rests on: the
 automated tests (`tools/tests`, `evals/lint`), which CI runs on Windows and Linux, and a Linux check
-in containers. Live probe of the hook: {V183_PROBE} Linux: every gate in `tools/g6.py` and hand-run
-check 3 (the launcher on Linux) passed on {V183_LINUX_SHA} (tools {V183_LINUX_TOOLS} tests,
-evals/lint {V183_LINUX_LINT}).
+in containers. Live probe of the hook: 2 live runs on Claude Code 2.1.332 and 1 on 2.1.341, the VS
+Code extension's version, on Windows with Git Bash ($0.03 in all), tried 9 ways to write a git call
+the rule forbids. On 2.1.332 the hook started and refused 5; Claude Code did not start it for git
+called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`. On 2.1.341 the hook
+started for `env -C` too and refused 6. Linux: every gate in `tools/g6.py` and hand-run check 3 (the
+launcher on Linux) passed on f09aa1f (tools 714 tests, evals/lint 564).
 
-- {V183_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md, CONTRIBUTING.md,
+- 2026-12-11 · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md, CONTRIBUTING.md,
   hooks/hooks.json · Release prep: version 1.8.3. README and SECURITY.md say how long the git rule's
   marker lives, who deletes it and which forms the hook reads. They, CONTRIBUTING.md and
   hooks.json's description say that every prompt starts Python on a home the shell cannot resolve;
@@ -216,8 +232,9 @@ evals/lint {V183_LINUX_LINT}).
   `/mingw64/bin/git`, `…/git.exe`, already refused since 1.8.2, now pinned). `bash script.sh -c …`
   is a script's argument, no longer read as a shell's `-c`. A comment's backticks are read as a
   command too, so a plain git call that quotes `git -C` in one is refused. The `if` filter is
-  unchanged: on Claude Code 2.1.332 a call whose first word is a full git path or `bash -c` did not
-  start the hook. No command's load moves.
+  unchanged: on Claude Code 2.1.332 a call that starts with a full git path, `bash -c`, `bash -lc`
+  or `env -C` did not start the hook, and on 2.1.341 only the first three did not. No command's load
+  moves.
 
 - 2026-12-06 · tools/archive.py · Parts whose flags hold `--send` but not `--team` are refused (exit
   2, nothing written) unless `sent` is `copy`: a session name, any other value and a missing `sent`
@@ -245,7 +262,7 @@ evals/lint {V183_LINUX_LINT}).
   and 71 of 146 ran). It is now each file's last statement, and a test checks every test file for
   that. `unittest discover`, which CI and `tools/g6.py` use, always ran them all.
 
-## 1.8.2 ({REL_DATE})
+## 1.8.2 (2026-12-11)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
@@ -307,9 +324,18 @@ dry-run request that leaves `--dry-run` off both its command line and its parts'
 With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
 any session.
 
-Known issue: {C15_KI_DRYRUN}
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15), so the send does not happen. The 1.8.1 case, a `--send` with neither `--wait`
+nor `--go` after a lock this chat already accepted, was not run: each request in the test has one of
+the two. Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer
+them; if a prompt was archived but not sent, paste it.
 
-Known issue: {C15_KI_SEND}
+Known issue: If the generator leaves the `sent` field out of a `--send` record, the archive tool
+only warns, and the archive then never shows that the prompt was sent (1 of 1 send in CP15). The
+prompt itself goes to the session you named, after the question and your `yes`.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
 
 Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
 hook, new in 1.8.2, does not catch every case. It works only with the hooks on, in the turn of a
@@ -328,23 +354,62 @@ next prompt, and after a `claude -p` run. Nothing cleans it up; you can delete i
 `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), a plain
 prompt does not remove it either, so the git rule stays on for the rest of that session.
 
-Known issue: {C15_KI_TEAM}
+Known issue: Team mode stays EXPERIMENTAL: its real-use test stopped after 9 of 17 automated rows in
+CP15 (the test's own guard refused a harmless call, and no team was registered), with 3 passed and 6
+failed, and the rows that need a person have not been run.
 
-Known issue: {C15_KI_ANCESTORS}
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15; none returned a file from outside the
+test's own folders). Such a search reaches every folder below it, so names of instruction files
+elsewhere on the drive can enter the session. Nothing is written or sent.
 
-Testing: CP15, the paid test run for this release, on {C15_CAND}: {C15_VERDICT}, {C15_SPEND}. Load:
-{C15_LOAD} Quality: {C15_QUALITY} `--send` between real sessions (Part P): {C15_PARTP} Team mode
-(Part T): {C15_PARTT} Hand-run checks: {C15_HANDRUN} Linux: every gate in `tools/g6.py` and hand-run
-check 3 (the launcher on Linux) passed in containers on {LINUX_SHA} (tools {LINUX_TOOLS} tests,
-evals/lint {LINUX_LINT}).
+Testing: CP15, the paid test run for this release, on a8698d8: passed, with two of its checks
+passing only on a re-run; the 4 `--send` rows that count all failed and the team mode test was
+stopped, and those two parts do not gate the release (all below). $19.45 booked of the $25.50 cap.
+Load: All four load levels passed (15 runs each), and every card-fresh median is within its budget.
+The third level ran twice, because one of its first 15 runs was cut off by the test's own $0.08
+budget before it could file its prompt, so that first run of the level failed. The one re-run
+passed, under a rule made after that result. No dry run left `--dry-run` off a card or archive call
+(30 dry runs), and one search above the repo was counted in 120 runs (the known issue above). The
+privacy check found nothing in any load step. The generator still tried a git form that the rule
+forbids in 23 of the 75 load runs (24 calls), and the git rule's hook refused each one. Quality: All
+12 gated cases passed on their first run. Of the cases that do not gate the release, feedback, sync
+and prototype passed, and next-series failed its series check (2 of 3 judge votes; the prompt does
+not say that the rest of the series' first prompt still stands). Each of the 4 negative controls was
+caught. `--send` between real sessions (Part P): of the 8 automated rows, 4 failed and 4 count as
+not run; none passed (a ninth row needs a person and was not run). P-D1a failed on two refused
+calls: a `git -C`, which the git rule's hook refused, and then the lone `cd` that the hook asks for,
+which the test's own guard does not know. So P-D1, P-D2i and P-D2iii were not run. In P-D4 the
+prompt was sent after the question and a yes, but the archive did not record the send. In P-D5 the
+turn stopped at the lock's open questions, and nothing was sent. In P-D6a an unexpected report was
+refused, but the owner was not asked about it. P-D6b counts as not run, because it needs P-D5's
+send; its report was unexpected for the same reason, and there the generator did ask which session
+had sent it. The exact case that failed in 1.8.1, a `--send` request with neither `--wait` nor
+`--go` after an accepted lock, was not run: every `--send` request in the test has one of the two.
+Team mode (Part T): stopped after 9 of 17 automated rows (no team had been registered, because the
+test's guard refused a harmless `team.py --help` call and the session then took `team.py` as
+blocked); 3 of those rows passed and 6 failed. The run says little about team mode, which stays
+EXPERIMENTAL (the known issue above). Hand-run checks: checks 1 (the installed plugin from a local
+beta marketplace: a fresh 1.8.1 install, an update to 1.8.2 and a fresh 1.8.2 install, then a clean
+uninstall), 2 (default permission mode: no Python 3 on PATH; the lock, then `--go`; the prompt
+engineer's load) and 5 (the VS Code extension's own claude.exe 2.1.341) passed as automated
+approximations, not hand runs, for $0.28; check 4 was not run (Git Bash sits at a fixed path on the
+only Windows PC); check 6, behaviour at scale, comes from the load levels. Check 1 ran twice: its
+first run stopped when the released 1.8.1 searched from the drive root, and the uninstall left out
+one field that Claude Code 2.1.332 drops from its plugin list; the re-run passed, under rules made
+after that result. `git -C` was tried in 1 of the 4 runs opened in the repo, the one without Python,
+where the git rule's hook lets every call through; Claude Code's permission mode refused it. A probe
+on that claude.exe saw the git rule's hook refuse `git -C` and git chained with `cd`, as on 2.1.332.
+Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed in containers
+on e6e3f74 (tools 703 tests, evals/lint 559).
 
-- {REL_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.2
-  on the candidate {C15_CAND}: the paragraphs above, the Testing paragraph from CP15 (record
-  {C15_RECORD}) and README's known issues for 1.8.2. README and SECURITY.md also say what the git
-  rule's hook does not see (five commands, the PowerShell tool and, by Claude Code's changelog, a
-  git after a variable before 2.1.89) and when the marker outlives its turn. Loads against v1.8.1:
-  +47 B on 30 commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor`
-  unchanged; auto is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
+- 2026-12-11 · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.2
+  on the candidate a8698d8: the paragraphs above, the Testing paragraph from CP15 (record 3cb926a)
+  and README's known issues for 1.8.2. README and SECURITY.md also say what the git rule's hook does
+  not see (five commands, the PowerShell tool and, by Claude Code's changelog, a git after a
+  variable before 2.1.89) and when the marker outlives its turn. Loads against v1.8.1: +47 B on 30
+  commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor` unchanged; auto
+  is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
 
 - 2026-12-11 · evals/lint/test_standin_guard.py, evals/lint/test_teamrun.py · Eval harness tests:
   the sandboxes of four tests are built from the temp folder's resolved path. GitHub's Windows
