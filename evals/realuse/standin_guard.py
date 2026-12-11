@@ -32,7 +32,8 @@ holds none of those characters either, but in the one commit message (single quo
 a newline; double quotes: no $ ` or backslash); in a quoted token a shape judges as a path, where
 a Windows backslash may stand and the path is judged whole by _outside (PE ruling R3); and (R2)
 in a single-quoted --options or --question value of `team.py decide ask`, which may hold | ( )
-(an owner question's "a|b" and "(Recommended)"). No token but a git range (abc..HEAD, no slash) holds `..`;
+(an owner question's "a|b" and "(Recommended)"); and (B-L3) a `|` in a single-quoted part of a git
+log/show --format/--pretty token (FMT_PIPE_RE, _fmt). No token but a git range (abc..HEAD, no slash) holds `..`;
 none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
 anywhere. Every path a shape
 takes must resolve inside <work> from the session's cwd. There is no -C, --git-dir,
@@ -289,7 +290,8 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
 # quoted part may hold none of ( ) { } < > ; & | $ ` or a backslash either; the one exception is
 # the commit message (git commit -m "..."), and a quoted token a shape judges as a path (a tool's
 # path, its --repo/--file, an archive card, a file for ls/head/tail/wc), where a Windows backslash
-# is literal in quotes and the path is then judged whole by _outside. No token but a
+# is literal in quotes and the path is then judged whole by _outside; B-L3 adds a `|` in a
+# single-quoted part of a git log/show --format/--pretty token (FMT_PIPE_RE, _fmt). No token but a
 # git range (abc..HEAD, no slash) may hold `..`; none may hold `://` or `user@host:`; `~` and home
 # variables are refused anywhere, as before.
 

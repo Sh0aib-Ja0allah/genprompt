@@ -1543,6 +1543,16 @@ class BL3QuotedFormats(unittest.TestCase):
                 with self.subTest(cmd=cmd, sid=sid):
                     self.assertIsNotNone(self.v(cmd, sid))
 
+    def test_b183_more_format_forms_stay_denied(self):
+        # R-BL3 N-2: guards on the B-L3 exception, proven by mutants (each is denied already)
+        for cmd in ("git log --format='%h|%s'\"x\"", "git log '--format=%h|%s''x'",
+                    "git log --format='%h|%s&id'", "git log --format='%h|%s>x'", "git log --format='%h|(x)'",
+                    "git log --format='%h|%s\\'", "git log '--output=x|y'", "git log -- '--format=%h|x'"):
+            for sid in ("P1", "P", "Pm"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+        self.assertIsNotNone(self.v("git log '--format=%h|x'", "W0"))     # git_ident has no log
+
 
 class B10HomeAndAncestors(unittest.TestCase):
     """B10 (1.8.2, PE ruling on CP14 P-D4): (a) a path that names the real home is refused as
