@@ -105,6 +105,12 @@ evals/lint {LINUX_LINT}).
   +47 B on 30 commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor`
   unchanged; auto is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
 
+- 2026-12-11 · evals/lint/test_standin_guard.py, evals/lint/test_teamrun.py · Eval harness tests:
+  the sandboxes of four tests are built from the temp folder's resolved path. GitHub's Windows
+  runner names that folder in the short 8.3 form (RUNNER~1), and the stand-in guard allows a Read
+  above the work folder only by the file's true path, so the four failed there. The guard is
+  unchanged.
+
 - 2026-12-07 · evals/realuse/run.py, evals/lint/test_realuse.py · Eval harness: the real-use probe
   books a Bash call that genprompt's own git rule denied as not run, so its check for calls outside
   the work folder no longer flags one that never ran. Only an error whose whole text is the hook
