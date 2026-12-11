@@ -48,18 +48,18 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   Claude Code 2.1.85). The accept and the yes restart the hour. Claude Code does not start the entry
   for every git call: 2.1.85 to 2.1.88 skip a git in a chain or after a variable such as
   `GIT_DIR=x`, and 2.1.332 skipped git called by its full path, inside `bash -c` or `bash -lc`, or
-  behind `env -C` (2.1.341 skipped all of these but `env -C`). It is on the Bash tool only, so a git
-  call made through the PowerShell tool (Windows) is never checked. It is a guard rail for the
-  rulebook's own git calls. Like the send guard, it does not stop a session that sets out to get
-  around it. Unlike the send guard, it fails open: with no working Python, or a crash, the call
-  runs. A session that ends inside the turn, or a `claude -p` run, leaves the marker on disk: one
-  older than an hour is ignored and deleted at that session's next git call, and the next command
-  that writes a marker, in any session, deletes the rest. If `tmp/turn` is itself a link, the hook
-  deletes nothing there but its own session's marker. While `GENPROMPT_HOME` is set to a form the
-  shell cannot resolve (such as `~otheruser/...`), Python starts on every prompt, every sent message
-  and every git call of every session, because only Python can find the marker there. While the
-  hooks are switched off the rule is off and a marker stays on disk, until the first prompt after
-  they are on again.
+  behind `env -C`, `env -S`, `nice -n`, `timeout` or `sudo -D` (2.1.341 skipped only the full path,
+  `bash -c` and `bash -lc`). It is on the Bash tool only, so a git call made through the PowerShell
+  tool (Windows) is never checked. It is a guard rail for the rulebook's own git calls. Like the
+  send guard, it does not stop a session that sets out to get around it. Unlike the send guard, it
+  fails open: with no working Python, or a crash, the call runs. A session that ends inside the
+  turn, or a `claude -p` run, leaves the marker on disk: one older than an hour is ignored and
+  deleted at that session's next git call, and the next command that writes a marker, in any
+  session, deletes the rest. If `tmp/turn` is itself a link, the hook deletes nothing there but its
+  own session's marker. While `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
+  `~otheruser/...`), Python starts on every prompt, every sent message and every git call of every
+  session, because only Python can find the marker there. While the hooks are switched off the rule
+  is off and a marker stays on disk, until the first prompt after they are on again.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
 because an agent's `tools:` field takes tool names only. Its limits (Bash for the launcher and

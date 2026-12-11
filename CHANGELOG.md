@@ -3,10 +3,8 @@
 One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
-Nothing yet.
-Next: 1.8.4, below.
 
-## 1.8.4 ({V184_DATE})
+## 1.8.4 (2026-12-11)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
@@ -18,7 +16,9 @@ The hook reads more of what the shell runs. It now finds `git -C`, or git with `
 an `if` or a `{ }` group, after `!`, across a backslash line break, and behind `nice`, `sudo`,
 `timeout` or `env -S` with options that take a value: `for d in a b; do git -C $d status; done`, for
 example. `sudo -D` and `sudo -R` count as a change of folder. As before, it can refuse only a call
-that Claude Code passes to it (the known issue below).
+that Claude Code passes to it. In 1.8.4's live check, Claude Code 2.1.341 passed all of these;
+2.1.332 passed the loop, `if`, group, `!` and line break forms, but none behind `nice`, `sudo`,
+`timeout` or `env -S` (the known issue below).
 
 The hook refuses less by mistake. 1.8.3 could refuse a plain git call because a comment beside it
 quoted a forbidden form in backticks. Comments are now read as text, as the shell reads them, but
@@ -26,7 +26,7 @@ for one rare case after a `((`.
 
 In team mode, the archive tool also refuses a record that names a session twice, or that ends a name
 with a comma. Before, both were filed. Nothing is filed now, and the generator is told what to
-correct.
+correct. A team record with no `sent` at all still only gets a warning, as in 1.8.3.
 
 For contributors: `git_refused` reads arithmetic, `(( ))` beside nested subshells, comments, line
 continuations, shell keywords and quoted `$( )` much as sh does. It judges a nested text once, reads
@@ -50,9 +50,14 @@ dry-run request that leaves `--dry-run` off both its command line and its parts'
 With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
 any session.
 
-Known issue: {V184_KI_DRYRUN}
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15), so the send does not happen. The 1.8.1 case, a `--send` with neither `--wait`
+nor `--go` after a lock this chat already accepted, was not run: each request in the test has one of
+the two. Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer
+them; if a prompt was archived but not sent, paste it.
 
-Known issue: {V184_KI_SEND}
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
 
 Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
 hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
@@ -61,27 +66,39 @@ command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--
 `:doctor` and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool
 only, not Claude Code's PowerShell tool on Windows. It can miss git run by `eval`, by `find -exec`,
 by a script piped into `bash`, inside `<( )` or inside `function name { … }`, and git behind a
-leading `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. {V184_KI_CHECK} By Claude Code's
-changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in the same call or after a
-variable such as `GIT_DIR=x`. In these cases the written rule and your permission mode decide.
+leading `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. Claude Code 2.1.332 did not start it for
+git called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`,
+`nice -n`, `timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c`
+and `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
+the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
+permission mode decide.
 
-Known issue: {V184_KI_TEAM}
+Known issue: Team mode stays EXPERIMENTAL: its real-use test stopped after 9 of 17 automated rows in
+CP15 (the test's own guard refused a harmless call, and no team was registered), with 3 passed and 6
+failed, and the rows that need a person have not been run.
 
-Known issue: {V184_KI_ANCESTORS}
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15; none returned a file from outside the
+test's own folders). Such a search reaches every folder below it, so names of instruction files
+elsewhere on the drive can enter the session. Nothing is written or sent.
 
 Testing: 1.8.4 had no full paid test run, and neither had 1.8.3. The last one was 1.8.2's, CP15, and
 its results are in the 1.8.2 notes. Since 1.8.3, of the files a session runs or reads, two changed:
 the git rule's hook (`hooks/gp_hook.py`) and the archive tool (`tools/archive.py`). No command,
 template or guide file changed. What 1.8.4 rests on: the automated tests (`tools/tests`,
 `evals/lint`), which CI runs on Windows and Linux, and a Linux check in containers. The rule was
-also replayed offline over about 84,000 Bash calls recorded in the maintainer's own Claude Code
-sessions. Against 1.8.2's verdicts, the rule as it stood one change before the last let through none
-that 1.8.2 refused, and each call it newly refused has a form the rule forbids. A second replay
-showed that the last change altered no verdict. Live check of the hook: {V184_CHECK} Linux: every
-gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed on {V184_LINUX_SHA} (tools
-{V184_LINUX_TOOLS} tests, evals/lint {V184_LINUX_LINT}).
+also replayed offline over about 84,600 different Bash calls recorded in the maintainer's own Claude
+Code sessions, and its verdicts compared with 1.8.2's: it let through none that 1.8.2 refused, and
+each call it newly refused has a form the rule forbids. Live check of the hook: 5 live sessions on
+Claude Code 2.1.332 and 2 on 2.1.341, the VS Code extension's version, on Windows with Git Bash
+($0.05 in all), typed 19 forms of the refused git call. On 2.1.332 the hook refused 11 of them;
+Claude Code did not start it for git called by its full path, inside `bash -c` or `bash -lc`, or
+behind `env -C`, `env -S`, `nice -n`, `timeout` or `sudo -D`. On 2.1.341 the hook refused 16; Claude
+Code did not start it for the full path, `bash -c` and `bash -lc`. Plain git calls ran on both.
+Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux) passed on ae1c7e0
+(tools 725 tests, evals/lint 564).
 
-- {V184_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.4.
+- 2026-12-11 · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.4.
   README and SECURITY.md name the forms the git rule's hook now reads, and `sudo -D` and `sudo -R`
   as a change of folder. Loads: all 34 commands as in 1.8.2 and 1.8.3.
 
