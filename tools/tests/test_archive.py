@@ -23,6 +23,12 @@ PASS_FILE = FIXTURES / "lint" / "2026-10-07-slice-s02-lint-pass.md"
 BODY = PASS_FILE.read_text(encoding="utf-8").split("\n", 1)[1]
 
 
+# 1.9.0: archive.py writes the plugin's own version as line 1's last field
+VERSION = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+PLUGIN = f" | plugin={VERSION} -->"
+ARCHIVED = PASS_FILE.read_text(encoding="utf-8").replace(" -->", PLUGIN, 1)
+
+
 def parts(**over) -> dict:
     p = {"key": "lint-demo", "repo": "lint-demo", "path": "/srv/repos/lint-demo",
          "date": "2026-10-07", "archetype": "D", "follows": "-", "slug": "s02-lint-pass",
@@ -80,7 +86,7 @@ class ArchiveWriter(unittest.TestCase):
         self.assertEqual(lines[2], "# schema: v3")
         self.assertEqual(lines[3], "2026-10-07 | D | s02-lint-pass | 2026-10-07-slice-s02-lint-pass.md | "
                                    "Slice S02: add the settings page")
-        self.assertEqual(self.file.read_text(encoding="utf-8"), PASS_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(self.file.read_text(encoding="utf-8"), ARCHIVED)
         # doctor agrees: the per-file lint and the whole-archive check are both clean
         code, out = run_tool(DOCTOR, "--prompt", str(self.file))
         self.assertEqual(code, 0, out)
@@ -159,7 +165,7 @@ class ArchiveWriter(unittest.TestCase):
         self.assertEqual(self.run_archive(parts(body=bad))[0], 4)
         code, out = self.run_archive(parts(task="Slice S02, fixed"))
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.file.read_text(encoding="utf-8"), PASS_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(self.file.read_text(encoding="utf-8"), ARCHIVED)
         self.assertEqual(self.data_rows(), ["2026-10-07 | D | s02-lint-pass | 2026-10-07-slice-s02-lint-pass.md | "
                                             "Slice S02, fixed"])
         code, out = self.run_archive(parts(task="Slice S02, again"), "--replace")
@@ -256,7 +262,7 @@ class ArchiveWriter(unittest.TestCase):
         code, out = self.run_archive(parts(lock="go", flags="--go", via="cwd"))
         self.assertEqual(code, 0, out)
         first = self.file.read_text(encoding="utf-8").splitlines()[0]
-        self.assertTrue(first.endswith("| follows=- | flags=--go | via=cwd | lock=go -->"), first)
+        self.assertTrue(first.endswith("| follows=- | flags=--go | via=cwd | lock=go" + PLUGIN), first)
 
     # E-12 (§10.8): `sent` is written only with --send, and no --send means no field at all.
     # A17 (1.8.3, the PE's ruling (i)): §10.8 item 5, the parts always carry copy and only the hook
@@ -264,9 +270,9 @@ class ArchiveWriter(unittest.TestCase):
     # here became a team record (§10.9 item 4), whose ", "-joined names list archive.py still takes.
     def test_sent_field_records_delivered_declined_or_nothing(self):
         team = "genprompt : Worker B, genprompt : Worker C"
-        cases = [("s30-team", "--send --team", team, f"| lock=accepted | sent={team} -->"),
-                 ("s31-copy", "--go --send", "copy", "| lock=go | sent=copy -->"),
-                 ("s32-none", "-", None, "| lock=accepted -->")]
+        cases = [("s30-team", "--send --team", team, f"| lock=accepted | sent={team}"),
+                 ("s31-copy", "--go --send", "copy", "| lock=go | sent=copy"),
+                 ("s32-none", "-", None, "| lock=accepted")]
         for slug, flags, sent, tail in cases:
             data = parts(slug=slug, flags=flags, lock="go" if "--go" in flags else "accepted")
             if sent is not None:
@@ -276,7 +282,7 @@ class ArchiveWriter(unittest.TestCase):
             self.assertNotIn("WARN  header-vocab", out)
             path = self.arch / "lint-demo" / f"2026-10-07-slice-{slug}.md"
             first = path.read_text(encoding="utf-8").splitlines()[0]
-            self.assertTrue(first.endswith(tail), first)
+            self.assertTrue(first.endswith(tail + PLUGIN), first)
             if sent is None:
                 self.assertNotIn("sent=", first)
         code, out = run_tool(DOCTOR, "--archive", home=self.home)
@@ -328,7 +334,7 @@ class ArchiveWriter(unittest.TestCase):
 
     # A17 N-1 (the Reviewer): under --send --team, `sent` is copy or ", "-joined names that each
     # match doctor.SENT_NAME_RE (§10.9 item 4); anything else is refused on every path, as the
-    # lone-name case above is. A missing team sent stays the lint's WARN (test_sent_field_lint).
+    # lone-name case above is. 1.9.0: a missing team sent too, or the send never shows in the archive.
     def test_a_team_sent_must_be_copy_or_bare_names(self):
         good = ("copy", "shop : Worker A", "shop : Worker A, shop : Worker B")
         for i, sent in enumerate(good):
@@ -336,6 +342,13 @@ class ArchiveWriter(unittest.TestCase):
             self.assertEqual(code, 0, (sent, out))
         garbage = ("genprompt : Worker B [de1b13]", "shop : Worker A, , shop : Worker B",
                    "shop : Worker A,  shop : Worker B")
+        for i, flags in enumerate(("--send --team", "--go --send --team")):
+            for mode in ((), ("--dry-run",), ("--replace",)):
+                code, out = self.run_archive(parts(slug=f"s6{i}-none", flags=flags), *mode)
+                self.assertEqual(code, 2, (flags, mode, out))
+                self.assertIn("sent missing with --send --team: give the bare session names the prompt "
+                              "goes to, joined by \", \", or copy (§10.9 item 4)", out)
+                self.assertFalse((self.arch / "lint-demo" / f"2026-10-07-slice-s6{i}-none.md").exists())
         for i, sent in enumerate(garbage):
             for mode in ((), ("--dry-run",), ("--replace",)):
                 code, out = self.run_archive(parts(slug=f"s7{i}-team", flags="--send --team", sent=sent),
@@ -373,11 +386,9 @@ class ArchiveWriter(unittest.TestCase):
             self.assertEqual(code, 0, (sent, out))
 
     def test_sent_field_lint(self):
-        # A17 S-1/N-1: a missing sent with a lone --send and a bad team name are now refused before
-        # the lint (the tests above), so the lint's missing-sent WARN is kept with a team request.
-        # Its bad-name message stays pinned on doctor's reader side (test_dispatch's SentLint).
-        bad = [({"flags": "--send --team"}, "sent missing (--send was requested"),
-               ({"flags": "-", "sent": "copy"}, "sent is set but flags has no --send")]
+        # A missing sent and a bad name are refused before the lint (the tests above); doctor's own
+        # messages for them stay pinned on its reader side (test_dispatch's SentLint).
+        bad = [({"flags": "-", "sent": "copy"}, "sent is set but flags has no --send")]
         for i, (extra, msg) in enumerate(bad):
             code, out = self.run_archive(parts(slug=f"s4{i}-lint", **extra), "--dry-run")
             self.assertEqual(code, 0, out)
@@ -418,7 +429,7 @@ class Landed(unittest.TestCase):
         code, out = self.run_archive(parts(landed="partial", follows="2026-10-06-plan-settings.md"))
         self.assertEqual(code, 0, out)
         first = self.file.read_text(encoding="utf-8").splitlines()[0]
-        self.assertIn("| lock=accepted | landed=partial -->", first)
+        self.assertIn("| lock=accepted | landed=partial" + PLUGIN, first)
         self.assertIn("PASS  header-vocab", out)
 
     def test_archive_summary_counts_landed(self):
@@ -426,6 +437,271 @@ class Landed(unittest.TestCase):
             self.assertEqual(self.run_archive(parts(slug=slug, landed=word))[0], 0)
         code, out = run_tool(DOCTOR, "--archive", home=self.home)
         self.assertIn("landed: yes 2, no 1; first pass 67% landed (of 3 follow-ups)", out)
+
+
+class PluginVersion(unittest.TestCase):
+    """1.9.0: line 1 ends with the plugin version that wrote the record, read by the tool from
+    plugin.json, so records can be compared by version. Never from the parts, never a failure."""
+    setUp, tearDown, run_archive = ArchiveWriter.setUp, ArchiveWriter.tearDown, ArchiveWriter.run_archive
+
+    def first(self) -> str:
+        return self.file.read_text(encoding="utf-8").splitlines()[0]
+
+    def test_the_tool_writes_it_last_and_ignores_the_parts(self):
+        self.assertEqual(self.run_archive(parts(plugin="9.9.9", flags="--send", sent="copy"))[0], 0)
+        self.assertTrue(self.first().endswith("| lock=accepted | sent=copy" + PLUGIN), self.first())
+        self.assertNotIn("9.9.9", self.first())
+        code, out = run_tool(DOCTOR, "--prompt", str(self.file))
+        self.assertIn("PASS  header ", out)
+        code, out = run_tool(DOCTOR, "--archive", home=self.home)
+        self.assertEqual(error_lines(out), [], out)
+
+    def test_replace_over_an_older_record_adds_it(self):
+        self.run_archive(parts())
+        self.file.write_text(PASS_FILE.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+        self.assertNotIn("plugin=", self.first())
+        code, out = self.run_archive(parts(), "--replace")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.first().endswith(PLUGIN), self.first())
+
+    def test_no_usable_plugin_json_leaves_the_field_out(self):
+        # a skill folder may keep plugin.json elsewhere, or not at all
+        arc = _load_archive()
+        meta = self.home / ".claude-plugin" / "plugin.json"
+        self.assertIsNone(arc.plugin_version(self.home))
+        meta.parent.mkdir()
+        for raw in ("", "[]", "{}", '{"version": 2}', '{"version": "1 | x=2"}', '{"version": "-->"}', "\xff"):
+            meta.write_bytes(raw.encode("latin-1"))
+            self.assertIsNone(arc.plugin_version(self.home), raw)
+        with mock.patch.object(arc, "plugin_version", return_value=None):
+            line = arc.header_line(parts())
+        self.assertTrue(line.endswith("| lock=accepted -->"), line)
+        for good in ("1.9.0", "2.0.0-rc.1"):
+            meta.write_text(json.dumps({"version": good}), encoding="utf-8")
+            self.assertEqual(arc.plugin_version(self.home), good)
+
+    def test_doctor_counts_the_versions(self):
+        self.run_archive(parts(slug="a-1"))
+        self.run_archive(parts(slug="a-2"))
+        old = self.arch / "lint-demo" / "2026-10-07-slice-a-2.md"
+        old.write_text(old.read_text(encoding="utf-8").replace(PLUGIN, " -->", 1), encoding="utf-8")
+        _code, out = run_tool(DOCTOR, "--archive", home=self.home)
+        self.assertIn(f"plugin: {VERSION} 1; 1 without the field", out)
+
+
+class RecordWarnings(unittest.TestCase):
+    """1.9.0: a record that cannot be trusted is said so when it is archived, and is archived all the
+    same: `landed` left open though the prompt follows one, a self-check with one reason pasted down
+    its rows, and grounding notes or self-check reasons copied from an earlier prompt."""
+    setUp, tearDown, run_archive = ArchiveWriter.setUp, ArchiveWriter.tearDown, ArchiveWriter.run_archive
+    GROUND = ("**Grounded by:** read-only pass over CLAUDE.md, composer.json and git status.\n"
+              "- The settings page reads config/app.php:12.")
+
+    def body(self, reason=None, ground=GROUND) -> str:
+        text, _sep, _table = BODY.partition("| # | Item |")
+        if ground:
+            text = text.replace("````text", ground + "\n\n````text", 1)
+        rows = "".join(f"| {n} | Item {n} | PASS | {(reason or 'see line {n} of the block').format(n=n)} |\n"
+                       for n in range(1, 24))
+        return f"{text}| # | Item | Verdict | Reason |\n|---|---|---|---|\n{rows}"
+
+    def warns(self, *flags, code=0, **over) -> str:
+        over.setdefault("body", self.body())
+        got, out = self.run_archive(parts(**over), *flags)
+        self.assertEqual(got, code, out)
+        return "\n".join(ln for ln in out.splitlines()
+                         if ln.startswith(("WARN  landed", "WARN  one-reason", "WARN  copied", "WARN  record")))
+
+    def age(self, name: str, hours: float) -> None:
+        then = time.time() - hours * 3600
+        os.utime(self.arch / "lint-demo" / name, (then, then))
+
+    def test_landed_left_open_warns_only_when_it_follows_a_prompt(self):
+        over = {"slug": "b-1", "follows": "2026-10-06-plan-settings.md"}
+        for word in ("-", None):
+            got = self.warns("--dry-run", landed=word, **over)
+            self.assertIn("2026-10-06-plan-settings.md", got)
+            self.assertIn("yes, partial, or no", got)
+            # the honest way out: an unchecked `-` beats a guessed `yes` (R-A190 S-5)
+            self.assertIn("If you could not check, leave it and say so in the grounding notes", got)
+        for word in ("yes", "partial", "no"):
+            self.assertEqual(self.warns("--dry-run", landed=word, **over), "", word)
+        self.assertEqual(self.warns("--dry-run", landed="-"), "")
+        # a short ruling's parent is still running by definition (§4.29)
+        self.assertEqual(self.warns("--dry-run", landed="-", **{**over, "flags": "--team --short"}), "")
+        # it never blocks, and says how to mend the record
+        got = self.warns(landed="-", **over)
+        self.assertIn("--replace", got)
+        self.assertTrue((self.arch / "lint-demo" / "2026-10-07-slice-b-1.md").is_file())
+
+    def test_a_staged_send_is_never_told_to_replace(self):
+        # the hook attaches the staged file's text on the yes: a second archive run would find the
+        # record staged already and print the wrong way out
+        got = self.warns(follows="2026-10-06-plan-settings.md", flags="--send", sent="copy",
+                         send_request="n" * 32)
+        self.assertIn("WARN  landed", got)
+        self.assertNotIn("--replace", got)
+
+    def test_one_reason_for_most_rows_warns(self):
+        for reason in ("see prompt", "met.", "grounded in abc1234 and the report"):
+            got = self.warns("--dry-run", body=self.body(reason))
+            self.assertIn("WARN  one-reason", got, reason)
+            self.assertIn("19 of 19 PASS rows", got)
+        self.assertEqual(self.warns("--dry-run"), "")
+        # under half the rows may share one; rows 15, 16, 21 and 22 are the tool's own and not counted
+        table = self.body().splitlines()
+        half = [re.sub(r"see line \d+ of the block", "labelled", ln) if re.match(r"\| [1-9] \|", ln) else ln
+                for ln in table]
+        self.assertEqual(self.warns("--dry-run", body="\n".join(half)), "")
+        # a short ruling's S-table has no such rows
+        short = self.body("met")
+        short = re.sub(r"(?m)^\| (\d+) \| Item", r"| S\1 | Item", short)
+        self.assertEqual(self.warns("--dry-run", flags="--short", body=short), "")
+
+    def test_grounding_copied_from_an_older_unit_warns(self):
+        self.assertEqual(self.warns(slug="u-1"), "")
+        own = self.body("row {n} is met by line {n}")
+        # one batch shares its grounding honestly
+        self.assertEqual(self.warns(slug="u-2", body=own), "")
+        for n in ("u-1", "u-2"):
+            self.age(f"2026-10-07-slice-{n}.md", 3)
+        got = self.warns(slug="u-3", body=self.body("line {n} holds row {n}"))
+        self.assertIn("WARN  copied", got)
+        self.assertIn("grounding notes", got)
+        self.assertNotIn("self-check reasons", got)
+        self.assertIn("2026-10-07-slice-u-", got)
+        self.age("2026-10-07-slice-u-3.md", 2)
+        # whitespace and line breaks do not hide it; a changed finding does clear it
+        wrapped = self.body("{n}: yes", self.GROUND.replace(" ", "  ").replace("over CLAUDE", "over\nCLAUDE"))
+        self.assertIn("WARN  copied", self.warns("--dry-run", slug="u-4", body=wrapped))
+        fresh = self.body("{n}: yes", self.GROUND.replace(":12", ":40"))
+        self.assertEqual(self.warns("--dry-run", slug="u-4", body=fresh), "")
+
+    def test_a_running_batch_is_silent_and_a_reuse_after_a_gap_is_said_once(self):
+        # R-A190 S-1: the first rule compared with the batch's first prompt, so it nagged the tail of
+        # any batch that ran past an hour. The newest prompt with the same content decides.
+        def put(slug: str, minutes: float) -> None:
+            self.assertEqual(self.run_archive(parts(slug=slug, body=self.body()))[0], 0)
+            self.age(f"2026-10-07-slice-{slug}.md", minutes / 60)
+        put("u-1", 70)
+        got = self.warns("--dry-run", slug="u-9")                          # 70 minutes: a reuse
+        self.assertIn("the grounding notes and the self-check reasons are word for word those of "
+                      "2026-10-07-slice-u-1.md (1 h before)", got)
+        put("u-2", 50)
+        self.assertEqual(self.warns("--dry-run", slug="u-9"), "")          # 50 minutes: the batch
+        put("u-3", 200)                                                    # an older one changes nothing
+        self.assertEqual(self.warns("--dry-run", slug="u-9"), "")
+        # each part is judged by its own newest match, and named with it
+        for n, minutes in ((1, 400), (2, 400), (3, 400)):
+            self.age(f"2026-10-07-slice-u-{n}.md", minutes / 60)
+        self.assertEqual(self.run_archive(parts(slug="w-1", body=self.body("{n}: own")))[0], 0)
+        got = self.warns("--dry-run", slug="u-9")
+        self.assertIn("self-check reasons", got)
+        self.assertNotIn("grounding notes", got)
+        self.age("2026-10-07-slice-w-1.md", 3)
+        self.assertRegex(self.warns("--dry-run", slug="u-9"),
+                         r"the grounding notes are word for word those of 2026-10-07-slice-w-1\.md \(3 h before\), "
+                         r"and the self-check reasons are word for word those of 2026-10-07-slice-u-\d\.md \(7 h before\)")
+
+    def test_the_folder_s_own_clock_decides_after_the_write(self):
+        # a share whose clock runs behind: its files look older than they are (R-A190 N-12)
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        p = parts(slug="u-2", body=self.body())
+        for name, minutes in (("2026-10-07-slice-u-1.md", 130), ("2026-10-07-slice-u-2.md", 120)):
+            (folder / name).write_text(arc.compose(p), encoding="utf-8")
+            self.age(name, minutes / 60)
+        self.assertEqual(arc.record_warnings(arc.compose(p), p, folder / "2026-10-07-slice-u-2.md"), [])
+
+    def test_a_check_that_cannot_run_never_fails_the_archive(self):
+        # R-A190 S-6: the checks run after the write, so their exception left a half-told run
+        self.assertEqual(self.warns(slug="u-1"), "")
+        old = self.arch / "lint-demo" / "2026-10-07-slice-u-1.md"
+        old.write_text(old.read_text(encoding="utf-8").replace("| 3 | Item", f"| {'9' * 5000} | Item"),
+                       encoding="utf-8")                                    # int() refuses that row
+        self.age(old.name, 3)
+        code, out = self.run_archive(parts(slug="u-2", body=self.body()))
+        self.assertEqual(code, 0, out)
+        self.assertIn("ARCHIVED ", out)
+        arc = _load_archive()
+        p, target = parts(body=self.body()), self.file
+        with mock.patch.object(arc, "one_reason", side_effect=RecursionError("x")):
+            for dry in (True, False):
+                self.assertEqual(arc.record_checks("", p, target, dry),
+                                 [("record", "WARN", "the record checks could not run (RecursionError); "
+                                                     "this prompt is not affected")])
+
+    def test_where_the_one_reason_line_lies(self):
+        arc = _load_archive()
+
+        def table(same: int, passes: int = 19) -> str:
+            rows = [r for r in range(1, 24) if r not in (15, 16, 21, 22)]
+            return "| # | Item | Verdict | Reason |\n|---|---|---|---|\n" + "".join(
+                f"| {r} | i | {'PASS' if i < passes else 'N/A'} | {'met' if i < same else f'line {r}'} |\n"
+                for i, r in enumerate(rows))
+        self.assertEqual(arc.one_reason(table(10)), (10, 19, "met"))
+        self.assertIsNone(arc.one_reason(table(9)))
+        self.assertEqual(arc.one_reason(table(3, passes=5)), (3, 5, "met"))
+        self.assertIsNone(arc.one_reason(table(4, passes=4)))               # too few rows to judge
+
+    def test_self_check_copied_from_an_older_unit_warns(self):
+        self.assertEqual(self.warns(slug="u-1"), "")
+        self.age("2026-10-07-slice-u-1.md", 3)
+        got = self.warns(slug="u-2", body=self.body(ground="**Grounded by:** " + "a fresh read of it " * 9))
+        self.assertIn("self-check reasons", got)
+        self.assertNotIn("grounding notes", got)
+        # one pasted reason is said once, as that
+        self.assertEqual(self.warns(slug="v-1", body=self.body("met", ""))[:16], "WARN  one-reason")
+        self.age("2026-10-07-slice-v-1.md", 3)
+        self.assertNotIn("copied", self.warns(slug="v-2", body=self.body("met", "")))
+
+    def test_the_same_request_is_no_copy(self):
+        self.assertEqual(self.warns(slug="u-1"), "")
+        self.age("2026-10-07-slice-u-1.md", 3)
+        self.assertEqual(self.warns("--replace", slug="u-1"), "")
+        self.age("2026-10-07-slice-u-1.md", 3)
+        self.assertEqual(self.warns(slug="u-1-reissue-2"), "")
+
+    def test_the_copy_check_reads_a_bounded_number_of_files(self):
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        for n in range(arc.COPY_FILES + 15):
+            f = folder / f"2026-10-07-slice-n-{n}.md"
+            f.write_text("x", encoding="utf-8")
+            os.utime(f, (time.time() - 9000 - n,) * 2)
+        read = []
+        real = Path.read_text
+        with mock.patch.object(Path, "read_text", autospec=True,
+                               side_effect=lambda s, *a, **k: read.append(s.name) or real(s, *a, **k)):
+            self.assertEqual(arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md"), [])
+        self.assertEqual(len(read), arc.COPY_FILES)
+        self.assertIn("2026-10-07-slice-n-0.md", read)          # the newest first
+        # a file that cannot be read is skipped, never an error
+        (folder / "2026-10-07-slice-n-0.md").write_bytes(b"\xff\xfe\x00")
+        os.utime(folder / "2026-10-07-slice-n-0.md", (time.time() - 9000,) * 2)
+        self.assertEqual(arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md"), [])
+
+    def test_a_dangling_entry_or_a_huge_file_is_passed_over(self):
+        arc = _load_archive()
+        target = self.arch / "lint-demo" / "2026-10-07-slice-new.md"
+        target.parent.mkdir(parents=True)
+        (target.parent / "big.md").write_text(self.body() + "x" * arc.COPY_MAX_BYTES, encoding="utf-8")
+        (target.parent / "ok.md").write_text(self.body(), encoding="utf-8")
+
+        class Entry:
+            def __init__(self, name, size):
+                self.name, self.size = name, size
+
+            def stat(self):
+                if self.size is None:
+                    raise FileNotFoundError(self.name)                     # a link to nothing
+                return mock.Mock(st_mtime=time.time() - 9000, st_size=self.size)
+        for size, hits in ((10, ["ok.md", "ok.md"]), (arc.COPY_MAX_BYTES + 1, [])):
+            entries = [Entry("gone.md", None), Entry("big.md", arc.COPY_MAX_BYTES + 1), Entry("ok.md", size)]
+            with mock.patch.object(arc.os, "scandir", return_value=entries):
+                self.assertEqual([h[1] for h in arc.copied_from(self.body(), target)], hits)
 
 
 class ToolRows(unittest.TestCase):
@@ -678,6 +954,9 @@ class DryRunGuard(unittest.TestCase):
     WHERE_NOTE_ROW = re.compile(
         r'^note "Permission to use Bash has been denied" refuses only that command, .*\r?\n', re.M)
 
+    # 1.9.0 ends line 1 with the plugin's version; dropped the same way.
+    PLUGIN_FIELD = re.compile(r"(?<=\S) \| plugin=\S+(?= -->)")
+
     def test_where_and_a_clean_dry_run_are_byte_identical_to_the_base(self):
         self.src.write_text(json.dumps(parts()), encoding="utf-8")
         for args in (["--where"], ["--dry-run", str(self.src)]):
@@ -693,6 +972,8 @@ class DryRunGuard(unittest.TestCase):
                 self.assertEqual(notes, 1 if args[0] == "--where" else 0, new[1])
                 new_out = self.WHERE_NOTE_ROW.sub("", self.CARD_WARN_ROW.sub("", self.USER_LEVEL_ROW.sub(
                     "", self.HOME_PATH_ROW.sub("", new[1]))))
+                new_out, fields = self.PLUGIN_FIELD.subn("", new_out)
+                self.assertEqual(fields, 1 if args[0] == "--dry-run" else 0, new[1])
                 self.assertEqual((new[0], new_out), base)
                 self.assertEqual(base[0], 0, base[1])
         self.assertFalse(self.home.exists())
@@ -1404,7 +1685,7 @@ class SendStaging(unittest.TestCase):
         rec = json.loads(self.rec.read_text(encoding="utf-8"))
         self.assertEqual((rec["file"], rec["key"], rec["repo_path"], rec["send_to"], rec["send_from"]),
                          (self.file.name, "lint-demo", "/srv/repos/lint-demo", self.TO, self.FROM))
-        self.assertIn(" | sent=copy -->", self.file.read_text(encoding="utf-8").splitlines()[0])
+        self.assertIn(" | sent=copy |", self.file.read_text(encoding="utf-8").splitlines()[0])
 
     def test_no_fresh_record_warns_and_still_archives(self):
         for n, setup in enumerate((lambda: None, lambda: self.hook_record(nonce="other0000000"),
@@ -1439,7 +1720,7 @@ class SendStaging(unittest.TestCase):
         self.assertFalse(arc.mark_sent(self.home, "lint-demo", "../x.md", self.TO))
         self.assertTrue(arc.mark_sent(self.home, "lint-demo", self.file.name, self.TO))
         after = self.file.read_text(encoding="utf-8")
-        self.assertEqual(after, before.replace(" | sent=copy -->", f" | sent={self.TO} -->", 1))
+        self.assertEqual(after, before.replace(" | sent=copy |", f" | sent={self.TO} |", 1))
         self.assertFalse(arc.mark_sent(self.home, "lint-demo", self.file.name, self.TO), "once only")
         code, dout = run_tool(DOCTOR, "--archive", home=self.home)
         self.assertNotIn("sent=", "\n".join(error_lines(dout)), dout)

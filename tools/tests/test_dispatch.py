@@ -366,6 +366,8 @@ class SentLint(unittest.TestCase):
                           ({"flags": "--send", "sent": " padded"}, "not a bare session name"),
                           ({"flags": "--send genprompt : Worker B", "sent": "copy"},
                            "flags carries value(s) genprompt : Worker B"),
+                          ({"flags": "--send"}, "sent missing"),
+                          ({"flags": "--send --team"}, "sent missing"),
                           ({"flags": "--bogus"}, "unknown flag(s) --bogus")):
             self.assertTrue(any(msg in p for p in self.vp(**meta)), (meta, self.vp(**meta)))
 

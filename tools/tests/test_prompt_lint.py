@@ -7,6 +7,7 @@ self-check table), WARN for advisory or heuristic checks.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import shutil
 import sys
@@ -283,6 +284,94 @@ class GateSource(Base):
     def test_b2_a_real_heading_still_ends_the_section(self):
         text = self.TEXT.replace(self.README, "VERIFY BEFORE STARTING.\n" + self.README, 1)
         self.assertStatus(text, "gate-source", "PASS", self.NAME)
+
+
+class DecisionSource(Base):
+    """1.9.0 (§4.10): a line under DECISIONS ALREADY MADE ends in `(read: …)`, `(owner: "…")` or
+    `ASSUMED: …`. Only records that name their plugin version (1.9.0 on) are held to it."""
+    PLUGIN = (" -->", " | plugin=1.9.0 -->")
+    LABEL = "DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:"
+    GOOD = ("- STORE: keep the .txt files, because hand-made setups use them (read: docs/plan.md:12).",
+            '- SCOPE: do not add a second theme, because it doubles the work (owner: "one theme").',
+            "- SDK: no config plugin, because the platform emits the event. ASSUMED: build once and read",
+            "  the manifest; if it is false, stop and report.")
+
+    def result(self, *block: str, header=PLUGIN):
+        text = in_block(BASE.replace(*header, 1), "\n".join(("", *block, "")))
+        return lint(text).get("decision-source")
+
+    def test_the_three_forms_pass(self):
+        self.assertEqual(self.result(self.LABEL, *self.GOOD)[0], "PASS")
+        # a form split by the wrap, a nested item, a rule and a blank line under the label
+        self.assertEqual(self.result("═" * 60, "DECISIONS ALREADY MADE", "═" * 60, "",
+                                     "1. A: x, because y (read:", "   src/app.ts:4).",
+                                     "2. B: one of", "   - this", "   - that (owner: \"both\").")[0], "PASS")
+
+    def test_a_line_without_a_form_warns_and_is_named(self):
+        status, detail = self.result(self.LABEL, *self.GOOD, "- SIZE: use the window's width.")
+        self.assertEqual(status, "WARN")
+        self.assertIn("1 of 4 locked decisions", detail)
+        self.assertIn("SIZE: use the window's width", detail)
+        self.assertIn("ASSUMED: check <command, file or doc> first; if it is false, stop and report.", detail)
+        for bare in ("- A: x (src/app.ts:4).", "- A: x (read: ).", "- A: x, ASSUMED.", "- A: x (owner: yes)."):
+            self.assertEqual(self.result(self.LABEL, bare)[0], "WARN", bare)
+
+    def test_only_the_items_under_the_label_are_read(self):
+        # the next label, a rule or a blank line ends the section; an approval's rulings and a fix's
+        # FIX lines stand under other labels
+        for end in ("", "═" * 60, "FIX F1: the save path"):
+            self.assertEqual(self.result(self.LABEL, *self.GOOD, end, "- no form here")[0], "PASS", repr(end))
+        self.assertIsNone(self.result("DECISIONS", "3. NAME: option B, because it is shorter."))
+        self.assertIsNone(self.result("FIX F1: the save path", "- add the missing await"))
+        self.assertIsNone(self.result(self.LABEL, "the parent's decisions stand."))
+
+    def test_an_assumed_wrapped_to_column_0_ends_its_item(self):
+        # R-A190 S-2: `ASSUMED:` at the line's start read as the next label
+        honest = ("- SDK: no config plugin is needed, because the platform emits the event by itself.",
+                  "ASSUMED: check the built manifest first; if it is false, stop and report.")
+        self.assertEqual(self.result(self.LABEL, *honest)[0], "PASS")
+        status, detail = self.result(self.LABEL, *honest, "- SIZE: use the window's width.")
+        self.assertEqual((status, detail[:4]), ("WARN", "1 of"))
+        # with no item open it is a label like any other
+        self.assertIsNone(self.result(self.LABEL, "ASSUMED: the tree is clean.", "- no form here"))
+
+    def test_shapes_beside_a_decision_list(self):
+        # R-A190 N-9: the label's words inside another list, a label that says none, and a label
+        # with a sign before it straight after the list
+        self.assertIsNone(self.result("- DECISIONS ALREADY MADE in the parent stand.", "- Do not push."))
+        self.assertIsNone(self.result("DECISIONS ALREADY MADE: none, the plan stands.", "", "- Read the plan."))
+        for head in ("⚠ TRAPS: each breaks a naive build:", "## Traps", "**TRAPS:**"):
+            self.assertEqual(self.result(self.LABEL, *self.GOOD, head, "- the cache key")[0], "PASS", head)
+
+    def test_the_guide_s_own_template_has_the_forms(self):
+        """R-A190 S-3: §4.10's template and the lint's forms are one rule in two files. The template
+        of v1.8.4, word for word, is let through while plugin.json still says 1.8.x, because the new
+        wording is on another branch until both are merged; any other wording, and any wording from
+        1.9.0 on, must pass the lint."""
+        old = ("- <AREA>: <decision>, because <reason> (<source: doc:line or ruling>).",
+               "- <AREA>: do not <tempting alternative>, because <mechanism> (<file:line>).")
+        version = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+        before = version.startswith("1.8.")
+        files = [ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*.md"))]
+        seen = 0
+        for f in files:
+            text = f.read_text(encoding="utf-8")
+            if "### 4.10 " not in text:
+                continue
+            section = text[text.index("### 4.10 "):].split("\n### ", 1)[0]
+            template = section.split("```")[1]
+            items = [d for _n, d in DOC.decision_items(template.splitlines())]
+            self.assertGreaterEqual(len(items), 2, f.name)
+            seen += 1
+            if before and tuple(items) == old:
+                continue
+            for d in items:
+                self.assertRegex(d, DOC.DECISION_FORM_RE, f.name)
+            self.assertIn(DOC.ASSUMED_FORM, " ".join(template.split()), f.name)
+        self.assertGreater(seen, 1)
+
+    def test_an_older_record_is_never_asked(self):
+        self.assertIsNone(self.result(self.LABEL, "- A: x.", header=(" -->", " -->")))
 
 
 class PipeToShell(Base):

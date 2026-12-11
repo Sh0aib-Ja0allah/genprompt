@@ -16,6 +16,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -227,6 +228,41 @@ class SplitFlag(unittest.TestCase):
         _meta, problems = doc.parse_header(base.replace(" | lock=seen", " | landed=yes | lock=seen") + " -->")
         self.assertTrue(problems)                                           # order is fixed
 
+    def test_plugin_is_the_last_optional_header_key(self):
+        # 1.9.0: the plugin version that wrote the record, after `sent`; older files lack it
+        doc = load_doctor()
+        base = ("<!-- genprompt v3: key=k | repo=r | path=/srv/r | date=2026-12-11 | archetype=L | "
+                "follows=- | flags=--send | via=cwd | lock=seen | landed=-")
+        for tail in (" | sent=copy | plugin=1.9.0 -->", " | plugin=1.9.0 -->", " | sent=copy -->", " -->"):
+            self.assertEqual(doc.parse_header(base + tail)[1], [], tail)
+        self.assertTrue(doc.parse_header(base + " | plugin=1.9.0 | sent=copy -->")[1])
+
+    def test_a_newer_plugin_s_trailing_fields_warn_and_never_fail(self):
+        # 1.9.0 (R-A190 S-7): 1.8.4 refused a record with `plugin`, so a rollback could not send it
+        doc = load_doctor()
+        base = ("<!-- genprompt v3: key=k | repo=r | path=/srv/r | date=2026-12-11 | archetype=L | "
+                "follows=- | flags=- | via=cwd | lock=seen")
+        for tail in (" | plugin=2.0.0 | tier=fast -->", " | tier=fast | later=x -->"):
+            meta, problems = doc.parse_header(base + tail)
+            self.assertEqual((meta["tier"], problems), ("fast", []), tail)
+            self.assertIn("unknown field(s) tier", doc.vocab_problems(meta)[0])
+        # a known field out of its place, or twice, is still a broken line
+        for tail in (" | tier=fast | plugin=2.0.0 -->", " | flags=-- -->", " | key=z -->", " | tier=x | landed=- -->"):
+            self.assertTrue(doc.parse_header(base + tail)[1], tail)
+
+    def test_versions_are_counted_oldest_first_and_odd_ones_apart(self):
+        doc = load_doctor()
+        stats = {k: Counter() for k in ("via", "lock", "flags", "landed", "plugin", "sent")}
+        stats.update(measured=0, unmeasured=0)
+        for v in ("1.10.0", "1.9.0", "1.10.0", "2.0.0-rc.1", "9" * 5000, "\u0661.\u0662.\u0663", "x"):
+            doc.measure_header(stats, f"key=k | flags=- | via=cwd | lock=go | plugin={v}")
+        doc.measure_header(stats, "key=k | flags=- | via=cwd | lock=go")
+        self.assertIn("    plugin: 1.9.0 1, 1.10.0 2, 2.0.0-rc.1 1, other 3; 1 without the field",
+                      doc.measure_lines(stats))
+        # the tool writes `plugin` itself, so alone it does not make a record a measured one
+        doc.measure_header(stats, "key=k | plugin=1.9.0")
+        self.assertEqual((stats["measured"], stats["unmeasured"]), (8, 1))
+
     def test_landed_vocabulary_warns_on_other_values(self):
         doc = load_doctor()
         ok = {"flags": "-", "via": "cwd", "lock": "accepted"}
@@ -351,7 +387,8 @@ class Budgets(unittest.TestCase):
         self.assertEqual(set(self.doc.COMMAND_BUDGETS), names)
         # A command added after FLOOR_BASE_REF has no floor until the next tag (BU-07, assumed):
         # only its budget guards it until then. At v1.5.0 every shipped command has one (BU6-10).
-        added_after_floor: set[str] = {"feedback", "sync", "prototype"}
+        # At v1.8.4 again every one has (1.9.0).
+        added_after_floor: set[str] = set()
         self.assertEqual(set(self.doc.FLOOR_BASE), names - added_after_floor)
 
     def test_the_floors_are_the_loads_at_the_floor_tag(self):
@@ -389,12 +426,12 @@ class Suite(unittest.TestCase):
 
     def test_suite_has_no_warning_and_the_protocol_check_is_retired(self):
         # 1.4.1: PROTOCOL_MAX_BYTES and its WARN are retired; the R5 budgets and the +5% growth
-        # WARN against the release floors (re-pinned by R8-01 at the 1.7.0 release commit) govern
+        # WARN against the release floors (re-pinned at v1.8.4 for 1.9.0) govern
         # every command's load, PROTOCOL.md included.
         doc = load_doctor()
         self.assertFalse(hasattr(doc, "PROTOCOL_MAX_BYTES"))
         self.assertFalse(hasattr(doc, "check_protocol_size"))
-        self.assertEqual(doc.FLOOR_BASE_REF, "v1.7.0")
+        self.assertEqual(doc.FLOOR_BASE_REF, "v1.8.4")
         _code, out = run_tool(DOCTOR, "--suite")
         self.assertIn("Summary: 0 ERROR, 0 WARN", out)
 
@@ -433,11 +470,10 @@ class TeamKind(unittest.TestCase):
         self.assertLessEqual(load, budget)
         # The R5 formula on the load the row was derived from, pinned like FLOOR_BASE, so later
         # growth under the budget does not trip it. R8-01 (1.8.0) re-bases every row on its floor
-        # at the 1.7.0 release commit.
+        # at the 1.7.0 release commit, and the 1.9.0 re-pin of the floors leaves the budgets there.
         derived_at = 40214
-        self.assertEqual(derived_at, self.doc.FLOOR_BASE["prompt-engineer"])
         self.assertEqual(budget, -(-(derived_at + 2000) // 500) * 500)
-        self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)              # pinned at the 1.7.0 floor
+        self.assertIn("prompt-engineer", self.doc.FLOOR_BASE)
 
     def test_team_command_counts_as_emitter(self):
         # The team kind gets the emitters' write boundary and ListAgents even when the caller's

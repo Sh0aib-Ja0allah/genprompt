@@ -4,6 +4,30 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-11 · tools/archive.py, tools/doctor.py · line 1 of an archived prompt ends with
+  `plugin=<version>`, the plugin version that wrote it, so that records can be compared by release.
+  The tool reads it from `.claude-plugin/plugin.json` and never from the parts file; with no usable
+  `plugin.json` the field is left out. `/genprompt:doctor` counts the records per version. Older
+  records stay valid. The other way round, 1.8.4 and earlier refuse a 1.9.0 record: after a rollback,
+  `doctor.py --prompt` fails it and team mode does not send it. From 1.9.0 on, a trailing field that
+  the tools do not know is a warning, so the next new field will not do this again.
+- 2026-12-11 · tools/archive.py · three new warnings about a record that cannot be trusted later:
+  `landed` (the prompt follows another, but whether that one landed is left open), `one-reason` (one
+  reason fills at least half the PASS rows of the self-check) and `copied` (the grounding notes or the
+  self-check reasons are word for word those of an earlier prompt, and the newest such prompt is more
+  than an hour old). Each says how to mend the record, and none blocks. A batch may share its notes
+  for as long as it runs, and a reuse after a gap is said once.
+- 2026-12-11 · tools/doctor.py · the prompt lint warns (`decision-source`) about a line under DECISIONS
+  ALREADY MADE that ends in none of §4.10's three forms: `(read: …)`, `(owner: "…")` or `ASSUMED: …`.
+  Only records that name their plugin version are checked, so prompts written before the rule are not.
+- 2026-12-11 · tools/archive.py · a `--send --team` record with no `sent` is refused (exit 2, nothing
+  written), as a lone `--send` one has been since 1.8.3. It only warned before, so a team send could
+  leave no trace in the archive.
+- 2026-12-11 · tools/doctor.py · the load floors are measured at v1.8.4 (they stood at v1.7.0 for four
+  releases), and feedback, prototype and sync have one for the first time. A command that loads over 5%
+  more than its floor gets a warning. The budgets stay as they were, so for seven commands (design,
+  feedback, profile, prompt-engineer, review, slice, upgrade) the budget's error comes first.
+
 ## 1.8.4 (2026-12-11)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.

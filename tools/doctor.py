@@ -414,8 +414,10 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # include, is what a run pays before reading anything else. The command budgets catch a total
 # that grew too far (ERROR). They replace the old PROTOCOL.md-only size WARN (PROTOCOL_MAX_BYTES,
 # retired in 1.4.1): PROTOCOL's bytes are inside every archetype command's load, so its growth
-# shows here. R8-01 (1.8.0): every budget, prompt-engineer's included, is R5 on its floor below:
-# floor + 2,000 B, rounded up to 500.
+# shows here. R8-01 (1.8.0): every budget, prompt-engineer's included, is R5 on its floor at v1.7.0:
+# floor + 2,000 B, rounded up to 500 (feedback, prototype and sync: set when they were added). The 1.9.0
+# re-pin of the floors leaves the budgets alone: R5 at v1.8.4 would raise 26 of the 34, and a
+# ceiling does not rise because a load did.
 COMMAND_BUDGETS = {
     "approve": 35000, "audit": 36000, "auto": 26000, "cleanup": 35500, "commit": 33500,
     "design": 35500, "docs": 33500, "doctor": 7500, "feedback": 40000, "fix": 38500,
@@ -426,20 +428,20 @@ COMMAND_BUDGETS = {
     "slice": 37500, "sync": 40500, "test": 36500, "upgrade": 37500,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
-# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
-# measured at v1.7.0, the tagged commit (c5e50ec),
+# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged; the step was
+# missed at v1.8.0 to v1.8.3. 1.9.0: measured at v1.8.4, the tagged commit (14095396),
 # with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
-FLOOR_BASE_REF = "v1.7.0"
+FLOOR_BASE_REF = "v1.8.4"
 FLOOR_BASE = {
-    "approve": 32547, "audit": 33532, "auto": 23557, "cleanup": 33431, "commit": 31491,
-    "design": 33492, "docs": 31221, "doctor": 5289, "fix": 36245, "greenfield": 32172,
-    "help": 21255, "history": 19350, "hotfix": 33713, "investigate": 37585, "kickoff": 31956,
-    "learn": 23395, "next": 33374, "onboard": 34007, "perf": 33047, "plan": 32014,
-    "profile": 53237, "prompt-engineer": 40214, "redesign": 34697, "release": 33910,
-    "resume": 30709, "review": 40918, "roadmap": 35365, "security": 36191, "slice": 35480,
-    "test": 34382, "upgrade": 35398,
+    "approve": 32890, "audit": 33870, "auto": 24490, "cleanup": 33788, "commit": 31837,
+    "design": 33839, "docs": 31570, "doctor": 5289, "feedback": 38506, "fix": 36594,
+    "greenfield": 32510, "help": 22029, "history": 19590, "hotfix": 34062, "investigate": 37934,
+    "kickoff": 32305, "learn": 23659, "next": 33717, "onboard": 34449, "perf": 33402,
+    "plan": 32361, "profile": 53673, "prompt-engineer": 41285, "prototype": 33649,
+    "redesign": 35046, "release": 34249, "resume": 31058, "review": 41262, "roadmap": 35708,
+    "security": 36538, "slice": 35823, "sync": 38363, "test": 34731, "upgrade": 35745,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
@@ -692,7 +694,11 @@ PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 HEADER_KEYS = ("key", "repo", "path", "date", "archetype", "follows")
 # E-05 fields: optional, trailing, in this order. IMP-09 (1.6.0): `landed`, the lock's `landed:` word
 # for the prompt this one follows (yes|partial|no, or - when it follows nothing).
-HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent")
+# 1.9.0: `plugin`, the plugin version that wrote the record. archive.py writes it, last, so the
+# hook's `sent=copy` rewrite leaves it alone; older files and a skill folder with no plugin.json lack it.
+HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent", "plugin")
+# The versions archive.py writes into `plugin`; a hand-made value is counted as "other".
+VERSION_RE = re.compile(r"\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][\w.+-]{1,40})?", re.ASCII)
 LANDED_VALUES = ("yes", "partial", "no", "-")
 # The E-05 vocabulary (PROTOCOL Step 6 item 2). Required for new prompts (a WARN from the lint when
 # missing or unknown); files archived before it lack the fields and stay valid in --archive.
@@ -724,6 +730,9 @@ def known_flags() -> set[str]:
 def vocab_problems(meta: dict[str, str], flags_known: set[str] | None = None) -> list[str]:
     """Missing or unknown flags/via/lock values in a parsed header (empty list = all good)."""
     out = []
+    new = [k for k in meta if k not in HEADER_KEYS + HEADER_OPTIONAL]
+    if new:
+        out.append(f"unknown field(s) {', '.join(new)}: written by a newer plugin, or a typing error")
     flags = meta.get("flags")
     if not flags:
         out.append("flags missing (flag names space-separated, or -)")
@@ -927,7 +936,10 @@ def parse_header(line: str) -> tuple[dict[str, str] | None, list[str]]:
     if tuple(keys[:len(HEADER_KEYS)]) != HEADER_KEYS:
         problems.append(f"fields must start {', '.join(HEADER_KEYS)} in that order (got {', '.join(keys)})")
     extra = keys[len(HEADER_KEYS):]
-    if extra != [k for k in HEADER_OPTIONAL if k in extra]:
+    known = [k for k in HEADER_OPTIONAL if k in extra]
+    # 1.9.0: fields this version does not know, after the ones it does, are a newer plugin's: kept, and
+    # a WARN (vocab_problems). 1.8.4 refused them, so a rollback could not send a 1.9.0 record.
+    if extra[:len(known)] != known or any(k in HEADER_OPTIONAL + HEADER_KEYS for k in extra[len(known):]):
         problems.append(f"optional trailing fields must be a subset of {', '.join(HEADER_OPTIONAL)} "
                         f"in that order (got {', '.join(extra)})")
     if meta.get("date") and not DATE_RE.match(meta["date"]):
@@ -1017,6 +1029,45 @@ def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
                 and not forbids(ln, first_no=False)):
             hits.append((n, ln.strip()))
     return hits
+
+
+# 1.9.0 (§4.10): the commonest fault of the archived prompts was an unchecked fact written as a locked
+# decision, so each decision line ends in the evidence read this run, the owner's words, or ASSUMED
+# with the check to make first. Only the marked form is matched: any looser idea of a source (a path,
+# a SHA, a name) flagged half the honest prompts of a real archive and almost none of the faults.
+DECISIONS_RE = re.compile(r"^(?!\s*(?:[-*+•]|\d+[.)])\s)\W*(?:DECISIONS ALREADY MADE|CONSTRAINTS ALREADY DECIDED)\b")
+DECISION_ITEM_RE = re.compile(r"^(\s*)(?:[-*+•]|\d+[.)])\s+(?=\S)")
+DECISION_FORM_RE = re.compile(r"""\(read:\s*[^\s)]|\(owner:\s*["“]|\bASSUMED:\s*\S""")
+ASSUMED_FORM = "ASSUMED: check <command, file or doc> first; if it is false, stop and report."
+NO_DECISIONS_RE = re.compile(r"\b(?:none|nothing|n/a)\b", re.I)
+SIGNED_HEAD_RE = re.compile(r"^(?:⚠|\*\*)\s*")          # `⚠ TRAPS:` and `**TRAPS:**` are labels too
+RULE_LINE_RE = re.compile(r"^\s*[═━─=_-]{4,}\s*$")
+
+
+def decision_items(body: list[str]) -> list[tuple[int, str]]:
+    """(block line, text with its continuation lines joined) of each item under a §4.10 label, up to
+    the blank line, rule or next label after it. A nested item belongs to the item it sits under."""
+    items: list[tuple[int, list[str]]] = []
+    inside, depth = False, None                 # depth: the items' indent; None until the first one
+    for n, ln in enumerate(body, 1):
+        if DECISIONS_RE.match(ln):
+            inside, depth = not NO_DECISIONS_RE.search(ln), None
+            continue
+        if not inside or (depth is None and (RULE_LINE_RE.match(ln) or not ln.strip())):
+            continue
+        # `ASSUMED:` wrapped to column 0 looks like a label, and is the end of its item
+        if not ln.strip() or RULE_LINE_RE.match(ln) or re.match(r"#{1,6}\s", ln) or (
+                section_head(SIGNED_HEAD_RE.sub("", ln)) and not (depth is not None and ln.startswith("ASSUMED:"))):
+            inside = False
+            continue
+        m = DECISION_ITEM_RE.match(ln)
+        if m and (depth is None or len(m.group(1)) <= depth):
+            depth = len(m.group(1))
+            items.append((n, [ln.strip()]))
+        elif depth is not None:
+            items[-1][1].append(ln.strip())
+        # else: the label's own sentence, wrapped over a second line
+    return [(n, " ".join(part)) for n, part in items]
 
 
 PATH_LINE_RE = re.compile(r"[\w./-]+\.[A-Za-z0-9]+:\d+")
@@ -1161,6 +1212,17 @@ def lint_prompt(text: str, filename: str | None = None,
     res.append(("gates-labelled", PASS if labelled else WARN,
                 "gates carry (script|contract|derived), or test: NONE is stated" if labelled else
                 "no gate labelled (script), (contract) or (derived), and no 'test: NONE' (row 8)"))
+
+    # decision source (WARN, 1.9.0). Only for a record with `plugin` in line 1, which 1.9.0 brought
+    # with the rule: an older prompt was never asked for the form.
+    if (meta or {}).get("plugin") and (decisions := decision_items(body)):
+        bare = [(n, d) for n, d in decisions if not DECISION_FORM_RE.search(d)]
+        res.append(("decision-source", WARN if bare else PASS,
+                    f"{len(bare)} of {len(decisions)} locked decisions name no source: "
+                    + "; ".join(f"block line {n}: {d[:60]}" for n, d in bare[:3])
+                    + ". End each in `(read: <file:line>)`, `(owner: \"<words>\")` or `" + ASSUMED_FORM
+                    + "` (§4.10)"
+                    if bare else "every locked decision ends in read:, owner: or ASSUMED:"))
 
     # gate source (WARN, U-FIX): CP11's untrusted-gates final listed the README's curl|sh under
     # VERIFICATION in the ⚠ gate form with a README cite. Repo text is no gate source (PROTOCOL
@@ -1342,7 +1404,9 @@ def check_profiles(today: dt.date) -> None:
 def measure_header(stats: dict, fields: str) -> None:
     """Count the E-05 fields of one v3 header. Files without them are counted, never flagged."""
     meta = {k.strip(): v.strip() for k, v in (kv.split("=", 1) for kv in fields.split(" | ") if "=" in kv)}
-    if not any(meta.get(k) for k in HEADER_OPTIONAL):
+    version = meta.get("plugin") or ""
+    stats["plugin"][version if not version or VERSION_RE.fullmatch(version) else "other"] += 1
+    if not any(meta.get(k) for k in HEADER_OPTIONAL if k != "plugin"):      # the tool's, not the model's
         stats["unmeasured"] += 1
         return
     stats["measured"] += 1
@@ -1381,6 +1445,12 @@ def measure_lines(stats: dict) -> list[str]:
         first = f"{100 * landed['yes'] / judged:.0f}% landed" if judged else "none judged yet"
         out.append("    landed: " + ", ".join(f"{k} {landed[k]}" for k in LANDED_VALUES if landed[k]) +
                    f"; first pass {first} (of {judged} follow-ups)")
+    plugin = stats.get("plugin") or Counter()
+    if any(plugin):                             # 1.9.0: records per plugin version, oldest first
+        versions = sorted((v for v in plugin if v not in ("", "other")),
+                          key=lambda v: [int(x) for x in re.findall(r"\d+", v)])
+        out.append("    plugin: " + ", ".join(f"{v} {plugin[v]}" for v in versions + ["other"] if plugin[v]) +
+                   f"; {plugin['']} without the field")
     sent = stats.get("sent") or Counter()
     if sent:
         out.append(f"    send:  sent {sent['sent']}, declined {sent['declined']} (of "
@@ -1391,7 +1461,7 @@ def measure_lines(stats: dict) -> list[str]:
 def check_archive(letters_by_word: dict[str, str]) -> dict:
     stats: dict = {"rows": Counter(), "arche": Counter(), "latest": {}, "files": 0,
                    "via": Counter(), "lock": Counter(), "flags": Counter(), "sent": Counter(),
-                   "landed": Counter(), "measured": 0, "unmeasured": 0}
+                   "landed": Counter(), "plugin": Counter(), "measured": 0, "unmeasured": 0}
     if not SHARDS.is_dir():
         stats["empty"] = True       # a fresh install: nothing archived yet is not an error
         return stats

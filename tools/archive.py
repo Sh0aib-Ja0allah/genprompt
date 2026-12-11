@@ -15,10 +15,12 @@ Input: one JSON object.
   vocab     flags, via, lock: required for every new prompt (values pinned in PROTOCOL Step 6
             item 2), written as trailing header fields; a missing or unknown value is a WARN from
             the lint (header-vocab), never a block
+  plugin    never read from the parts: the tool writes this plugin's version as line 1's last
+            field (1.9.0), or leaves it out when plugin.json is missing
   sent      only with --send (guide/06-library.md §10.8): "copy" (item 5: the hook writes the
             bare session name after the yes and the send; anything else, or no sent, is refused,
             exit 2), or with --team the ", "-joined bare names the prompt went to (§10.9 item 4;
-            each distinct, none ending in ","; a bad name is refused); omitted otherwise
+            each distinct, none ending in ","; a bad name, or no sent, is refused); omitted otherwise
   status    archetype "none" writes only a status row (file "-"); task must start "status:"
 
 Order: WRITE FIRST, THEN VALIDATE. The prompt is already printed in chat and may already be pasted
@@ -43,6 +45,9 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
   "NOT ARCHIVED", nothing written, the parts file kept, exit 4. After the write, a FAIL that only
   the written state can show (the shard row, the lock) -> "ARCHIVED WITH ERRORS", exit 1. WARN only
   -> exit 0.
+     Three more WARNs are about the record, not the prompt, and never block (1.9.0): `landed` left
+     open though `follows` names a prompt, one reason pasted down the self-check, and grounding
+     notes or self-check reasons copied from an earlier prompt (record_warnings).
   4. after a clean run (exit 0), parts files (*.json) directly in <home>/tmp/ older than 7 days are
      deleted, never this run's own file and never anything outside <home>/tmp/ (R13).
 
@@ -306,6 +311,131 @@ def say_tool_rows(verdicts: dict[int, tuple[str, str]], notes: list[str]) -> Non
         say(f"NOTE  {n}")
 
 
+# 1.9.0: a study of about 1,260 archived prompts found `landed=-` in most prompts that follow one, one
+# reason pasted down whole self-check tables, and grounding notes reused for days across units. Such
+# a record says a check was made that was not, so archive.py says so. WARN only, and once: the prompt
+# is already printed. Thresholds are measured on that archive: a table's commonest reason fills
+# either under 30% of its PASS rows or 80% and more, and in a run of prompts that share their notes
+# nearly every one has a neighbour with the same notes within the hour before it.
+ONE_REASON_SHARE = 0.5
+COPY_BATCH_S = 3600         # the same notes this recently are one running batch: sharing is honest
+COPY_FILES = 40             # the newest files of the key's folder that are read, so the cost is bounded
+COPY_MAX_BYTES = 1_000_000  # a longer file is no prompt: skipped
+COPY_MIN_CHARS = 80         # shorter notes ("Grounded by: git status") can honestly repeat
+GROUNDING_RE = re.compile(r"^\W*(?:grounded by\b|grounding(?: notes)?\W*$|grounding(?: notes)?:)", re.I)
+
+
+def grounding_of(text: str) -> str:
+    """The grounding notes of an archived prompt: from their label to the prompt's fence, on one
+    line. Empty when there is no label."""
+    lines = text.splitlines()
+    blocks = doctor.fences(text)
+    end = max(blocks, key=lambda b: len(b[3]))[1] if blocks else len(lines)
+    start = next((i for i in range(1, end) if GROUNDING_RE.match(lines[i])), end)
+    return " ".join(" ".join(lines[start:end]).split())
+
+
+def model_reasons(text: str) -> list[tuple[str, str]]:
+    """(verdict, reason) of the self-check rows the model wrote, so not rows 15, 16, 21 and 22."""
+    return [(cells[1].upper(), " ".join(cells[-1].lower().split()).rstrip(" .;"))
+            for r, (_i, cells) in sorted(self_check_rows(text)[1].items())
+            if r not in (*TOOL_ROWS, 22) and len(cells) > 2]
+
+
+def one_reason(text: str) -> tuple[int, int, str] | None:
+    """(rows sharing it, PASS rows, the reason) when one reason fills at least half the PASS rows."""
+    reasons = [why for verdict, why in model_reasons(text) if verdict.startswith("PASS")]
+    if len(reasons) < 5:
+        return None
+    top = max(set(reasons), key=lambda w: (reasons.count(w), w))
+    n = reasons.count(top)
+    return (n, len(reasons), top) if n >= ONE_REASON_SHARE * len(reasons) else None
+
+
+def copied_from(text: str, target: Path, now: float | None = None) -> list[tuple[str, str, float]]:
+    """[(what, file, hours before)] when the grounding notes or the model's self-check reasons are word
+    for word those of an earlier prompt in this key's folder. Only the newest prompt with the same
+    content counts: within COPY_BATCH_S it is the batch this one belongs to, and nothing is said; so a
+    reuse after a gap is said once, not again for every prompt that follows it. This same file and a
+    `-reissue-<n>` of its slug are the same request. `now` is the clock the files' mtimes come from."""
+    ground, reasons = grounding_of(text), [] if one_reason(text) else model_reasons(text)
+    wanted = ({"grounding notes": (grounding_of, ground)} if len(ground) >= COPY_MIN_CHARS else {}) | \
+        ({"self-check reasons": (model_reasons, reasons)} if len(reasons) >= 5 else {})
+
+    def unit(name: str) -> str:
+        return re.sub(r"-reissue-\d+$", "", name[:-len(".md")])
+
+    files = []
+    try:
+        for e in os.scandir(target.parent) if wanted else ():
+            try:
+                if e.name.endswith(".md") and unit(e.name) != unit(target.name):
+                    files.append((e.stat().st_mtime, e.name, e.stat().st_size))
+            except OSError:                          # a dangling link, or a file gone meanwhile
+                continue
+    except OSError:                                  # the first prompt of a key has no folder yet
+        return []
+    now = time.time() if now is None else now
+    out = []
+    for mtime, name, size in sorted(files, reverse=True)[:COPY_FILES]:
+        if not wanted:
+            break
+        if size > COPY_MAX_BYTES:
+            continue
+        try:
+            old = (target.parent / name).read_text(encoding="utf-8-sig")
+            same = [what for what, (read, mine) in wanted.items() if read(old) == mine]
+        except (OSError, ValueError):                # unreadable, not UTF-8, or a damaged table
+            continue
+        for what in same:
+            del wanted[what]
+            if now - mtime > COPY_BATCH_S:
+                out.append((what, name, (now - mtime) / 3600))
+    return out
+
+
+def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list[tuple[str, str, str]]:
+    """The WARNs on a record that cannot be trusted later, each with the way to mend it."""
+    # a staged send is left alone: the hook attaches this file on the yes, and a second archive run
+    # would find its record staged already
+    mend = ("leave this record, it is staged to be sent, and get it right in the next prompt"
+            if p.get("send_request") else "correct the parts file" if dry else
+            "correct the parts file and re-run once with --replace")
+    out = []
+    follows = p.get("follows") or "-"
+    # a short ruling's parent is still running by definition (§4.29, test 1), so it is not asked
+    if follows not in ("-", "none") and (p.get("landed") or "-") == "-" \
+            and "--short" not in str(p.get("flags") or "").split():
+        out.append(("landed", f"follows {follows}, but landed is open: yes, partial, or no (also while it "
+                              f"still runs)? If you could not check, leave it and say so in the grounding "
+                              f"notes. Else {mend}"))
+    same = one_reason(text)
+    if same:
+        n, total, why = same
+        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {why[:60]!r}: name what in the "
+                                  f"prompt meets each row; {mend}"))
+    # after the write, the record's own mtime is the folder's clock (a share may run on another one)
+    copied = copied_from(text, target, None if dry else target.stat().st_mtime)
+    if copied:
+        by_file: dict[tuple[str, float], list[str]] = {}
+        for what, name, hours in copied:
+            by_file.setdefault((name, hours), []).append(what)
+        said = ", and the ".join(f"{' and the '.join(what)} are word for word those of {name} ({hours:.0f} h "
+                                 f"before)" for (name, hours), what in by_file.items())
+        out.append(("copied", f"the {said}: write what was read and checked for this prompt, or say it is "
+                              f"reused and was not read again; {mend}"))
+    return [(check, doctor.WARN, msg) for check, msg in out]
+
+
+def record_checks(text: str, p: dict, target: Path, dry: bool = False) -> list[tuple[str, str, str]]:
+    """record_warnings, or one WARN when it cannot run: an advisory check never fails an archive."""
+    try:
+        return record_warnings(text, p, target, dry)
+    except Exception as exc:  # noqa: BLE001 - whatever an old file holds, this record stands
+        return [("record", doctor.WARN, f"the record checks could not run ({type(exc).__name__}); "
+                                        f"this prompt is not affected")]
+
+
 def prune_tmp(home: Path, keep: Path | None, now: float | None = None) -> int:
     """Delete parts files (*.json) directly in <home>/tmp/ older than TMP_KEEP_DAYS (R13). Never
     this run's file, never a link, never anything that resolves outside <home>/tmp/."""
@@ -535,7 +665,11 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
         got = "sent missing" if sent is None else f"sent={sent!r}"
         out.append(f"{got} with {why}: sent must be copy; the hook writes "
                    "the name after the yes and the send (§10.8 item 5)")
-    elif send and team and sent not in (None, doctor.SENT_COPY):
+    elif send and team and sent is None:
+        # 1.9.0: only a WARN before, so a team send could leave no trace in the archive
+        out.append("sent missing with --send --team: give the bare session names the prompt goes to, "
+                   "joined by \", \", or copy (§10.9 item 4)")
+    elif send and team and sent != doctor.SENT_COPY:
         names = str(sent).split(", ")
         # A17 N-2: SENT_NAME_RE stays loose (mark_sent and doctor share it), so it passes a name
         # ending in "," and checks each name alone; the team list also needs distinct names.
@@ -566,9 +700,22 @@ def normalise_task(task: str) -> tuple[str, list[str]]:
     return task, notes
 
 
+def plugin_version(root: Path = doctor.HOME) -> str | None:
+    """The version in the plugin's own plugin.json, or None when there is no usable one: a skill
+    folder may keep it elsewhere or not at all, and a missing version never fails an archive."""
+    try:
+        v = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8-sig"))["version"]
+        return v if doctor.VERSION_RE.fullmatch(v) else None
+    except (OSError, ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
 def header_line(p: dict) -> str:
+    """Line 1. `plugin` is this plugin's version, never the parts' (1.9.0): the study behind it
+    could not tell which release wrote a prompt, so no release could be compared with another."""
     fields = [("key", p["key"]), ("repo", p["repo"]), ("path", p["path"]), ("date", p["date"]),
               ("archetype", p["archetype"]), ("follows", p.get("follows") or "-")]
+    p = {**p, "plugin": plugin_version()}
     fields += [(k, p[k]) for k in doctor.HEADER_OPTIONAL if p.get(k)]
     return "<!-- genprompt v3: " + " | ".join(f"{k}={v}" for k, v in fields) + " -->"
 
@@ -976,7 +1123,8 @@ def main(argv: list[str]) -> int:
             exists = " (exists: needs --replace)" if target.exists() else ""
             say(f"would write  {target}  ({len(text.splitlines())} lines){exists}")
             say(f"line 1       {text.splitlines()[0]}")
-            fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter))
+            fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter)
+                                        + record_checks(text, p, target, dry=True))
         # Only the dry run reads the shard outside the hold, for its preview; a real run reads it
         # in the hold below, so a parallel writer's half-done write is never read (BU-50b).
         try:
@@ -1031,7 +1179,7 @@ def main(argv: list[str]) -> int:
     fails = warns = 0
     if target is not None:
         fails, warns = report_lint(archive_checks(target.read_text(encoding="utf-8"), target.name, p,
-                                                  cmd_by_letter))
+                                                  cmd_by_letter) + record_checks(text, p, target))
     sep = doctor.shard_separator(shard_lines)
     rows = [doctor.split_row(ln, sep) for ln in shard_lines if ln.strip() and not ln.startswith("#")]
     if row_fields not in rows:
