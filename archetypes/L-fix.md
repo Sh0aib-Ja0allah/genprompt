@@ -58,6 +58,8 @@ MECHANISM: <file:line>: <what the code actually does>
 CONSEQUENCE: <the observable lie or failure a real user hits>
 REPRO: <the exact call/state that triggers it>
 FIX: <what to change, or "your call, but say why" where the design is genuinely open>
+<A fix that rests on something you did not read, such as how a framework or tool behaves:
+ "ASSUMED: <how to check it first>; if it is false, stop and report.">
 ACCEPTANCE: <the assertion that proves it; the assertion that proves the fix is load-bearing; the
             assertion that the legitimate case still succeeds>
 TRAPS: <what will break a naive fix>, because <mechanism> (<file:line>)

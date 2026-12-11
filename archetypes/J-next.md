@@ -35,6 +35,9 @@
 - Derive the next step from the report; do not ask what it is. The answer is almost always in
   what the worker says it finished, deferred or hit. Ask only about a fork that cannot be derived
   and matters.
+- Each decision the next prompt locks ends in `(read: <file:line>)`, `(owner: "<words>")`, or
+  `ASSUMED: <how to check it first>; if it is false, stop and report`. A claim from the report alone
+  is ASSUMED.
 - A continuation keeps the running prompt's scope. A defect found outside it, even one the next
   step depends on, goes in an Interpretations line that asks the user, not into the prompt as new
   work, unless the user or the running prompt asked for it.

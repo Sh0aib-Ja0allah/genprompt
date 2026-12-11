@@ -672,7 +672,8 @@ CHECK_COMPACT = {
         "claim; occupancy checked",
     21: "Tool row: copy archive.py's verdict",
     22: "Tool row: copy archive.py's verdict",
-    23: "Every trap and locked decision has a \"because\" reason",
+    23: "Every trap and locked decision has a \"because\" reason; each decision ends in `(read: …)`, "
+        "`(owner: …)` or `ASSUMED: …`",
 }
 _CHECK_ROW = re.compile(r"^\|\s*(\d+)\s*\|", re.M)
 

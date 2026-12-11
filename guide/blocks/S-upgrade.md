@@ -106,13 +106,16 @@ Read-only and commit-only archetypes state `Autonomy: N/A` in the lock instead.
 
 ```text
 DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:
-- <AREA>: <decision>, because <reason> (<source: doc:line or ruling>).
-- <AREA>: do not <tempting alternative>, because <mechanism> (<file:line>).
+- <AREA>: <decision>, because <reason> (read: <file:line | doc:line | ruling>).
+- <AREA>: do not <tempting alternative>, because <mechanism> (owner: "<the owner's words>").
+- <AREA>: <decision>, because <reason>. ASSUMED: <how to check it first>; if it is false, stop and
+  report.
 ```
 
-Include the negative decisions, and give every decision a one-clause reason ("…, because
-…"): a worker that knows why a decision holds applies it to the case the prompt did not foresee. An
-unattended worker meeting an open question either stalls or guesses.
+Every line, the negative ones too, carries its reason, so the worker can apply it to a case the
+prompt did not foresee, and ends in one of these three forms. `read:` names what you opened this
+run that shows the reason is true. How a platform, framework or tool behaves, or a claim from a
+report, is ASSUMED until you read the proof.
 
 ### 4.11 ⚠ TRAPS: per-item landmines
 
@@ -121,8 +124,7 @@ TRAPS: each of these will break a naive implementation:
 • <trap> (<file:line>): <what breaks>, because <mechanism>. Avoid it by <how>.
 ```
 
-Every trap carries its "because" clause. A trap without the mechanism reads as a style rule, and
-the worker routes around it the first time it is inconvenient.
+A trap without its "because" clause reads as a style rule, and the worker routes around it.
 
 ### 4.14 Verification, DO/DON'T, DEFINITION OF DONE, REPORT
 
@@ -255,4 +257,4 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 20 | No leaked example specifics; volatile facts in §4.22; no attribution or finality claim; occupancy checked |
 | 21 | Tool row: copy archive.py's verdict |
 | 22 | Tool row: copy archive.py's verdict |
-| 23 | Every trap and locked decision has a "because" reason |
+| 23 | Every trap and locked decision has a "because" reason; each decision ends in `(read: …)`, `(owner: …)` or `ASSUMED: …` |

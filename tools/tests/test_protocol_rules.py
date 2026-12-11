@@ -24,6 +24,33 @@ class ReadOnlyBlock(unittest.TestCase):
                       "anywhere. If a task seems to need one, say so and stop.", self.block())
 
 
+class DecisionEvidence(unittest.TestCase):
+    """1.9.0: an unchecked fact written as an instruction was the commonest fault. Every place that
+    writes a locked decision carries the same forms; doctor's warning reads them too."""
+
+    ASSUMED = "ASSUMED: <how to check it first>; if it is false, stop and report"
+
+    def test_the_forms_are_one(self):
+        def flat(rel):
+            return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
+        blocks = flat("guide/03-blocks.md")
+        sec = blocks[blocks.index("### 4.10 "):blocks.index("### 4.11 ")]
+        for rel, text in (("§4.10", sec), ("E", flat("archetypes/E-approve.md")),
+                          ("J", flat("archetypes/J-next.md"))):
+            for form in ("(read: <file:line", '(owner: "<', self.ASSUMED):
+                self.assertIn(form, text, rel)
+        self.assertIn(self.ASSUMED, flat("archetypes/L-fix.md"))
+        self.assertIn("(read: …)", flat("guide/blocks/D-slice.md"))      # compact row 23
+
+    def test_every_decision_line_of_the_block_shows_a_form(self):
+        blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+        sec = blocks[blocks.index("DECISIONS ALREADY MADE"):blocks.index("### 4.11 ")]
+        lines = re.split(r"\n- ", sec[:sec.index("```")])[1:]
+        self.assertEqual(len(lines), 3)
+        for ln in lines:
+            self.assertRegex(" ".join(ln.split()), r"\(read: |\(owner: \"|\bASSUMED: ")
+
+
 class LiveSuite(unittest.TestCase):
     """1.9.0: a prompt called its test gate safe because the database was a copy, while the suite
     posted to a live outside service. The rule, its worker line and row 8 say the same thing."""

@@ -19,6 +19,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   once they were seen. Modules, behaviour fixes and requests with an approved design are exempt.
 - 2026-12-11 · PROTOCOL.md Step 5, guide/03-blocks.md §4.14 · two lines that repeat §4.21's
   compression pass and the claims rule in `J-next` are gone, to pay for part of §4.32.
+- 2026-12-11 · guide/03-blocks.md §4.10, archetypes/E-approve.md, J-next.md, L-fix.md,
+  guide/04-checklist.md row 23 · every locked decision ends in its evidence: `(read: …)` for what was
+  opened this run, `(owner: "…")` for the owner's words, or `ASSUMED: <how to check it first>; if it
+  is false, stop and report`. An unchecked fact written as an instruction was the commonest fault,
+  and the rule against it did not show in the prompt's form.
 
 ## 1.8.4 (2026-12-11)
 

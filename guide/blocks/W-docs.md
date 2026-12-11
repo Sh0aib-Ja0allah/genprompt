@@ -186,4 +186,4 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 20 | No leaked example specifics; volatile facts in §4.22; no attribution or finality claim; occupancy checked |
 | 21 | Tool row: copy archive.py's verdict |
 | 22 | Tool row: copy archive.py's verdict |
-| 23 | Every trap and locked decision has a "because" reason |
+| 23 | Every trap and locked decision has a "because" reason; each decision ends in `(read: …)`, `(owner: …)` or `ASSUMED: …` |

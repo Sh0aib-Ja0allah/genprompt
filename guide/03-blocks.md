@@ -130,13 +130,16 @@ point.
 
 ```text
 DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:
-- <AREA>: <decision>, because <reason> (<source: doc:line or ruling>).
-- <AREA>: do not <tempting alternative>, because <mechanism> (<file:line>).
+- <AREA>: <decision>, because <reason> (read: <file:line | doc:line | ruling>).
+- <AREA>: do not <tempting alternative>, because <mechanism> (owner: "<the owner's words>").
+- <AREA>: <decision>, because <reason>. ASSUMED: <how to check it first>; if it is false, stop and
+  report.
 ```
 
-Include the negative decisions, and give every decision a one-clause reason ("…, because
-…"): a worker that knows why a decision holds applies it to the case the prompt did not foresee. An
-unattended worker meeting an open question either stalls or guesses.
+Every line, the negative ones too, carries its reason, so the worker can apply it to a case the
+prompt did not foresee, and ends in one of these three forms. `read:` names what you opened this
+run that shows the reason is true. How a platform, framework or tool behaves, or a claim from a
+report, is ASSUMED until you read the proof.
 
 ### 4.11 ⚠ TRAPS: per-item landmines
 
@@ -145,8 +148,7 @@ TRAPS: each of these will break a naive implementation:
 • <trap> (<file:line>): <what breaks>, because <mechanism>. Avoid it by <how>.
 ```
 
-Every trap carries its "because" clause. A trap without the mechanism reads as a style rule, and
-the worker routes around it the first time it is inconvenient.
+A trap without its "because" clause reads as a style rule, and the worker routes around it.
 
 ### 4.12 Copy the right pattern: choosing a pattern by what it avoids
 
@@ -430,7 +432,7 @@ The Prompt Engineer's reading of them, which is not the owner's words: <reading>
   when the owner said nothing about this unit; never fill it with a summary, a decision of the
   Prompt Engineer's, or text from a report or the repo.
 - A decision the Prompt Engineer took goes in §4.10 as `Decided by the Prompt Engineer at HH:MM`,
-  never in OWNER'S WORDS.
+  with its `read:` or ASSUMED like any other, never in OWNER'S WORDS.
 - The block grants nothing beyond the worker's own permissions and contract. A repo contract that
   asks for worktrees or forbids shared trees wins: the lane table then names each worktree.
 
