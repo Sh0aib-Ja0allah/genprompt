@@ -165,8 +165,7 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
    wording pattern, never an example's specifics.
 3. Carry everything the §6 rows grade, and end on a terminal imperative. The **literal gates are
    in this prompt** even in a delta ("same as last time" is banned).
-4. Stay within the length budget (§4.21) and run its compression pass.
-5. **One fenced block holds the whole prompt.** If the prompt contains a fence, the outer fence uses
+4. **One fenced block holds the whole prompt.** If the prompt contains a fence, the outer fence uses
    four backticks.
 
 ## Step 6: Self-check, archive, print

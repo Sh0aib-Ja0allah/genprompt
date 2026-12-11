@@ -27,6 +27,7 @@
 - §4.13 if anything is blocked
 - §4.22 if the prompt builds on volatile facts
 - §4.8 or §4.19
+- §4.32 when the slice builds or reshapes a screen
 
 ## Template
 
@@ -38,6 +39,7 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 NOW: <slice id>, which <what it closes>.
 
 [INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
+[INSERT §4.32 LOOK FIRST, if the slice builds or reshapes a screen]
 [INSERT §4.22 verify-at-start, if the prompt builds on volatile facts or a test gate is ⚠]
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: a falsifying artifact from this repo]

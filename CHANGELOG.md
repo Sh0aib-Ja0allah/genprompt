@@ -13,6 +13,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   suite can reach a live system even when its database is a copy. If the generator cannot show that
   the tests fake the outbound calls, the gate carries ⚠ and the worker checks before the suite first
   runs. `D-slice`'s verify-at-start slot names the case.
+- 2026-12-11 · guide/03-blocks.md §4.32 (new), archetypes/A-redesign.md, archetypes/D-slice.md · a
+  prompt that builds or reshapes a screen asks for a picture first, at desktop and phone width, and
+  waits for a yes, under MODE too. Approved plans in words did not stop screens from being redone
+  once they were seen. Modules, behaviour fixes and requests with an approved design are exempt.
+- 2026-12-11 · PROTOCOL.md Step 5, guide/03-blocks.md §4.14 · two lines that repeat §4.21's
+  compression pass and the claims rule in `J-next` are gone, to pay for part of §4.32.
 
 ## 1.8.4 (2026-12-11)
 

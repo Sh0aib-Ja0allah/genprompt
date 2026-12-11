@@ -163,7 +163,6 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
   variables. The worker prints one line, fields in this order, joined by ` · ` (the prompt wraps
   it at a ` · `, §4.21). `Status:` `partial` = some checkpoints landed, `blocked` = stopped on
   the stop-list.
-- The fields are claims: verify `Branch`, `HEAD` and the gate numbers by artifact (Step 4).
 - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
   `none run`.
 

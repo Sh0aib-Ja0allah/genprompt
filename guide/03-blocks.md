@@ -207,7 +207,6 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
   variables. The worker prints one line, fields in this order, joined by ` · ` (the prompt wraps
   it at a ` · `, §4.21). `Status:` `partial` = some checkpoints landed, `blocked` = stopped on
   the stop-list.
-- The fields are claims: verify `Branch`, `HEAD` and the gate numbers by artifact (Step 4).
 - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
   `none run`.
 
@@ -552,3 +551,22 @@ doc: in chat, after the lock, one line: "This is unit <n> of <m> in `<doc>`; `/g
 
 A series unit is still a full archive file with its own 23-row self-check: rows 4 to 6 and 11 to
 13 are `PASS (inherited from <root>)` only where the root carries them verbatim.
+
+### 4.32 Look first (a screen built or reshaped)
+
+For anything the user will judge by eye; not a module, a behaviour fix or a small change that keeps
+the look. If the request brings an approved design, keep only the first and last bullets. It follows
+MODE or the gate: MODE's `Stop and ask only for` line names LOOK FIRST too, and with §4.19 one yes
+covers plan and picture. In a team, the Prompt Engineer shows the owner.
+
+```text
+LOOK FIRST: before you change the real screen, show me a picture of it.
+- Reference: <the owner's image, page or file, by path or URL | none given>.
+- Show desktop and phone width (<1440 and 390 px, or the app's own sizes>) with real content: <a
+  static HTML page | a mock route | a still>, in <a scratch path, never committed>. If you cannot
+  render it, give me the file to open; words are not a picture.
+- Stop for my yes, under MODE too, because a written plan does not show the look. Until then, do
+  only work that leaves this screen as it is.
+- The approved picture is the acceptance reference: in the report, name every difference between it
+  and the finished screen, at both widths.
+```

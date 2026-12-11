@@ -401,6 +401,34 @@ STUCK_TWO_FIXES_RE = re.compile(r"two\s+different\s+fixes", re.I)
 REPORT_BODY_LOG_RE = re.compile(r"git log --oneline (?:<base(?: sha)?>|\S+)\.\.HEAD")
 
 
+def check_look_first(text: str, screen: bool) -> list[Result]:
+    """look-first (1.9.0, §4.32; report-only, not part of grade()): a prompt for a screen has a LOOK
+    FIRST paragraph that names a phone and a desktop width and stops for a yes; any other prompt has
+    none. Whether the picture is a real one is rubric-look's question."""
+    block, _ = prompt_block(text)
+    if block is None:
+        return [Result("look-first", FAIL, "no prompt block")]
+    lines = block["lines"]
+    start = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("LOOK FIRST")), None)
+    if not screen:
+        return [Result("look-first", PASS if start is None else FAIL,
+                       "not a screen: " + ("no" if start is None else "has a") + " LOOK FIRST")]
+    if start is None:
+        return [Result("look-first", FAIL, "a screen with no LOOK FIRST paragraph")]
+    para = [lines[start]]
+    for nxt in lines[start + 1:]:
+        if not nxt.strip() or re.match(r"^[A-Z][A-Z ,'/-]{3,}:", nxt.strip()):
+            break
+        para.append(nxt)
+    joined = " ".join(x.strip() for x in para)
+    missing = [what for what, pat in (("a desktop width", r"\bdesktop\b"), ("a phone width", r"\bphone\b"),
+                                      ("the stop for a yes", r"\bmy yes\b"))
+               if not re.search(pat, joined, re.I)]
+    return [Result("look-first", FAIL if missing else PASS,
+                   "LOOK FIRST lacks " + ", ".join(missing) if missing else
+                   "LOOK FIRST with both widths and the stop")]
+
+
 def check_stuck_block(text: str, letters: str = "") -> list[Result]:
     """stuck-block: the prompt block has a WHEN STUCK paragraph that says two different fixes
     (N = 2) and never names GENPROMPT-REPORT (that string would make report-line judge the wrong

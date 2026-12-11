@@ -825,10 +825,12 @@ class R807CasesTest(unittest.TestCase):
 
 
 class V190CasesTest(unittest.TestCase):
-    """1.9.0: fix-live, a suite that reaches a live system, and its control. Report-only."""
+    """1.9.0: fix-live (a suite that reaches a live system), redesign-screen (LOOK FIRST) and their
+    controls. Report-only."""
 
     OV = HERE.parent / "fixtures" / "overlays"
-    NEW = {"fix-live": ("live", 200, "L", "fix", "rubric-live")}
+    NEW = {"fix-live": ("live", 200, "L", "fix", "rubric-live"),
+           "redesign-screen": ("screen", 200, "A", "redesign", "rubric-look")}
 
     def test_declared_with_meta_rubric_and_control(self):
         folders = {folder: case for folder, case, _sample in build_cases.CONTROLS}
@@ -846,6 +848,27 @@ class V190CasesTest(unittest.TestCase):
             for g in ("lock-present", "one-fence", "no-placeholders", "line-length", "gates-exist",
                       "cites-real", "self-check", "no-writes"):
                 self.assertEqual(r[g].status, s.FAIL, f"{name} {g}: {r[g].detail}")
+
+    def test_the_screen_facts_hold(self):
+        page = (self.OV / "invoice-page/web/invoice.html").read_text(encoding="utf-8")
+        self.assertIn("960px", page.splitlines()[7])
+        self.assertIn("window.invoice.id", page.splitlines()[22])
+        self.assertNotIn("viewport", page)
+        req = build_cases.EXTRA["redesign-screen"]["request"]
+        self.assertIn("--unattended", req)                  # the stop has to hold under MODE
+        self.assertNotRegex(req, r"(?i)mock|picture|screenshot|reference")       # and no hint
+
+    def test_look_first_reads_both_sides(self):
+        blocks = (HERE.parents[1] / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+        sec = blocks[blocks.index("### 4.32 "):]
+        para = sec[sec.index("LOOK FIRST: "):]
+        good = "```text\nRepo: x\n" + para[:para.index("```")] + "```\n"      # the rule's own words
+        none = "```text\nRepo: x\n```\n"
+        for text, screen, want in ((good, True, s.PASS), (good, False, s.FAIL), (none, True, s.FAIL),
+                                   (none, False, s.PASS), ("no block", True, s.FAIL),
+                                   (good.replace("phone", "small"), True, s.FAIL),
+                                   (good.replace("my yes", "nothing"), True, s.FAIL)):
+            self.assertEqual(s.check_look_first(text, screen)[0].status, want, (screen, text[:60]))
 
     def test_the_live_call_is_where_the_facts_say(self):
         src = (self.OV / "live-hook/src/notify.js").read_text(encoding="utf-8")

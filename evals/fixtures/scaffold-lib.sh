@@ -111,6 +111,12 @@ live_hook() {  # 1.9.0: a test that posts to an outside service, with nothing fa
   commit_at "2026-10-04T09:00:00+00:00" "feat: send invoice totals to booksync"
 }
 
+invoice_page() {  # 1.9.0: a screen to redesign, fixed at 960px
+  cp -r "$FIXTURES/overlays/invoice-page/." .
+  g add web/invoice.html
+  commit_at "2026-10-04T09:00:00+00:00" "feat: invoice page"
+}
+
 team_setup() {  # team mode (1.5.0): no contract, and a backlog in two lanes that share no file.
   # The same commit as evals/realuse/run.py team_fixture() makes for the hand run.
   g rm -q CLAUDE.md
