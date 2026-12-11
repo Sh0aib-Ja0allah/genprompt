@@ -334,7 +334,7 @@ class ArchiveWriter(unittest.TestCase):
 
     # A17 N-1 (the Reviewer): under --send --team, `sent` is copy or ", "-joined names that each
     # match doctor.SENT_NAME_RE (§10.9 item 4); anything else is refused on every path, as the
-    # lone-name case above is. A missing team sent stays the lint's WARN (test_sent_field_lint).
+    # lone-name case above is. 1.9.0: a missing team sent too, or the send never shows in the archive.
     def test_a_team_sent_must_be_copy_or_bare_names(self):
         good = ("copy", "shop : Worker A", "shop : Worker A, shop : Worker B")
         for i, sent in enumerate(good):
@@ -342,6 +342,13 @@ class ArchiveWriter(unittest.TestCase):
             self.assertEqual(code, 0, (sent, out))
         garbage = ("genprompt : Worker B [de1b13]", "shop : Worker A, , shop : Worker B",
                    "shop : Worker A,  shop : Worker B")
+        for i, flags in enumerate(("--send --team", "--go --send --team")):
+            for mode in ((), ("--dry-run",), ("--replace",)):
+                code, out = self.run_archive(parts(slug=f"s6{i}-none", flags=flags), *mode)
+                self.assertEqual(code, 2, (flags, mode, out))
+                self.assertIn("sent missing with --send --team: give the bare session names the prompt "
+                              "goes to, joined by \", \", or copy (§10.9 item 4)", out)
+                self.assertFalse((self.arch / "lint-demo" / f"2026-10-07-slice-s6{i}-none.md").exists())
         for i, sent in enumerate(garbage):
             for mode in ((), ("--dry-run",), ("--replace",)):
                 code, out = self.run_archive(parts(slug=f"s7{i}-team", flags="--send --team", sent=sent),
@@ -379,11 +386,9 @@ class ArchiveWriter(unittest.TestCase):
             self.assertEqual(code, 0, (sent, out))
 
     def test_sent_field_lint(self):
-        # A17 S-1/N-1: a missing sent with a lone --send and a bad team name are now refused before
-        # the lint (the tests above), so the lint's missing-sent WARN is kept with a team request.
-        # Its bad-name message stays pinned on doctor's reader side (test_dispatch's SentLint).
-        bad = [({"flags": "--send --team"}, "sent missing (--send was requested"),
-               ({"flags": "-", "sent": "copy"}, "sent is set but flags has no --send")]
+        # A missing sent and a bad name are refused before the lint (the tests above); doctor's own
+        # messages for them stay pinned on its reader side (test_dispatch's SentLint).
+        bad = [({"flags": "-", "sent": "copy"}, "sent is set but flags has no --send")]
         for i, (extra, msg) in enumerate(bad):
             code, out = self.run_archive(parts(slug=f"s4{i}-lint", **extra), "--dry-run")
             self.assertEqual(code, 0, out)

@@ -20,7 +20,7 @@ Input: one JSON object.
   sent      only with --send (guide/06-library.md §10.8): "copy" (item 5: the hook writes the
             bare session name after the yes and the send; anything else, or no sent, is refused,
             exit 2), or with --team the ", "-joined bare names the prompt went to (§10.9 item 4;
-            each distinct, none ending in ","; a bad name is refused); omitted otherwise
+            each distinct, none ending in ","; a bad name, or no sent, is refused); omitted otherwise
   status    archetype "none" writes only a status row (file "-"); task must start "status:"
 
 Order: WRITE FIRST, THEN VALIDATE. The prompt is already printed in chat and may already be pasted
@@ -642,7 +642,11 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
         got = "sent missing" if sent is None else f"sent={sent!r}"
         out.append(f"{got} with {why}: sent must be copy; the hook writes "
                    "the name after the yes and the send (§10.8 item 5)")
-    elif send and team and sent not in (None, doctor.SENT_COPY):
+    elif send and team and sent is None:
+        # 1.9.0: only a WARN before, so a team send could leave no trace in the archive
+        out.append("sent missing with --send --team: give the bare session names the prompt goes to, "
+                   "joined by \", \", or copy (§10.9 item 4)")
+    elif send and team and sent != doctor.SENT_COPY:
         names = str(sent).split(", ")
         # A17 N-2: SENT_NAME_RE stays loose (mark_sent and doctor share it), so it passes a name
         # ending in "," and checks each name alone; the team list also needs distinct names.

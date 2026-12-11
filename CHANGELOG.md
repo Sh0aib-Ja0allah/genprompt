@@ -18,6 +18,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - 2026-12-11 · tools/doctor.py · the prompt lint warns (`decision-source`) about a line under DECISIONS
   ALREADY MADE that ends in none of §4.10's three forms: `(read: …)`, `(owner: "…")` or `ASSUMED: …`.
   Only records that name their plugin version are checked, so prompts written before the rule are not.
+- 2026-12-11 · tools/archive.py · a `--send --team` record with no `sent` is refused (exit 2, nothing
+  written), as a lone `--send` one has been since 1.8.3. It only warned before, so a team send could
+  leave no trace in the archive.
 
 ## 1.8.4 (2026-12-11)
 
