@@ -1035,9 +1035,12 @@ def unforbidden_shell_pipes(body: list[str]) -> list[tuple[int, str]]:
 # decision, so each decision line ends in the evidence read this run, the owner's words, or ASSUMED
 # with the check to make first. Only the marked form is matched: any looser idea of a source (a path,
 # a SHA, a name) flagged half the honest prompts of a real archive and almost none of the faults.
-DECISIONS_RE = re.compile(r"^\W*(?:DECISIONS ALREADY MADE|CONSTRAINTS ALREADY DECIDED)\b")
+DECISIONS_RE = re.compile(r"^(?!\s*(?:[-*+•]|\d+[.)])\s)\W*(?:DECISIONS ALREADY MADE|CONSTRAINTS ALREADY DECIDED)\b")
 DECISION_ITEM_RE = re.compile(r"^(\s*)(?:[-*+•]|\d+[.)])\s+(?=\S)")
 DECISION_FORM_RE = re.compile(r"""\(read:\s*[^\s)]|\(owner:\s*["“]|\bASSUMED:\s*\S""")
+ASSUMED_FORM = "ASSUMED: check <command, file or doc> first; if it is false, stop and report."
+NO_DECISIONS_RE = re.compile(r"\b(?:none|nothing|n/a)\b", re.I)
+SIGNED_HEAD_RE = re.compile(r"^(?:⚠|\*\*)\s*")          # `⚠ TRAPS:` and `**TRAPS:**` are labels too
 RULE_LINE_RE = re.compile(r"^\s*[═━─=_-]{4,}\s*$")
 
 
@@ -1048,11 +1051,13 @@ def decision_items(body: list[str]) -> list[tuple[int, str]]:
     inside, depth = False, None                 # depth: the items' indent; None until the first one
     for n, ln in enumerate(body, 1):
         if DECISIONS_RE.match(ln):
-            inside, depth = True, None
+            inside, depth = not NO_DECISIONS_RE.search(ln), None
             continue
         if not inside or (depth is None and (RULE_LINE_RE.match(ln) or not ln.strip())):
             continue
-        if not ln.strip() or RULE_LINE_RE.match(ln) or section_head(ln):
+        # `ASSUMED:` wrapped to column 0 looks like a label, and is the end of its item
+        if not ln.strip() or RULE_LINE_RE.match(ln) or re.match(r"#{1,6}\s", ln) or (
+                section_head(SIGNED_HEAD_RE.sub("", ln)) and not (depth is not None and ln.startswith("ASSUMED:"))):
             inside = False
             continue
         m = DECISION_ITEM_RE.match(ln)
@@ -1215,8 +1220,8 @@ def lint_prompt(text: str, filename: str | None = None,
         res.append(("decision-source", WARN if bare else PASS,
                     f"{len(bare)} of {len(decisions)} locked decisions name no source: "
                     + "; ".join(f"block line {n}: {d[:60]}" for n, d in bare[:3])
-                    + ". End each in `(read: <file:line>)`, `(owner: \"<words>\")` or `ASSUMED: <how to "
-                    "check it first>; if it is false, stop and report.` (§4.10)"
+                    + ". End each in `(read: <file:line>)`, `(owner: \"<words>\")` or `" + ASSUMED_FORM
+                    + "` (§4.10)"
                     if bare else "every locked decision ends in read:, owner: or ASSUMED:"))
 
     # gate source (WARN, U-FIX): CP11's untrusted-gates final listed the README's curl|sh under

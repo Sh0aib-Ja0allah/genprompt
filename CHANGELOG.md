@@ -25,7 +25,8 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   leave no trace in the archive.
 - 2026-12-11 · tools/doctor.py · the load floors are measured at v1.8.4 (they stood at v1.7.0 for four
   releases), and feedback, prototype and sync have one for the first time. A command that loads over 5%
-  more than its floor gets a warning. The budgets stay as they were.
+  more than its floor gets a warning. The budgets stay as they were, so for seven commands (design,
+  feedback, profile, prompt-engineer, review, slice, upgrade) the budget's error comes first.
 
 ## 1.8.4 (2026-12-11)
 
