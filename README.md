@@ -356,22 +356,24 @@ send leaves `sent=copy`.
 
 **The git rule.** The rulebook runs git as a lone `cd "<repo>"` call, then plain `git <verb>`. While
 a typed command whose Step 0 starts with `--where` runs, the fifth hook holds it: it refuses a Bash
-call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call. It
-also reads git in backticks, in `$( )`, quoted or not, in a shell's `-c` (`bash -lc` too) and after
-`env -C <dir>`. The first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you type
-the command; your `--go` accept and a `yes` to the send question keep it; any other prompt deletes
-it. A marker older than one hour counts as ended, so a longer turn loses the check; the accept and
-the `yes` restart the hour. Each such command also deletes other sessions' ended markers, unless
-`tmp/turn` is itself a link. Which Bash calls start the entry depends on Claude Code's per-hook
-`if`: before 2.1.85 (no `if`), every Bash call, which is correct but slower; 2.1.85 to 2.1.88, a
-lone git only, so a git in a chain or after a variable (`GIT_DIR=x git …`) is not checked; 2.1.89 or
-later, a git alone, in a chain or after a variable. On 2.1.332 it did not start for git called by
-its full path or inside `bash -c`. The entry is on the Bash tool only: a git call made through
-Claude Code's PowerShell tool (Windows) is not checked. Only a command whose Step 0 starts with
-`--where` switches it on, so not `:profile`, `:history`, `:learn`, `:doctor` or `:help`. Outside
-such a turn the shell checks for the marker and exits; no interpreter starts. One exception: if
-`GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), every prompt
-and every git call starts Python, because only Python can find the marker there.
+call with `git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call.
+`env -C <dir>` and sudo's `-D` and `-R` count as a `cd`. It also reads git in backticks, in `$( )`,
+quoted or not, in a shell's `-c` (`bash -lc` too), in a loop, an `if` or a `{ }` group, and behind
+`nice`, `sudo`, `timeout` or `env -S`. The first hook writes a turn marker,
+`<home>/tmp/turn/<session id>`, when you type the command; your `--go` accept and a `yes` to the
+send question keep it; any other prompt deletes it. A marker older than one hour counts as ended, so
+a longer turn loses the check; the accept and the `yes` restart the hour. Each such command also
+deletes other sessions' ended markers, unless `tmp/turn` is itself a link. Which Bash calls start
+the entry depends on Claude Code's per-hook `if`: before 2.1.85 (no `if`), every Bash call, which is
+correct but slower; 2.1.85 to 2.1.88, a lone git only, so a git in a chain or after a variable
+(`GIT_DIR=x git …`) is not checked; 2.1.89 or later, a git alone, in a chain or after a variable. On
+2.1.332 it did not start for git called by its full path or inside `bash -c`. The entry is on the
+Bash tool only: a git call made through Claude Code's PowerShell tool (Windows) is not checked. Only
+a command whose Step 0 starts with `--where` switches it on, so not `:profile`, `:history`,
+`:learn`, `:doctor` or `:help`. Outside such a turn the shell checks for the marker and exits; no
+interpreter starts. One exception: if `GENPROMPT_HOME` is set to a form the shell cannot resolve
+(such as `~otheruser/...`), every prompt and every git call starts Python, because only Python can
+find the marker there.
 
 On every other prompt the hooks still start, check your genprompt home with the shell and exit. The
 first other prompt after a typed command deletes that session's turn marker; nothing else is written
