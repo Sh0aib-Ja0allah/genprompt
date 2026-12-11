@@ -18,7 +18,7 @@ Input: one JSON object.
   sent      only with --send (guide/06-library.md §10.8): "copy" (item 5: the hook writes the
             bare session name after the yes and the send; anything else, or no sent, is refused,
             exit 2), or with --team the ", "-joined bare names the prompt went to (§10.9 item 4;
-            a bad name is refused); omitted otherwise
+            each distinct, none ending in ","; a bad name is refused); omitted otherwise
   status    archetype "none" writes only a status row (file "-"); task must start "status:"
 
 Order: WRITE FIRST, THEN VALIDATE. The prompt is already printed in chat and may already be pasted
@@ -535,10 +535,20 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
         got = "sent missing" if sent is None else f"sent={sent!r}"
         out.append(f"{got} with {why}: sent must be copy; the hook writes "
                    "the name after the yes and the send (§10.8 item 5)")
-    elif send and team and sent not in (None, doctor.SENT_COPY) and not all(
-            doctor.SENT_NAME_RE.match(n) for n in str(sent).split(", ")):
-        out.append(f"sent={sent!r} with --send --team: each name must be a bare session name "
-                   "(no [ref]), joined by \", \", or copy (§10.9 item 4)")
+    elif send and team and sent not in (None, doctor.SENT_COPY):
+        names = str(sent).split(", ")
+        # A17 N-2: SENT_NAME_RE stays loose (mark_sent and doctor share it), so it passes a name
+        # ending in "," and checks each name alone; the team list also needs distinct names.
+        dup = next((n for i, n in enumerate(names) if n in names[:i]), None)
+        if not all(doctor.SENT_NAME_RE.match(n) for n in names):
+            out.append(f"sent={sent!r} with --send --team: each name must be a bare session name "
+                       "(no [ref]), joined by \", \", or copy (§10.9 item 4)")
+        elif any(n.endswith(",") for n in names):
+            out.append(f"sent={sent!r} with --send --team: a name ends in ','; names are joined "
+                       "by \", \" with none after the last (§10.9 item 4)")
+        elif dup is not None:
+            out.append(f"sent={sent!r} with --send --team: {dup!r} is named twice; each session "
+                       "is named once (§10.9 item 4)")
     return out
 
 

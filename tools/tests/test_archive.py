@@ -345,6 +345,33 @@ class ArchiveWriter(unittest.TestCase):
                               out)
                 self.assertFalse((self.arch / "lint-demo" / f"2026-10-07-slice-s7{i}-team.md").exists())
 
+    # A17 N-2 (the Reviewer), A-184: SENT_NAME_RE stays loose for free-text names, so it passes an
+    # item ending in "," and checks each item alone. The --team branch also refuses a trailing
+    # comma on any item (mid-string too) and the same name twice, naming the first in item order.
+    def test_a_team_sent_refuses_a_trailing_comma_and_duplicates(self):
+        refused = (("shop : Worker A,", "a name ends in ','"),
+                   ("shop : Worker A, shop : Worker B,", "a name ends in ','"),
+                   ("shop : Worker A,, shop : Worker B", "a name ends in ','"),
+                   ("shop : Worker A, shop : Worker A", "'shop : Worker A' is named twice"),
+                   ("shop : Worker A, shop : Worker B, shop : Worker A",
+                    "'shop : Worker A' is named twice"),
+                   # R-A184 N-1: the first duplicate is the first item that repeats an earlier
+                   # one, not the first name that occurs twice.
+                   ("shop : Worker A, shop : Worker B, shop : Worker B, shop : Worker A",
+                    "'shop : Worker B' is named twice"))
+        for i, (sent, cause) in enumerate(refused):
+            for mode in ((), ("--dry-run",), ("--replace",)):
+                code, out = self.run_archive(parts(slug=f"s8{i}-team", flags="--send --team", sent=sent),
+                                             *mode)
+                self.assertEqual(code, 2, (sent, mode, out))
+                self.assertIn(f"sent={sent!r} with --send --team: {cause}", out)
+                self.assertFalse((self.arch / "lint-demo" / f"2026-10-07-slice-s8{i}-team.md").exists())
+        # A comma inside a name is free text, not a trailing comma; a duplicate is the exact string,
+        # so names differing only in case are two names.
+        for slug, sent in (("s89-team", "shop : Worker A,B"), ("s88-team", "shop : Worker A, shop : Worker a")):
+            code, out = self.run_archive(parts(slug=slug, flags="--send --team", sent=sent))
+            self.assertEqual(code, 0, (sent, out))
+
     def test_sent_field_lint(self):
         # A17 S-1/N-1: a missing sent with a lone --send and a bad team name are now refused before
         # the lint (the tests above), so the lint's missing-sent WARN is kept with a team request.
