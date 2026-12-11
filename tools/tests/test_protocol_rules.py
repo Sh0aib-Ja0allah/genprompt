@@ -25,22 +25,25 @@ class ReadOnlyBlock(unittest.TestCase):
 
 
 class DecisionEvidence(unittest.TestCase):
-    """1.9.0: an unchecked fact written as an instruction was the commonest fault. Every place that
-    writes a locked decision carries the same forms; doctor's warning reads them too."""
+    """1.9.0: a fact the generator did not check must not read as an instruction. Every place that
+    writes a locked decision carries the same forms; doctor warns on a line with none of the three."""
 
-    ASSUMED = "ASSUMED: <how to check it first>; if it is false, stop and report"
+    ASSUMED = "ASSUMED: check <command, file or doc> first; if it is false, stop and report"
 
     def test_the_forms_are_one(self):
         def flat(rel):
             return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
         blocks = flat("guide/03-blocks.md")
         sec = blocks[blocks.index("### 4.10 "):blocks.index("### 4.11 ")]
-        for rel, text in (("§4.10", sec), ("E", flat("archetypes/E-approve.md")),
-                          ("J", flat("archetypes/J-next.md"))):
+        for rel, text in (("§4.10", sec), ("E", flat("archetypes/E-approve.md"))):
             for form in ("(read: <file:line", '(owner: "<', self.ASSUMED):
                 self.assertIn(form, text, rel)
         self.assertIn(self.ASSUMED, flat("archetypes/L-fix.md"))
-        self.assertIn("(read: …)", flat("guide/blocks/D-slice.md"))      # compact row 23
+        # :next points at row 23, so the compact row, which every excerpt carries, has all three
+        self.assertIn("ends in a row 23 form", flat("archetypes/J-next.md"))
+        row = re.search(r"^\| 23 \|.*$", (ROOT / "guide/blocks/J-next.md").read_text(encoding="utf-8"), re.M)
+        for form in ("(read: …)", '(owner: "…")', "ASSUMED: check … first; if it is false, stop"):
+            self.assertIn(form, row.group(0))
 
     def test_every_decision_line_of_the_block_shows_a_form(self):
         blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
@@ -52,20 +55,20 @@ class DecisionEvidence(unittest.TestCase):
 
 
 class LiveSuite(unittest.TestCase):
-    """1.9.0: a prompt called its test gate safe because the database was a copy, while the suite
-    posted to a live outside service. The rule, its worker line and row 8 say the same thing."""
+    """1.9.0: a copied database does not make a suite safe. The rule, its worker line and row 8 say
+    the same thing."""
 
     def test_rule_block_and_row_agree(self):
         def flat(rel):
             return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
         rule = flat("PROTOCOL.md")
-        rule = rule[rule.index("**What a test gate reaches.**"):rule.index("- Confirm the previous")]
-        for words in ("A copied database does not make a suite safe", "read whether the tests fake the call",
+        rule = rule[rule.index("**A copied database does not make a test gate safe.**"):rule.index("- Confirm the previous")]
+        for words in ("Grep the code the suite runs for calls out", "for a fake or block of each. None found:",
                       "`⚠ may reach <system>` in the lock and the prompt", "before the suite first runs"):
             self.assertIn(words, rule)
         self.assertIn("gate marked ⚠ may reach:> before the first `<test gate>`", flat("guide/03-blocks.md"))
         for rel in ("guide/04-checklist.md", "guide/blocks/L-fix.md"):
-            self.assertIn("outbound calls are not proven faked", flat(rel), rel)
+            self.assertRegex(flat(rel), r"(?i)a suite call out with no fake or block found", rel)
 
 
 class SliceGateScope(unittest.TestCase):

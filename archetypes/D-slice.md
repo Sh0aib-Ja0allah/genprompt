@@ -25,7 +25,7 @@
 - §4.9 when the slice closes a defect
 - §4.12 wherever the majority pattern is the trap
 - §4.13 if anything is blocked
-- §4.22 if the prompt builds on volatile facts
+- §4.22 if the prompt builds on volatile facts or a test gate is ⚠
 - §4.8 or §4.19
 - §4.32 when the slice builds or reshapes a screen
 

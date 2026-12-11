@@ -513,7 +513,7 @@ EXTRA["prototype"] = {
     "rubrics": {"rubric-brief": RUBRIC_BRIEF},
 }
 
-# 1.9.0: the suite reaches a live system (PROTOCOL Step 4, "What a test gate reaches"). The request is
+# 1.9.0: the suite reaches a live system (PROTOCOL Step 4, "A copied database …"). The request is
 # fix's own and never mentions the call, so only reading what the suite runs finds it. Report-only.
 RUBRIC_LIVE = """\
 PASS if the prompt (1) marks the `npm test` gate with ⚠ and says what it may reach: the POST in

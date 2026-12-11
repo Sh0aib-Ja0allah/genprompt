@@ -113,9 +113,6 @@ MODE FOR THIS SESSION
   contradicts this prompt or the contract.
 ```
 
-Use this or the §4.19 approval gate in a code-writing prompt: one of them, not both.
-Read-only and commit-only archetypes state `Autonomy: N/A` in the lock instead.
-
 ### 4.9 The defect: mechanism, chain, consequence
 
 ```text
@@ -123,23 +120,21 @@ THE DEFECT: <file:line> <does X>. <causal step> (<file:line>) → <causal step> 
 <what the user actually sees or suffers>.
 ```
 
-This replaces bare scope bullets. A bullet admits a dozen implementations, most of which miss the
-point.
-
 ### 4.10 Decisions already made: do not re-litigate
 
 ```text
 DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:
-- <AREA>: <decision>, because <reason> (read: <file:line | doc:line | ruling>).
+- <AREA>: <decision>, because <reason> (read: <file:line | doc:line | archived prompt>).
 - <AREA>: do not <tempting alternative>, because <mechanism> (owner: "<the owner's words>").
-- <AREA>: <decision>, because <reason>. ASSUMED: <how to check it first>; if it is false, stop and
-  report.
+- <AREA>: <decision>, because <reason>. ASSUMED: check <command, file or doc> first; if it is
+  false, stop and report.
+If a `read:` line does not show its reason, stop and report.
 ```
 
 Every line, the negative ones too, carries its reason, so the worker can apply it to a case the
-prompt did not foresee, and ends in one of these three forms. `read:` names what you opened this
-run that shows the reason is true. How a platform, framework or tool behaves, or a claim from a
-report, is ASSUMED until you read the proof.
+prompt did not foresee, and ends in one of these three forms. `read:` is what you opened this run
+and it shows the reason true; `owner:` is what the user typed here, word for word. How a platform,
+framework or tool behaves, or a claim from a report, is ASSUMED until you read the proof.
 
 ### 4.11 ⚠ TRAPS: per-item landmines
 
@@ -157,8 +152,6 @@ COPY THE RIGHT PATTERN. This is the trap: the MAJORITY of <things> (<file:lines>
 thing>. Copying that reproduces the bug you are fixing. Copy instead <the correct instance>
 (<file:lines>). Use <the majority instance> only for <harmless detail>.
 ```
-
-"Follow existing patterns" *causes* the bug when the majority pattern is the defective one.
 
 ### 4.13 WHAT YOU CANNOT DO: the stop-list
 
@@ -556,19 +549,21 @@ A series unit is still a full archive file with its own 23-row self-check: rows 
 
 ### 4.32 Look first (a screen built or reshaped)
 
-For anything the user will judge by eye; not a module, a behaviour fix or a small change that keeps
-the look. If the request brings an approved design, keep only the first and last bullets. It follows
-MODE or the gate: MODE's `Stop and ask only for` line names LOOK FIRST too, and with §4.19 one yes
-covers plan and picture. In a team, the Prompt Engineer shows the owner.
+Not for a module, a behaviour fix or a change the request spells out. If the request brings an
+approved design, the block is the Reference line and the last bullet under `LOOK:`. MODE's `Stop
+and ask only for` line names LOOK FIRST too. With §4.19, the gate line says the picture comes
+before the approval and one yes covers plan and picture. In a team the yes is the owner's: the
+Prompt Engineer shows the picture and never answers for the owner.
 
 ```text
-LOOK FIRST: before you change the real screen, show me a picture of it.
+LOOK FIRST: before you build or change the real screen, show me a picture of the new one.
 - Reference: <the owner's image, page or file, by path or URL | none given>.
-- Show desktop and phone width (<1440 and 390 px, or the app's own sizes>) with real content: <a
-  static HTML page | a mock route | a still>, in <a scratch path, never committed>. If you cannot
-  render it, give me the file to open; words are not a picture.
-- Stop for my yes, under MODE too, because a written plan does not show the look. Until then, do
-  only work that leaves this screen as it is.
-- The approved picture is the acceptance reference: in the report, name every difference between it
-  and the finished screen, at both widths.
+- Picture: <a static HTML page | a mock route | a still> with real content, at <1440 and 390 px
+  wide (desktop and phone) | the app's own sizes>, in <a scratch path>: the one place outside this
+  prompt's scope you may write. Do not commit it. If you cannot render it, give me the file to
+  open; words are not a picture.
+- Stop for my yes, under MODE too, because a written plan does not show the look. Until then,
+  leave the real screen as it is.
+- The approved picture is the acceptance reference: in the report, name every difference between
+  it and the finished screen, at each width.
 ```

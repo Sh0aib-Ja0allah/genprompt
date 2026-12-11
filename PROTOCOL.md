@@ -144,13 +144,13 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
   `verified by artifact (<what you read>)` or `reported, not confirmed`.
-- **What a test gate reaches.** A copied database does not make a suite safe. Where the code it
-  runs calls out (HTTP, mail, SMS, payment, a queue run inline), read whether the tests fake the
-  call. Not proven: the gate is `⚠ may reach <system>` in the lock and the prompt, and §4.22 has
-  the worker check before the suite first runs, even under MODE.
+- **A copied database does not make a test gate safe.** Grep the code the suite runs for calls
+  out (HTTP, mail, SMS, payment, an inline queue), then the tests and their setup for a fake or
+  block of each. None found: the gate is `⚠ may reach <system>` in the lock and the prompt, and
+  §4.22 has the worker check before the suite first runs, even under MODE.
 - Confirm the previous instruction landed before building on it, because an unpasted amendment
-  leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or a file read at
-  HEAD). With no prior prompt, omit it.
+  leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or
+  `git show HEAD:<path>`). With no prior prompt, omit it.
 - Occupancy: a clean tree with no open MODE or roadmap prompt in the shard is `free`. Read §4.27
   only when the tree is dirty or the latest shard row is such a prompt with no commit after it.
 - Never assert volatile facts bare (SHAs you build on, quotas, daily counts, remote
@@ -163,8 +163,9 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
    `guide/03-blocks.md`). Read 03-blocks only for a hybrid's extra letter or §4.27 on an occupied
    tree, and name it in the grounding notes; compose anything else in your own words. Copy the
    wording pattern, never an example's specifics.
-3. Carry everything the §6 rows grade, and end on a terminal imperative. The **literal gates are
-   in this prompt** even in a delta ("same as last time" is banned).
+3. Carry everything the §6 rows grade, each scope item with its mechanism and consequence, and end
+   on a terminal imperative. The **literal gates are in this prompt** even in a delta ("same as last
+   time" is banned).
 4. **One fenced block holds the whole prompt.** If the prompt contains a fence, the outer fence uses
    four backticks.
 
