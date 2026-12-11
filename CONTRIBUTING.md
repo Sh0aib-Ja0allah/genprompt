@@ -35,14 +35,15 @@ Rules for a pull request:
 - **Keep the generator read-only** on repos. A change that lets it write outside `~/.genprompt/`,
   or run builds, tests or mutating git, will not be merged.
 - **Hooks** (`hooks/`) run for every user of the plugin, so they exit before starting any
-  interpreter unless the session typed the team command or a command whose Step 0 takes
-  `--where`'s rows (the list build_shims writes into `hooks/run.sh`), is a registered Prompt
-  Engineer, or sends a message while a team is registered on this machine, or while
-  `GENPROMPT_HOME` is set to a form the shell cannot resolve; then the guard decides, and blocks
-  the send if it cannot check. UserPromptSubmit never blocks or fails a prompt: on any error the
-  preload is left out and Step 0 runs `--where` itself. No file a command loads may hold a `!`
-  injection, because one that fails aborts the whole command (pinned by test). Doctor scans the
-  hooks for personal paths too.
+  interpreter unless the session typed the team command or a command whose Step 0 takes `--where`'s
+  rows (the list build_shims writes into `hooks/run.sh`), is a registered Prompt Engineer, has a
+  live send record, makes a git call while its turn marker exists, or sends a message while a team
+  is registered on this machine; then the guard decides, and blocks the send if it cannot check.
+  While `GENPROMPT_HOME` is set to a form the shell cannot resolve, every prompt, sent message and
+  git call starts one, because only Python can find that home. UserPromptSubmit never blocks or
+  fails a prompt: on any error the preload is left out and Step 0 runs `--where` itself. No file a
+  command loads may hold a `!` injection, because one that fails aborts the whole command (pinned by
+  test). Doctor scans the hooks for personal paths too.
 
 Writing rule text (every line a worker reads: the fenced templates in `archetypes/` and the fenced
 §4 blocks in `guide/03-blocks.md`):

@@ -38,23 +38,26 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   last thing it said; a yes to any other question, any other answer, or a transcript that cannot be
   read sends nothing. After the send runs, the PostToolUse entry rewrites `sent=copy` in that
   archive file's header to the session name.
-- The git rule (1.8.2). Only a typed command whose Step 0 starts with `--where` writes a turn
-  marker, `<home>/tmp/turn/<session id>`, a small JSON file holding the session id, the command's
-  name and the time; another such command rewrites it. `/genprompt:help` and any other later prompt
-  but the `--go` accept or a yes to the send question delete it. While it exists, the
-  PreToolUse[Bash] entry refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git chained
-  with `cd`, and Python starts on each git call of that session (each Bash call before Claude Code
-  2.1.85). Claude Code does not start the entry for every git call: 2.1.85 to 2.1.88 skip a git in a
-  chain or after a variable such as `GIT_DIR=x`, and 2.1.332 skipped git called by its full path or
-  inside `bash -c`. It is on the Bash tool only, so a git call made through the PowerShell tool
-  (Windows) is never checked. It is a guard rail for the rulebook's own git calls. Like the send
-  guard, it does not stop a session that sets out to get around it. Unlike the send guard, it fails
-  open: with no working Python, or a crash, the call runs. The marker can outlive its turn. A
-  session that ends inside the turn, or a `claude -p` run, leaves it on disk, and 1.8.2 has no sweep
-  for it. While `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
-  `~otheruser/...`), a plain prompt does not delete it, so the rule stays on for the rest of that
-  session, and Python starts on each git call of every session. It also stays on disk while the
-  hooks are switched off (the rule is off then), until the first prompt after they are on again.
+- The git rule. Only a typed command whose Step 0 starts with `--where` writes a turn marker,
+  `<home>/tmp/turn/<session id>`, a small JSON file holding the session id, the command's name and
+  the time; another such command rewrites it. `/genprompt:help` and any other later prompt but the
+  `--go` accept or a yes to the send question delete it. While it exists, and for one hour at most,
+  the PreToolUse[Bash] entry refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git
+  chained with `cd` (or `env -C`), in backticks, `$( )` and a shell's `-c` too, and Python starts on
+  each git call of that session (each Bash call before Claude Code 2.1.85). The accept and the yes
+  restart the hour. Claude Code does not start the entry for every git call: 2.1.85 to 2.1.88 skip a
+  git in a chain or after a variable such as `GIT_DIR=x`, and 2.1.332 skipped git called by its full
+  path or inside `bash -c`. It is on the Bash tool only, so a git call made through the PowerShell
+  tool (Windows) is never checked. It is a guard rail for the rulebook's own git calls. Like the
+  send guard, it does not stop a session that sets out to get around it. Unlike the send guard, it
+  fails open: with no working Python, or a crash, the call runs. A session that ends inside the
+  turn, or a `claude -p` run, leaves the marker on disk: one older than an hour is ignored and
+  deleted at that session's next git call, and the next command that writes a marker, in any
+  session, deletes the rest. If `tmp/turn` is itself a link, the hook deletes nothing there but its
+  own session's marker. While `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as
+  `~otheruser/...`), Python starts on every prompt, every sent message and every git call of every
+  session, because only Python can find the marker there. While the hooks are switched off the rule
+  is off and a marker stays on disk, until the first prompt after they are on again.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
 because an agent's `tools:` field takes tool names only. Its limits (Bash for the launcher and
