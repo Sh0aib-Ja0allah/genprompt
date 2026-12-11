@@ -21,6 +21,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - 2026-12-11 · tools/archive.py · a `--send --team` record with no `sent` is refused (exit 2, nothing
   written), as a lone `--send` one has been since 1.8.3. It only warned before, so a team send could
   leave no trace in the archive.
+- 2026-12-11 · tools/doctor.py · the load floors are measured at v1.8.4 (they stood at v1.7.0 for four
+  releases), and feedback, prototype and sync have one for the first time. A command that loads over 5%
+  more than its floor gets a warning. The budgets stay as they were.
 
 ## 1.8.4 (2026-12-11)
 

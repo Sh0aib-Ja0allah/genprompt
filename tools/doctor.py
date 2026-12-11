@@ -414,8 +414,10 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # include, is what a run pays before reading anything else. The command budgets catch a total
 # that grew too far (ERROR). They replace the old PROTOCOL.md-only size WARN (PROTOCOL_MAX_BYTES,
 # retired in 1.4.1): PROTOCOL's bytes are inside every archetype command's load, so its growth
-# shows here. R8-01 (1.8.0): every budget, prompt-engineer's included, is R5 on its floor below:
-# floor + 2,000 B, rounded up to 500.
+# shows here. R8-01 (1.8.0): every budget, prompt-engineer's included, is R5 on its floor at v1.7.0:
+# floor + 2,000 B, rounded up to 500 (feedback, prototype and sync: set when they were added). The 1.9.0
+# re-pin of the floors leaves the budgets alone: R5 at v1.8.4 would raise 26 of the 34, and a
+# ceiling does not rise because a load did.
 COMMAND_BUDGETS = {
     "approve": 35000, "audit": 36000, "auto": 26000, "cleanup": 35500, "commit": 33500,
     "design": 35500, "docs": 33500, "doctor": 7500, "feedback": 40000, "fix": 38500,
@@ -426,20 +428,20 @@ COMMAND_BUDGETS = {
     "slice": 37500, "sync": 40500, "test": 36500, "upgrade": 37500,
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
-# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged. R8-01 (1.8.0):
-# measured at v1.7.0, the tagged commit (c5e50ec),
+# re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged; the step was
+# missed at v1.8.0 to v1.8.3. 1.9.0: measured at v1.8.4, the tagged commit (14095396),
 # with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
-FLOOR_BASE_REF = "v1.7.0"
+FLOOR_BASE_REF = "v1.8.4"
 FLOOR_BASE = {
-    "approve": 32547, "audit": 33532, "auto": 23557, "cleanup": 33431, "commit": 31491,
-    "design": 33492, "docs": 31221, "doctor": 5289, "fix": 36245, "greenfield": 32172,
-    "help": 21255, "history": 19350, "hotfix": 33713, "investigate": 37585, "kickoff": 31956,
-    "learn": 23395, "next": 33374, "onboard": 34007, "perf": 33047, "plan": 32014,
-    "profile": 53237, "prompt-engineer": 40214, "redesign": 34697, "release": 33910,
-    "resume": 30709, "review": 40918, "roadmap": 35365, "security": 36191, "slice": 35480,
-    "test": 34382, "upgrade": 35398,
+    "approve": 32890, "audit": 33870, "auto": 24490, "cleanup": 33788, "commit": 31837,
+    "design": 33839, "docs": 31570, "doctor": 5289, "feedback": 38506, "fix": 36594,
+    "greenfield": 32510, "help": 22029, "history": 19590, "hotfix": 34062, "investigate": 37934,
+    "kickoff": 32305, "learn": 23659, "next": 33717, "onboard": 34449, "perf": 33402,
+    "plan": 32361, "profile": 53673, "prompt-engineer": 41285, "prototype": 33649,
+    "redesign": 35046, "release": 34249, "resume": 31058, "review": 41262, "roadmap": 35708,
+    "security": 36538, "slice": 35823, "sync": 38363, "test": 34731, "upgrade": 35745,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")

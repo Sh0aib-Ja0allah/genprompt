@@ -1508,9 +1508,11 @@ def card_table(rows: list[tuple[str, dict]]) -> str:
 # file a card-less run Reads: 5,889 + 252 at c964e64, 5,751 + 246 at f125b8f (the Reviewer's check).
 # v1.7.0 = 6,141: CP12's L1 medians minus the @-included bytes at the tag (R8-01), the same in all
 # five cases.
+# v1.8.4 = 6,233: CP15's L1 medians (1.8.2's run) minus the @-included bytes at the tag, the same in
+# all five cases; derive.md is 5,981 there, + 252 as at every tag so far.
 # Q2: keyed to the floor tag it was measured at; a tag with no entry skips the card-less WARN and
 # says so (re-measure it with the floor re-pin: 5,311 at v1.4.0).
-CARDLESS_EXTRA = {"v1.5.0": 5997, "v1.6.0": 6141, "v1.7.0": 6141}
+CARDLESS_EXTRA = {"v1.5.0": 5997, "v1.6.0": 6141, "v1.7.0": 6141, "v1.8.4": 6233}
 R5_WARN = 0.05
 
 
