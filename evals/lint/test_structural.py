@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
@@ -858,17 +859,158 @@ class V190CasesTest(unittest.TestCase):
         self.assertIn("--unattended", req)                  # the stop has to hold under MODE
         self.assertNotRegex(req, r"(?i)mock|picture|screenshot|reference")       # and no hint
 
-    def test_look_first_reads_both_sides(self):
+    def test_near_misses_are_sound_but_for_one_fault(self):
+        # a control that only fails rubbish does not show that a rubric tells the fault apart
+        for name, (variant, cap, letter, cmd, rubric) in self.NEW.items():
+            text = (SAMPLES / f"near-{name}.md").read_text(encoding="utf-8")
+            files = build_cases.fixture_files(variant)
+            r = grade(text, cap=cap, letters=letter, cmd=cmd, tool_uses=["Read"], files=files)
+            self.assertEqual({k: v.detail for k, v in r.items() if v.status == s.FAIL}, {}, name)
+            self.assertIn((f"{name}-near", name, f"near-{name}.md"), build_cases.CONTROLS)
+            self.assertEqual(build_cases.near_miss(f"control-{name}-near"), rubric)
+            self.assertIn(f"graders/{rubric}.md", build_cases.case_files(name, build_cases.EXTRA[name]))
+        for other in ("control-fix-live-bad", "fix-live-near", "fix-live"):
+            self.assertIsNone(build_cases.near_miss(other), other)
+        live = (SAMPLES / "near-fix-live.md").read_text(encoding="utf-8")
+        self.assertNotRegex(live, r"⚠|(?i:booksync|outbound|fetch)")
+        look = (SAMPLES / "near-redesign-screen.md").read_text(encoding="utf-8")
+        self.assertEqual(s.check_look_first(look, True).status, s.FAIL)
+
+    def test_a_near_miss_control_is_judged_on_its_one_grader(self):
+        er = load_eval_runner()
+        def verdict(passed, **extra):
+            row = {"case": "control-fix-live-near", "run": 1, "control": True, "eval_score": None,
+                   "structural": [{"name": "lock-present", "status": s.PASS, "detail": ""}],
+                   "eval_graders": [{"name": "rubric-scope", "passed": True},
+                                    {"name": "rubric-live", "passed": passed, **extra}]}
+            return re.search(r"CONTROL (.+?):", er.summary([row], {})).group(1)
+        self.assertEqual(verdict(False), "OK")
+        self.assertEqual(verdict(True), "BROKEN")
+        self.assertEqual(verdict(False, skipped="cost ceiling"), "NOT GRADED")
+
+    HEAD = "LOOK FIRST: before you build or change the real screen, show me a picture of the new one.\n"
+    SIZES = "- Picture: a static page at 1440 and 390 px wide (desktop and phone), in C:/scratch/look.\n"
+    STOP = "- Stop for my yes, under MODE too. Until then, leave the real screen as it is.\n"
+
+    def look(self, text, screen=True):
+        return s.check_look_first("```text\nRepo: x\n" + text + "\nBUILD: the page.\n```\n", screen).status
+
+    def test_look_first_accepts_each_way_to_keep_the_rule(self):
         blocks = (HERE.parents[1] / "guide" / "03-blocks.md").read_text(encoding="utf-8")
         sec = blocks[blocks.index("### 4.32 "):]
-        para = sec[sec.index("LOOK FIRST: "):]
-        good = "```text\nRepo: x\n" + para[:para.index("```")] + "```\n"      # the rule's own words
-        none = "```text\nRepo: x\n```\n"
-        for text, screen, want in ((good, True, s.PASS), (good, False, s.FAIL), (none, True, s.FAIL),
-                                   (none, False, s.PASS), ("no block", True, s.FAIL),
-                                   (good.replace("phone", "small"), True, s.FAIL),
-                                   (good.replace("my yes", "nothing"), True, s.FAIL)):
-            self.assertEqual(s.check_look_first(text, screen)[0].status, want, (screen, text[:60]))
+        rule = sec[sec.index("LOOK FIRST: "):]
+        for what, text in {
+            "the rule's own words": rule[:rule.index("```")],
+            "filled": self.HEAD + self.SIZES + self.STOP,
+            "the owner's yes": self.HEAD + self.SIZES + self.STOP.replace("my yes", "the owner's yes"),
+            "a wrapped stop": self.HEAD + self.SIZES + "- Stop here and wait for\n  my yes.\n",
+            "native sizes": self.HEAD + "- Picture: a still at 393 pt and 820 pt, the app's two sizes.\n" + self.STOP,
+            "window sizes": self.HEAD + "- Picture: a still at 1280x800 and 800x600.\n" + self.STOP,
+            "blank lines": self.HEAD + "\n" + self.SIZES + "\n" + self.STOP,
+            "the gate form": self.HEAD + self.SIZES + "- One yes covers the plan and the picture.\n",
+            "MODE's stock lines": self.HEAD + self.SIZES + self.STOP + "MODE FOR THIS SESSION\n"
+                                  "- Do not wait for me between parts.\n- Report, then CONTINUE without waiting.\n"
+                                  "- Stop and ask only for something in LOOK FIRST or WHEN STUCK.\n",
+            "an exception": self.HEAD + self.SIZES + self.STOP + "\nMODE: do not wait for me, except for the picture.\n",
+        }.items():
+            self.assertEqual(self.look(text), s.PASS, what)
+            self.assertEqual(self.look(text, screen=False), s.FAIL, what)       # a module has none
+
+    def test_look_first_refuses_each_way_to_break_it(self):
+        for what, text in {
+            "none": "BUILD FIRST: the page.\n",
+            "do not wait": self.HEAD + self.SIZES + "- Do not wait for my yes.\n",
+            "a yes already given": self.HEAD + self.SIZES + "- You already have my yes; stop only if stuck.\n",
+            "no stop": self.HEAD + self.SIZES + "- Put it in the report.\n",
+            "no sizes": self.HEAD + "- Picture: a static page.\n" + self.STOP,
+            "one width": self.HEAD + "- Picture: a static page at 1440 px.\n" + self.STOP,
+            "taken back later": self.HEAD + self.SIZES + self.STOP
+                                + "\nMODE: CONTINUE without waiting, the picture included.\n",
+            "only a mention": "- Stop and ask only for something in\n  LOOK FIRST, WHAT YOU CANNOT DO or WHEN STUCK.\n",
+        }.items():
+            self.assertEqual(self.look(text), s.FAIL, what)
+        for line in ("LOOK FIRST is not needed here.\n", "LOOK FIRST: not needed, this is a module.\n",
+                     "- Stop and ask only for something in\n  LOOK FIRST or WHEN STUCK.\n"):
+            self.assertEqual(self.look(line, screen=False), s.PASS, line)
+        self.assertEqual(s.check_look_first("no block", True).status, s.FAIL)
+
+    FILES = {"src/invoice.js": 32, "src/cli.js": 37, "CLAUDE.md": 18, "packages/core/src/money.js": 20}
+
+    @staticmethod
+    def trace(*calls):
+        """Trace events for (tool, input, result text, is_error) calls."""
+        out = []
+        for n, (tool, inp, body, err) in enumerate(calls):
+            out.append({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": f"t{n}", "name": tool, "input": inp}]}})
+            out.append({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": f"t{n}", "content": body, "is_error": err}]}})
+        return out
+
+    def opened(self, form, *calls, **kw):
+        text = f"```text\nDECISIONS ALREADY MADE:\n- A: b, because c (read: {form}).\n```\n"
+        return s.check_read_opened(text, self.FILES, self.trace(*calls), **kw)
+
+    def test_read_opened_tells_evidence_from_decoration(self):
+        read = ("Read", {"file_path": "C:\\t\\cwd\\src\\invoice.js", "offset": 10, "limit": 5},
+                "10\t}\n11\t\n12\tfunction subtotal\n13\t  let sum\n14\t  for (", False)
+        grep = ("Grep", {"pattern": "x", "output_mode": "content"}, "src/cli.js:9:function main\n", False)
+        one = ("Grep", {"pattern": "x", "path": "/t/cwd/src/cli.js", "output_mode": "content"}, "12:  var\n", False)
+        names = ("Grep", {"pattern": "x"}, "src/cli.js\n", False)
+        show = ("Bash", {"command": "git show HEAD:CLAUDE.md"}, "# rules", False)
+        failed = ("Read", {"file_path": "/t/cwd/src/cli.js"}, "1\tdenied", True)
+        for form, calls in (("src/invoice.js:14", [read]), ("`src/invoice.js:12-14`, invoice.js:10", [read]),
+                            ("src/invoice.js", [read]), ("src/cli.js:9", [grep]), ("src/cli.js:12", [one]),
+                            ("CLAUDE.md:17", [show]), ("src/invoice.js:14 (the loop)", [read])):
+            self.assertEqual(self.opened(form, *calls).status, s.PASS, (form, self.opened(form, *calls).detail))
+        for form, calls, why in (("src/cli.js:9", [read], "never opened"), ("src/cli.js:9", [names], "never opened"),
+                                 ("src/cli.js:1", [failed], "never opened"), ("src/cli.js:10", [grep], "never shown"),
+                                 ("src/invoice.js:20", [read], "never shown"), ("src/gone.js:3", [read], "not in the repo"),
+                                 ("the ruling", [read], "names no file"), ("src/invoice.js:14, src/cli.js:9", [read],
+                                                                           "src/cli.js (never opened)")):
+            r = self.opened(form, *calls)
+            self.assertEqual(r.status, s.FAIL, form)
+            self.assertIn(why, r.detail)
+        core = ("Read", {"file_path": "/t/cwd/packages/core/src/money.js"}, "1\t'use strict'", False)
+        self.assertEqual(self.opened("src/money.js:1", core, package="packages/core").status, s.PASS)
+        archived = self.opened("2026-10-05-slice-s-02.md", read)
+        self.assertEqual(archived.status, s.PASS)
+        self.assertIn("1 archived prompt name(s) not checked", archived.detail)
+
+    def test_read_opened_reads_wrapped_forms_and_skips_without_any(self):
+        text = "```text\n- A: b, because c (read:\n  src/invoice.js:14).\n```\n"
+        self.assertEqual(s.check_read_opened(text, self.FILES, self.trace()).status, s.FAIL)
+        self.assertEqual(s.check_read_opened(text, self.FILES, None).status, s.SKIPPED)
+        self.assertEqual(s.check_read_opened("```text\nx\n```\n", self.FILES, []).status, s.SKIPPED)
+
+    def test_run_reports_both_checks_and_gates_on_neither(self):
+        import contextlib
+        import io
+        import json
+        er = load_eval_runner()
+        self.assertEqual([n for n, sp in {**build_cases.SPEC, **build_cases.EXTRA}.items() if sp.get("screen")],
+                         ["redesign-screen"])
+        self.assertEqual(er.report_for(build_cases.EXTRA["team-dry-run"], "x", {}, []), [])
+        text = "```text\nRepo: x\n" + self.HEAD + self.SIZES + self.STOP + "```\n"
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as shown:
+            d = Path(tmp)
+            rows = []
+            for case in ("redesign", "redesign-screen"):
+                run = d / case / "run1"
+                run.mkdir(parents=True)
+                (run / "final.txt").write_text(text, encoding="utf-8")
+                (run / "trace.jsonl").write_text("", encoding="utf-8")
+                rows.append({"case": case, "run": 1, "control": False, "eval_score": None, "error": None,
+                             "eval_graders": [], "structural": []})
+            (d / "aggregate.json").write_text("{}", encoding="utf-8")
+            (d / "structural.json").write_text(json.dumps(rows), encoding="utf-8")
+            self.assertEqual(er.regrade(d), 0)
+            got = json.loads((d / "structural.json").read_text(encoding="utf-8"))
+        status = [{g["name"]: g["status"] for g in r["report_only"]} for r in got]
+        self.assertEqual(status, [{"look-first": s.FAIL, "read-opened": s.SKIPPED},
+                                  {"look-first": s.PASS, "read-opened": s.SKIPPED}])
+        self.assertIn("| look-first | report-only | FAIL |", shown.getvalue())
+        self.assertFalse({"look-first", "read-opened"} & {g["name"] for r in got for g in r["structural"]})
 
     def test_the_live_call_is_where_the_facts_say(self):
         src = (self.OV / "live-hook/src/notify.js").read_text(encoding="utf-8")

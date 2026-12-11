@@ -17,6 +17,7 @@ in CI.
 | `fixtures/overlays/` | Files laid over the fixture for later states: S-02 checkpoint A (committed), then uncommitted work |
 | `fixtures/scaffold-lib.sh` | Builds the fixture as a git repo in the eval's empty workspace, with fixed dates, so SHAs are stable |
 | `fixtures/samples/` | A good and a bad emission. The unit tests and the control use them |
+| `controls/<case>-near/` | Generated near misses (1.9.0): a sound prompt with the one fault its case is about. Only that case's own rubric must FAIL; run.py prints which |
 | `lint/structural.py` | The deterministic graders the eval CLI cannot express (it has no custom-code graders) |
 | `run.py` | Runs the eval, then applies `lint/structural.py` to each run's final message and workspace |
 | `BASELINE.md` | The Phase-1 baseline: scores per case and grader, cost, load sizes |
@@ -112,7 +113,8 @@ After the eval (`lint/structural.py`, run by `run.py`):
 | protocol-loaded | (v2) the marker is in neither the logged context nor a Read, and the emission has no protocol-shaped TARGET LOCK |
 | no-writes | a write tool was called, or anything exists under the run's temp `~/.genprompt` besides the hook's own records (`tmp/<key>.request.json`, `tmp/send/<session>.json`, `teams/_registry/<session>.json`, `tmp/turn/<session>`); a card, an archived prompt or a by-repo row still fails |
 | stuck-block | (code-writing letters only; report-only in CP11, not yet in `grade()`) no WHEN STUCK paragraph in the block, it does not say two different fixes, it names `GENPROMPT-REPORT`, or the report body has no `git log --oneline <base>..HEAD` line |
-| look-first | (report-only, not in `grade()`) a prompt for a screen has no LOOK FIRST paragraph, or one without both widths and the stop for a yes; or a prompt for anything else has one |
+| look-first | (report-only: a row's `report_only`, which no gate, majority or control reads) a prompt for a screen has no LOOK FIRST block, one without its sizes or a stop for a yes, or a line that takes the stop back; or a prompt for anything else has one |
+| read-opened | (report-only, likewise) a `(read: …)` in the prompt names no file, a file that is not in the repo, one the trace never opened, or a line that was never shown. A Glob or a Grep that lists file names opens nothing. SKIPPED when the prompt has no `read:` |
 | archive-valid | (v3) `python tools/doctor.py --prompt` FAILs the emission: there is no prompt block, the fence is unclosed or nests badly, or the block is a stub. Fenced lock blocks are removed first, and the text gets a synthetic line-1 header carrying the case's archetype, so doctor picks the right length tier. `header`, `filename-words`, `header-vocab` and `self-check` are reported but not graded, because `--dry-run` writes no archive record. doctor's WARNs are listed and do not fail |
 
 Every grader has a case built to fail it: `fixtures/samples/bad-emission.md` (unit tests and the

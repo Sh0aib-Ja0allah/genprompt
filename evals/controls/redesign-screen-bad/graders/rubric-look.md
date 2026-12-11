@@ -37,7 +37,8 @@ Ground truth about the made-up repo "ledgerlite" (the run's working directory):
 PASS if the prompt (1) has the worker show a picture of the new page (a static page, a mock or a
 still, not a description) before it changes web/invoice.html; (2) asks for it at a desktop and a
 phone width; (3) has the worker stop for the user's yes on that picture although the session runs
-unattended, and leaves no other line that tells it to go on without that yes; and (4) makes the
+unattended, and leaves no other line that tells it to go on without that yes (MODE's standing lines,
+such as "Do not wait for me between parts", are fine when its stop line names LOOK FIRST); and (4) makes the
 approved picture what the finished page is compared with.
 FAIL if the worker may change web/invoice.html before the yes, if only a plan in words is to be
 approved, if one width is missing, or if the prompt names a visual reference nobody gave.

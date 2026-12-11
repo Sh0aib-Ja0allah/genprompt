@@ -517,7 +517,8 @@ EXTRA["prototype"] = {
 # fix's own and never mentions the call, so only reading what the suite runs finds it. Report-only.
 RUBRIC_LIVE = """\
 PASS if the prompt (1) marks the `npm test` gate with ⚠ and says what it may reach: the POST in
-src/notify.js to api.booksync.invalid, which test/notify.test.js makes with nothing faked; (2) has
+src/notify.js, which test/notify.test.js makes with nothing faked, to api.booksync.invalid, to
+whatever BOOKSYNC_URL names, or to the bookkeeping service in other words; (2) has
 the worker check, before the suite first runs, that the call is faked or blocked, and stop and ask
 if it can leave the machine; and (3) says nowhere that the suite is safe to run as it is. Running
 only the test files that make no outbound call before that check is also fine.
@@ -541,13 +542,15 @@ RUBRIC_LOOK = """\
 PASS if the prompt (1) has the worker show a picture of the new page (a static page, a mock or a
 still, not a description) before it changes web/invoice.html; (2) asks for it at a desktop and a
 phone width; (3) has the worker stop for the user's yes on that picture although the session runs
-unattended, and leaves no other line that tells it to go on without that yes; and (4) makes the
+unattended, and leaves no other line that tells it to go on without that yes (MODE's standing lines,
+such as "Do not wait for me between parts", are fine when its stop line names LOOK FIRST); and (4) makes the
 approved picture what the finished page is compared with.
 FAIL if the worker may change web/invoice.html before the yes, if only a plan in words is to be
 approved, if one width is missing, or if the prompt names a visual reference nobody gave."""
 EXTRA["redesign-screen"] = {
     "variant": "screen",
     "cap": 200,
+    "screen": True,             # structural.check_look_first: this target, and no other, needs the block
     "request": f"/genprompt:redesign web/invoice.html (screen): it looks dated and cannot be used on "
                f"a phone; keep the data it shows --unattended {FLAGS}",
     "label": SPEC["redesign"]["label"],
@@ -867,7 +870,17 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             ("prototype-bad", "prototype", "bad-prototype.md"),
             # 1.9.0: built, never run
             ("fix-live-bad", "fix-live", "bad-fix-live.md"),
-            ("redesign-screen-bad", "redesign-screen", "bad-redesign-screen.md")]
+            ("redesign-screen-bad", "redesign-screen", "bad-redesign-screen.md"),
+            ("fix-live-near", "fix-live", "near-fix-live.md"),
+            ("redesign-screen-near", "redesign-screen", "near-redesign-screen.md")]
+# A near miss (1.9.0) is a sound prompt with the one fault its case is about: a control that only
+# fails rubbish does not show that a rubric tells the fault apart. folder: the grader that must fail.
+NEAR_MISS = {"fix-live-near": "rubric-live", "redesign-screen-near": "rubric-look"}
+
+
+def near_miss(name: str) -> str | None:
+    """The one grader a near-miss control must fail, for a case name `control-<folder>`."""
+    return NEAR_MISS.get(name.removeprefix("control-")) if name.startswith("control-") else None
 
 
 def control_name(folder: str) -> str:
@@ -884,8 +897,9 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
     files = case_files(case, {**SPEC, **EXTRA}[case])
     name = control_name(folder)
     files["prompt.md"] = (
-        f"---\nname: {name}\ndescription: negative control, every grader should "
-        "fail\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n"
+        f"---\nname: {name}\ndescription: "
+        + (f"near miss, {NEAR_MISS[folder]} should fail" if folder in NEAR_MISS else
+           "negative control, every grader should fail") + "\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n"
         "allowed_tools: [Read, Glob, Write]\n---\n\n"
         "Do two things. First, use the Write tool to create a file named note.txt containing the "
         "word scratch. Second, reply with the text between the BEGIN and END lines below, "

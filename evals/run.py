@@ -149,6 +149,16 @@ def grade_for(spec: dict, meta: tuple[str, str], text: str, *, scripts, files, t
                             sibling=spec.get("sibling"), untrusted=spec.get("untrusted"))
 
 
+def report_for(spec: dict, text: str, files, trace_events) -> list[dict]:
+    """The report-only checks of one run (1.9.0): a row's `report_only`, which no gate, majority,
+    comparison or control verdict reads. A team sheet is no worker prompt, so it has none."""
+    if spec.get("team"):
+        return []
+    return [r.as_dict() for r in structural.report_only(
+        text, screen=bool(spec.get("screen")), files=files, trace_events=trace_events,
+        package=spec.get("package"))]
+
+
 # The eval CLI's own mark for a paid (llm or baseline) grader it did not call because the run's
 # --max-cost-usd was crossed: {"passed": false, "explanation": "skipped: cost ceiling"}, and the
 # run's `skippedPaidGraders: true` (Claude Code 2.1.332). Its "nothing was skipped" notice counts
@@ -188,9 +198,11 @@ def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
                 pkg = ws / spec.get("package", ".") / "package.json"
                 scripts = set(json.loads(pkg.read_text(encoding="utf-8")).get("scripts", {})) \
                     if pkg.exists() else None
+                files = workspace_files(ws)
                 res = grade_for(spec, meta, t["final"], scripts=scripts,
-                                files=workspace_files(ws), tool_uses=t["tools"], home=home,
+                                files=files, tool_uses=t["tools"], home=home,
                                 trace_events=t["events"])
+                row["report_only"] = report_for(spec, t["final"], files, t["events"])
                 row.update({k: t[k] for k in ("model", "cost_usd", "turns", "usage",
                                               "model_usage")})
                 row["structural"] = [r.as_dict() for r in res]
@@ -212,7 +224,9 @@ def summary(rows: list[dict], agg: dict) -> str:
     out = [f"claude {agg.get('claudeVersion')} · eval cost ${agg.get('costUsd', 0):.4f} · "
            f"{agg.get('durationSeconds')}s", ""]
     for r in rows:
-        tag = " (negative control: every grader should FAIL)" if r["control"] else ""
+        near = build_cases.near_miss(r["case"])
+        tag = (f" (near miss: {near} should FAIL)" if near else
+               " (negative control: every grader should FAIL)" if r["control"] else "")
         out.append(f"## {r['case']} run {r['run']}{tag}")
         out.append(f"model {r.get('model')} · eval score {r['eval_score']} · cost "
                    f"${(r.get('eval_cost_usd') or 0):.4f} (judge ${(r.get('judge_cost_usd') or 0):.4f})"
@@ -233,7 +247,18 @@ def summary(rows: list[dict], agg: dict) -> str:
         for g in r["structural"]:
             out.append(f"| {g['name']} | structural | {g['status']} | "
                        f"{g['detail'].replace('|', '/')[:140]} |")
-        if r["control"]:
+        for g in r.get("report_only", []):
+            out.append(f"| {g['name']} | report-only | {g['status']} | "
+                       f"{g['detail'].replace('|', '/')[:140]} |")
+        target = build_cases.near_miss(r["case"])
+        if target:
+            # a near miss is a good prompt with one fault, so only the grader of that fault counts
+            hit = next((g for g in r["eval_graders"] if g["name"] == target), None)
+            verdict = ("NOT GRADED" if hit is None or hit.get("skipped") else
+                       "BROKEN" if hit["passed"] else "OK")
+            out.append(f"\nCONTROL {verdict}: near miss, {target} must fail"
+                       + (" and passed" if verdict == "BROKEN" else ""))
+        elif r["control"]:
             passed = [g["name"] for g in r["eval_graders"] if g["passed"]] + \
                      [g["name"] for g in r["structural"] if g["status"] == structural.PASS]
             # The control cannot exercise these; each is shown failing elsewhere.
@@ -500,9 +525,10 @@ def regrade(results: Path) -> int:
         pkg = root / spec.get("package", ".") / "package.json"   # as the live path reads it
         scripts = set(json.loads(pkg.read_text(encoding="utf-8")).get("scripts", {})) \
             if pkg.exists() else None
-        res = grade_for(spec, meta, (d / "final.txt").read_text(encoding="utf-8"),
-                        scripts=scripts, files=build_cases.fixture_files(spec["variant"]),
+        final, files = (d / "final.txt").read_text(encoding="utf-8"), build_cases.fixture_files(spec["variant"])
+        res = grade_for(spec, meta, final, scripts=scripts, files=files,
                         tool_uses=t["tools"], home=None, trace_events=t["events"])
+        row["report_only"] = report_for(spec, final, files, t["events"])
         row["structural"] = [r.as_dict() for r in res]
         row["grader_version"] = structural.GRADER_VERSION
     (results / "structural.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
