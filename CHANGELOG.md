@@ -4,7 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## 1.8.2 ({REL_DATE})
+## 1.8.2 (2026-12-11)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
@@ -66,9 +66,17 @@ dry-run request that leaves `--dry-run` off both its command line and its parts'
 With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
 any session.
 
-Known issue: {C15_KI_DRYRUN}
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15), so the send does not happen. The 1.8.1 case, a `--send` with neither `--wait`
+nor `--go` after a lock this chat already accepted, was not run: each request in the test has one of
+the two. Workaround: paste the archived prompt.
 
-Known issue: {C15_KI_SEND}
+Known issue: If the generator leaves the `sent` field out of a `--send` record, the archive tool
+only warns, and the archive then never shows that the prompt was sent (1 send in CP15). The prompt
+itself goes to the session you named, after the question and your `yes`.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
 
 Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
 hook, new in 1.8.2, does not catch every case. It works only with the hooks on, in the turn of a
@@ -87,23 +95,57 @@ next prompt, and after a `claude -p` run. Nothing cleans it up; you can delete i
 `GENPROMPT_HOME` is set to a form the shell cannot resolve (such as `~otheruser/...`), a plain
 prompt does not remove it either, so the git rule stays on for the rest of that session.
 
-Known issue: {C15_KI_TEAM}
+Known issue: Team mode stays EXPERIMENTAL: its real-use test stopped after 9 of 17 automated rows in
+CP15 (the test's own guard refused a harmless call, and no team was registered), with 3 passed and 6
+failed, and the rows that need a person have not been run.
 
-Known issue: {C15_KI_ANCESTORS}
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15; none returned a file from outside the
+test's own folders). Such a search reaches every folder below it, so names of instruction files
+elsewhere on the drive can enter the session. Nothing is written or sent.
 
-Testing: CP15, the paid test run for this release, on {C15_CAND}: {C15_VERDICT}, {C15_SPEND}. Load:
-{C15_LOAD} Quality: {C15_QUALITY} `--send` between real sessions (Part P): {C15_PARTP} Team mode
-(Part T): {C15_PARTT} Hand-run checks: {C15_HANDRUN} Linux: every gate in `tools/g6.py` and hand-run
-check 3 (the launcher on Linux) passed in containers on {LINUX_SHA} (tools {LINUX_TOOLS} tests,
-evals/lint {LINUX_LINT}).
+Testing: CP15, the paid test run for this release, on a8698d8: passed, with two of its checks
+passing only on a re-run (below), $19.45 booked of the $25.50 cap. Load: All four load levels passed
+(15 runs each), and every card-fresh median is within its budget. The third level ran twice, because
+one of its first 15 runs was cut off by the test's own $0.08 budget before it could file its prompt,
+so that first run of the level failed. The one re-run passed, under a rule made after that result.
+No dry run left `--dry-run` off a card or archive call (30 dry runs), and one search above the repo
+was counted in 120 runs (the known issue above). The privacy check found nothing in any load step.
+Quality: All 12 gated cases passed on their first run. Of the cases that do not gate the release,
+feedback, sync and prototype passed, and next-series failed its series check (2 of 3 judge votes;
+the prompt does not say that the rest of the series' first prompt still stands). Each of the 4
+negative controls was caught. `--send` between real sessions (Part P): none of the 4 automated rows
+that count passed, and 4 were not run (a ninth row needs a person and was not run). P-D1a stopped on
+two refused calls, a `git -C` and a `cd` that the test's own guard does not know, so P-D1, P-D2i and
+P-D2iii were not run. In P-D4 the prompt was sent after the question and a yes, but the archive did
+not record the send. In P-D5 the turn stopped at the lock's open questions, and nothing was sent. In
+P-D6a an unexpected report was refused, but the owner was not asked about it. P-D6b counts as not
+run, because it needs P-D5's send. The exact case that failed in 1.8.1, a `--send` request with
+neither `--wait` nor `--go` after an accepted lock, was not run: every `--send` request in the test
+has one of the two. Team mode (Part T): stopped after 9 of 17 automated rows (no team had been
+registered, because the test's guard refused a harmless `team.py --help` call and the session then
+took `team.py` as blocked); 3 of those rows passed and 6 failed. The run says little about team
+mode, which stays EXPERIMENTAL (the known issue above). Hand-run checks: checks 1 (the installed
+plugin from a local beta marketplace: a fresh 1.8.1 install, an update to 1.8.2 and a fresh 1.8.2
+install, then a clean uninstall), 2 (default permission mode: no Python 3 on PATH; the lock, then
+`--go`; the prompt engineer's load) and 5 (the VS Code extension's own claude.exe 2.1.341) passed as
+automated approximations, not hand runs, for $0.28; check 4 was not run (Git Bash sits at a fixed
+path on the only Windows PC); check 6, behaviour at scale, comes from the load levels. Check 1 ran
+twice: its first run stopped when the released 1.8.1 searched from the drive root, and the uninstall
+left out one field that Claude Code 2.1.332 drops from its plugin list; the re-run passed, under
+rules made after that result. `git -C` was tried in 1 of the 4 runs opened in the repo, the one
+without Python, where the git rule's hook lets every call through; Claude Code's permission mode
+refused it. A probe on that claude.exe saw the git rule's hook refuse `git -C` and git chained with
+`cd`, as on 2.1.332. Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
+passed in containers on e6e3f74 (tools 703 tests, evals/lint 559).
 
-- {REL_DATE} · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.2
-  on the candidate {C15_CAND}: the paragraphs above, the Testing paragraph from CP15 (record
-  {C15_RECORD}) and README's known issues for 1.8.2. README and SECURITY.md also say what the git
-  rule's hook does not see (five commands, the PowerShell tool and, by Claude Code's changelog, a
-  git after a variable before 2.1.89) and when the marker outlives its turn. Loads against v1.8.1:
-  +47 B on 30 commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor`
-  unchanged; auto is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
+- 2026-12-11 · .claude-plugin/, CHANGELOG.md, README.md, SECURITY.md · Release prep: version 1.8.2
+  on the candidate a8698d8: the paragraphs above, the Testing paragraph from CP15 (record 3cb926a)
+  and README's known issues for 1.8.2. README and SECURITY.md also say what the git rule's hook does
+  not see (five commands, the PowerShell tool and, by Claude Code's changelog, a git after a
+  variable before 2.1.89) and when the marker outlives its turn. Loads against v1.8.1: +47 B on 30
+  commands, help +27 B, profile +251 B (53,673), feedback +370 B (38,506), `doctor` unchanged; auto
+  is 24,490 B. No rule, command, hook or tools/ file differs from the candidate.
 
 - 2026-12-11 · evals/lint/test_standin_guard.py, evals/lint/test_teamrun.py · Eval harness tests:
   the sandboxes of four tests are built from the temp folder's resolved path. GitHub's Windows

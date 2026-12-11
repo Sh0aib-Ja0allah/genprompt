@@ -83,8 +83,15 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
   hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
   session.
-- {C15_KI_DRYRUN}
-- {C15_KI_SEND}
+- A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of 2 send rows
+  in CP15), so the send does not happen. The 1.8.1 case, a `--send` with neither `--wait` nor `--go`
+  after a lock this chat already accepted, was not run: each request in the test has one of the two.
+  Workaround: paste the archived prompt.
+- If the generator leaves the `sent` field out of a `--send` record, the archive tool only warns,
+  and the archive then never shows that the prompt was sent (1 send in CP15). The prompt itself goes
+  to the session you named, after the question and your `yes`.
+- When a report arrives from a session this chat did not send to, the generator does not act on it,
+  but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook, new
   in 1.8.2, does not catch every case. It works only with the hooks on, in the turn of a
   prompt-writing command, `:auto` or `:prompt-engineer` that you typed. Not covered: `:profile`,
@@ -100,8 +107,13 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   prompt, and after a `claude -p` run. Nothing cleans it up; you can delete it. If `GENPROMPT_HOME`
   is set to a form the shell cannot resolve (such as `~otheruser/...`), a plain prompt does not
   remove it either, so the git rule stays on for the rest of that session.
-- {C15_KI_TEAM}
-- {C15_KI_ANCESTORS}
+- Team mode stays EXPERIMENTAL: its real-use test stopped after 9 of 17 automated rows in CP15 (the
+  test's own guard refused a harmless call, and no team was registered), with 3 passed and 6 failed,
+  and the rows that need a person have not been run.
+- When it profiles a repo, the generator may still search or list a folder above it, against its
+  instructions (1 call in 1 of 120 runs in CP15; none returned a file from outside the test's own
+  folders). Such a search reaches every folder below it, so names of instruction files elsewhere on
+  the drive can enter the session. Nothing is written or sent.
 
 ## Quick start
 
