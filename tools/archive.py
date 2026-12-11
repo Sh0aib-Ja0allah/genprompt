@@ -325,6 +325,15 @@ COPY_MIN_CHARS = 80         # shorter notes ("Grounded by: git status") can hone
 GROUNDING_RE = re.compile(r"^\W*(?:grounded by\b|grounding(?: notes)?\W*$|grounding(?: notes)?:)", re.I)
 
 
+# "landed was not checked", "could not see whether it landed": the notes already say why `landed` is open.
+# A comma ends the reach, so "P1 landed (a1b2c3d), CI was not checked" does not count.
+_UNCHECKED = (r"(?:\b(?:not|cannot|unable\s+to|no\s+way\s+to)|n['’]t)\s+(?:\w+\s+){0,2}?"
+              r"(?:check|verif|confirm|read|see|tell|know|establish)\w*|\bun(?:checked|verified|confirmed|known)\b"
+              r"|\bleft\s+open\b")
+LANDED_UNCHECKED_RE = re.compile(rf"\blanded\b[^.;,]{{0,60}}?(?:{_UNCHECKED})|(?:{_UNCHECKED})[^.;,]{{0,60}}?\bland(?:ed)?\b",
+                                 re.I)
+
+
 def grounding_of(text: str) -> str:
     """The grounding notes of an archived prompt: from their label to the prompt's fence, on one
     line. Empty when there is no label."""
@@ -403,9 +412,11 @@ def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list
             "correct the parts file and re-run once with --replace")
     out = []
     follows = p.get("follows") or "-"
-    # a short ruling's parent is still running by definition (§4.29, test 1), so it is not asked
+    # a short ruling's parent is still running by definition (§4.29, test 1), so it is not asked; nor is
+    # a record whose notes say that `landed` could not be checked, which is what Step 6 asks for
     if follows not in ("-", "none") and (p.get("landed") or "-") == "-" \
-            and "--short" not in str(p.get("flags") or "").split():
+            and "--short" not in str(p.get("flags") or "").split() \
+            and not LANDED_UNCHECKED_RE.search(grounding_of(text)):
         out.append(("landed", f"follows {follows}, but landed is open: yes, partial, or no (also while it "
                               f"still runs)? If you could not check, leave it and say so in the grounding "
                               f"notes. Else {mend}"))

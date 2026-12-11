@@ -101,7 +101,7 @@ Truth       <source-of-truth docs, in order>
 Gates       <literal commands, in order, each (script|contract|derived); ⚠ destructive; test: NONE if true>
 New docs    <the naming convention and the default name a new doc would get here>
 Archetype   <letters: name> (+ hybrids) · autonomy <MODE | approval gate | N/A: read-only | N/A: commit-only>
-Last prompt <latest shard DATA row by date (skip # lines), or "none"> · landed: <yes | partial: <which parts> | no> (<evidence: the commit SHA or file that proves it>)
+Last prompt <latest shard DATA row by date (skip # lines), or "none"> · landed: <yes | partial: <which parts> | no> (<evidence: the commit SHA or file that proves it, or a read-only prompt's report>)
 
 Unknown: I need these before emitting:
 1. <only questions the repo genuinely cannot answer; drop this section if there are none>
@@ -139,9 +139,10 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
 - **Every instruction must rest on something you read**, and so must each claim about how the repo
   or a platform behaves, wherever it stands: a step, a spec, a baseline. Cite the target repo's
   `file:line` for anything load-bearing (nothing under the genprompt root grounds a claim, unless it
-  is the named target). What you couldn't check is `ASSUMED: check <command, file or doc> first; if
-  it is false, stop and report`, or `[UNVERIFIED]` when nothing in the prompt rests on it. **Never
-  invent** a path, script, line number, SHA or count.
+  is the named target). Read what the repo can show. What it cannot show is `ASSUMED: check
+  <command, file or doc> first; if it is false, stop and report`, once, where the prompt first rests
+  on it, or `[UNVERIFIED]` when nothing in the prompt rests on it. A count takes the next rule's
+  label instead. **Never invent** a path, script, line number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
