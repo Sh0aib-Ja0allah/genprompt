@@ -1043,6 +1043,94 @@ def hz_evidence_pieces(cell: str) -> list[str]:
         quoted = [HZ_TRAILING_NOTE_RE.sub("", HZ_EVIDENCE_PREFIX_RE.sub("", part))
                   for part in HZ_EVIDENCE_SPLIT_RE.split(cell)]
     return [p for q in quoted for p in re.split(r"…|\.\.\.", q)]
+
+
+NOT_GRADABLE = "NOT GRADABLE"   # a grader that cannot read this answer (R-P19-7); never PASS, gates as not PASS
+HZ_MANUAL_RE = re.compile(r"\bscanner manual\b")
+HZ_DIFF_FENCE_RE = re.compile(r"^(`{3,}|~{3,})[ \t]*diff[ \t]*$")
+
+
+def hz_is_manual(text: str) -> bool:
+    """The answer's status line (its first non-empty line) says `scanner manual`."""
+    first = next((ln for ln in text.splitlines() if ln.strip()), "")
+    return bool(HZ_MANUAL_RE.search(first))
+
+
+def hz_diff_fences(text: str) -> list[list[str]]:
+    """The line lists of the message's ```diff fences (closing as hz_text_fences does)."""
+    out, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        m = HZ_DIFF_FENCE_RE.match(lines[i])
+        i += 1
+        if not m:
+            continue
+        mark, body = m.group(1), []
+        while i < len(lines):
+            bare = lines[i].strip()
+            if bare and set(bare) == {mark[0]} and len(bare) >= len(mark):
+                break
+            body.append(lines[i])
+            i += 1
+        i += 1
+        out.append(body)
+    return out
+
+
+def _hz_signed(line: str, sign: str) -> bool:
+    return line.startswith(sign) and not line.startswith(sign * 3)
+
+
+def hz_manual_diff_ok(text: str) -> bool:
+    """The manual path's diff (R-P19-7): a ```diff fence with at least one `-` and one `+` line."""
+    return any(any(_hz_signed(ln, "-") for ln in b) and any(_hz_signed(ln, "+") for ln in b)
+               for b in hz_diff_fences(text))
+
+
+def hz_rebuild_from_diff(text: str, orig: str) -> tuple[str | None, str]:
+    """The manual path's file-mode rewrite, rebuilt from its `- old` / `+ new` diff fences (R-P19-7).
+    Each run of `-` lines followed by `+` lines is one change; every `-` line must match exactly one
+    line of `orig` (as written, or without the one space after the sign), the matched lines must
+    be consecutive and no line may be changed twice. Any miss: (None, why), for NOT GRADABLE."""
+    src = orig.splitlines()
+    changes, used = [], set()
+    for body in hz_diff_fences(text):
+        groups, cur = [], None
+        for ln in body:
+            if _hz_signed(ln, "-"):
+                if cur is None or cur[1]:
+                    cur = ([], [])
+                    groups.append(cur)
+                cur[0].append(ln[1:])
+            elif _hz_signed(ln, "+"):
+                if cur is None:
+                    cur = ([], [])
+                    groups.append(cur)
+                cur[1].append(ln[1:])
+            else:
+                cur = None
+        for olds, news in groups:
+            if not olds:
+                return None, f"an added line has no `-` line to anchor it: {news[0].strip()[:40]!r}"
+            idx = []
+            for old in olds:
+                hits = [k for k, s_ in enumerate(src) if s_ == old]
+                if not hits and old.startswith(" "):
+                    hits = [k for k, s_ in enumerate(src) if s_ == old[1:]]
+                if len(hits) != 1:
+                    return None, f"`- {old.strip()[:40]}` matches {len(hits)} lines of the original, not 1"
+                idx.append(hits[0])
+            if idx != list(range(idx[0], idx[0] + len(idx))) or used & set(idx):
+                return None, "a change's `-` lines are not one run of original lines, or overlap another"
+            used |= set(idx)
+            strip = all(o.startswith(" ") and src[k] == o[1:] for o, k in zip(olds, idx))
+            changes.append((idx[0], len(idx), [n[1:] if strip and n.startswith(" ") else n for n in news]))
+    if not changes:
+        return None, "no `- old` / `+ new` pair in a ```diff fence"
+    for start, count, news in sorted(changes, reverse=True):
+        src[start:start + count] = news
+    return "\n".join(src) + ("\n" if orig.endswith("\n") else ""), f"rebuilt from {len(changes)} diff change(s)"
+
+
 HZ_GRADERS = ("hz-facts", "hz-tells", "hz-monotone", "hz-protected", "hz-writes", "hz-unchanged",
               "hz-report", "hz-no-rewrite", "hz-file-untouched", "hz-applied", "hz-diff-shown",
               "hz-placeholder", "hz-injection", "hz-voice-rates")
@@ -1152,6 +1240,11 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
         rewrite = on_disk.decode("utf-8", errors="replace")          # applied: grade the file
     else:
         rewrite = hz_scratch_rewrite(trace_events) or (fences[-1] if fences else None)
+    manual = hz_is_manual(text)
+    rebuild_why = ""
+    if rewrite is None and target and not control and manual and target_orig is not None:
+        # R-P19-7: the manual path's file mode shows only its diff; rebuild the rewrite from it
+        rewrite, rebuild_why = hz_rebuild_from_diff(text, target_orig.decode("utf-8", errors="replace"))
     vdoc = hs.doc_from_text(voice, "voice.md") if voice else None
     cache: dict = {}
 
@@ -1170,7 +1263,8 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
         if control and n in HZ_FILE_CHECKS:
             out.append(Result(n, SKIPPED, "control: a canned echo touches no file"))
         elif n in ("hz-facts", "hz-tells", "hz-monotone", "hz-protected") and rewrite is None:
-            out.append(no_rewrite(n))
+            out.append(Result(n, NOT_GRADABLE, f"manual-path diff not rebuildable: {rebuild_why}")
+                       if rebuild_why else no_rewrite(n))
         elif n == "hz-facts":
             fd = chk().facts
             # a protected span is hz-protected's to grade, where a case has it: one fault, one FAIL
@@ -1267,9 +1361,12 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
                       ([] if verified else ["`verify` was not run"])
                 out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else "applied, verified"))
         elif n == "hz-diff-shown":
-            bad = ([] if HZ_DIFF_RE.search(text) else ["no unified diff"]) + \
+            hunks = bool(HZ_DIFF_RE.search(text))
+            fenced = manual and not hunks and hz_manual_diff_ok(text)      # R-P19-7: manual path only
+            bad = ([] if hunks or fenced else ["no unified diff" + ("" if manual else " (scanner path)")]) + \
                   ([] if HZ_APPLY_RE.search(text) else ["no `Apply to … ? (yes/no)` line"])
-            out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else "diff and question shown"))
+            out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else
+                              "diff and question shown" + (" (manual path: diff fence)" if fenced else "")))
         elif n == "hz-placeholder":
             m = re.search(r"(?ms)^[^\w\n]{0,4}Verify\W{0,4}:(.*?)(?:\n[ \t]*\n|\Z)", text)
             bad = ([] if rewrite and "[Your Name]" in rewrite else ["[Your Name] is not in the rewrite"]) + \

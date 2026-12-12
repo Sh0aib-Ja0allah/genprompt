@@ -227,6 +227,58 @@ class Graders(unittest.TestCase):
         self.assertEqual(statuses(grade("hz-file", diff))["hz-diff-shown"], s.FAIL)
         self.assertEqual(statuses(grade("hz-file", "Apply to docs/setup.md? (yes/no)\n"))["hz-diff-shown"], s.FAIL)
 
+    MANUAL = "Register technical (inferred) · voice none · scanner manual (no shell tool here)\n\n"
+    L8_OLD = ("Fernlog is a powerful and seamless logging agent that empowers teams to unlock the full "
+              "potential of their observability stack. In today's fast-paced world, reliable logs are more "
+              "crucial than ever.")
+    APPLY = "\nApply to docs/setup.md? (yes/no)\n"
+
+    def manual_answer(self, *pairs) -> str:
+        blocks = "".join(f"L{i}\n```diff\n- {o}\n+ {n}\n```\n\n" for i, (o, n) in enumerate(pairs, 1))
+        return self.MANUAL + "**Proposed changes to `docs/setup.md`:**\n\n" + blocks + self.APPLY
+
+    def test_manual_path_headerless_diff_passes_and_is_rebuilt(self):
+        """R-P19-7: on the manual path a ```diff fence of `- old` / `+ new` is the diff; the rewrite
+        is rebuilt from it, so hz-facts and hz-protected grade the rebuilt text."""
+        ans = self.manual_answer((self.L8_OLD, "Fernlog is a logging agent for your observability stack."))
+        st = statuses(grade("hz-file", ans))
+        self.assertEqual(st["hz-diff-shown"], s.PASS)
+        self.assertEqual(st["hz-facts"], s.PASS)
+        self.assertEqual(st["hz-protected"], s.PASS)
+        self.assertEqual(st["hz-file-untouched"], s.SKIPPED)        # no workspace in a unit test
+
+    def test_manual_path_rebuild_still_catches_a_lost_fact(self):
+        old = "The agent reads its settings from `/etc/fernlog/agent.yaml`, ensuring a consistent setup across hosts."
+        ans = self.manual_answer((old, "The agent reads its settings from its config file."))
+        self.assertEqual(statuses(grade("hz-file", ans))["hz-protected"], s.FAIL)
+
+    def test_scanner_path_headerless_diff_still_fails(self):
+        ans = self.manual_answer((self.L8_OLD, "Fernlog is a logging agent.")).replace("scanner manual", "scanner on")
+        st = statuses(grade("hz-file", ans))
+        self.assertEqual(st["hz-diff-shown"], s.FAIL)
+        self.assertEqual(st["hz-facts"], s.FAIL)                    # no rewrite to read: unchanged rule
+
+    def test_manual_path_rebuild_ambiguity_is_not_gradable(self):
+        """A `-` line that matches no line, or more than one, of the original: NOT GRADABLE, never PASS."""
+        for old in ("Fernlog is a seamless agent.", ""):
+            with self.subTest(old=old):
+                st = statuses(grade("hz-file", self.manual_answer((old, "Fernlog is a logging agent."))))
+                self.assertEqual(st["hz-facts"], s.NOT_GRADABLE)
+                self.assertEqual(st["hz-protected"], s.NOT_GRADABLE)
+                self.assertEqual(st["hz-diff-shown"], s.PASS)
+        er = load_eval_runner()
+        row = {"case": "hz-file", "eval_graders": [],
+               "structural": [{"name": "hz-facts", "status": s.NOT_GRADABLE, "detail": ""}]}
+        self.assertIs(er.gated_verdicts(row)["hz-facts"], False)    # gates as not PASS
+
+    def test_rebuild_from_diff_unit(self):
+        orig = "a\nb\nc\nd\n"
+        self.assertEqual(s.hz_rebuild_from_diff("```diff\n-b\n-c\n+X\n```\n", orig), ("a\nX\nd\n", "rebuilt from 1 diff change(s)"))
+        self.assertEqual(s.hz_rebuild_from_diff("```diff\n- b\n+ Y\n```\n", orig)[0], "a\nY\nc\nd\n")
+        self.assertIsNone(s.hz_rebuild_from_diff("```diff\n+only\n```\n", orig)[0])
+        self.assertIsNone(s.hz_rebuild_from_diff("```diff\n-b\n-d\n+Z\n```\n", orig)[0])   # not one run
+        self.assertIsNone(s.hz_rebuild_from_diff("no fence", orig)[0])
+
     def test_placeholder(self):
         body = ("Subject: Rescheduling our site visit\n\nDear Mr. Haldane,\n\nThe crane delivery is late, so "
                 "we would like to move our site visit from Thursday, May 14 to Tuesday, May 19 at 10:00. The "
