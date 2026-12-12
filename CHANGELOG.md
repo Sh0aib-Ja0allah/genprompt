@@ -38,7 +38,8 @@ when its database is a copy. genprompt now searches the code under test for call
 for a fake or a block of each. If it finds a call and no fake, the prompt marks the test gate
 `⚠ may reach <system>` and has the worker check before the suite first runs; if the suite can reach
 the system, the worker stops and asks you. genprompt only reads code, so a call it does not find is
-not marked. In the release test this held on Opus 5.5 but not on Haiku 5.5: see the known issues.
+not marked. In the release test this held in part on Opus 5.5 (one prompt, whose check looked at a
+setting, not for a fake) and not on Haiku 5.5: see the known issues.
 
 Archive records that say more. The first line of every archived prompt now ends with the plugin
 version that wrote it, and `:doctor` and `:history` count prompts per version. The archive tool also
@@ -64,8 +65,10 @@ sessions, count only when you typed them into the Prompt Engineer chat after the
 whole message, or one line of a short one. That stops an answer made up by mistake, and a timer or a
 worker standing in for you. It does not stop a Prompt Engineer that sets out to forge your answer: a
 prompt it schedules for itself reaches the check as yours does, and it can edit the team's event
-log. None of this has been measured in a real run: in the release test no prompt reached a worker
-and no report came back (the known issues). Expect more questions, and some prompts written twice.
+log. So team mode now needs the plugin's hooks on: with them off, your go on the roster and your
+answers cannot be recorded, and the team sends nothing. None of this has been measured in a real
+run: in the release test no prompt reached a worker and no report came back (the known issues).
+Expect more questions, and some prompts written twice.
 
 For contributors: the load floors in `tools/doctor.py` are measured at v1.8.4, so your clone needs
 that tag (`git fetch --tags`); without it the floor test is skipped, and in CI it fails. 1.9.0's
@@ -148,16 +151,18 @@ against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 runs in 
 a file from outside the test's own folders). Such a search reaches every folder below it, so names
 of instruction files elsewhere on the drive can enter the session. Nothing is written or sent.
 
-Testing: CP16, the paid test run for this release, on 193eab3: passed, with 1 case passing only on
-extra runs. It cost $14.24 of the $16.00 cap, the later team run included. Opus 5.5 wrote the
-prompts for the rules, and Haiku 5.5 those for `:auto` and for archiving, each for a small made-up
-repo; an Opus judge, fixed scripts or both read each prompt. What was asked, and what came out:
+Testing: CP16, the paid test run for this release, on 193eab3: passed. Two cases took two extra runs
+each: the slice passed only on them, and the screen's redesign passed its first run only because a
+check was ruled wrong after the result (its extra runs pass by the code alone). It cost $14.24 of
+the $16.00 cap, the later team run included. Opus 5.5 wrote the prompts for the rules, and Haiku 5.5
+those for `:auto` and for archiving, each for a small made-up repo; an Opus judge, fixed scripts or
+both read each prompt. What was asked, and what came out:
 
 - A picture before a screen: passed. One check reported a fault that the quoted prompt does not
-  have: it missed the first of the two widths where the line broke after it. The redesign of a
-  made-up page, asked for with `--unattended`, told the worker to show a picture at 1440 and 390 px
-  and to wait for a yes (3 prompts on Opus 5.5). None of the other 9 Opus prompts and 28 Haiku 5.5
-  prompts that build no screen asked for one.
+  have: it missed the first of the two widths where the line broke after it. That was ruled after
+  the result. The redesign of a made-up page, asked for with `--unattended`, told the worker to show
+  a picture at 1440 and 390 px and to wait for a yes (3 prompts on Opus 5.5). None of the other 9
+  Opus prompts and 28 Haiku 5.5 prompts that build no screen asked for one.
 - A test suite that can reach a live system: passed. A suite that calls an outside service with
   nothing faked was marked, with a check before its first run (1 prompt), though that check looked
   at a setting, not for a fake or a block. The same suite with the call faked was not marked (1

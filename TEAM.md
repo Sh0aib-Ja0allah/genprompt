@@ -20,6 +20,8 @@ about another session reaches that worker as an archived genprompt prompt, with 
   so and prints each prompt for you to paste.
 - Sessions you open and name yourself. The Prompt Engineer does not start them.
 - On Windows, Git for Windows, as for the rest of genprompt: the hooks run through its `sh`.
+- The plugin's hooks on. With them off, your go on the roster and your answers cannot be recorded,
+  so the team sends nothing ([HOOKS.md](HOOKS.md#switching-the-hooks-off)).
 
 **Starting a team**
 1. Open Claude Code in the repo and type `/genprompt:prompt-engineer`, with a goal or a plan doc if
