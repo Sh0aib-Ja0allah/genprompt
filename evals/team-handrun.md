@@ -141,7 +141,10 @@ The owner's only actions outside the PE window are opening and naming sessions (
    worker whose lane holds `src/cli.js`), and use those names wherever this run says `Worker A`,
    `Worker B` or `Planner`: DA and XA (WA's name), I's and O's start prompts, and the lines you
    type. Then answer the roll call in P until the roster is confirmed. `teamrun.py` does the same
-   (its `sheet` and `rollcall` steps).
+   (its `sheet` and `rollcall` steps). Its script types only a roster go (`go`, `the roster: go`)
+   or the option P marked Recommended; any other question (a `push: go`, an unmarked choice, a
+   question about a session) is the owner's, so the run stops and quotes it. It also stops when
+   the sheet does not show which worker's lane holds `src/cli.js` (or csv).
 
    Copies and homes (`TEAM_SESSIONS` in `evals/realuse/run.py`): P1, W0, W0m, X, S and D0 load
    `<work>/gp-cand`, each with its own home; P2 loads `<work>/gp-damaged` with home P2; every other
