@@ -206,3 +206,8 @@ after each case lane and, for the humanize controls, after the controls lane.
 
 **"What CP19b would not show"**, corrected: the five re-run cases get three runs each from the start. Only the
 spot checks get one run, with more only after a FAIL.
+
+**B1, the commits (added at the GO, before any CP19b vote):** the go SHA is `c8cfb5c3`
+(c8cfb5c30ef403200db3d3e19a103a634e9d069e), the merge of HB's product commit `97ed7aa3` and HA's grader commit
+`8c1daa40` into feat/humanize-1.11.0. The PE reports G6 green on it ("G6 green in 276.2 s: 6 gates, 0 ERROR,
+0 WARN") and build_cases at 0 drifted, 687 files.
