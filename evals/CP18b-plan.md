@@ -50,21 +50,22 @@
    - It has no vote. The record says which steps it was.
 9. **Root-cause explains** go in J6 as the informing step `root-cause explain` only when nothing gated is left
    unrun. Otherwise they are booked in the record beside J6's total, as CP18's were.
-10. **Step 0's load floors move from 1,000 B to 900 B** (item 19, part 4's first two load lines). The grounding fix
-    adds text every command loads. Measured with `loadcmp.py` against d60fcfee on `fix/b-1.10.0-grounding` at
-    e7121d37:
-    - the 19 archetype commands that carry block 4.7 are 936 B lighter (CP18's go: 1,096), the other 8 are 976 B
-      lighter;
-    - slice has 988 B under its ceiling (36,512 of 37,500), redesign 1,217 B (35,783 of 37,000);
-    - `auto` 20,145 B (still at most 20,800), `prompt-engineer` 41,581 B and `profile` 53,427 B (+105 each);
-      `history`, `learn`, `doctor` and `help` do not move.
-
-    So "at least 1,000 B lighter" and "at least 1,000 B under their ceilings" both read **at least 900 B**. Every
-    other load line of part 4 holds as written. The kit applies 900 only under `CP18B=1`.
-
-    R-grounding's last edits (S1, S2, N2) land after this measure. Step 0 measures the go SHA itself. If any figure
-    is under 900 B there, item 19 is red: Worker E reports the figure before any spend, and the floor moves again
-    only on the PE's word.
+10. **Step 0's load floors move** (item 19, part 4's first two load lines). The grounding fix adds text that every
+    command loads, on purpose: correctness over size, after CP18 failed on grounding. U1's cuts are unchanged.
+    - Against f753c30f, by Worker B's count at the fix's final head 16c08917 (S1, S2, N2, N3), the commands grow:
+      - fix +211;
+      - hotfix, investigate and slice +124;
+      - the other 15 commands with §4.7 +129;
+      - the 8 without §4.7 +137;
+      - `auto`, `profile` and `prompt-engineer` +122.
+    - With U1's −1,096, fix ends about 885 B lighter than at d60fcfee, and slice keeps about 1,024 B of room.
+    - The rule (the PE's ruling, set before any measure at the go SHA):
+      - "at least 1,000 B lighter" reads **at least 850 B lighter** for each of the 27 archetype commands;
+      - "at least 1,000 B under their ceilings" for slice and redesign reads **at least 900 B**;
+      - every other load line of part 4 holds as written (`auto` at most 20,800 B).
+    - The kit applies these floors only under `CP18B=1`. Step 0 measures the go SHA itself. Any figure under its
+      floor there is a red item, and Worker E reports it to the PE before any spend.
+    - The record states the 1,000 B → 850 B move and why.
 
 ## A known fixture property (R-grounding N4)
 
