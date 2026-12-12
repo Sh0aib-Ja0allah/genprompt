@@ -328,6 +328,23 @@ class ReportLineText(unittest.TestCase):
             self.assertNotIn("whose own REPORT text replaces", sec, p.name)
 
 
+class PointersHeldElsewhere(unittest.TestCase):
+    """U1 (1.10.0): PROTOCOL sentences that told a run what another loaded or read-on-demand file
+    already says, at the point where the run needs it."""
+
+    @staticmethod
+    def proto() -> str:
+        return " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+
+    def test_derive_md_names_when_the_stack_files_are_read(self):
+        step2 = self.proto()[self.proto().index("## Step 2"):self.proto().index("## Step 3")]
+        self.assertNotIn("It names the only cases that need the rest of §2", step2)
+        derive = " ".join((ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8").split())
+        for words in ("(a card-less run reads this, not the rest of §2)",
+                      "Read `stacks/stack-matrix.md` only when", "Read `stacks/workspaces.md` only when"):
+            self.assertIn(words, derive)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
