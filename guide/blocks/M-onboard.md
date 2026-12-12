@@ -133,12 +133,9 @@ line as printed; what you built, and what you did not do and why; open decisions
 each with your recommendation; the next step; and confirmation of each DON'T.
 ```
 
-Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, including templates
-whose own REPORT text replaces the rest of this block and deltas (E, J).
+Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas (E, J) too.
 - You fill `Prompt:` (the archive file name, as under `--dry-run`); the rest are `{…}`
-  variables. The worker prints one line, fields in this order, joined by ` · ` (the prompt wraps
-  it at a ` · `, §4.21). `Status:` `partial` = some checkpoints landed, `blocked` = stopped on
-  the stop-list.
+  variables. `Status:` `partial` = some checkpoints landed, `blocked` = stopped on the stop-list.
 - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
   `none run`.
 

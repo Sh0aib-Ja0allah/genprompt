@@ -302,6 +302,32 @@ class PartsFileText(unittest.TestCase):
         self.assertIn("If you could not check, leave it and say so in the grounding", archive)
 
 
+class ReportLineText(unittest.TestCase):
+    """U1 (1.10.0): §4.14's notes under the block rode in all 27 excerpts and restated two things.
+    Every template but J inserts §4.14 with GENPROMPT-REPORT named (build_shims' required-list
+    check; test_build_shims pins it), so "templates whose own REPORT text replaces the rest" is the
+    tool's. The block itself shows one printed line, its field order and joiner; §4.21 carries
+    the wrap. What only the notes say stays: deltas too, `Prompt:` filled, Status, base sha, Gates."""
+
+    NOTES = ("Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas (E, J) "
+             "too. - You fill `Prompt:` (the archive file name, as under `--dry-run`); the rest are "
+             "`{…}` variables. `Status:` `partial` = some checkpoints landed, `blocked` = stopped on "
+             "the stop-list. - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` "
+             "is the baseline runs, or `none run`.")
+
+    def test_the_notes_keep_what_no_template_or_tool_holds(self):
+        for p in (ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*-*.md"))):
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            sec = flat[flat.index("### 4.14 "):]
+            sec = sec[:sec.index("### ", 4)]
+            self.assertIn(self.NOTES, sec, p.name)
+            self.assertIn("REPORT: start with this one line, filled in, before anything else (print "
+                          "it as one line): GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · "
+                          "HEAD: {short sha} · Prompt: <archive file name> · Gates: {cmd → numbers; …} "
+                          "· Status: done|partial|blocked", sec, p.name)
+            self.assertNotIn("whose own REPORT text replaces", sec, p.name)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
