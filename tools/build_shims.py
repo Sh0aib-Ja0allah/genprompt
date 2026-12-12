@@ -86,6 +86,9 @@ WHERE_CALL = f"`{LAUNCHER} --where`"
 # hooks/gp_hook.py confirms a command by this sentence in its file (pinned by test).
 HOOK_SENTENCE = "If `--where` rows from genprompt's hook are attached to THIS turn"
 ARCHIVE = f"Bash({LAUNCHER}:*)"
+# CP18b (1.10.0): :history and :learn ask --where for the active home (GENPROMPT_HOME or
+# ~/.genprompt) and may run nothing else of the archive tool: no archive write, no --card.
+WHERE_ONLY = f"Bash({LAUNCHER} --where:*)"
 # Dispatch (E-12, §10.8): `--send <session>` delivers the archived prompt to another Claude session.
 # Only the commands that emit a prompt (the archetype shims, the entry point and the team kind) get
 # ListAgents, appended like ARCHIVE, to resolve the target. SendMessage is deliberately NOT
@@ -99,7 +102,8 @@ TEAM_PY = ", ".join(f"Bash({py} {q}{PLUGIN_ROOT}/tools/team.py{q}:*)"
                     for py in ("python3", "python") for q in ("", '"'))
 EXTRA_TOOLS = {
     "doctor": f", {DOCTOR}",
-    "learn": "",
+    "history": f", {WHERE_ONLY}",
+    "learn": f", {WHERE_ONLY}",
     "profile": "",
 }
 # Extra frontmatter lines per command (cmd -> lines, each "key: value"), emitted after allowed-tools.
@@ -335,7 +339,8 @@ def frontmatter(desc: str, hint: str, extra: str = "", cmd: str = "",
 
 def includes(files: list[str], protocol: bool = True, where: bool = False) -> str:
     """where: the shim carries the ARCHIVE grant, so Step 0 asks `archive.py --where` for the
-    home (GENPROMPT_HOME or ~/.genprompt, E-09e); other shims keep `ls -d ~`."""
+    home (GENPROMPT_HOME or ~/.genprompt, E-09e). The core's utilities (history, learn) run
+    --where too, under a --where-only grant (CP18b); other shims keep `ls -d ~`."""
     load = ["PROTOCOL.md", *files] if protocol else list(files)
     inc = "\n".join(f"@{PLUGIN_ROOT}/{f}" for f in load)
     reads = ", ".join(f"`{PLUGIN_ROOT}/{f}`" for f in load)
@@ -343,12 +348,19 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
     paths = f"Paths: the genprompt root (read-only rules) is `{PLUGIN_ROOT}`.\n\n"
     if not protocol and UTIL_CORE in files:
         # U5: the core's utilities still need the absolute home (history reads the archive by
-        # path, learn writes local-rules.md), so they keep the `ls -d ~` call.
+        # path, learn writes local-rules.md). CP18b: `ls -d ~` named the default home, never
+        # GENPROMPT_HOME's, so Haiku read the real ~/.genprompt; --where prints the active one.
+        # `ls -d ~` is the fallback only when --where says `home (unavailable…)` (no Python; it
+        # exits 0). A refused --where is a deny rule, where `ls -d ~` would name the real home
+        # (R-historyhome S1), so that case stops with `home unknown`.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: if any file listed here is missing from context, Read it now: {reads}. "
                 f"This utility does not need `PROTOCOL.md`; do not Read it: `{UTIL_CORE}` holds the "
-                f"rules it uses. Then run `ls -d ~ {USER_HOME}/local-rules.md` once: it prints your "
-                f"absolute home (for every Write); if `local-rules.md` exists, Read it.\n")
+                f"rules it uses. Then run {WHERE_CALL} alone: its `home` row is the absolute home "
+                f"for every `{USER_HOME}/` path, to Read or Write; if `local-rules` is `present`, "
+                f"Read it. Use no other row. If its `home` row says `unavailable` (no Python), run "
+                f"`ls -d ~ {USER_HOME}/local-rules.md` once instead; if it is refused twice, say "
+                f"`home unknown` and stop: never guess `{USER_HOME}`.\n")
     if not protocol:
         # Protocol-free utilities: they emit no prompt, need no TARGET LOCK and write nothing, so
         # Step 0 must not send the model to PROTOCOL.md (that would undo the saving).

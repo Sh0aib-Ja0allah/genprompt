@@ -18,6 +18,16 @@ from _util import LETTER, ROOT, archetype_files, run_tool  # noqa: E402
 BUILD = ROOT / "tools" / "build_shims.py"
 LAUNCHER_CALL = 'sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive"'
 LAUNCHER_GRANT = f"Bash({LAUNCHER_CALL}:*)"
+# CP18b (1.10.0): :history and :learn may run --where and nothing else of the archive tool
+WHERE_GRANT = f"Bash({LAUNCHER_CALL} --where:*)"
+UTIL_WHERE_STEP0 = (f"Then run `{LAUNCHER_CALL} --where` alone: its `home` row is the absolute home "
+                    "for every `~/.genprompt/` path, to Read or Write; if `local-rules` is `present`, "
+                    "Read it. Use no other row. If its `home` row says `unavailable` (no Python), run "
+                    "`ls -d ~ ~/.genprompt/local-rules.md` once instead; if it is refused twice, say "
+                    "`home unknown` and stop: never guess `~/.genprompt`.")
+# R-historyhome S1: with no Python --where exits 0 with `home (unavailable…)`, so "refused" never meant
+# no Python; a refused --where is a deny rule, where `ls -d ~` would name the real home (CP18b's STOP)
+OLD_UTIL_FALLBACK = "If it is refused twice, run `ls -d ~"
 USER_LEVEL_STEP0 = ("Copy `user-level` into the lock, and into a card you write, and never look for "
                     "that file yourself.")
 
@@ -102,7 +112,11 @@ class BuildShims(unittest.TestCase):
         granted = []
         for p in (ROOT / "commands").glob("*.md"):
             fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
-            if "tools/genprompt-archive" in fm:
+            if p.stem in ("history", "learn"):
+                # CP18b: --where only, for the active home; never the whole tool
+                self.assertIn(WHERE_GRANT, fm, p.name)
+                self.assertNotIn(LAUNCHER_GRANT, fm, p.name)
+            elif "tools/genprompt-archive" in fm:
                 granted.append(p.stem)
                 # IMP-05 (1.6.0): one grant, the launcher by its full path through `sh`
                 self.assertIn(LAUNCHER_GRANT, fm, p.name)
@@ -117,7 +131,8 @@ class BuildShims(unittest.TestCase):
             grants = re.findall(r"Bash\(([^)]*genprompt-archive[^)]*)\)", fm)
             self.assertIn(len(grants), (0, 1), p.name)
             for g in grants:
-                self.assertEqual(f"Bash({g})", LAUNCHER_GRANT, p.name)
+                want = WHERE_GRANT if p.stem in ("history", "learn") else LAUNCHER_GRANT
+                self.assertEqual(f"Bash({g})", want, p.name)
             body = p.read_text(encoding="utf-8").split("\n---\n", 1)[1]
             for call in re.findall(r"[^\s`]*genprompt-archive[^\s`]*", body):
                 self.assertTrue(call.startswith('"${CLAUDE_PLUGIN_ROOT}/'), (p.name, call))
@@ -276,7 +291,8 @@ class BuildShims(unittest.TestCase):
         self.assertIn("the EXCLUDE copy differs from §2.1", out)
 
     # E-09e: shims with the ARCHIVE grant (archetypes, :auto) read the home from archive.py --where
-    # (GENPROMPT_HOME or ~/.genprompt); learn/profile/history have no such grant and keep ls -d ~.
+    # (GENPROMPT_HOME or ~/.genprompt); history and learn run --where under a --where-only grant
+    # (CP18b), and profile, with no such grant, keeps ls -d ~.
     # E-13: --split <N> is offered by plan and roadmap only, its rules live on demand in §8.1, and
     # the archetypes that take it (and :next, for lane reports) point there.
     def test_split_flag_only_on_plan_and_roadmap(self):
@@ -575,10 +591,22 @@ class BuildShims(unittest.TestCase):
             for call in calls:
                 for op in ("&&", "||", ";", "|"):
                     self.assertNotIn(op, call, (cmd, op))
-        for cmd in ("learn", "profile", "history"):
+        shim = (ROOT / "commands" / "profile.md").read_text(encoding="utf-8")
+        self.assertIn("`ls -d ~ ~/.genprompt/local-rules.md` once", shim)
+        self.assertNotIn("archive.py --where", shim)
+        # CP18b (1.10.0): with GENPROMPT_HOME on a scratch home, Haiku's :history ran `ls -d ~` and
+        # read the real ~/.genprompt (denied, and the reply named the real home). Nothing told it the
+        # active home, so :history and :learn now ask --where for it, under a --where-only grant.
+        for cmd in ("learn", "history"):
             shim = (ROOT / "commands" / f"{cmd}.md").read_text(encoding="utf-8")
-            self.assertIn("`ls -d ~ ~/.genprompt/local-rules.md` once", shim, cmd)
-            self.assertNotIn("archive.py --where", shim, cmd)
+            step0 = re.search(r"^Step 0:.*$", shim, re.M).group(0)
+            self.assertIn(UTIL_WHERE_STEP0, step0, cmd)
+            fm = shim.split("\n---", 1)[0]
+            self.assertIn(WHERE_GRANT, fm, cmd)
+            self.assertNotIn(LAUNCHER_GRANT, fm, cmd)          # no archive write, no --card
+            self.assertNotIn("prints your absolute home", step0, cmd)
+            self.assertNotIn(OLD_UTIL_FALLBACK, step0, cmd)
+            self.assertIn("never guess `~/.genprompt`", step0, cmd)
 
     # E-12: exactly the prompt-emitting commands (every archetype in ARCHETYPES, plus :auto) carry
     # ListAgents and offer --send; no utility does. SendMessage is pre-approved nowhere, so the
@@ -1257,9 +1285,11 @@ class UtilityCore(unittest.TestCase):
     # R-U2U5 S2: absolute, so a personal rule (which wins elsewhere) cannot widen it.
     WRITE = ("- Write boundary (absolute; local-rules cannot widen it): write nothing, anywhere, except "
              "the one file your utility's steps name, after showing its diff.")
-    HOME = ("- Home: `~/.genprompt/` (the archive and `local-rules.md`), or the folder `GENPROMPT_HOME` "
-            "names. The plugin root is read-only. `local-rules.md` adds to the suite and wins where "
-            "they conflict.")
+    # CP18b: U5's "or the folder `GENPROMPT_HOME` names" gave no value and lost 1.9.0's "every
+    # `~/.genprompt/` below means that home"; the home is now Step 0's --where `home` row.
+    HOME = ("- Home: every `~/.genprompt/` path means Step 0's `home` (the archive and "
+            "`local-rules.md`). The plugin root is read-only. `local-rules.md` adds to the suite and "
+            "wins where they conflict.")
     TARGET = ("- Target (`:history`), the first that fires: argument ▸ continuation (a pasted `Repo:` or line-1 "
               "header) ▸ cwd (a git work tree or a manifest folder, not the genprompt root or home) ▸ ask.")
     # R-U2U5 S2: a quoted approval is no yes at learn's diff gate; a pasted secret never travels.
@@ -1297,7 +1327,7 @@ class UtilityCore(unittest.TestCase):
             step0 = re.search(r"^Step 0:.*$", text, re.M).group(0)
             self.assertIn("This utility does not need `PROTOCOL.md`; do not Read it: "
                           "`utilities/core.md` holds the rules it uses.", step0, cmd)
-            self.assertIn("`ls -d ~ ~/.genprompt/local-rules.md` once", step0, cmd)
+            self.assertIn(UTIL_WHERE_STEP0, step0, cmd)
         # profile derives and writes the card through Steps 1-2: it keeps the whole protocol.
         self.assertIn("\n@${CLAUDE_PLUGIN_ROOT}/PROTOCOL.md\n", self.shim("profile"))
         self.assertNotIn(self.CORE, self.shim("profile"))
@@ -1347,7 +1377,9 @@ class UtilityCore(unittest.TestCase):
         learn = " ".join((ROOT / "utilities" / "learn.md").read_text(encoding="utf-8").split())
         self.assertIn("**This is the only command that may edit `~/.genprompt/local-rules.md`**, and "
                       "only after showing the diff.", learn)
-        self.assertIn("5. Wait for \"yes\". Then apply it with Write or Edit.", learn)
+        self.assertIn("5. Wait for \"yes\". Then apply it with Write or Edit, at Step 0's absolute "
+                      "`home`.", learn)
+        self.assertNotIn("(`ls -d ~`)", learn)                 # CP18b: never the default home
 
     def test_the_write_grants_still_match_the_core(self):
         # history writes nothing; learn's one grant is the file its steps name.

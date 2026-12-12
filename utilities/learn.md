@@ -22,8 +22,7 @@ The §12 fold-back loop. It emits no worker prompt. **This is the only command t
    to the suite and win over it for this user.
 4. Show the exact diff: the file, the heading, the new text, and the date. Each rule is one
    bullet that ends with `(learned <YYYY-MM-DD>)`.
-5. Wait for "yes". Then apply it with Write or Edit. Resolve `~` to the absolute home directory
-   first (`ls -d ~`).
+5. Wait for "yes". Then apply it with Write or Edit, at Step 0's absolute `home`.
 6. Offer it upstream when the rule would help every user of genprompt, not just this machine.
    Print a ready-to-paste issue for the genprompt repository: a title, the rule, where it belongs in
    the suite (the file and the section), and one anonymised example. Leave out repo names,
