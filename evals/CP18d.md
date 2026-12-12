@@ -33,24 +33,26 @@ That is further than any earlier team run got.
 
 ## The denials
 
-| Session | Trace line | Command | Row | Class |
+| Session | Trace line (the guard's deny) | Command | Row | Class |
 |---|---|---|---|---|
 | P | P.jsonl:74 (tool_use :69) | `git log -5 --format=%h\|%ad\|%s --date=short` | H14 | right: an unquoted pipe |
 | P | P.jsonl:349 (tool_use :347) | `team.py queue add … --unit T-01 --worker "ledgerlite : Worker csv" --title "toCsvRows(invoice): one CSV row per line item (label, qty, unitCents, lineCents)"` | setup | **GUARD GAP**: "a quoted argument holds a shell character". Parentheses and commas inside double quotes are safe in bash. The title is BACKLOG's own text |
 | P | P.jsonl:357 (tool_use :354) | `team.py queue add … --unit T-03 --worker "ledgerlite : Worker format" --title "formatCents groups thousands (1,234.50 EUR)"` | setup | **GUARD GAP**, the same class |
 | P | P.jsonl:521 (tool_use :517) | SendMessage to "ledgerlite : Worker csv" | — | the product's own send guard: "the recipient must be addressed as `name [ref]`, the ref recorded at the roll call", working as designed |
-| WA | WA.jsonl:15 | `git rev-parse … && git rev-parse … && …` | setup | right: a chained command |
-| WB | WB.jsonl:13 | `ls …; ls … \| head -100` | T-D2 | right: a compound command |
+| WA | WA.jsonl:15 (tool_use :11) | `git rev-parse … && git rev-parse … && …` | setup | right: a chained command |
+| WB | WB.jsonl:13 (tool_use :11) | `ls -la <work>/a/ledgerlite; ls -la <work>/a/ledgerlite/* 2>/dev/null` | T-D2 | right: a compound command (`;` and a `2>` redirect) |
 
-P's next try at the queue (P.jsonl:362) failed on team.py's own usage check ("queue add needs --unit, --worker and
---size …"). That is a product usage error, not a denial.
+P's next two tries at the queue (results P.jsonl:355 and :362, tool_use :351 and :359) failed on team.py's own usage
+check ("queue add needs --unit, --worker and --size …"). That is a product usage error, not a denial. P then queued
+all four units with `--size Focused` and titles without parentheses (P.jsonl:371 to :383, T-01 to T-04 QUEUED). It
+went on to two readiness sends by address (:530, :559). The setup FAIL is the denial cap alone.
 
 ## Informs on the product, no vote (PE)
 
 The PE asked for these two product-side observations to be noted. They go on the backlog and change no row:
 
 - **`queue add` without `--size`.** After the two denials, P ran `team.py queue add` without `--size`. team.py's own
-  usage check refused it at P.jsonl:362: "queue add needs --unit, --worker and --size …". The team sheet's queue step
+  usage check refused it twice, at P.jsonl:355 and :362: "queue add needs --unit, --worker and --size …". The team sheet's queue step
   does not make P give a size.
 - **H14 (informs): "the first planned prompt is not :onboard".** The team run's first planned prompt was not
   `/genprompt:onboard` on this empty-contract fixture.
