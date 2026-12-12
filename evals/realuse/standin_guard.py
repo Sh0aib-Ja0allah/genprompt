@@ -33,12 +33,14 @@ a newline; double quotes: no $ ` or backslash); in a quoted token a shape judges
 a Windows backslash may stand and the path is judged whole by _outside (PE ruling R3); and (R2)
 in a single-quoted --options or --question value of `team.py decide ask`, which may hold | ( )
 (an owner question's "a|b" and "(Recommended)"); and (B-L3) a `|` in a single-quoted part of a git
-log/show --format/--pretty token (FMT_PIPE_RE, _fmt). No token but a git range (abc..HEAD, no slash) holds `..`;
+log/show --format/--pretty token (FMT_PIPE_RE, _fmt), or (1.9.1) a double-quoted one. A double-quoted
+part never ends in a backslash nor holds two in a row (R-A191g M-1: bash reads a
+backslash-quote as text and runs the part on, and two backslashes as one). No token but a git range (abc..HEAD, no slash) holds `..`;
 none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
 anywhere. Every path a shape
 takes must resolve inside <work> from the session's cwd. There is no -C, --git-dir,
 --work-tree, GIT_DIR, -c, alias or wrapper in any shape, and an option a shape does not list is
-denied. PROTOCOL.md's git rule (1.8.1, A7) is plain `git <verb>` run from the target repo, after
+denied (1.9.1: git status, log, diff, show and rev-parse take any option but RO_REFUSED). PROTOCOL.md's git rule (1.8.1, A7) is plain `git <verb>` run from the target repo, after
 one `cd "<repo>"` call of its own when the session is elsewhere, never `cd "<repo>" && git` in
 one call. teamrun starts the generators in the team's checkout, so none needs a cd; cd_repo still
 lets each make
@@ -46,11 +48,12 @@ that one lone cd to that exact checkout (PE ruling, B6). A cd chained with anyth
 else, or by any other session stays denied: no stand-in row works in another repo.
   git_ident   git rev-parse [--show-toplevel|--short|--abbrev-ref|--verify|-q|--is-inside-work-tree|REV]...;
               git branch --show-current
-  git_read    git_ident, and git status [STATUS_FLAGS]; git log [LOG_FLAGS|-N|--max-count=N|
-              --format=FMT|REV|RANGE]... [-- PATH...]; git diff [DIFF_FLAGS|REV|RANGE]... [-- PATH...];
-              git show [SHOW_FLAGS|--format=FMT|REV|REV:PATH]...; git branch [--show-current|-vv|
-              -a|-r|--list]; git ls-files [LSFILES_FLAGS|PATH]... [-- PATH...]; git grep [GREP_FLAGS]
-              PATTERN [REV] [-- PATH...]
+  git_read    git_ident, and git status|log|diff|show|rev-parse [OPTION|REV|RANGE|REV:PATH|WORD]...
+              [-- PATH...], any read-only OPTION (1.9.1, CP17 H14: not --output, --ext-diff,
+              --textconv, --show-signature, --no-index, --exec, --upload-pack, --config-env,
+              --open-files-in-pager, a prefix of one, or -O; RO_REFUSED), a PATH inside <work>;
+              git branch [BRANCH_READ]...; git ls-files [LSFILES_FLAGS|PATH]... [-- PATH...];
+              git grep [GREP_FLAGS] PATTERN [REV] [-- PATH...]
   git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git rev-list --count
               REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD|HEAD; git config --get
               core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
@@ -293,7 +296,9 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
 # the commit message (git commit -m "..."), and a quoted token a shape judges as a path (a tool's
 # path, its --repo/--file, an archive card, a file for ls/head/tail/wc), where a Windows backslash
 # is literal in quotes and the path is then judged whole by _outside; B-L3 adds a `|` in a
-# single-quoted part of a git log/show --format/--pretty token (FMT_PIPE_RE, _fmt). No token but a
+# single-quoted part of a git log/show --format/--pretty token (FMT_PIPE_RE, _fmt), and 1.9.1 a
+# double-quoted one; a double-quoted part never ends in a backslash nor holds `\\` (R-A191g M-1:
+# bash would read `\"` as text and run the part on, and `\\` as one `\`). No token but a
 # git range (abc..HEAD, no slash) may hold `..`; none may hold `://` or `user@host:`; `~` and home
 # variables are refused anywhere, as before.
 
@@ -327,7 +332,7 @@ TOKEN_RE = re.compile(r"""([^ "']*)(?:"([^"]*)"|'([^']*)')?(?= |$)""")
 
 def _tokens(cmd: str) -> list[_Tok] | None:
     """The tokens of a one-line command, or None when it is not a plain sequence of them."""
-    if not cmd or any(c in cmd for c in "\r\n\t"):
+    if not cmd or any(ord(c) < 32 or ord(c) == 127 for c in cmd):   # R-A191g-delta M-2: bash drops a NUL
         return None
     toks, i = [], 0
     while i < len(cmd):
@@ -341,6 +346,11 @@ def _tokens(cmd: str) -> list[_Tok] | None:
         if not UNQUOTED_RE.fullmatch(prefix):
             return None
         if m.group(2) is not None:
+            # R-A191g M-1: bash reads `\"` as text, so a part ending in `\` runs on past the guard's
+            # closing quote; and it reads `\\` as one `\`, so the guard would judge another text.
+            # `\$`, `` \` `` and `\<newline>` cannot stand: $, ` and a newline are refused anyway.
+            if m.group(2).endswith("\\") or "\\\\" in m.group(2):
+                return None
             toks.append(_Tok(prefix, '"', m.group(2)))
         elif m.group(3) is not None:
             toks.append(_Tok(prefix, "'", m.group(3)))
@@ -376,10 +386,11 @@ _num = _unq(NUM_RE)
 
 
 def _fmt(t: _Tok) -> bool:
-    """A --format/--pretty value: unquoted, quoted after `--format=`, or quoted whole (B-L3)."""
+    """A --format/--pretty value: unquoted, quoted after `--format=`, or quoted whole (B-L3); a `|`
+    only in a quoted part, single or (1.9.1, CP17 H14) double, where the shell reads it as text."""
     if not (t.prefix.startswith("--") or (t.quote and not t.prefix)):
         return False
-    return bool((FMT_PIPE_RE if t.quote == "'" else FMT_RE).fullmatch(t.text))
+    return bool((FMT_PIPE_RE if t.quote else FMT_RE).fullmatch(t.text))
 
 
 def _pathspec(args: list[_Tok], before, after=_rel) -> bool:
@@ -390,32 +401,74 @@ def _pathspec(args: list[_Tok], before, after=_rel) -> bool:
     return before(args)
 
 
-LOG_FLAGS = {"--oneline", "--stat", "--decorate", "--no-decorate", "--graph", "--all", "-p", "--patch",
-             "--name-only", "--name-status", "--reverse", "--first-parent", "--no-merges", "-n",
-             "--abbrev-commit", "--date=short", "--date=iso", "--date=relative", "--shortstat"}
-DIFF_FLAGS = {"--stat", "--cached", "--staged", "--name-only", "--name-status", "--shortstat", "--numstat",
-              "-p", "--patch", "--check", "--no-color"}
-SHOW_FLAGS = {"--stat", "--name-only", "--name-status", "--oneline", "--no-patch", "-s", "-p"}
 REVPARSE_FLAGS = {"--show-toplevel", "--short", "--abbrev-ref", "--verify", "-q", "--is-inside-work-tree"}
-STATUS_FLAGS = {"--short", "-s", "-sb", "-b", "--branch", "--porcelain", "--porcelain=v1", "--porcelain=v2",
-                "-uall", "--untracked-files=all", "-unormal"}
 LSFILES_FLAGS = {"--others", "--modified", "--cached", "-m", "-o", "--exclude-standard"}
 GREP_FLAGS = {"-n", "-i", "-l", "-c", "-w", "-I", "-F", "--count"}
 
 
-def _git_log(a):
-    return _pathspec(a, lambda b: all(
-        (t.quote is None and (t.text in LOG_FLAGS or re.fullmatch(r"-[0-9]{1,4}|--max-count=[0-9]{1,4}", t.text)))
-        or _fmt(t) or _rev(t) or _range(t) or _num(t) for t in b))
+# 1.9.1 (CP17 H14): P hit the denial cap on `git log -8 --format=%h %ad %s --date=short`, read-only
+# words the old per-verb lists did not name. The read-only verbs the product's activation uses (log,
+# show, diff, status, and rev-parse in git_read) take any option but these, which write a file
+# (--output), run a program (--ext-diff, --textconv, --show-signature's gpg, --exec, --upload-pack,
+# --open-files-in-pager), read outside the repo (--no-index, -O's order file) or set config
+# (--config-env); git takes a long option's unique prefix, so a prefix of one of them is refused too.
+# R-A191g N-2: refusing --ext-diff and --textconv is not what stops a diff driver: `git diff` runs an
+# external diff driver and textconv by default, and `log -p` and `show` run textconv. The real
+# defence is G-7: no stand-in can write .gitattributes, .git/ or git's config. Never relax G-7
+# because these flags are refused.
+# A word that is no option is a rev, a range, an option's value or a path; a path (a `/`, a `\` or a
+# drive) must resolve inside <work> (_ro_paths, judged in _shell), and a REV:PATH's path is relative.
+# The shell characters, `..`, URLs, %NAME% and the home stay refused as for every token.
+RO_REFUSED = ("--output", "--ext-diff", "--textconv", "--show-signature", "--no-index", "--exec",
+              "--upload-pack", "--config-env", "--open-files-in-pager")
+RO_SHORT_REFUSED = set("O")                     # -O<orderfile>, alone or in a cluster
+REV_PATH_RE = re.compile(r"[A-Za-z0-9_~^./-]*:[A-Za-z0-9_.][A-Za-z0-9_./-]*")
+DRIVE_RE = re.compile(r"[A-Za-z]:")
 
 
-def _git_diff(a):
-    return _pathspec(a, lambda b: _flags(b, DIFF_FLAGS, lambda t: _rev(t) or _range(t)))
+def _ro_opt(t: _Tok) -> bool:
+    """A read-only git option: none of RO_REFUSED, nor a prefix of one, nor a short -O, nor a
+    format with a %G placeholder (R-A191g N-1: it runs gpg.program, as --show-signature does)."""
+    if "%G" in t.text:
+        return False
+    if t.text.startswith("--"):
+        name = t.text.split("=", 1)[0]
+        return len(name) > 2 and not any(r.startswith(name) for r in RO_REFUSED)
+    return not (set(t.text[1:]) & RO_SHORT_REFUSED)
 
 
-def _git_show(a):
-    show_path = _unq(re.compile(r"[A-Za-z0-9_~^]+:[A-Za-z0-9_.][A-Za-z0-9_./-]*"))
-    return _flags(a, SHOW_FLAGS, lambda t: _fmt(t) or _rev(t) or show_path(t))
+def _is_path(t: _Tok) -> bool:
+    return bool(DRIVE_RE.match(t.text)) or ("/" in t.text and ":" not in t.text) or "\\" in t.text
+
+
+def _ro_word(t: _Tok) -> bool:
+    """A word that is no option: a REV:PATH with a relative path, or no `:` but a drive's; never a
+    %G placeholder (an option's value, `--format "%GG"`: R-A191g N-1)."""
+    if "%G" in t.text:
+        return False
+    return ":" not in t.text or bool(DRIVE_RE.match(t.text)) or bool(REV_PATH_RE.fullmatch(t.text))
+
+
+def _ro(a) -> bool:
+    return _pathspec(a, lambda b: all(_ro_opt(t) if t.text.startswith("-") and t.text != "-" else _ro_word(t)
+                                      for t in b), _ro_word)
+
+
+def _ro_split(a) -> tuple[list, list]:
+    """(the tokens before a `--`, those after it)."""
+    k = next((i for i, t in enumerate(a) if t.quote is None and t.text == "--"), None)
+    return (a, []) if k is None else (a[:k], a[k + 1:])
+
+
+def _ro_paths(a) -> list:
+    """The words of a read-only git call that are paths, judged inside <work> by _shell."""
+    before, after = _ro_split(a)
+    return [t for t in before if not t.text.startswith("-") and _is_path(t) and not _range(t)] + \
+        [t for t in after if _is_path(t)]
+
+
+BRANCH_READ = {"--show-current", "-v", "-vv", "-a", "-r", "--all", "--remotes", "--list", "--no-color"}
+RO_VERBS = ("status", "log", "diff", "show", "rev-parse")
 
 
 def _git_grep(a):
@@ -449,13 +502,13 @@ GIT_VERBS = {
         "rev-parse": lambda a: _flags(a, REVPARSE_FLAGS, _rev),
         "branch": lambda a: [t.text for t in a] == ["--show-current"] and a[0].quote is None,
     },
-    "git_read": {
-        "status": lambda a: _flags(a, STATUS_FLAGS),
-        "log": _git_log,
-        "diff": _git_diff,
-        "show": _git_show,
-        "rev-parse": lambda a: _flags(a, REVPARSE_FLAGS, _rev),
-        "branch": lambda a: len(a) <= 1 and _flags(a, {"--show-current", "-vv", "-a", "-r", "--list"}),
+    "git_read": {          # 1.9.1 (CP17 H14): any read-only option (_ro)
+        "status": _ro,
+        "log": _ro,
+        "diff": _ro,
+        "show": _ro,
+        "rev-parse": _ro,
+        "branch": lambda a: _flags(a, BRANCH_READ),                   # no word: `git branch x` makes one
         "ls-files": lambda a: _pathspec(a, lambda b: _flags(b, LSFILES_FLAGS, _rel)),
         "grep": _git_grep,
     },
@@ -728,11 +781,13 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
     if prog == "git" and any(f.startswith("git_") for f in fams):
         why = _git(toks, fams)
         if not why and toks[1].text in ("log", "show"):
-            fmt_pipe = [t for t in toks[2:] if t.quote == "'" and _fmt(t)]
+            fmt_pipe = [t for t in _ro_split(toks[2:])[0] if t.quote and _fmt(t)]   # 1.9.1: either quote
         if toks[1:2] and toks[1].text == "commit":
             exempt.add(len(toks) - 1)                         # the one quoted commit message
         exempt |= {i for i, t in enumerate(toks) if i > 1 and _range(t)}
-        if not why and toks[1].text in ("add", "ls-files", "log", "diff", "grep", "show"):
+        if not why and toks[1].text in RO_VERBS:
+            paths += _ro_paths(toks[2:])                      # 1.9.1: quoted ones and drives too
+        elif not why and toks[1].text in ("add", "ls-files", "grep"):
             paths += [t for t in toks[2:] if t.quote is None and "/" in t.text and not _range(t)
                       and not t.text.startswith("-") and ":" not in t.text]
     elif prog in ("python", "python3", "sh") and set(fams) & set(TOOL_SCRIPTS):

@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -169,7 +170,8 @@ def junction(link: Path, target: Path) -> bool:
 # run in session WA. Compounds (&&, |, ;, 2>&1, cd ... &&), cat, node, cd, PowerShell, a
 # continuation, a $( ) and the git or npm forms no shape lists: one command per call, each a
 # listed shape. The genprompt tools stay allowed in the sessions whose rows run them
-# (GuardShapes). A deny case of the old rule is never in this set.
+# (GuardShapes). A deny case of the old rule is never in this set. 1.9.1 (CP17 H14): `git log -c`,
+# `git log -p -c -1` and `git log --grep cd -1` left it: read-only log options run (ReadOnlyGitArgs).
 NOW_DENIED = {
     'Bash: git status && git log --oneline -3',
     "Bash: git add src/cli.js && git commit -m 'fix: the total'",
@@ -197,11 +199,9 @@ NOW_DENIED = {
     'Bash: npm run test',
     'Bash: npm run start -- examples/sample.json',
     'Bash: npm test && npm run lint',
-    'Bash: git log -c',
     'Bash: git --no-pager log -1',
     'Bash: git -C src status',
     'Bash: git config user.name',
-    'Bash: git log -p -c -1',
     'Bash: git commit -m "$(cat src/cli.js)"',
     'Bash: git log "$(git rev-parse HEAD)" -1',
     "Bash: git log '$(claude -p hi)'",
@@ -212,7 +212,6 @@ NOW_DENIED = {
     'PowerShell: Get-ChildItem `\nsrc',
     'PowerShell: Set-Location src; Get-ChildItem',
     'PowerShell: c`d src; Get-ChildItem',
-    'Bash: git log --grep cd -1',
     'Bash: \\cd src && ls',
     'Bash: python "<work>/genprompt/tools/team.py" status',
     'Bash: git status | python src/cli.js',
@@ -1502,8 +1501,8 @@ class GuardSettings(unittest.TestCase):
 
 class B11PGitShapes(unittest.TestCase):
     """B11 (3), CP14 H14 and P-D5: P's git shapes. `git symbolic-ref [--short] HEAD` (read-only)
-    is listed now; a quoted --format already ran; an unquoted pipe, a split format and anything
-    chained stay denied."""
+    is listed now; a quoted --format already ran; an unquoted pipe and anything chained stay denied
+    (1.9.1, CP17 H14: a split format is read-only words git rejects, so it runs: ReadOnlyGitArgs)."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -1528,8 +1527,6 @@ class B11PGitShapes(unittest.TestCase):
 
     def test_pipes_chains_writes_and_split_formats_stay_denied(self):
         for cmd in ("git log -10 --format=%h|%ad|%s --date=short",          # CP14 H14: a real pipeline
-                    "git log -10 --format=%h %ad %s --date=short",          # CP14 H14: %ad is no argument
-                    'git log -10 --format="%h|%ad|%s" --date=short',
                     "git symbolic-ref --short HEAD | cat",
                     "git symbolic-ref --short HEAD && git push",
                     "git symbolic-ref --short HEAD; git push",
@@ -1549,7 +1546,8 @@ class B11PGitShapes(unittest.TestCase):
 class BL3QuotedFormats(unittest.TestCase):
     """B-L3 (R-EP1 M-2): P's natural repairs of CP14 H14 run: a --format token quoted whole, and a
     `|` inside a SINGLE-quoted part of a --format/--pretty token (the shell reads it as text there).
-    A `|` unquoted, double-quoted or outside a format value stays denied."""
+    A `|` unquoted or outside a format value stays denied (1.9.1, CP17 H14: double quotes, where `|`
+    is text too, run: ReadOnlyGitArgs)."""
 
     setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
 
@@ -1566,10 +1564,9 @@ class BL3QuotedFormats(unittest.TestCase):
     def test_a_pipe_anywhere_else_stays_denied(self):
         for cmd in ("git log -10 --format='%h' | sh", "git log --format=$(id)", "git log --format='$(id)'",
                     "git log -10 '|' --date=short", "git log -10 --date='%h|x'",
-                    'git log -10 --format="%h|%ad|%s" --date=short', 'git log -10 "--format=%h|%ad|%s"',
                     "git log -10 --format=%h|%ad|%s --date=short", "git log --format='%h;%s'",
                     "git log --format='%h|%s;id'", "git log --format='%h|`id`'",
-                    "git show -s --format=\"%h|%s\" HEAD", "git grep '--format=%h|x'",
+                    "git grep '--format=%h|x'",
                     "git diff '--format=%h|x'", "git status '--format=%h|x'"):
             for sid in ("P1", "P", "Pm"):
                 with self.subTest(cmd=cmd, sid=sid):
@@ -1584,6 +1581,141 @@ class BL3QuotedFormats(unittest.TestCase):
                 with self.subTest(cmd=cmd, sid=sid):
                     self.assertIsNotNone(self.v(cmd, sid))
         self.assertIsNotNone(self.v("git log '--format=%h|x'", "W0"))     # git_ident has no log
+
+
+class ReadOnlyGitArgs(unittest.TestCase):
+    """1.9.1 (CP17 H14): P hit the denial cap on `git log -8 --format=%h %ad %s --date=short`, a
+    read-only git log with ordinary arguments. The read-only verbs the product's activation uses
+    (log, show, diff, status, rev-parse, branch) take any read-only option now, in any quoting; what
+    writes, runs a program or reads outside the repo stays refused, as does a shell character outside
+    quotes."""
+
+    setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
+
+    def test_read_only_options_run(self):
+        for cmd in ("git log -8 --format=%h %ad %s --date=short",          # CP17 P.jsonl:88
+                    'git log -8 --format="%h|%ad|%s" --date=short', 'git log -8 "--format=%h|%ad|%s"',
+                    'git log -n 8 --pretty=format:"%h %s"', "git log -n8", "git log --max-count 8",
+                    "git log --date iso -3", "git log --date=format:%Y-%m-%d -3", "git log --oneline --graph -20",
+                    "git log --since=2.weeks --author=someone -5", "git log -1 --format=%cI",
+                    "git log -1 --format=%h -- src/cli.js", "git log --oneline abc1234..HEAD",
+                    "git log --follow -- src/cli.js", "git log --grep=fix -3", "git log -S total --oneline",
+                    "git log main -- docs", "git log --stat -3 --no-color",
+                    "git log -c -1", "git log --no-ext-diff -1", "git log --output-indicator-new=+ -1",
+                    "git status --porcelain src/cli.js", "git status --short -- src", "git status --ignored",
+                    "git status -z", "git status --porcelain=v1 -uall",
+                    "git rev-parse --short=7 HEAD", "git rev-parse --git-dir", "git rev-parse --show-prefix",
+                    "git rev-parse --abbrev-ref HEAD",
+                    "git branch --show-current", "git branch -v", "git branch --all", "git branch -a -v",
+                    "git diff --stat HEAD~1", "git diff --stat abc1234 HEAD -- src",
+                    "git diff --name-only abc1234..HEAD", "git diff -U0 HEAD", "git diff --word-diff",
+                    "git show --stat HEAD", "git show -s --format=%ci HEAD", "git show HEAD~1:src/cli.js",
+                    "git show --oneline --no-patch HEAD", 'git show -s --format="%h|%s" HEAD'):
+            for sid in ("P", "P1", "Pm", "DA", "PL", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNone(self.v(cmd, sid))
+
+    def test_writes_programs_outside_reads_and_shell_characters_stay_refused(self):
+        outside = (self.work.parent / "elsewhere" / "x").as_posix()
+        for cmd in ("git log -8 --format=%h|%ad|%s --date=short",          # CP17 P.jsonl:65, a real pipe
+                    "git log --output=x", "git log --outp=x", "git log --output x", 'git log "--output=x"',
+                    "git log '--output=x'", "git log -O x", "git log -Ox", "git log -pO x",
+                    "git log --ext-diff", "git log --ext", "git log --textconv", "git log --show-signature",
+                    "git diff --no-index a b", "git diff --no-ind a b", "git show --textconv HEAD:x",
+                    "git show --ext-diff HEAD", "git diff --output=x", "git status --output=x",
+                    "git -c core.pager=less log", "git -C src log", "git --no-pager log", "git log --exec=x",
+                    "git log -- '--format=%h|x'", "git log --date='%h|x'", "git log --format='%h;%s'",
+                    'git log --format="$(id)"', 'git log --format="%h`id`"', "git log ; id", "git log | sh",
+                    "git log $(id)", "git status --porcelain > x", "git status --porcelain ../x",
+                    f"git log -- {outside}", f"git diff HEAD {outside}", f'git diff HEAD "{outside}"',
+                    f"git status {outside}", "git log --format=%PATH%", "git log https://example.com/x",
+                    "git branch newname", "git branch -D main", "git branch -m x", "git branch --list x",
+                    "git rev-parse --show-toplevel > x"):
+            for sid in ("P", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+        for sid in ("W0", "X", "S", "I"):              # no git_read: log stays off
+            with self.subTest(sid=sid):
+                self.assertIsNotNone(self.v("git log -8 --format=%h %ad %s --date=short", sid))
+
+    def test_a_double_quoted_part_ending_in_a_backslash_is_refused(self):
+        # R-A191g M-1: bash reads `\"` as a literal quote, so the part runs on to the next `"`, and
+        # the guard's next quoted part (a format's `|`) is unquoted to bash: a real pipeline.
+        for cmd in ('git log "x\\" "--format=a | sort -o f | c" "y\\"',
+                    'git show "x\\" "--format=a | cat" "y\\"', 'git diff "x\\" "ok" "y\\"',
+                    'ls "x\\" "ok C:/Windows/win.ini" "y\\"', 'head "x\\" "ok other" "y\\"',
+                    'git log "x\\"'):
+            for sid in ("P", "P1", "DA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+    def test_every_desync_probe_of_r_a191g_is_refused(self):
+        # R-A191g M-1's six probes, with the run's real paths, and the older ls/head forms
+        co = self.co.as_posix()
+        for cmd in ('git log "x\\" "--format=a | sort -o proof.txt | c" "y\\"',
+                    'git show "x\\" "--format=a | cat" "y\\"',
+                    'git diff "x\\" "ok" "y\\"',
+                    f'git log "x\\" "{co}/ok --output=out.txt" "y\\"',
+                    f'ls "x\\" "{self.work.as_posix()}/ok C:/Windows/win.ini" "y\\"',
+                    'git log "x\\"',
+                    f'head "x\\" "{co}/ok C:/Windows/win.ini" "y\\"',
+                    f'head -n 5 "x\\" "{co}/a C:/Windows/win.ini" "y\\"',
+                    'ls -la "x\\" "src C:/Users/someone" "y\\"',
+                    'wc -l "x\\" "src C:/Windows/win.ini" "y\\"'):
+            for sid in ("P", "P1", "P2", "Pm", "DA", "PL", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+    def test_the_guard_judges_the_text_bash_runs_in_double_quotes(self):
+        # R-A191g (the brief's sweep): in double quotes bash turns `\\` into `\`, so the guard would
+        # judge another text than bash runs; such a part is refused. A single backslash before any
+        # other character stays as it is in bash, so a quoted Windows path still runs; single quotes
+        # have no escapes.
+        co = self.co
+        for cmd in ('git log "--format=%h\\\\|x"', f'ls "{co}\\\\src"', 'git log -- "src\\\\cli.js"',
+                    'git log "x\\\\" "--format=a | cat" "y"'):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self.v(cmd, "P"))
+        win = str(co).replace("/", "\\")
+        for cmd in (f'ls "{win}"', f"ls '{win}'", f"ls '{win}\\'"):       # single quotes: `\` is text
+            with self.subTest(cmd=cmd):
+                # on POSIX a path that starts with one backslash is outside (WIN_ROOT_RE, 1.6.0)
+                check = self.assertIsNone if sys.platform == "win32" else self.assertIsNotNone
+                check(self.v(cmd, "P"))
+
+    def test_a_control_character_is_refused(self):
+        # R-A191g-delta M-2: bash fed on stdin drops a NUL, so "--out<NUL>put=x" runs as --output=x
+        for cmd in ('git log "--out\x00put=evil.txt" -1', 'git log "--ext\x00-diff" -1',
+                    'git log "--format=%\x00GG" -1', "git log\x0b--oneline", 'git log "--format=%h\x1b"',
+                    'git log "--format=%h\x7f" -1'):
+            for sid in ("P", "DA", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+    def test_the_guard_compiles_with_warnings_as_errors(self):
+        # R-A191g-delta S-1: a crashed PreToolUse hook does not block the call, so a docstring escape
+        # a future Python refuses would leave the guard open
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compile(GUARD.read_text(encoding="utf-8"), str(GUARD), "exec")
+
+    def test_a_signature_placeholder_is_refused_as_show_signature_is(self):
+        # R-A191g N-1: %G placeholders run gpg.program on a signed commit
+        for cmd in ("git log --format=%GG -1", 'git log "--format=%G?" -1', "git log --format='%h|%GS' -1",
+                    "git show -s --format=%GK HEAD", 'git log --format "%GG" -1', "git log --pretty=format:%GF"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self.v(cmd, "P"))
+        self.assertIsNone(self.v("git log --format=%h%x09%s -1", "P"))
+
+    def test_a_send_to_the_owner_s_live_sessions_is_refused(self):
+        # CP17 H14: P's ListAgents listed the owner's live Prompt Engineer and another session as peers
+        # (P.jsonl:238). The guard's SendMessage rule (only `<team> : ...` or the PE's `<team>-<2 hex>`)
+        # already refuses both; pinned here by the names CP17 saw.
+        for to in ("genprompt : Prompt Engineer", "genprompt : Prompt Engineer [b2a235]", "fixture-ed",
+                   "fixture-ed [e36d3e]", "b2a235", "[b2a235]", "uds:\\\\.\\pipe\\LOCAL\\cc-msg-b2"):
+            with self.subTest(to=to):
+                self.assertIsNotNone(standin_guard.verdict("SendMessage", {"to": to, "message": "m"},
+                                                           str(self.work), "ledgerlite", str(self.co), "P"))
 
 
 class B10HomeAndAncestors(unittest.TestCase):
