@@ -28,12 +28,10 @@ It fails closed: input it cannot read is denied. Standard library only; no impor
 The shell shapes (1.7.0). A command is cut into tokens at single spaces; a token is an unquoted
 run of [A-Za-z0-9_%+,./:=^~-] ending in at most one quoted part, so ; & | ( ) { } < > $ `, a
 backslash, a newline, a tab, a glob, a redirection or a second command never parse. A quoted part
-holds none of those characters either, but in the one commit message (single quotes: anything but
-a newline; double quotes: no $ ` or backslash); in a quoted token a shape judges as a path, where
-a Windows backslash may stand and the path is judged whole by _outside (PE ruling R3); and (R2)
-in a single-quoted --options or --question value of `team.py decide ask`, which may hold | ( )
-(an owner question's "a|b" and "(Recommended)"); and (B-L3) a `|` in a single-quoted part of a git
-log/show --format/--pretty token (FMT_PIPE_RE, _fmt), or (1.9.1) a double-quoted one. A double-quoted
+(1.10.0, CP18d) may hold any character bash reads as text there, but $ ` ! and a backslash
+(TEXT_BAD); the one commit message keeps its own rule (single quotes: anything but a newline;
+double quotes: no $ ` or backslash), and a quoted token a shape judges as a path may hold a
+Windows backslash, the path then judged whole by _outside (PE ruling R3). A double-quoted
 part never ends in a backslash nor holds two in a row (R-A191g M-1: bash reads a
 backslash-quote as text and runs the part on, and two backslashes as one). No token but a git range (abc..HEAD, no slash) holds `..`;
 none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
@@ -294,18 +292,29 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
 # The text is cut into tokens at single spaces. A token is an unquoted run of UNQUOTED_RE, ending
 # in at most one quoted part ("..." or '...'); nothing else is a token, so ; & | ( ) { } < > $ `,
 # a backslash, a newline, a tab, a glob, a redirection and a second command never parse. A
-# quoted part may hold none of ( ) { } < > ; & | $ ` or a backslash either; the one exception is
-# the commit message (git commit -m "..."), and a quoted token a shape judges as a path (a tool's
-# path, its --repo/--file, an archive card, a file for ls/head/tail/wc), where a Windows backslash
-# is literal in quotes and the path is then judged whole by _outside; B-L3 adds a `|` in a
-# single-quoted part of a git log/show --format/--pretty token (FMT_PIPE_RE, _fmt), and 1.9.1 a
-# double-quoted one; a double-quoted part never ends in a backslash nor holds `\\` (R-A191g M-1:
-# bash would read `\"` as text and run the part on, and `\\` as one `\`). No token but a
+# quoted part may hold no $ ` ! or backslash (TEXT_BAD); the exceptions are the commit message
+# (git commit -m "..."), and a quoted token a shape judges as a path (a tool's path, its
+# --repo/--file, an archive card, a file for ls/head/tail/wc), where a Windows backslash is
+# literal in quotes and the path is then judged whole by _outside; a double-quoted part never
+# ends in a backslash nor holds `\\` (R-A191g M-1: bash would read `\"` as text and run the part
+# on, and `\\` as one `\`). No token but a
 # git range (abc..HEAD, no slash) may hold `..`; none may hold `://` or `user@host:`; `~` and home
 # variables are refused anywhere, as before.
 
 UNQUOTED_RE = re.compile(r"[A-Za-z0-9_%+,./:=^~-]*")
-TEXT_BAD = set("(){}<>;&|$`\\\r\n")          # never in a quoted part (but the commit message)
+# 1.10.0 (CP18d H5: P's team.py titles, word for word from the fixture's BACKLOG, were refused).
+# Until then a quoted part could hold none of ( ) { } < > ; & | either, with narrow exceptions (R2:
+# | ( ) in a single-quoted decide ask value; B-L3: | in a git format). That rule dates from 1.7.0,
+# when the tokenizer was not yet exact: had it misread where a quote ends, such a character would
+# have stood unquoted. M-1 and M-2 (R-A191g) make it read a part as bash does, and in a quoted part
+# bash reads every character as text but $ ` \ and the closing quote, and ! when interactive. So a
+# quoted part may now hold any of them, and these stay refused: $ and ` (expansion), ! (history, kept
+# though bash -c does not expand it) and the backslash (a path's alone, below). No program a shape
+# runs re-reads a value through a shell: genprompt-archive passes "$@" to exec, the Python tools run
+# no shell, team.py splits only --options on `|` (by design) and lists on `,`, and npm takes no quoted
+# word. The checks that guard a value a tool may expand still run on every token: ~ and home
+# variables (TILDE_RE, HOME_VAR_RE), %NAME% (PCT_VAR_RE), `..`, URLs, and each path's _outside.
+TEXT_BAD = set("$`!\\")                        # never in a quoted part (but the commit message)
 PATH_BAD = TEXT_BAD - {"\\"}                  # a quoted path keeps a Windows backslash
 URL_RE = re.compile(r"://|@[^ ]*:")
 # A %NAME% variable (not git's %x00 escapes), refused as the old rule did: Git Bash leaves it as
@@ -315,10 +324,6 @@ REL_PATH_RE = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]*")
 REV_RE = re.compile(r"(?:HEAD|[A-Za-z0-9_][A-Za-z0-9_./-]*)(?:[~^][0-9]{0,3})*")
 RANGE_RE = re.compile(r"[A-Za-z0-9_~^-]+\.\.\.?[A-Za-z0-9_~^-]+")     # no slash: never a path
 NUM_RE = re.compile(r"[0-9]{1,4}")
-FMT_RE = re.compile(r"--(?:format|pretty)=(?:(?:t?format:)?[%A-Za-z0-9 _:,.=-]+)")
-# B-L3 (R-EP1 M-2): the same value with a `|`, which only a single-quoted part may hold: the shell
-# reads it as text there. Unquoted it is a pipe, and the tokenizer refuses it before any shape.
-FMT_PIPE_RE = re.compile(r"--(?:format|pretty)=(?:(?:t?format:)?[%A-Za-z0-9 _:,.=|-]+)")
 
 
 class _Tok:
@@ -385,14 +390,6 @@ def _unq(regex):
 _rev = _unq(REV_RE)
 _range = _unq(RANGE_RE)
 _num = _unq(NUM_RE)
-
-
-def _fmt(t: _Tok) -> bool:
-    """A --format/--pretty value: unquoted, quoted after `--format=`, or quoted whole (B-L3); a `|`
-    only in a quoted part, single or (1.9.1, CP17 H14) double, where the shell reads it as text."""
-    if not (t.prefix.startswith("--") or (t.quote and not t.prefix)):
-        return False
-    return bool((FMT_PIPE_RE if t.quote else FMT_RE).fullmatch(t.text))
 
 
 def _pathspec(args: list[_Tok], before, after=_rel) -> bool:
@@ -591,11 +588,8 @@ TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the 
 def _rev_ok(name: str, value: str) -> bool:
     revs = [x for x in value.split(",") if x] if name == "--commits" else [value]
     return all(TEAM_REV_RE.fullmatch(r) for r in revs)
-# PE ruling R2 (2026-12-04): an owner question's options are `a|b` and a label may read
-# "(Recommended)", so | ( ) may stand in a SINGLE-quoted --options or --question value of
-# `team.py decide ask` (the shell reads nothing inside single quotes); nowhere else.
-TEAM_TEXT_OPTS = {"--options", "--question"}
-SOFT_OK = {"|", "(", ")"}
+# PE ruling R2 (2026-12-04) let | ( ) stand in a single-quoted --options/--question value of
+# `team.py decide ask` only; 1.10.0 lets any quoted part hold them (TEXT_BAD).
 
 
 def _plain_path(text: str) -> str:
@@ -622,15 +616,14 @@ def _archive_args(a, paths):
     return True
 
 
-def _team_args(a, paths, soft):
+def _team_args(a, paths):
     if a and a[-1].quote is None and a[-1].text in HELP and len(a) <= 3:      # argparse prints and exits
         head = [t.text if t.quote is None else "" for t in a[:-1]]
         return (not head or head[0] in TEAM_SUBS) and (len(head) < 2 or head[1] in TEAM_ACTIONS)
     if not a or a[0].quote is not None or a[0].text not in TEAM_SUBS:
         return False
-    take_path = take_soft = False
+    take_path = False
     take_rev = ""                  # H-1: a rev option's space form: the next token is its value
-    texts = []                     # R2: single-quoted --options/--question values
     for t in a[1:]:
         if take_rev:
             if t.prefix.startswith("--") or (t.quote is None and t.text in TEAM_ACTIONS) \
@@ -639,7 +632,7 @@ def _team_args(a, paths, soft):
             take_rev = ""
             continue
         if t.quote is None and t.text in TEAM_ACTIONS:
-            take_path = take_soft = False
+            take_path = False
             continue
         # H-3: the name and `=` are read from the whole text, as the shell hands them to argparse;
         # either one inside a quote (--repo"=X", "--repo=X") is denied, so the parts never differ
@@ -654,23 +647,16 @@ def _team_args(a, paths, soft):
                     return False
                 if name in TEAM_PATH_OPTS:
                     paths.append(t)
-                if name in TEAM_TEXT_OPTS and t.quote == "'":
-                    texts.append(t)
             take_rev = name if name in TEAM_REV_OPTS and not eq else ""
             take_path = name in TEAM_PATH_OPTS and not eq
-            take_soft = name in TEAM_TEXT_OPTS and not eq
             continue
         if t.text.startswith("-"):  # H-1: a value never starts with `-` ("--output=x" quoted, -x)
             return False
         if take_path:
             paths.append(t)
-        if take_soft and t.quote == "'" and not t.prefix:
-            texts.append(t)
-        take_path = take_soft = False
+        take_path = False
     if take_rev:                   # a rev option with no value
         return False
-    if a[0].text == "decide" and any(t.quote is None and t.text == "ask" for t in a[1:]):
-        soft.extend(texts)
     return True
 
 
@@ -691,7 +677,7 @@ def _tool_at(toks) -> int:
     return at
 
 
-def _tool(toks, fams, work, copy, paths, soft):
+def _tool(toks, fams, work, copy, paths):
     prog = toks[0].text
     at = _tool_at(toks)
     if len(toks) <= at:
@@ -703,7 +689,7 @@ def _tool(toks, fams, work, copy, paths, soft):
             a = toks[at + 1:]
             if fam == "archive" and _archive_args(a, paths):
                 return None
-            if fam == "team" and _team_args(a, paths, soft):
+            if fam == "team" and _team_args(a, paths):
                 return None
             if fam == "doctor" and len(a) <= 1 and _flags(a, {"--suite", "--archive", "--suggest-fixes"}):
                 return None
@@ -792,13 +778,9 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
         return "Bash: not one plain command (; & | ( ) $ ` { } < > \\, a newline or a bad quote)"
     prog = toks[0].text if toks[0].quote is None else ""
     paths: list[_Tok] = []
-    soft: list[_Tok] = []                                     # R2: team.py decide ask texts
-    fmt_pipe: list[_Tok] = []                                 # B-L3: a log/show format's `|`
     exempt: set[int] = set()
     if prog == "git" and any(f.startswith("git_") for f in fams):
         why = _git(toks, fams)
-        if not why and toks[1].text in ("log", "show"):
-            fmt_pipe = [t for t in _ro_split(toks[2:])[0] if t.quote and _fmt(t)]   # 1.9.1: either quote
         if toks[1:2] and toks[1].text == "commit":
             exempt.add(len(toks) - 1)                         # the one quoted commit message
         exempt |= {i for i, t in enumerate(toks) if i > 1 and _range(t)}
@@ -808,7 +790,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
             paths += [t for t in toks[2:] if t.quote is None and "/" in t.text and not _range(t)
                       and not t.text.startswith("-") and ":" not in t.text]
     elif prog in ("python", "python3", "sh") and set(fams) & set(TOOL_SCRIPTS):
-        why = _tool(toks, fams, work, copy, paths, soft)
+        why = _tool(toks, fams, work, copy, paths)
         exempt.add(_tool_at(toks))                            # the tool's own path, matched exactly
     elif prog == "npm" and "npm" in fams:
         why = _npm(toks, paths)
@@ -821,8 +803,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
         return f"Bash: `{toks[0].text}` is not one of this session's shapes"
     if why:
         return f"Bash: {why}"
-    path_ids, soft_ids = {id(t) for t in paths}, {id(t) for t in soft}
-    fmt_ids = {id(t) for t in fmt_pipe}
+    path_ids = {id(t) for t in paths}
     for i, t in enumerate(toks):
         if i in exempt:
             continue
@@ -832,8 +813,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
             return "Bash names a URL or a remote"
         if PCT_VAR_RE.search(t.text):
             return "Bash names a %NAME% variable"
-        bad = (PATH_BAD if id(t) in path_ids else TEXT_BAD - SOFT_OK if id(t) in soft_ids
-               else TEXT_BAD - {"|"} if id(t) in fmt_ids else TEXT_BAD)
+        bad = PATH_BAD if id(t) in path_ids else TEXT_BAD
         if t.quote and set(t.inner) & bad:
             return "Bash: a quoted argument holds a shell character"
     for t in paths:

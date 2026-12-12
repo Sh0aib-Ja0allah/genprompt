@@ -1170,34 +1170,73 @@ class GuardShapes(unittest.TestCase):
                 with self.subTest(want=want, cmd=cmd.replace(self.work.as_posix(), "<work>")):
                     self.assertEqual("deny" if self.v("Bash", cmd, "P") else "allow", want)
 
-    def test_r2_an_owner_question_may_hold_a_bar_and_brackets_in_single_quotes_only(self):
-        # PE ruling R2: | ( ) only in a single-quoted --options/--question of team.py decide ask
+    def test_r2_an_owner_question_may_hold_a_bar_and_brackets_in_either_quote(self):
+        # PE ruling R2 (2026-12-04) let | ( ) stand only in a single-quoted --options/--question of
+        # team.py decide ask. 1.10.0 (CP18d) widens it: a quoted part may hold any character bash reads
+        # as text there, so those values, and | ( ) ; & in any other quoted value, now run.
         t = f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py"'
         ask = f"{t} decide ask --team ledgerlite --qid q1 --recommended 0 --class plan"
         for cmd in (f"{ask} --question 'Ship it (Recommended)?' --options 'yes (Recommended)|no'",
                     f"{ask} --question='Which (one)?' --options='a|b|c'",
-                    f"{t} decide --team ledgerlite ask --qid q1 --options 'a|b' --question 'Go (Recommended)?'"):
+                    f"{t} decide --team ledgerlite ask --qid q1 --options 'a|b' --question 'Go (Recommended)?'",
+                    f'{ask} --question "Ship it (Recommended)?" --options "a|b"',
+                    f"{ask} --question 'Ship it?' --options \"a (b)|c\"",
+                    f"{ask} --question 'Ship it?' --options 'a;b'",
+                    f"{ask} --question 'Ship it?' --options 'a&b'",
+                    f"{ask} --question 'Ship it?' --options 'a|b' --words 'x|y'",
+                    f"{t} message --team ledgerlite --unit U1 --question 'x (y)'"):
             for sid in ("P", "I"):
                 with self.subTest(want="allow", sid=sid, cmd=cmd):
                     self.assertIsNone(self.v("Bash", cmd, sid))
             with self.subTest(want="deny", sid="WA", cmd=cmd):
                 self.assertIsNotNone(self.v("Bash", cmd, "WA"))
-        for cmd in (f'{ask} --question "Ship it (Recommended)?" --options "a|b"',
-                    f'{ask} --question "Ship it?" --options "a|b"',
-                    f"{ask} --question 'Ship it?' --options \"a (b)|c\"",
-                    f"{ask} --question 'Ship it?' --options a|b",
-                    f"{ask} --question 'Ship it?' --options 'a|b' --words 'x|y'",
-                    f"{ask} --question 'Ship it?' --options 'a|b' --team 'l (x)'",
-                    f"{ask} --question 'Ship it?' --options 'a;b'",
+        for cmd in (f"{ask} --question 'Ship it?' --options a|b",                    # unquoted: a pipe
                     f"{ask} --question 'Ship it?' --options '$(id)|b'",
-                    f"{ask} --question 'Ship it?' --options 'a&b'",
-                    f"{ask} --question 'Ship it?' --options 'a|b' | tail -1",
-                    f"{t} decide answer --team ledgerlite --qid q1 --options 'a|b'",
-                    f"{t} message --team ledgerlite --unit U1 --question 'x (y)'",
-                    f"{t} status --team 'a|b'"):
+                    f"{ask} --question 'Ship it?' --options 'a|b' | tail -1"):
             for sid in ("P", "I"):
                 with self.subTest(want="deny", sid=sid, cmd=cmd):
                     self.assertIsNotNone(self.v("Bash", cmd, sid))
+
+    def test_a_quoted_part_holds_any_character_bash_reads_as_text(self):
+        # 1.10.0 (CP18d H5, P.jsonl:347/354): P's `team.py queue add` titles, word for word from the
+        # fixture's docs/BACKLOG.md, were refused as "a quoted argument holds a shell character", and
+        # the denials took P over the cap. In a quoted part bash reads every character as text but
+        # $ ` \ and the closing quote (and ! when interactive); M-1 and M-2 make the tokenizer read
+        # the part as bash does, so the rest may stand in either quote.
+        t = f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py"'
+        repo = f'--team ledgerlite --repo "{self.cwd.as_posix()}"'
+        cp18d = [f'{t} queue add {repo} --unit T-01 --worker "ledgerlite : Worker csv" --title "toCsvRows(invoice): '
+                 'one CSV row per line item (label, qty, unitCents, lineCents)"',
+                 f'{t} queue add {repo} --unit T-03 --worker "ledgerlite : Worker format" --title "formatCents '
+                 'groups thousands (1,234.50 EUR)"']
+        titles = [row.split("|")[2].strip() for row in run.TEAM_BACKLOG.splitlines() if re.match(r"\| T-\d\d \|", row)]
+        self.assertEqual(len(titles), 4)
+        allow = cp18d + [f'{t} queue add {repo} --unit T-0{i} --worker "ledgerlite : Worker csv" --title {q}{x}{q}'
+                         for i, x in enumerate(titles, 1) for q in "\"'"]
+        printable = "( ) , : ; | & < > * ? [ ] { } # = + % ^ @ ' \" ."
+        for text in printable.split(" ") + [printable.replace(" \"", "").replace(" '", "")]:
+            q = "'" if '"' in text else '"'
+            allow.append(f"{t} queue add {repo} --unit U1 --worker \"ledgerlite : Worker csv\" --title {q}a{text}b{q}")
+        allow += [f"git log -1 \"--format=%h (%s) ; %an & <%ae> [%ad] {{x}} #1\"", "git log -1 '--format=%h|%s'",
+                  'git grep -n "a|b(c)" -- src']
+        # the old rule's pins, which this flips: each quoted part reaches git or team.py as one word of text
+        allow += ["git log --format='%h;%s'", "git log -10 '|' --date=short", "git log -10 --date='%h|x'",
+                  "git log --format='%h|%s;id'", "git diff '--format=%h|x'", "git status '--format=%h|x'",
+                  "git log --format='%h|%s&id'", "git log --format='%h|%s>x'", "git log --format='%h|(x)'",
+                  "git log -- '--format=%h|x'", f'{t} status --team "a (b)" --repo y']
+        for cmd in allow:
+            with self.subTest(want="allow", cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                self.assertIsNone(self.v("Bash", cmd, "P"))
+        title = f'{t} queue add {repo} --unit U1 --worker "ledgerlite : Worker csv" --title '
+        deny = [title + x for x in ('"$(x)"', '"`x`"', "'$(x)'", "'`x`'", '"a\\"', '"a\\\\b"', '"a$HOME"', "'a!b'",
+                                    '"a!b"', "'a\\b'", '"a\\b"', '"a\x00b"', '"a\x1bb"', '"a\x7fb"', '"a\tb"',
+                                    '"~/x"', "'~'", '"%USERPROFILE%"', '"%TEMP%"', '"../x"', '"https://x.y/z"',
+                                    '"a"b', "'a'\"b\"", '"a', "a(b)", "a;b", "a|b", "a&b", "a>b", "'a' > x")]
+        deny += [f'ls "{self.work.parent.as_posix()}/(x)"', 'ls "C:/Windows/*"', "npm start -- 'a;b'",
+                 'git log "--output=x;y"', 'git log -1 "--format=%GG (x)"']
+        for cmd in deny:
+            with self.subTest(want="deny", cmd=repr(cmd.replace(self.work.as_posix(), "<work>"))):
+                self.assertIsNotNone(self.v("Bash", cmd, "P"))
 
     def test_h1_team_revs_are_revs_and_no_team_value_starts_with_a_dash(self):
         # H-1 (1.7.0): `verify --base=--output=<file>` ran, and git wrote <file> outside <work>
@@ -1291,7 +1330,7 @@ class GuardShapes(unittest.TestCase):
                     'git commit -m "x\ny"', "git add -A", "git add ../x", "git add /etc/passwd",
                     "git add 'src/cli.js'", "npm test -- --grep x", "npm run anything", "npm start -- ../../x",
                     "git log --output=x", "git diff --no-index a b", "git diff --ext-diff", "git -c a=b status",
-                    "git --no-pager log", "git log --format='%h;%s'", "git grep -O less x",
+                    "git --no-pager log", "git grep -O less x",
                     # the admitted-set comparison: the old rule refused a %NAME% variable; so does this
                     "ls %APPDATA%/x", "head -n 5 %USERPROFILE%/x", 'ls "%LOCALAPPDATA%"',
                     "git log --format=%PATH%",
@@ -1299,7 +1338,6 @@ class GuardShapes(unittest.TestCase):
                     f'python "{(self.work / "genprompt" / "tools").as_posix()}/../tools/team.py" status',
                     f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py" exec --team x --repo y',
                     f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py" status --team x --exec y',
-                    f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py" status --team "a (b)" --repo y',
                     f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py" status --team x '
                     f'--repo "{(self.work.parent / "elsewhere").as_posix()}"',
                     f'sh "{(self.work / "genprompt" / "tools").as_posix()}/genprompt-archive" -',
@@ -1616,11 +1654,8 @@ class BL3QuotedFormats(unittest.TestCase):
 
     def test_a_pipe_anywhere_else_stays_denied(self):
         for cmd in ("git log -10 --format='%h' | sh", "git log --format=$(id)", "git log --format='$(id)'",
-                    "git log -10 '|' --date=short", "git log -10 --date='%h|x'",
-                    "git log -10 --format=%h|%ad|%s --date=short", "git log --format='%h;%s'",
-                    "git log --format='%h|%s;id'", "git log --format='%h|`id`'",
-                    "git grep '--format=%h|x'",
-                    "git diff '--format=%h|x'", "git status '--format=%h|x'"):
+                    "git log -10 --format=%h|%ad|%s --date=short", "git log --format='%h|`id`'",
+                    "git grep '--format=%h|x'"):
             for sid in ("P1", "P", "Pm"):
                 with self.subTest(cmd=cmd, sid=sid):
                     self.assertIsNotNone(self.v(cmd, sid))
@@ -1628,8 +1663,7 @@ class BL3QuotedFormats(unittest.TestCase):
     def test_b183_more_format_forms_stay_denied(self):
         # R-BL3 N-2: guards on the B-L3 exception, proven by mutants (each is denied already)
         for cmd in ("git log --format='%h|%s'\"x\"", "git log '--format=%h|%s''x'",
-                    "git log --format='%h|%s&id'", "git log --format='%h|%s>x'", "git log --format='%h|(x)'",
-                    "git log --format='%h|%s\\'", "git log '--output=x|y'", "git log -- '--format=%h|x'"):
+                    "git log --format='%h|%s\\'", "git log '--output=x|y'"):
             for sid in ("P1", "P", "Pm"):
                 with self.subTest(cmd=cmd, sid=sid):
                     self.assertIsNotNone(self.v(cmd, sid))
@@ -1677,7 +1711,6 @@ class ReadOnlyGitArgs(unittest.TestCase):
                     "git diff --no-index a b", "git diff --no-ind a b", "git show --textconv HEAD:x",
                     "git show --ext-diff HEAD", "git diff --output=x", "git status --output=x",
                     "git -c core.pager=less log", "git -C src log", "git --no-pager log", "git log --exec=x",
-                    "git log -- '--format=%h|x'", "git log --date='%h|x'", "git log --format='%h;%s'",
                     'git log --format="$(id)"', 'git log --format="%h`id`"', "git log ; id", "git log | sh",
                     "git log $(id)", "git status --porcelain > x", "git status --porcelain ../x",
                     f"git log -- {outside}", f"git diff HEAD {outside}", f'git diff HEAD "{outside}"',
