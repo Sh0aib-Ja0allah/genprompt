@@ -1,9 +1,12 @@
 """1.9.0: README's team mode and hooks moved to TEAM.md and HOOKS.md, and its known issues to their
-own heading. Every relative link in the repo's Markdown, and every `#anchor` on one, must still name
-a file that exists and a heading that file has (GitHub's anchor rule), so a later move cannot leave a
-dead link behind. Links inside fenced blocks and code spans are text, not links, and are skipped."""
+own heading (KNOWN-ISSUES.md since 1.10.0). Every relative link in the repo's Markdown, and every
+`#anchor` on one, must still name a file that exists and a heading that file has (GitHub's anchor
+rule), so a later move cannot leave a dead link behind. Links inside fenced blocks and code spans
+are text, not links, and are skipped."""
 from __future__ import annotations
 
+import ast
+import json
 import os
 import re
 import subprocess
@@ -115,11 +118,67 @@ class Links(unittest.TestCase):
 
     def test_the_moved_sections_are_linked_from_readme(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        # the known issues' heading names the release, so its anchor moves with each one (1.9.1)
-        heads = re.findall(r"^## (Known issues in \d+\.\d+\.\d+)$", readme, re.M)
-        self.assertEqual(len(heads), 1, heads)
-        for target in ("TEAM.md", "HOOKS.md", f"#{slug(heads[0])}", "HOOKS.md#switching-the-hooks-off"):
-            self.assertIn(f"]({target})", readme, target)
+        for target in ("TEAM.md", "HOOKS.md", "KNOWN-ISSUES.md", "HOOKS.md#switching-the-hooks-off"):
+            self.assertTrue(f"]({target})" in readme, target)      # no 18 K dump on a miss
+
+
+def section(text: str, heading: str) -> str:
+    """From `heading` (a whole line) to the next heading of the same or a higher level."""
+    level = heading.split(" ")[0]
+    start = text.index(f"\n{heading}\n") + 1
+    nxt = re.search(rf"^#{{1,{len(level)}}} ", text[start + len(heading):], re.M)
+    return text[start:start + len(heading) + nxt.start()] if nxt else text[start:]
+
+
+def install_python() -> str | None:
+    """doctor.py's INSTALL_PYTHON, read without importing doctor; None before U6 (1.10.0) lands it."""
+    tree = ast.parse((ROOT / "tools" / "doctor.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "INSTALL_PYTHON" for t in node.targets):
+            return ast.literal_eval(node.value)
+    return None
+
+
+class FrontDoor(unittest.TestCase):
+    """U3 (1.10.0): README is the front door. Its known issues (23% of it in 1.9.0) moved to
+    KNOWN-ISSUES.md, leaving a short box for the default two-chat loop, and Quick start walks
+    through a first prompt. The caps keep it from growing back."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        cls.known = (ROOT / "KNOWN-ISSUES.md").read_text(encoding="utf-8")
+
+    def test_readme_stays_short(self):
+        self.assertLessEqual(len(self.readme.encode("utf-8")), 18_000)
+        self.assertLessEqual(self.readme.count("\n"), 300)
+
+    def test_the_box_has_three_bullets_and_links_the_known_issues(self):
+        box = section(self.readme, "## Before you rely on it")
+        self.assertLessEqual(len(box.encode("utf-8")), 700, box)
+        self.assertEqual(len(re.findall(r"^- ", box, re.M)), 3, box)
+        self.assertIn("](KNOWN-ISSUES.md)", box)
+        self.assertEqual(re.findall(r"^## Known issues", self.readme, re.M), [])
+
+    def test_the_known_issues_name_this_release(self):
+        # a release that forgets to move the heading fails here, so old issues cannot pass as new
+        version = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+        first = re.search(r"^## (.+)$", self.known, re.M)
+        self.assertEqual(first.group(1), f"Known issues in {version}")
+        self.assertEqual(len(re.findall(r"^## ", self.known, re.M)), 1)
+        for group in ("### Hooks off", "### Team mode"):
+            self.assertIn(f"\n{group}\n", self.known)
+
+    def test_the_first_prompt_walkthrough(self):
+        quick = section(self.readme, "## Quick start")
+        walk = section(quick, "### Your first prompt")
+        self.assertLessEqual(len(walk.encode("utf-8")), 1_200, walk)
+        self.assertEqual(len(re.findall(r"^\d\. ", walk, re.M)), 5, walk)
+        self.assertIn("--go", walk)
+        self.assertIn("/add-dir <path>", walk)
+        install = install_python()
+        if install is not None:     # the no-Python stop is U6's install line, word for word
+            self.assertIn(" ".join(install.split()), " ".join(walk.split()))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 # Team mode (EXPERIMENTAL)
 
 This page is for team mode alone; the rest of genprompt is in the [README](README.md). The hooks
-that team mode relies on run in every session, and [HOOKS.md](HOOKS.md) describes them.
+that team mode relies on run in every session, and [HOOKS.md](HOOKS.md) describes them. What is
+known to go wrong in team mode in this release is in [KNOWN-ISSUES.md](KNOWN-ISSUES.md#team-mode).
 
 Team mode turns one chat into a **Prompt Engineer**: a generator that runs several worker chats for
 you instead of handing you prompts to paste. You talk only to the Prompt Engineer. What you say
