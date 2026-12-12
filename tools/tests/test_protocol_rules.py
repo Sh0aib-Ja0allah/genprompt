@@ -109,6 +109,13 @@ class LiveSuite(unittest.TestCase):
                              rel)
             self.assertNotIn("<Only for a gate marked ⚠ may reach:>", flat(rel), rel)
 
+    def test_no_template_sends_the_live_check_to_verify_at_start(self):
+        # the check moved to §4.14's gate line in 1.9.1, so a §4.22 slot for it points nowhere
+        for path in sorted((ROOT / "archetypes").glob("*.md")):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if "INSERT §4.22" in line:
+                    self.assertNotIn("⚠", line, path.name)
+
 
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
