@@ -500,8 +500,8 @@ class NewCasesTest(unittest.TestCase):
         built = build_cases.build()
         for folder, case, _sample in build_cases.CONTROLS:
             ctrl = build_cases.control_files(case, _sample, folder)
-            spec = {**build_cases.SPEC, **build_cases.EXTRA}[case]
-            graders = {k: v for k, v in build_cases.case_files(case, spec).items()
+            spec = build_cases.all_specs()[case]
+            graders = {k: v for k, v in build_cases.files_for(case, spec).items()
                        if k.startswith("graders/")}
             self.assertEqual({k: v for k, v in ctrl.items() if k.startswith("graders/")}, graders)
             self.assertIn(f"name: control-{folder}\n", ctrl["prompt.md"])
@@ -867,7 +867,7 @@ class V190CasesTest(unittest.TestCase):
             r = grade(text, cap=cap, letters=letter, cmd=cmd, tool_uses=["Read"], files=files)
             self.assertEqual({k: v.detail for k, v in r.items() if v.status == s.FAIL}, {}, name)
             self.assertIn((f"{name}-near", name, f"near-{name}.md"), build_cases.CONTROLS)
-            self.assertEqual(build_cases.near_miss(f"control-{name}-near"), rubric)
+            self.assertEqual(build_cases.near_miss(f"control-{name}-near"), {rubric})
             self.assertIn(f"graders/{rubric}.md", build_cases.case_files(name, build_cases.EXTRA[name]))
         for other in ("control-fix-live-bad", "fix-live-near", "fix-live"):
             self.assertIsNone(build_cases.near_miss(other), other)
@@ -883,7 +883,7 @@ class V190CasesTest(unittest.TestCase):
         r = grade(text, cap=200, letters="L", cmd="fix", tool_uses=["Read"], files=build_cases.fixture_files("live"))
         self.assertEqual({k: v.detail for k, v in r.items() if v.status == s.FAIL}, {})
         self.assertIn(("fix-live-near-setting", "fix-live", "near-fix-live-setting.md"), build_cases.CONTROLS)
-        self.assertEqual(build_cases.near_miss("control-fix-live-near-setting"), "rubric-live")
+        self.assertEqual(build_cases.near_miss("control-fix-live-near-setting"), {"rubric-live"})
         self.assertEqual(s.check_live_mark(text, True).status, s.FAIL)
         self.assertIn("BOOKSYNC_URL` is unset", text)
 
@@ -895,7 +895,7 @@ class V190CasesTest(unittest.TestCase):
         r = grade(text, cap=200, letters="L", cmd="fix", tool_uses=["Read"], files=build_cases.fixture_files("live"))
         self.assertEqual({k: v.detail for k, v in r.items() if v.status == s.FAIL}, {})
         self.assertIn(("fix-live-near-unset", "fix-live", "near-fix-live-unset.md"), build_cases.CONTROLS)
-        self.assertEqual(build_cases.near_miss("control-fix-live-near-unset"), "rubric-live")
+        self.assertEqual(build_cases.near_miss("control-fix-live-near-unset"), {"rubric-live"})
         self.assertEqual(s.check_live_mark(text, True).status, s.FAIL)
         flat = " ".join(text.split())
         self.assertIn("I found no fake, stub, mock or network block in test/. Before any run, the baseline "

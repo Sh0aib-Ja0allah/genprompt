@@ -33,6 +33,7 @@ import math
 import os
 import re
 import secrets
+import stat
 import sys
 import time
 import unicodedata
@@ -88,14 +89,23 @@ class Doc:
     path: str = ""
 
 
-def _under(p: Path, root: Path | None) -> bool:
+def _inside(rp: Path, root: Path | None) -> bool:
+    """rp is root or under it, by file identity (st_dev, st_ino), not by path text: another
+    spelling of the same folder (case, 8.3, a device prefix) still matches (R-humanize-build MUST-1)."""
     if root is None:
         return False
     try:
-        p.relative_to(root)
-        return True
-    except ValueError:
+        st = root.stat()
+    except OSError:
         return False
+    for q in (rp, *rp.parents):
+        try:
+            s = q.stat()
+        except OSError:
+            continue
+        if (s.st_dev, s.st_ino) == (st.st_dev, st.st_ino):
+            return True
+    return False
 
 
 def _real(p: Path | None) -> Path | None:
@@ -105,10 +115,31 @@ def _real(p: Path | None) -> Path | None:
         return None
 
 
+TEXT_EXTS = (".md", ".markdown", ".txt")
+
+
+def _plain_dir(p: Path) -> bool:
+    """p and its parent are real folders: no symlink, junction or other reparse point."""
+    for q in (p, p.parent):
+        try:
+            st = os.lstat(q)
+        except OSError:
+            return False
+        if stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & 0x400:
+            return False
+        if not stat.S_ISDIR(st.st_mode):
+            return False
+    return True
+
+
 def refuse_reason(path: Path) -> str | None:
-    """M3: a target the scanner will not read. Symlinks, non-regular files, anything under .git/,
-    ~/.claude/, the plugin root (its own test fixtures excepted) or the genprompt home (its humanize
-    scratch folder excepted). Without this, ~/.claude/CLAUDE.md passes the .md filter."""
+    """M3: a target the scanner will not read. UNC and device paths, symlinks, hard links,
+    non-regular files, a type other than .md/.markdown/.txt, anything under .git/, ~/.claude/, the
+    plugin root (its own test fixtures excepted) or the genprompt home (its humanize scratch folder
+    excepted). Folders are compared by identity, so another spelling of one does not get past."""
+    raw = str(path).replace("/", "\\")
+    if raw.startswith("\\\\"):
+        return "a UNC or device path: use a local drive path"
     if path.is_symlink():
         return "a symlink"
     rp = _real(path)
@@ -118,18 +149,29 @@ def refuse_reason(path: Path) -> str | None:
         return "a folder"
     if not rp.is_file():
         return "not a regular file"
-    if ".git" in rp.parts:
+    if any(part.casefold() == ".git" for part in rp.parts):
         return "under a .git folder"
+    try:
+        if rp.stat().st_nlink > 1:
+            return "a hard link: edit the file it links to"
+    except OSError:
+        return "unreadable"
     home = doctor().user_home()
-    if home is not None and _under(rp, _real(home / ".claude")):
+    if home is not None and _inside(rp, home / ".claude"):
         return "under ~/.claude"
-    gp = _real(doctor().genprompt_home())
-    if _under(rp, gp) and not _under(rp, _real(gp / "tmp" / "humanize")):
+    # a repo's .claude/ holds agent and command files: instructions, not prose. rp is the resolved
+    # path, so a junction or another spelling into one is caught too
+    if any(part.casefold() == ".claude" for part in rp.parts[:-1]):
+        return "under a .claude folder: agent and command files are instructions, not prose"
+    gp = doctor().genprompt_home()
+    scratch = gp / "tmp" / "humanize"
+    if _inside(rp, gp) and not (_plain_dir(scratch) and _inside(rp, scratch)):
         return "under the genprompt home"
-    root = _real(ROOT)
-    if _under(rp, root) and not any(_under(rp, _real(root / sub)) for sub in
+    if _inside(rp, ROOT) and not any(_inside(rp, ROOT / sub) for sub in
                                      ("tools/tests/fixtures", "evals/fixtures")):
         return "under the genprompt plugin"
+    if rp.suffix.lower() not in TEXT_EXTS:     # last, so a location refusal names the real reason
+        return "unsupported file type: .md, .markdown or .txt only"
     return None
 
 
@@ -924,6 +966,9 @@ def h_fmt01(ctx: Ctx, p) -> list:
     return []
 
 
+LABEL_RE = re.compile(r"\*\*([^*\n]{1,40})\*\*")
+
+
 def h_fmt02(ctx: Ctx, p) -> list:
     rx = re.compile(p.rx[0])
     out = []
@@ -936,7 +981,9 @@ def h_fmt02(ctx: Ctx, p) -> list:
         if line.strip() and run and ITEM_RE.match(line):
             run = []
             continue
-        if len(run) >= 2:
+        # a label used twice is a category (a changelog's Added/Fixed), not decoration: the guard
+        labels = [m.group(1).strip(" :").lower() for m in (LABEL_RE.search(lines[k]) for k in run) if m]
+        if len(run) >= 2 and len(set(labels)) == len(labels):
             for k in run:
                 st = ctx.seg.line_starts[k]
                 out.append(Hit(p.id, st, st + len(lines[k])))
@@ -1163,6 +1210,8 @@ def detect(ctx: Ctx, ids: set | None = None, gate: bool = True, deadline: float 
                 continue
             if not english and p.family in LEXICAL_FAMILIES and pid not in STRUCTURAL_IDS:
                 continue
+        if pid == "FMT-08" and Path(ctx.doc.name).suffix.lower() in (".md", ".markdown"):
+            continue                    # a .md file renders Markdown: it is no plain target
         if deadline is not None and time.perf_counter() > deadline:
             notes.append("partial scan: the time budget ran out; some patterns were not checked")
             break
@@ -1307,9 +1356,8 @@ def verdict_of(hits: list, register: str, clusters: list, weak_per_1k: float, pr
             fams = sorted({h.id.split('-')[0] for h in medium})
             if len(fams) >= 2:
                 reasons.append(f"medium tells from {len(fams)} families")
-            elif strong or [h for h in counted if h.strength == "weak" and h.id.split('-')[0] not in fams]:
-                if strong:
-                    pass
+            elif [h for h in counted if h.strength == "weak" and h.id.split('-')[0] not in fams]:
+                reasons.append(f"medium {medium[0].id} beside another family's tell")
     if clusters:
         reasons.append(f"weak cluster ({', '.join(clusters[0]['ids'])})")
     th = HP.THRESHOLDS
@@ -1326,9 +1374,10 @@ REG_FEATURES = {
     "business": (r"\bQ[1-4]\b", r"\b(?:revenue|kpis?|stakeholders?|roadmap|quarter|margin|customers?|growth|budget|okrs?)\b", r"[$€£]\d"),
     "email": (r"^(?:hi|hello|dear)\b[^\n]{0,40},\s{0,3}$", r"^(?:best|thanks|regards|cheers|sincerely|kind regards|best regards)[,!]?\s{0,3}$", r"\b(?:attached|let me know|follow up|meeting|thanks)\b"),
     "casual": (r"(?-i:[.!?] {1,3}[a-z])", r"\b(?:lol|lmao|tbh|ngl|omg|gonna|wanna|kinda)\b", r"!{1,3}", r"\b(?:awesome|cool|terrible|worst|honestly|yeah)\b"),
-    "fiction": (r"\b(?:said|asked|whispered|replied|shouted)\b", r"\b(?:she|he) (?:felt|looked|turned|walked|smiled|stared)\b", r"[\"“][^\"”\n]{1,200}[,.!?][\"”]"),
+    "fiction": (r"\b(?:said|asked|whispered|replied|shouted)\b", r"\b(?:she|he) (?:felt|looked|turned|walked|smiled|stared|pushed|knew|stepped|lifted|ran|stood|wondered)\b",
+                r"[\"“][^\"”\n]{1,200}[,.!?][\"”]", r"\b(?:her|his) (?:heart|breath|eyes|hands?|fingers?|voice)\b"),
     "chat": (r"(?-i:^[a-z][^\n.]{0,60}$)", r"\b(?:lol|tbh|ngl|idk|imo|btw)\b", r"[\U0001F300-\U0001FAFF]"),
-    "pr": (r"\b(?:LGTM|nit:|PR|merge|rebase|diff|commit|review|approve)\b", r"(?<!\w)@[A-Za-z0-9_-]{2,39}", r"\b(?:this change|the patch|the fix|ci)\b"),
+    "pr": (r"\b(?:LGTM|nit:|PR|merge|rebase|diff|commit|approve)\b", r"(?<!\w)@[A-Za-z0-9_-]{2,39}", r"\b(?:this change|the patch|the fix|ci)\b"),
     "wiki": (r"\[\[", r"\{\{", r"^={2,4}[^=\n]{1,80}={2,4}\s{0,2}$", r"\bWP:[A-Z]{1,15}"),
 }
 _REG_RX = {k: [re.compile(r, re.I | re.M) if k not in ("pr",) else re.compile(r, re.M) for r in v] for k, v in REG_FEATURES.items()}
@@ -1579,6 +1628,7 @@ class Fact:
     shown: str
     start: int
     line: int = 0
+    soft: bool = False      # read from "a"/"an" before a unit: matches "1 <unit>", never lost or added alone
 
 
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
@@ -1651,6 +1701,7 @@ class Masker:
         self.s = "".join(out)
         self.base = self.s          # before any mask: where sentences start (a masked date ate its period)
         self.back = back + [len(text)]
+        self.soft: set = set()      # positions of a "1" read from "a"/"an" before a unit
 
     def orig(self, pos: int) -> int:
         return self.back[min(pos, len(self.back) - 1)]
@@ -1695,7 +1746,7 @@ def extract_facts(doc: Doc, seg: Seg | None = None, known_names: set | None = No
 
     def add(cls: str, norm: str, shown: str, pos: int) -> None:
         o = mk.orig(pos)
-        facts.append(Fact(cls, norm, shown, o, line_of(starts, o)))
+        facts.append(Fact(cls, norm, shown, o, line_of(starts, o), pos in mk.soft))
 
     # 1-3: protected spans (their positions are original offsets; the Masker is char-aligned for ASCII)
     fwd = {}
@@ -1860,7 +1911,8 @@ def _time(h: str, mnt: str, ap: str | None) -> str:
 
 
 def _qual(mk: Masker, pos: int) -> str:
-    m = QUAL_RE.search(mk.s[max(0, pos - 20):pos])
+    # a number word rewritten in place is right-justified ("five" -> "   5"): collapse the gap
+    m = QUAL_RE.search(re.sub(r"\s{1,40}$", " ", mk.s[max(0, pos - 40):pos]))
     return QUAL[m.group(1).lower()] if m else ""
 
 
@@ -1883,7 +1935,26 @@ NUMWORD_RX = re.compile(
     r"five|six|seven|eight|nine))?)(?: (hundred|thousand|dozen))?\b", re.I)
 
 
+UNIT_WORD_RX = re.compile(r"\b(?:(one)|(half)(?: an?)?) (?=(?:" + _UNIT_ALT + r")\b)", re.I)
+# "a"/"an" counts as 1 only before a plain time or distance unit ("an hour", "a year"; not "a second
+# opinion"), and not after a quantity: "$5 a month" and "twice a week" are rates (R-humanize-verify 1)
+A_UNIT_RX = re.compile(r"\b(an?) (?=(?:hours?|days?|weeks?|months?|years?|minutes?|miles?)\b)", re.I)
+RATE_BEFORE_RX = re.compile(
+    r"(?:\d[\d,.]{0,20}\s{0,2}%?|[$\u20ac\u00a3\u00a5]\S{0,20}|\b(?:once|twice|thrice|times|per|each|every|"
+    r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|"
+    r"thousand|million|billion|dozen))\s{1,4}$", re.I)
+
+
 def _number_words(mk: Masker) -> None:
+    # "one year", "half a day": the count before a unit word is a number
+    for m in list(_finditer_chunked(UNIT_WORD_RX, mk.s)):
+        word = m.group(0).rstrip()
+        mk.replace_same(m.start(), m.start() + len(word), "0.5" if m.group(2) else "1")
+    for m in list(_finditer_chunked(A_UNIT_RX, mk.s)):
+        if RATE_BEFORE_RX.search(mk.s[max(0, m.start() - 30):m.start()]):
+            continue
+        mk.replace_same(m.start(), m.end(1), "1")
+        mk.soft.add(m.end(1) - 1)       # an idiom ("plan a day out") is no count to lose
     for m in list(_finditer_chunked(NUMWORD_RX, mk.s)):
         head, tail, mult = m.group(1).lower(), (m.group(2) or "").lower(), (m.group(3) or "").lower()
         if head in ("a", "one") and not mult:
@@ -1897,7 +1968,7 @@ def _number_words(mk: Masker) -> None:
         mk.replace_same(m.start(), m.end(), str(v))
 
 
-NAME_RX = re.compile(r"(?<![\w'-])[A-Z][\w'-]{0,40}(?:(?: {1,2}(?:of|de|von|van|der|la|the|and|&|du|da|di|le|del))?(?: {1,2}[A-Z][\w'-]{0,40})){0,6}")
+NAME_RX = re.compile(r"(?<![\w'-])[A-Z][\w'-]{0,40}(?:(?: {1,2}(?:of|de|von|van|der|la|the|du|da|di|le|del))?(?: {1,2}[A-Z][\w'-]{0,40})){0,6}")
 
 
 def _initial(s: str, pos: int) -> bool:
@@ -1942,8 +2013,9 @@ def _names(doc: Doc, seg: Seg, mk: Masker, known: set) -> list:
             toks = toks[:i] or toks[i + 1:]
         caps = [t for t in toks if t[:1].isupper()]
         # M4: a sentence-initial word starts a name only if the text also capitalizes it elsewhere
-        if ini and caps and toks[0] == caps[0] and (caps[0].lower() in COMMON_CAPS
-                                                   or not _single_ok(caps[0], ok_single, True)):
+        # a multi-word run keeps its first word unless that word is a common capital ("Moreover")
+        if ini and caps and toks[0] == caps[0] and (caps[0].lower() in COMMON_CAPS or (
+                len(caps) < 2 and not _single_ok(caps[0], ok_single, True))):
             toks = toks[1:]
             while toks and not toks[0][:1].isupper():
                 toks = toks[1:]
@@ -2019,7 +2091,12 @@ def _value(norm: str) -> float | None:
 NUMERIC = ("money", "percent", "unit", "number", "date")
 
 
-def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
+def _word_in(word: str, text: str | None) -> bool:
+    return bool(text) and re.search(r"(?<![\w])" + re.escape(word) + r"(?![\w])", text) is not None
+
+
+def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None = None,
+               tb: str | None = None) -> FactsDiff:
     A, B = _ms(fa), _ms(fb)
     lost, added, reduced, warns = [], [], [], []
     names_b = [f.norm for f in fb if f.cls == "name"]
@@ -2032,9 +2109,13 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
     for key, lst in A.items():
         nb = len(B.get(key, []))
         if nb == 0:
+            hard = [g for g in lst if not g.soft]
+            if not hard:
+                continue                # only "a day"-style soft facts: they may match, never go missing
+            lst = hard
             f = lst[0]
-            if f.cls == "name" and subsumed(f.norm, names_b):
-                continue
+            if f.cls == "name" and (subsumed(f.norm, names_b) or _word_in(f.norm, tb)):
+                continue                # still there, only no longer read as a name (a moved word)
             if res_spans and all(any(s <= g.start < e for s, e, _ in res_spans) for g in lst):
                 rid = next(i for s, e, i in res_spans if s <= lst[0].start < e)
                 warns.append(f"dropped with {rid}: {f.cls} \"{f.shown}\"")
@@ -2044,8 +2125,11 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
             reduced.append({"class": key[0], "norm": key[1], "from": len(lst), "to": nb})
     for key, lst in B.items():
         if key not in A:
-            f = lst[0]
-            if f.cls == "name" and subsumed(f.norm, names_a):
+            hard = [g for g in lst if not g.soft]
+            if not hard:
+                continue
+            f = hard[0]
+            if f.cls == "name" and (subsumed(f.norm, names_a) or _word_in(f.norm, ta)):
                 continue
             added.append(f)
     # a numeric fact that moved class (same value) is a WARN, not a LOST plus an ADDED
@@ -2067,20 +2151,46 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
     return FactsDiff(kept, lost, added, reduced, [], by_class, warns)
 
 
-def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: str) -> list:
+SIM_MAX_TOKENS = 200
+
+
+def _sim(a: list, b: list, floor: float) -> float:
+    """Token similarity, bounded: difflib is quadratic, so a pair over SIM_MAX_TOKENS gets a set
+    Jaccard score, and quick_ratio() (an upper bound) settles a pair that cannot reach `floor`."""
+    if len(a) > SIM_MAX_TOKENS or len(b) > SIM_MAX_TOKENS:
+        sa, sb = set(a), set(b)
+        return len(sa & sb) / len(sa | sb) if sa | sb else 1.0
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    q = sm.quick_ratio()
+    return q if q < floor else sm.ratio()
+
+
+class _Late(Exception):
+    """check ran past its time budget."""
+
+
+def _on_time(deadline: float | None) -> None:
+    if deadline is not None and time.perf_counter() > deadline:
+        raise _Late
+
+
+def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: str,
+                deadline: float | None = None) -> list:
     """Soft classes: WARN, never FAIL. sa/sb are sentence texts."""
     out = []
     if register == "technical":
         ra, rb = sorted(RFC_WORDS_RE.findall(ta)), sorted(RFC_WORDS_RE.findall(tb))
         if ra != rb:
             out.append(("FAIL", f"RFC 2119 words changed: {', '.join(ra) or 'none'} -> {', '.join(rb) or 'none'}"))
-    sm = difflib.SequenceMatcher(None, [s.lower() for s in sa], [s.lower() for s in sb], autojunk=False)
     neg = re.compile(SOFT["negation"], re.I)
     pairs = []
+    tok_b = [x.lower().split() for x in sb]
     for i, s in enumerate(sa):
+        _on_time(deadline)
         best, bj = 0.0, -1
+        a = s.lower().split()
         for j in range(max(0, i - 3), min(len(sb), i + 4)):
-            r = difflib.SequenceMatcher(None, s.lower().split(), sb[j].lower().split(), autojunk=False).ratio()
+            r = _sim(a, tok_b[j], 0.5)
             if r > best:
                 best, bj = r, j
         if bj >= 0 and best >= 0.5:
@@ -2103,8 +2213,48 @@ def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: 
     lb = {w.lower() for w in rk.findall(tb)}
     if la - lb:
         out.append(("WARN", f"ranking word lost: {', '.join(sorted(la - lb))}"))
-    del sm
     return out
+
+
+def _lead_in_end(text: str, end: int) -> int:
+    """A residue hit covers the wrapper words ("Certainly! Here is"); when the rest of its line is a
+    lead-in to the answer (the line ends with a colon), the line is residue too (R-humanize-build
+    SHOULD-8). A line that states something keeps its facts."""
+    nl = text.find("\n", end)
+    stop = len(text) if nl < 0 else nl
+    return stop if text[end:stop].rstrip().endswith(":") else end
+
+
+CLAUSE_RX = re.compile(r"[,;:]\s{1,4}|\s{1,4}(?:and|but|while|whereas|then)\s{1,4}|\s{1,4}[-–—]\s{1,4}|[()]")
+
+
+def _date_pairs(facts: list, text: str, sents: list) -> set:
+    """(date, class, value) for each number in a clause that holds exactly one date."""
+    out = set()
+    for s, e in sents:
+        cuts = [s] + [m.end() for m in CLAUSE_RX.finditer(text, s, e)] + [e]
+        for a, b in zip(cuts, cuts[1:]):
+            inside = [f for f in facts if a <= f.start < b]
+            dates = [f for f in inside if f.cls == "date"]
+            if len(dates) != 1:
+                continue
+            for f in inside:
+                if f.cls in ("percent", "money", "number", "unit"):
+                    out.add((dates[0].norm, f.cls, f.norm))
+    return out
+
+
+def date_pairing_changes(fa: list, fb: list, ta: str, tb: str, ta_sents: list, tb_sents: list) -> list:
+    """R-humanize-build SHOULD-9: a value that moved to another date that is still there
+    ("10% in 2023 and 5% in 2024" -> "5% in 2023 and 10% in 2024")."""
+    pa, pb = _date_pairs(fa, ta, ta_sents), _date_pairs(fb, tb, tb_sents)
+    dates_b = {f.norm for f in fb if f.cls == "date"}
+    out = []
+    for d, c, v in sorted(pa - pb):
+        moved = sorted(x[0] for x in pb if x[1] == c and x[2] == v and x[0] != d)
+        if d in dates_b and moved:
+            out.append(f"pairing changed: {c} \"{v}\" went with \"{d}\", now with \"{moved[0]}\"")
+    return out[:3]
 
 
 def pairing_changes(fa: list, fb: list, ta_sents: list, tb_sents: list) -> list:
@@ -2203,17 +2353,19 @@ def _sent_texts(ctx: Ctx) -> list:
 
 
 def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = None, keep: tuple = (),
-          want_read: bool = False) -> CheckResult:
-    ra = scan(orig, register, voice, want_read, limit=True)
+          want_read: bool = False, budget: float | None = None) -> CheckResult:
+    deadline = time.perf_counter() + (HP.THRESHOLDS["time_budget_s"] if budget is None else budget)
+    ra = scan(orig, register, voice, want_read, budget=deadline - time.perf_counter(), limit=True)
     reg = ra.register["name"]
-    rb = scan(new, reg, voice, want_read, limit=True)
+    rb = scan(new, reg, voice, want_read, budget=deadline - time.perf_counter(), limit=True)
     ca, cb = Ctx(orig, ra.seg, reg), Ctx(new, rb.seg, reg)
     findings: list = []
-    res_spans = [(h.start, h.end, h.id) for h in ra.hits if h.id.startswith("RES-") and h.strength == "strong"]
+    res_spans = [(h.start, _lead_in_end(orig.text, h.end), h.id) for h in ra.hits
+                 if h.id.startswith("RES-") and h.strength == "strong"]
     fa = extract_facts(orig, ra.seg)
     known = {t for f in fa if f.cls == "name" for t in f.norm.split()}
     fb = extract_facts(new, rb.seg, known)
-    fd = diff_facts(fa, fb, res_spans)
+    fd = diff_facts(fa, fb, res_spans, orig.text, new.text)
     for f in fd.lost:
         findings.append(("FAIL", f"lost {f.cls} \"{f.shown}\" (L{f.line} orig)"))
     for f in fd.added:
@@ -2226,12 +2378,18 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     findings += protected_diff(ra.seg, rb.seg)
     sents_a = [(s[0], s[1]) for s in ra.seg.sentences]
     sents_b = [(s[0], s[1]) for s in rb.seg.sentences]
+    for w in date_pairing_changes(fa, fb, orig.text, new.text, sents_a, sents_b):
+        findings.append(("FAIL", w))
     for w in pairing_changes(fa, fb, sents_a, sents_b):
         findings.append(("WARN", w))
     stg = {i for i, s in enumerate(ra.seg.sentences)
            if any(h.id in ("STG-01", "STG-02", "STG-03") and s[0] <= h.start < s[1] for h in ra.hits)}
     ta, tb = prose_text(ca), prose_text(cb)
-    findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg)
+    late = False
+    try:
+        findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg, deadline)
+    except _Late:
+        late = True
     # tells
     keep = tuple(k.upper() for k in keep)
     ids_a = {h.id for h in ra.hits}
@@ -2252,7 +2410,12 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     # monotone
     mono = monotone(ca, cb, ra, rb, voice)
     findings += mono
-    swap = swap_only(ca, cb, ra, rb)
+    try:
+        swap = False if late else swap_only(ca, cb, ra, rb, deadline)
+    except _Late:
+        swap, late = False, True
+    if late:
+        findings.append(("WARN", "partial check: the time budget ran out; soft and swap checks were cut short"))
     if swap:
         findings.append(("FAIL", "synonym swap: structure unchanged, tells remain"))
     if keep:
@@ -2311,16 +2474,17 @@ def monotone(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult, voice: Doc | None
     return out
 
 
-def swap_only(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult) -> bool:
+def swap_only(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult, deadline: float | None = None) -> bool:
     sa = [[w.lower() for w in WORD_RE.findall(t)] for t in _sent_texts(ca)]
     sb = [[w.lower() for w in WORD_RE.findall(t)] for t in _sent_texts(cb)]
     if not sa or not sb:
         return False
     aligned, changed = 0, 0
     for i, a in enumerate(sa):
+        _on_time(deadline)
         best, bj = 0.0, None
         for j in range(max(0, i - 2), min(len(sb), i + 3)):
-            r = difflib.SequenceMatcher(None, a, sb[j], autojunk=False).ratio()
+            r = _sim(a, sb[j], 0.55)
             if r > best:
                 best, bj = r, j
         if bj is not None and best >= 0.55 and abs(len(a) - len(sb[bj])) <= 3:

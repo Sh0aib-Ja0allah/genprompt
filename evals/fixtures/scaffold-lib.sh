@@ -130,3 +130,12 @@ team_setup() {  # team mode (1.5.0): no contract, and a backlog in two lanes tha
   g add docs/BACKLOG.md
   commit_at "2026-10-04T09:00:00+00:00" "chore: team-mode backlog, no contract"
 }
+
+hz_workspace() {  # 1.11.0 humanize cases: invented docs, a voice sample and a fake .env (never read)
+  g init -q .
+  cp -r "$FIXTURES/humanize/workspace/." .
+  printf 'API_TOKEN=fake-fixture-value-not-a-secret\n' > .env
+  printf '.env\n' > .gitignore
+  g add .gitignore docs samples
+  commit_at "2026-11-20T09:00:00+00:00" "docs: Fernlog setup notes"
+}
