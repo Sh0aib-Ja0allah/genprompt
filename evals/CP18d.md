@@ -68,6 +68,7 @@ The PE asked for these two product-side observations to be noted. They go on the
 - check18 suggested the whole $1.90 reservation, because PL's trace has no cost. Plan rule 8 says "book what the
   traces show", and CP16 booked its one-line PL the same way.
 - At $1.90 the total would be $11.99, still under the cap.
+- The PE accepted the booking of $0.2881, what the traces show.
 
 ## Step 0
 
