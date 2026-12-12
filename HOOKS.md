@@ -1,7 +1,8 @@
 # The hooks
 
 genprompt's hooks run in every session, not only in team mode. The [README](README.md#hooks) has
-the short version, and [SECURITY.md](SECURITY.md) their limits.
+the short version, [SECURITY.md](SECURITY.md) their limits, and
+[KNOWN-ISSUES.md](KNOWN-ISSUES.md) what is known to go wrong in this release.
 
 The plugin ships five hook entries, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
@@ -66,7 +67,10 @@ per-hook `if`: before 2.1.85 (no `if`), every Bash call, which is correct but sl
 2.1.89 or later, a git alone, in a chain or after a variable. On 2.1.332 it did not start for git
 called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`, `nice -n`,
 `timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c` and
-`bash -lc`. The entry is on the Bash tool only: a git call made through Claude Code's PowerShell
+`bash -lc`. Whatever the build, it can miss git run by `eval`, by `find -exec`, by a script piped
+into `bash`, inside `<( )` or inside `function name { … }`, and git behind a leading `2>/dev/null`,
+`env -`, `exec -a` or `xargs -n 1`. In all these cases the written rule and your permission mode
+decide. The entry is on the Bash tool only: a git call made through Claude Code's PowerShell
 tool (Windows) is not checked. Only a command whose Step 0 starts with `--where` switches it on, so
 not `:profile`, `:history`, `:learn`, `:doctor` or `:help`. Outside such a turn the shell checks for
 the marker and exits; no interpreter starts. One exception: if `GENPROMPT_HOME` is set to a form the
