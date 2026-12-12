@@ -924,6 +924,9 @@ def h_fmt01(ctx: Ctx, p) -> list:
     return []
 
 
+LABEL_RE = re.compile(r"\*\*([^*\n]{1,40})\*\*")
+
+
 def h_fmt02(ctx: Ctx, p) -> list:
     rx = re.compile(p.rx[0])
     out = []
@@ -936,7 +939,9 @@ def h_fmt02(ctx: Ctx, p) -> list:
         if line.strip() and run and ITEM_RE.match(line):
             run = []
             continue
-        if len(run) >= 2:
+        # a label used twice is a category (a changelog's Added/Fixed), not decoration: the guard
+        labels = [m.group(1).strip(" :").lower() for m in (LABEL_RE.search(lines[k]) for k in run) if m]
+        if len(run) >= 2 and len(set(labels)) == len(labels):
             for k in run:
                 st = ctx.seg.line_starts[k]
                 out.append(Hit(p.id, st, st + len(lines[k])))
@@ -1326,9 +1331,10 @@ REG_FEATURES = {
     "business": (r"\bQ[1-4]\b", r"\b(?:revenue|kpis?|stakeholders?|roadmap|quarter|margin|customers?|growth|budget|okrs?)\b", r"[$€£]\d"),
     "email": (r"^(?:hi|hello|dear)\b[^\n]{0,40},\s{0,3}$", r"^(?:best|thanks|regards|cheers|sincerely|kind regards|best regards)[,!]?\s{0,3}$", r"\b(?:attached|let me know|follow up|meeting|thanks)\b"),
     "casual": (r"(?-i:[.!?] {1,3}[a-z])", r"\b(?:lol|lmao|tbh|ngl|omg|gonna|wanna|kinda)\b", r"!{1,3}", r"\b(?:awesome|cool|terrible|worst|honestly|yeah)\b"),
-    "fiction": (r"\b(?:said|asked|whispered|replied|shouted)\b", r"\b(?:she|he) (?:felt|looked|turned|walked|smiled|stared)\b", r"[\"“][^\"”\n]{1,200}[,.!?][\"”]"),
+    "fiction": (r"\b(?:said|asked|whispered|replied|shouted)\b", r"\b(?:she|he) (?:felt|looked|turned|walked|smiled|stared|pushed|knew|stepped|lifted|ran|stood|wondered)\b",
+                r"[\"“][^\"”\n]{1,200}[,.!?][\"”]", r"\b(?:her|his) (?:heart|breath|eyes|hands?|fingers?|voice)\b"),
     "chat": (r"(?-i:^[a-z][^\n.]{0,60}$)", r"\b(?:lol|tbh|ngl|idk|imo|btw)\b", r"[\U0001F300-\U0001FAFF]"),
-    "pr": (r"\b(?:LGTM|nit:|PR|merge|rebase|diff|commit|review|approve)\b", r"(?<!\w)@[A-Za-z0-9_-]{2,39}", r"\b(?:this change|the patch|the fix|ci)\b"),
+    "pr": (r"\b(?:LGTM|nit:|PR|merge|rebase|diff|commit|approve)\b", r"(?<!\w)@[A-Za-z0-9_-]{2,39}", r"\b(?:this change|the patch|the fix|ci)\b"),
     "wiki": (r"\[\[", r"\{\{", r"^={2,4}[^=\n]{1,80}={2,4}\s{0,2}$", r"\bWP:[A-Z]{1,15}"),
 }
 _REG_RX = {k: [re.compile(r, re.I | re.M) if k not in ("pr",) else re.compile(r, re.M) for r in v] for k, v in REG_FEATURES.items()}

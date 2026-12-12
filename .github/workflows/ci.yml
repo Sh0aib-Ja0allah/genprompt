@@ -8,6 +8,26 @@ permissions:
   contents: read
 
 jobs:
+  # 1.11.0 (review SHOULD 9): the humanize scanner promises Python 3.9+, and a parse with
+  # feature_version cannot see 3.10+ library calls, so its tests also run on a real 3.9.
+  humanize-py39:
+    name: humanize scanner (Python 3.9)
+    runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+
+      - name: Humanize scanner tests
+        run: python -m unittest discover -s tools/tests -p test_humanize_scan.py -v
+
   checks:
     name: checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

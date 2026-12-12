@@ -385,6 +385,36 @@ class Scan(unittest.TestCase):
                 seg = HS.segment(HS.load_text(str(p)))
                 self.assertEqual(HS.infer_register(seg)[0], p.stem)
 
+    def test_s4_narration_without_dialogue_and_a_memo_that_says_review(self):
+        # CP19 inputs (1.11.0): a fiction paragraph with no dialogue fell to technical, and a memo
+        # read as pr because it says "review"; both changed which medium rules apply
+        story = ("Mara pushed the gate open and stepped into the yard. Her breath fogged in the cold. She "
+                 "knew the dog would bark before she reached the door, and it did. Her hands shook as she "
+                 "lifted the latch.")
+        memo = ("The new parking plan gives each team two bays on weekdays. The office manager will review "
+                "the plan on 3 May, after four weeks of use.")
+        self.assertEqual(HS.infer_register(HS.segment(doc(story)))[0], "fiction")
+        self.assertNotEqual(HS.infer_register(HS.segment(doc(memo)))[0], "pr")
+        pr = "LGTM once CI is green. The fix in parse_rows looks right; please rebase on main before merge."
+        self.assertEqual(HS.infer_register(HS.segment(doc(pr)))[0], "pr")
+
+    def test_s4_changelog_labels_are_not_bold_label_bullets(self):
+        log = ("## 2.1.0\n\n- **Added:** a `--json` flag.\n- **Fixed:** a crash on empty input.\n"
+               "- **Fixed:** the exit code when the file is missing.\n- **Changed:** the default timeout is 30 s.\n")
+        self.assertNotIn("FMT-02", ids_in(log, "t.md"))
+        ai = ("- **Speed:** Speed is better.\n- **Cost:** Cost is lower.\n- **Scale:** Scale is easier.\n")
+        self.assertIn("FMT-02", ids_in(ai, "t.md"))
+
+    def test_holdout_verdicts(self):
+        """Review SHOULD 6: 6 human and 6 AI texts written before the scanner saw them and never used
+        to tune it. They measure; a miss is reported here, not fixed by fitting a threshold to it."""
+        files = sorted((FIX / "holdout").iterdir())
+        self.assertEqual(len(files), 12)
+        for p in files:
+            with self.subTest(fixture=p.name):
+                want = "review" if p.name.startswith("ai-") else "leave"
+                self.assertEqual(HS.scan(HS.load_text(str(p))).verdict, want)
+
     def test_s5_voice_normal_marking(self):
         text = (FIX / "human-essay.md").read_text(encoding="utf-8").replace(
             "I go on Saturdays.", "I go on Saturdays — most of them — and stay a while.").replace(
