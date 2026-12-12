@@ -1,0 +1,3 @@
+We examined reading times in 48 participants who read short passages with and without a garden-path structure. Consistent with earlier findings (Okonkwo, 2019), regressions were more frequent in the ambiguous condition. However, the effect was smaller than reported by Lindqvist et al. (2021), and it did not survive correction for passage length.
+
+Our method differs from theirs in two respects. First, passages were matched for word frequency. Second, the sample included readers of English as a second language, whose results we report separately. The hypothesis that ambiguity alone drives regressions is therefore only partly supported.

@@ -1,0 +1,2589 @@
+"""humanize_scan: the scanner behind /genprompt:humanize. Evidence before edits, facts checked by code.
+
+Usage (through the launcher, `sh "<plugin root>/tools/genprompt-humanize" ...`, or directly):
+  humanize_scan.py --where                      scratch folder, a run id, the Python version
+  humanize_scan.py scan  <file> [--register R] [--voice V] [--format md|plain] [--json] [--readability]
+  humanize_scan.py check <orig> <new> [--register R] [--voice V] [--keep ID ...] [--diff] [--json] [--readability]
+  humanize_scan.py verify <target> <expected>   the applied file equals the checked rewrite
+  humanize_scan.py explain <ID> [<ID> ...]      a catalog entry
+  humanize_scan.py clean <run>                  delete that run's scratch files
+
+`scan` reports the tells in a text and a verdict (review or leave). `check` compares a rewrite with
+its original: hard facts (numbers, dates, money, names, quotations, links, code, paths, citations)
+lost or added FAIL; protected spans (code, front matter, link targets, comments) must be byte-for-
+byte the same; it also catches a rewrite that only swapped synonyms, kept a strong tell, brought in
+a tell of its own, or settled into a new monotone (casual filler, even rhythm, wiped punctuation).
+
+Exit codes: 0 done, or check PASS/WARN, or verify same; 1 check FAIL or verify differs; 2 usage
+(unknown flag or id); 3 input error (missing, refused, not UTF-8, binary, too large); 4 internal
+error (one line; the traceback only with GENPROMPT_DEBUG=1).
+
+It reads only the paths on its command line, writes only inside its scratch folder (--where, clean),
+never runs, imports or evaluates anything from a text, and uses no network. The data lives in
+tools/humanize_patterns.py. Standard library only; Python 3.9+.
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import difflib
+import importlib.util
+import json
+import math
+import os
+import re
+import secrets
+import sys
+import time
+import unicodedata
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent                                   # the plugin root
+VERSION = "1.11.0"
+EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_INPUT, EXIT_INTERNAL = 0, 1, 2, 3, 4
+MAX_BYTES = 102_400                                  # 100 KB: larger files are scanned a section at a time
+MAX_PROSE_WORDS = 15_000
+RUN_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{4}$")
+RUN_FILE_RE = re.compile(r"^(\d{8}-\d{6}-[0-9a-f]{4})-(?:orig|new)\.(?:txt|md|markdown)$")
+PRUNE_AGE_S = 24 * 3600
+
+
+def _load(name: str, file: str):
+    spec = importlib.util.spec_from_file_location(name, HERE / file)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+HP = _load("genprompt_humanize_patterns", "humanize_patterns.py")
+_DOCTOR = None
+
+
+def doctor():
+    """tools/doctor.py, loaded on first use: the one place a tool resolves the home (E-21)."""
+    global _DOCTOR
+    if _DOCTOR is None:
+        _DOCTOR = _load("genprompt_doctor_hz", "doctor.py")
+    return _DOCTOR
+
+
+if __name__ == "__main__" and sys.version_info < (3, 9):
+    sys.exit(f"genprompt humanize_scan: Python {'.'.join(map(str, sys.version_info[:3]))} is older than 3.9: "
+             f"{doctor().INSTALL_PYTHON}")
+
+
+class InputError(Exception):
+    """A file the scanner will not read: exit 3 with one line."""
+
+
+# ---------------------------------------------------------------------------------------- loading
+@dataclasses.dataclass
+class Doc:
+    name: str
+    text: str
+    bom: bool = False
+    fmt: str = "plain"
+    path: str = ""
+
+
+def _under(p: Path, root: Path | None) -> bool:
+    if root is None:
+        return False
+    try:
+        p.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def _real(p: Path | None) -> Path | None:
+    try:
+        return p.resolve() if p is not None else None
+    except OSError:
+        return None
+
+
+def refuse_reason(path: Path) -> str | None:
+    """M3: a target the scanner will not read. Symlinks, non-regular files, anything under .git/,
+    ~/.claude/, the plugin root (its own test fixtures excepted) or the genprompt home (its humanize
+    scratch folder excepted). Without this, ~/.claude/CLAUDE.md passes the .md filter."""
+    if path.is_symlink():
+        return "a symlink"
+    rp = _real(path)
+    if rp is None or not rp.exists():
+        return "not found"
+    if rp.is_dir():
+        return "a folder"
+    if not rp.is_file():
+        return "not a regular file"
+    if ".git" in rp.parts:
+        return "under a .git folder"
+    home = doctor().user_home()
+    if home is not None and _under(rp, _real(home / ".claude")):
+        return "under ~/.claude"
+    gp = _real(doctor().genprompt_home())
+    if _under(rp, gp) and not _under(rp, _real(gp / "tmp" / "humanize")):
+        return "under the genprompt home"
+    root = _real(ROOT)
+    if _under(rp, root) and not any(_under(rp, _real(root / sub)) for sub in
+                                     ("tools/tests/fixtures", "evals/fixtures")):
+        return "under the genprompt plugin"
+    return None
+
+
+def detect_fmt(name: str, text: str) -> str:
+    ext = Path(name).suffix.lower()
+    if ext in (".md", ".markdown"):
+        return "md"
+    sniff = re.compile(r"^(?: {0,3}(?:```|~~~)|#{1,6} |\s{0,6}(?:[-*+]|\d{1,3}[.)]) |\|.{0,200}\|)|\]\(|\*\*", re.M)
+    return "md" if sniff.search(text[:20000]) else "plain"
+
+
+def decode(data: bytes, name: str) -> tuple[str, bool]:
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        raise InputError(f"{name}: a UTF-16 file: save it as UTF-8")
+    if b"\x00" in data[:8192]:
+        raise InputError(f"{name}: a binary file")
+    bom = data.startswith(b"\xef\xbb\xbf")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise InputError(f"{name}: not UTF-8") from None
+    return text.replace("\r\n", "\n").replace("\r", "\n"), bom
+
+
+def load_text(path: str, fmt: str | None = None, guard: bool = True) -> Doc:
+    p = Path(path)
+    name = p.name
+    if guard:
+        why = refuse_reason(p)
+        if why:
+            raise InputError(f"{name}: refused: {why}" if why != "not found" else f"{name}: not found")
+    elif not p.is_file():
+        raise InputError(f"{name}: not found")
+    if p.stat().st_size > MAX_BYTES:
+        raise InputError(f"{name}: over 100 KB: scan a section (a heading or a line range)")
+    text, bom = decode(p.read_bytes(), name)
+    return Doc(name, text, bom, fmt or detect_fmt(name, text), str(p))
+
+
+def doc_from_text(text: str, name: str = "text.txt", fmt: str | None = None) -> Doc:
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if text.startswith("﻿"):
+        text = text[1:]
+    return Doc(name, text, False, fmt or detect_fmt(name, text))
+
+
+# ----------------------------------------------------------------------------------- segmentation
+@dataclasses.dataclass
+class Block:
+    kind: str           # para | heading | item | cell
+    start: int
+    end: int
+    level: int = 0
+
+
+@dataclasses.dataclass
+class Seg:
+    text: str
+    fmt: str
+    protected: list     # (kind, start, end)
+    code_masked: str    # code, front matter, comments masked (URLs and quotes kept)
+    tell: str           # also URLs, HTML tags and quotations masked; curly apostrophes straightened
+    blocks: list
+    sentences: list     # (start, end, block index)
+    line_starts: list
+    warnings: list
+    fence_info: list
+    headings: list      # (level, text, start, line)
+    table_rows: list    # pipe counts
+    quotes: list        # (start, end)
+
+
+FENCE_RE = re.compile(r"^ {0,3}(`{3,40}|~{3,40})([^\n]{0,200})$")
+TABLE_RULE_RE = re.compile(r"^ {0,3}\|? {0,3}:?-{3,40}:? {0,3}(?:\| {0,3}:?-{1,40}:? {0,3}){1,40}\|? {0,3}$")
+REFDEF_RE = re.compile(r"^ {0,3}\[[^\]\n]{1,200}\]: {0,5}\S{1,1000}[^\n]{0,300}$")
+HEADING_RE = re.compile(r"^ {0,3}(#{1,6})[ \t]{1,10}([^\n]{0,500}?)[ \t#]{0,40}$")
+WIKI_HEADING_RE = re.compile(r"^(={1,6}) {0,3}([^=\n]{1,300}?) {0,3}\1 {0,3}$")
+ITEM_RE = re.compile(r"^( {0,8})(?:[-*+•]|\d{1,3}[.)])[ \t]{1,6}")
+BACKTICKS_RE = re.compile(r"`{1,10}")
+AUTOLINK_RE = re.compile(r"<(?:https?|ftp|mailto):[^>\s]{1,2000}>")
+LINK_TARGET_RE = re.compile(r"\]\(([^()\s]{0,2000}(?: {1,3}\"[^\"\n]{0,200}\")?)\)")
+BARE_URL_RE = re.compile(r"(?<![\w/@.])(?:https?://|www\.)[^\s<>()\[\]\"'`]{1,2000}")
+HTML_TAG_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9-]{0,30}(?:\s[^<>\n]{0,300})?/?>")
+QUOTE_RES = (re.compile(r"(?<![^\s(\[—-])\"([^\"\n]{1,400})\""),
+             re.compile(r"“([^”\n]{1,400})”"),
+             re.compile(r"(?<![^\s(\[—-])‘([^’\n]{1,400})’(?![A-Za-z])"),
+             re.compile(r"«([^»\n]{1,400})»"))
+ABBREV = frozenset("mr mrs ms dr prof st vs etc e.g i.e inc ltd jr sr no fig cf al approx dept est mt u.s u.k "
+                   "jan feb mar apr jun jul aug sep sept oct nov dec p pp vol ed eds co corp".split())
+SENT_END_RE = re.compile(r"[.!?…][\"'”’)\]]{0,3}[ \t\n]{1,10}")
+WORD_RE = re.compile(r"[A-Za-z0-9À-ɏ][A-Za-z0-9À-ɏ'’-]{0,40}")
+
+
+def _mask(chars: list, start: int, end: int) -> None:
+    for i in range(start, min(end, len(chars))):
+        if chars[i] != "\n":
+            chars[i] = " "
+
+
+def _line_starts(text: str) -> list:
+    out = [0]
+    for m in re.finditer("\n", text):
+        out.append(m.end())
+    return out
+
+
+def line_of(starts: list, pos: int) -> int:
+    lo, hi = 0, len(starts)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if starts[mid] <= pos:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+def segment(doc: Doc) -> Seg:
+    text = doc.text
+    md = doc.fmt == "md"
+    starts = _line_starts(text)
+    lines = text.split("\n")
+    prot: list = []
+    warnings: list = []
+    fence_info: list = []
+    occupied = [False] * len(lines)           # a line wholly inside a protected block
+    i = 0
+    if md and lines and lines[0].strip() in ("---", "+++"):
+        mark = lines[0].strip()
+        for j in range(1, min(len(lines), 400)):
+            if lines[j].strip() == mark:
+                end = starts[j] + len(lines[j])
+                prot.append(("front_matter", 0, end))
+                for k in range(0, j + 1):
+                    occupied[k] = True
+                i = j + 1
+                break
+    while i < len(lines):
+        line = lines[i]
+        fm = FENCE_RE.match(line) if md or line.lstrip().startswith(("```", "~~~")) else None
+        if fm:
+            mark = fm.group(1)
+            fence_info.append((fm.group(2).strip().split(" ")[0].lower() if fm.group(2).strip() else "", i + 1))
+            close = None
+            for j in range(i + 1, len(lines)):
+                cm = re.match(r"^ {0,3}(" + re.escape(mark[0]) + "{" + str(len(mark)) + ",60}) {0,40}$", lines[j])
+                if cm:
+                    close = j
+                    break
+            last = close if close is not None else len(lines) - 1
+            if close is None:
+                warnings.append(f"unclosed code fence at L{i + 1}: protected to the end")
+            prot.append(("code_block", starts[i], starts[last] + len(lines[last])))
+            for k in range(i, last + 1):
+                occupied[k] = True
+            i = last + 1
+            continue
+        if md and line.startswith(("    ", "\t")) and line.strip() and (i == 0 or not lines[i - 1].strip()):
+            prev = next((lines[k] for k in range(i - 1, -1, -1) if lines[k].strip()), "")
+            if not ITEM_RE.match(prev) and not prev.startswith(("    ", "\t")):
+                j = i
+                while j + 1 < len(lines) and (lines[j + 1].startswith(("    ", "\t")) or not lines[j + 1].strip()):
+                    j += 1
+                while j > i and not lines[j].strip():
+                    j -= 1
+                prot.append(("code_block", starts[i], starts[j] + len(lines[j])))
+                for k in range(i, j + 1):
+                    occupied[k] = True
+                i = j + 1
+                continue
+        if md and TABLE_RULE_RE.match(line):
+            prot.append(("table_rule", starts[i], starts[i] + len(line)))
+            occupied[i] = True
+        elif md and REFDEF_RE.match(line):
+            prot.append(("refdef", starts[i], starts[i] + len(line)))
+            occupied[i] = True
+        i += 1
+    # HTML comments, anywhere outside code
+    for m in re.finditer(r"<!--", text):
+        if any(k in ("code_block", "front_matter") and s <= m.start() < e for k, s, e in prot):
+            continue
+        end = text.find("-->", m.end())
+        end = len(text) if end < 0 else end + 3
+        if not any(k == "comment" and s <= m.start() < e for k, s, e in prot):
+            prot.append(("comment", m.start(), end))
+    block_spans = [(s, e) for k, s, e in prot]
+
+    def free(a: int, b: int) -> bool:
+        return not any(s < b and a < e for s, e in block_spans)
+
+    # inline spans, line by line outside the blocks
+    inline: list = []
+    for li, line in enumerate(lines):
+        if occupied[li] or not line:
+            continue
+        base = starts[li]
+        taken: list = []
+        if md or "`" in line:
+            pos = 0
+            while True:
+                m = BACKTICKS_RE.search(line, pos)
+                if not m:
+                    break
+                run = m.group(0)
+                close = re.compile(r"(?<!`)" + "`" * len(run) + r"(?!`)").search(line, m.end())
+                if close:
+                    taken.append((m.start(), close.end()))
+                    inline.append(("code", base + m.start(), base + close.end()))
+                    pos = close.end()
+                else:
+                    pos = m.end()
+
+        def clear(a: int, b: int) -> bool:
+            return not any(s < b and a < e for s, e in taken)
+
+        for rx, kind, grp in ((AUTOLINK_RE, "url", 0), (LINK_TARGET_RE, "url", 1), (BARE_URL_RE, "url", 0),
+                              (HTML_TAG_RE, "html", 0)):
+            for m in rx.finditer(line):
+                a, b = m.span(grp)
+                if kind == "url" and grp == 0 and rx is BARE_URL_RE:
+                    while b > a and line[b - 1] in ".,;:!?":
+                        b -= 1
+                    if line[a:b].count(")") > line[a:b].count("("):
+                        b = a + line[a:b].rfind(")")
+                if b > a and clear(a, b) and free(base + a, base + b):
+                    taken.append((a, b))
+                    inline.append((kind, base + a, base + b))
+    prot += inline
+    prot.sort(key=lambda t: t[1])
+    chars = list(text)
+    for k, s, e in prot:
+        if k != "url" and k != "html":
+            _mask(chars, s, e)
+    code_masked = "".join(chars)
+    for k, s, e in prot:
+        if k in ("url", "html"):
+            _mask(chars, s, e)
+    quotes = []
+    masked_for_quotes = "".join(chars)
+    for rx in QUOTE_RES:
+        for m in rx.finditer(masked_for_quotes):
+            inner = m.group(1)
+            if len(WORD_RE.findall(inner)) >= 2:
+                quotes.append((m.start(), m.end()))
+                _mask(chars, m.start(), m.end())
+    tell = "".join(chars).replace("’", "'").replace(" ", " ")
+    blocks, headings, table_rows = _blocks(tell, lines, starts, occupied, md)
+    sentences = []
+    for bi, b in enumerate(blocks):
+        for s, e in split_sentences(tell, b.start, b.end):
+            sentences.append((s, e, bi))
+    return Seg(text, doc.fmt, prot, code_masked, tell, blocks, sentences, starts, warnings, fence_info,
+               headings, table_rows, quotes)
+
+
+def _blocks(tell: str, lines: list, starts: list, occupied: list, md: bool):
+    blocks: list = []
+    headings: list = []
+    table_rows: list = []
+    cur = None
+    for li, raw in enumerate(lines):
+        line = tell[starts[li]:starts[li] + len(raw)]
+        if occupied[li] or not line.strip():
+            cur = None
+            continue
+        base = starts[li]
+        hm = HEADING_RE.match(line) if md else None
+        wm = WIKI_HEADING_RE.match(line.strip()) if not hm else None
+        if hm or wm:
+            level = len((hm or wm).group(1))
+            g = hm or wm
+            off = line.find(g.group(2)) if g.group(2) else len(line)
+            blocks.append(Block("heading", base + off, base + off + len(g.group(2)), level))
+            headings.append((level, g.group(2).strip(), base + off, li + 1))
+            cur = None
+            continue
+        if md and line.lstrip().startswith("|") and line.rstrip().endswith("|"):
+            table_rows.append(raw.count("|") - raw.count("\\|"))
+            pos = line.find("|") + 1
+            for cell in line.strip().strip("|").split("|"):
+                cs = line.find(cell, pos)
+                if cell.strip():
+                    lead = len(cell) - len(cell.lstrip())
+                    blocks.append(Block("cell", base + cs + lead, base + cs + len(cell.rstrip())))
+                pos = cs + len(cell) + 1
+            cur = None
+            continue
+        im = ITEM_RE.match(line)
+        if im:
+            cur = Block("item", base + im.end(), base + len(line.rstrip()))
+            blocks.append(cur)
+            continue
+        if cur is not None and cur.kind in ("para", "item"):
+            cur.end = base + len(line.rstrip())
+        else:
+            lead = len(line) - len(line.lstrip())
+            cur = Block("para", base + lead, base + len(line.rstrip()))
+            blocks.append(cur)
+    return blocks, headings, table_rows
+
+
+def split_sentences(text: str, start: int, end: int) -> list:
+    out = []
+    s = start
+    while s < end and text[s].isspace():
+        s += 1
+    for m in SENT_END_RE.finditer(text, start, end):
+        cut = m.end()
+        if cut >= end:
+            break
+        nxt = text[cut] if cut < len(text) else ""
+        if not (nxt.isupper() or nxt.isdigit() or nxt in "\"'“‘(["):
+            continue
+        before = text[max(s, m.start() - 12):m.start()]
+        tok = re.findall(r"[A-Za-z.]{1,10}$", before)
+        if text[m.start()] == "." and tok:
+            word = tok[0].lower().rstrip(".")
+            if word in ABBREV or (len(word) == 1 and word.isalpha()):
+                continue
+        e = m.end()
+        while e > s and text[e - 1].isspace():
+            e -= 1
+        if e > s:
+            out.append((s, e))
+        s = cut
+    e = end
+    while e > s and text[e - 1].isspace():
+        e -= 1
+    if e > s:
+        out.append((s, e))
+    return out
+
+
+def words_in(text: str, a: int = 0, b: int | None = None) -> list:
+    return [m.start() for m in WORD_RE.finditer(text, a, len(text) if b is None else b)]
+
+
+# -------------------------------------------------------------------------------------- detection
+@dataclasses.dataclass
+class Hit:
+    id: str
+    start: int
+    end: int
+    weight: float = 1.0
+    strength: str | None = None     # a per-hit override (escalation, paragraph scale)
+    voice: bool = False
+
+
+def _inflect(word: str) -> str:
+    w = re.escape(word)
+    if word.endswith("e") and len(word) > 3:
+        return re.escape(word[:-1]) + r"(?:e|es|ed|ing)"
+    if word.endswith("y") and len(word) > 3 and word[-2] not in "aeiou":
+        return re.escape(word[:-1]) + r"(?:y|ies|ied|ying)"
+    if word.endswith(("ly", "ous", "ful", "al", "ic", "ent", "ant", "ive", "less", "ing")):
+        return w
+    return w + r"(?:s|es|ed|ing)?"
+
+
+def term_regex(t) -> str:
+    if t.rx:
+        return t.rx
+    if t.kind == "word" and " " not in t.text:
+        return r"\b" + _inflect(t.text.lower()) + r"\b"
+    parts = []
+    for tok in re.split(r"(\{x\}| )", t.text.lower()):
+        if tok == "{x}":
+            parts.append(r"[a-z'-]{1,30}(?: [a-z'-]{1,30}){0,3}")
+        elif tok == " ":
+            parts.append(r"\s{1,3}")
+        elif tok:
+            parts.append(re.escape(tok))
+    body = "".join(parts)
+    lead = r"\b" if t.text[:1].isalnum() else ""
+    tail = r"\b" if t.text[-1:].isalnum() else ""
+    return lead + body + tail
+
+
+@dataclasses.dataclass
+class Compiled:
+    p: object
+    rxs: list            # [(compiled, weight)]
+
+
+_COMPILED: dict = {}
+
+
+def compiled() -> dict:
+    if _COMPILED:
+        return _COMPILED
+    by_pat: dict = {}
+    for t in HP.TERMS:
+        if t.scanned and t.kind != "artifact":
+            by_pat.setdefault(t.pattern, []).append(t)
+    for p in HP.PATTERNS:
+        if not HP.active(p) or p.detect == "manual":
+            continue
+        flags = 0 if p.case else re.I
+        rxs = [(re.compile(r, flags | re.M), 1.0) for r in p.rx]
+        groups: dict = {}
+        for t in by_pat.get(p.id, []):
+            groups.setdefault(t.weight, []).append(term_regex(t))
+        for w, parts in sorted(groups.items()):
+            for k in range(0, len(parts), 60):
+                rxs.append((re.compile("|".join(f"(?:{x})" for x in parts[k:k + 60]), re.I | re.M), w))
+        _COMPILED[p.id] = Compiled(p, rxs)
+    return _COMPILED
+
+
+def _chunks(a: int, b: int, size: int):
+    while a < b:
+        yield a, min(b, a + size)
+        a += size
+
+
+class Ctx:
+    """Everything a detector needs about one text."""
+
+    def __init__(self, doc: Doc, seg: Seg, register: str):
+        self.doc, self.seg, self.register = doc, seg, register
+        self.tell = seg.tell
+        self.word_pos = [m.start() for b in seg.blocks for m in WORD_RE.finditer(seg.tell, b.start, b.end)]
+        self.word_pos.sort()
+        self.prose_words = len(self.word_pos)
+        self._by_block: dict = {}
+        for s in seg.sentences:
+            self._by_block.setdefault(s[2], []).append(s)
+        self._joined: dict = {}
+
+    def sentence_text(self, s) -> str:
+        return self.tell[s[0]:s[1]]
+
+    def block_sents(self, bi: int) -> list:
+        return self._by_block.get(bi, [])
+
+    def word_index(self, pos: int) -> int:
+        return line_of(self.word_pos, pos) - 1 if self.word_pos else 0
+
+    def joined(self, unit: str) -> tuple:
+        """The units a regex runs on, each cut to chunks of at most chunk_chars, joined by a NUL
+        line so no match crosses from one into the next: (text, piece starts in it, piece starts
+        in the original, piece ends in the original). One pass per regex instead of one per unit."""
+        if unit in self._joined:
+            return self._joined[unit]
+        size = HP.THRESHOLDS["chunk_chars"]
+        if unit == "sentence":
+            units = [(s[0], s[1]) for s in self.seg.sentences]
+        elif unit == "text":
+            units = [(b.start, b.end) for b in self.seg.blocks]
+        else:
+            units = []
+            starts = self.seg.line_starts
+            for li, st in enumerate(starts):
+                en = starts[li + 1] - 1 if li + 1 < len(starts) else len(self.tell)
+                if en > st:
+                    units.append((st, en))
+        src = self.seg.code_masked.replace("\u2019", "'") if unit == "raw" else self.tell
+        parts, jstarts, ostarts, oends = [], [], [], []
+        pos = 0
+        for a, b in units:
+            for ca, cb in _chunks(a, b, size):
+                piece = src[ca:cb].replace("\n", " ")
+                jstarts.append(pos)
+                ostarts.append(ca)
+                oends.append(cb)
+                parts.append(piece)
+                pos += len(piece) + len(JOIN)
+        self._joined[unit] = (JOIN.join(parts), jstarts, ostarts, oends, parts)
+        return self._joined[unit]
+
+
+JOIN = "\n\x00\n"
+
+
+def run_rx(ctx: Ctx, c: Compiled) -> list:
+    p = c.p
+    if p.unit == "last":
+        return []
+    text, jstarts, ostarts, oends, parts = ctx.joined(p.unit)
+    out = []
+    redo: set = set()
+    for rx, w in c.rxs:
+        for m in rx.finditer(text):
+            if m.end() <= m.start():
+                continue
+            k = line_of(jstarts, m.start()) - 1
+            if "\x00" in m.group(0) or m.end() > jstarts[k] + len(parts[k]):
+                redo.add((k, id(rx)))
+                redo.add((k + 1, id(rx)))
+                continue
+            off = ostarts[k] - jstarts[k]
+            out.append(Hit(p.id, m.start() + off, m.end() + off, w))
+    if redo:                    # a match ran over a boundary: those pieces again, one at a time
+        by_id = {id(rx): (rx, w) for rx, w in c.rxs}
+        for k, rid in sorted(redo):
+            if k >= len(parts):
+                continue
+            rx, w = by_id[rid]
+            for m in rx.finditer(parts[k]):
+                if m.end() > m.start():
+                    out.append(Hit(p.id, ostarts[k] + m.start(), ostarts[k] + m.end(), w))
+    return out
+
+
+# --- heuristics -------------------------------------------------------------------------------
+ANSWER_RE = re.compile(r"^(?:yes|no|absolutely|exactly|not quite|nope|sure|simple|definitely|of course|not really|totally)\b", re.I)
+EMPHASIS_CAPS = frozenset("NEVER ALWAYS EVERY NOTHING EVERYTHING ABSOLUTELY REALLY HUGE TOTALLY LITERALLY INSANE "
+                          "ZERO NOBODY EVERYONE MASSIVE".split())
+STOP = frozenset("a an the and or but of to in on at for with by from as is are was were be been it its this that "
+                 "these those there their they them he she his her we our you your i me my not no so if then than "
+                 "into over under about after before up down out more most less very just also only can will would "
+                 "should could may might must do does did has have had what which who whom when where why how all "
+                 "any each every some such own same other new one".split())
+EMOJI_RANGES = ((0x1F300, 0x1FAFF), (0x2600, 0x27BF), (0x1F000, 0x1F2FF), (0x2B00, 0x2BFF))
+ARROWS = "→➡⇒➔➙"
+
+
+def is_emoji(ch: str) -> bool:
+    o = ord(ch)
+    return any(a <= o <= b for a, b in EMOJI_RANGES) or ch in ARROWS or unicodedata.category(ch) == "So"
+
+
+def content_words(s: str) -> list:
+    return [w.lower() for w in WORD_RE.findall(s) if w.lower() not in STOP and len(w) > 2]
+
+
+def h_res11(ctx: Ctx, p) -> list:
+    paras = [b for b in ctx.seg.blocks if b.kind == "para"]
+    if not paras or len(ctx.seg.sentences) < 2:
+        return []
+    b = paras[-1]
+    t = ctx.tell[b.start:b.end].rstrip()
+    if len(WORD_RE.findall(t)) >= 6 and t[-1:].isalnum() and b.end >= len(ctx.tell.rstrip()) - 2:
+        return [Hit(p.id, max(b.start, b.end - 30), b.end)]
+    return []
+
+
+def h_res13(ctx: Ctx, p) -> list:
+    out = []
+    for info, line in ctx.seg.fence_info:
+        if info in ("wikitext", "wiki", "mediawiki"):
+            pos = ctx.seg.line_starts[line - 1]
+            out.append(Hit(p.id, pos, pos + 3 + len(info)))
+    for m in re.finditer(r"<mark>", ctx.seg.text):
+        out.append(Hit(p.id, m.start(), m.end()))
+    t = ctx.seg.text.strip()
+    if t.startswith("<nowiki>") and t.endswith("</nowiki>") and len(t) > 200:
+        s = ctx.seg.text.find("<nowiki>")
+        out.append(Hit(p.id, s, s + 8))
+    return out
+
+
+SPLIT_A = re.compile(r"^(?:this|that|it) (?:does not|doesn't|isn't|is not|was not|wasn't) (?:mean|about)\b"
+                     r"|^(?:this|that|it|they)(?:'s| is| was|'re| are) not (?:just|only|merely|simply|about)\b"
+                     r"|^(?:this|that|it|they) (?:isn't|wasn't|aren't) (?:just|only|merely|simply|about)\b", re.I)
+SPLIT_B = re.compile(r"^(?:it|this|that|they)(?: means| is about| was about| is| was|'s|'re| are)\b", re.I)
+
+
+def h_stg01(ctx: Ctx, p) -> list:
+    out = []
+    ss = ctx.seg.sentences
+    for k in range(len(ss) - 1):
+        a, b = ss[k], ss[k + 1]
+        if a[2] == b[2] and SPLIT_A.search(ctx.sentence_text(a)) and SPLIT_B.search(ctx.sentence_text(b)):
+            out.append(Hit(p.id, a[0], b[1]))
+    return out
+
+
+NOT_RE = re.compile(r"^not (?:a|an|the|just|one|some|for)\b", re.I)
+
+
+def h_stg02(ctx: Ctx, p) -> list:
+    out = []
+    for bi in range(len(ctx.seg.blocks)):
+        ss = ctx.block_sents(bi)
+        k = 0
+        while k < len(ss):
+            j = k
+            while j < len(ss) and NOT_RE.search(ctx.sentence_text(ss[j])) and len(WORD_RE.findall(ctx.sentence_text(ss[j]))) <= 8:
+                j += 1
+            if j - k >= 2 and j < len(ss) and not re.search(r"\bnot\b", ctx.sentence_text(ss[j]), re.I):
+                out.append(Hit(p.id, ss[k][0], ss[j][1]))
+                k = j + 1
+            else:
+                k += 1
+    return out
+
+
+def h_stg06(ctx: Ctx, p) -> list:
+    out = []
+    ss = ctx.seg.sentences
+    for k in range(len(ss) - 1):
+        a, b = ss[k], ss[k + 1]
+        ta, tb = ctx.sentence_text(a), ctx.sentence_text(b)
+        if a[2] == b[2] and ta.endswith("?") and len(WORD_RE.findall(ta)) <= 20 and \
+                len(WORD_RE.findall(tb)) <= 6 and ANSWER_RE.search(tb):
+            out.append(Hit(p.id, a[0], b[1]))
+    return out
+
+
+def h_cls01(ctx: Ctx, p) -> list:
+    out = []
+    rxs = [re.compile(r, re.I) for r in p.rx]
+    paras = [(bi, b) for bi, b in enumerate(ctx.seg.blocks) if b.kind == "para"]
+    prev_sents: list = []
+    for bi, b in paras:
+        ss = ctx.block_sents(bi)
+        cands = []
+        if len(ss) >= 2:
+            cands.append((ss[-1], ss[:-1]))
+        elif len(ss) == 1 and len(prev_sents) >= 3:
+            cands.append((ss[0], prev_sents))
+        for last, earlier in cands:
+            t = ctx.sentence_text(last)
+            if any(r.search(t) for r in rxs):
+                out.append(Hit(p.id, last[0], last[1]))
+                continue
+            cw = content_words(t)
+            if 0 < len(WORD_RE.findall(t)) <= 6 and cw:
+                prior = set(w for s in earlier for w in content_words(ctx.sentence_text(s)))
+                if sum(1 for w in cw if w in prior) / len(cw) >= 0.6:
+                    out.append(Hit(p.id, last[0], last[1]))
+        prev_sents = ss
+    return out
+
+
+def h_cls03(ctx: Ctx, p) -> list:
+    out = []
+    for bi in range(len(ctx.seg.blocks)):
+        ss = ctx.block_sents(bi)
+        run = []
+        for s in ss + [None]:
+            short = s is not None and len(WORD_RE.findall(ctx.sentence_text(s))) <= 3 and ctx.sentence_text(s).endswith(".")
+            if short:
+                run.append(s)
+                continue
+            if len(run) >= 3:
+                out.append(Hit(p.id, run[0][0], run[-1][1]))
+            run = []
+    for m in re.finditer(r"\b([a-z]{1,8})\. ([a-z]{1,8})\. ([a-z]{1,8})\.", ctx.tell):
+        out.append(Hit(p.id, m.start(), m.end()))
+    for m in re.finditer(r"\b[A-Z]{4,12}\b", ctx.tell):
+        if m.group(0) in EMPHASIS_CAPS:
+            out.append(Hit(p.id, m.start(), m.end()))
+    return out
+
+
+TRIAD_RE = re.compile(r"\b([a-z][a-z'-]{1,20}(?: [a-z][a-z'-]{1,20})?), ([a-z][a-z'-]{1,20}(?: [a-z][a-z'-]{1,20})?),? and ([a-z][a-z'-]{1,20}(?: [a-z][a-z'-]{1,20})?)\b")
+
+
+def h_cls07(ctx: Ctx, p) -> list:
+    found = []
+    for s in ctx.seg.sentences:
+        for m in TRIAD_RE.finditer(ctx.sentence_text(s)):
+            found.append(Hit(p.id, s[0] + m.start(), s[0] + m.end()))
+    out = []
+    if len(found) >= 2 and ctx.prose_words and len(found) * 100 / ctx.prose_words >= HP.THRESHOLDS["triad_per_100_words"]:
+        out += found
+    ss = ctx.seg.sentences
+    for k in range(len(ss) - 2):
+        heads = [tuple(w.lower() for w in WORD_RE.findall(ctx.sentence_text(s))[:2]) for s in ss[k:k + 3]]
+        if len(heads[0]) == 2 and heads[0] == heads[1] == heads[2] and ss[k][2] == ss[k + 2][2]:
+            out.append(Hit(p.id, ss[k][0], ss[k + 2][1], strength="medium"))
+    return out
+
+
+def h_cls08(ctx: Ctx, p) -> list:
+    out = []
+    ss = ctx.seg.sentences
+    k = 0
+    while k < len(ss):
+        first = (WORD_RE.findall(ctx.sentence_text(ss[k]))[:1] or [""])[0].lower()
+        j = k
+        while j + 1 < len(ss) and (WORD_RE.findall(ctx.sentence_text(ss[j + 1]))[:1] or [""])[0].lower() == first:
+            j += 1
+        if first and first not in ("the", "a", "an") and j - k >= 2:
+            out.append(Hit(p.id, ss[k][0], ss[j][1]))
+        k = j + 1
+    return out
+
+
+def sentence_lengths(ctx: Ctx) -> list:
+    return [len(WORD_RE.findall(ctx.sentence_text(s))) for s in ctx.seg.sentences
+            if ctx.seg.blocks[s[2]].kind == "para"]
+
+
+def cv(xs: list) -> float:
+    if len(xs) < 2:
+        return 0.0
+    mean = sum(xs) / len(xs)
+    if mean == 0:
+        return 0.0
+    return math.sqrt(sum((x - mean) ** 2 for x in xs) / len(xs)) / mean
+
+
+def h_cls09(ctx: Ctx, p) -> list:
+    th = HP.THRESHOLDS
+    lens = sentence_lengths(ctx)
+    paras = [b for b in ctx.seg.blocks if b.kind == "para"]
+    if not paras:
+        return []
+    out = []
+    prose = "".join(ctx.tell[b.start:b.end] for b in paras)
+    lo, hi = th["rhythm_band"]
+    if ctx.prose_words >= th["rhythm_min_words"] and not re.search(r"[;:—–()!?]", prose) and lens and \
+            sum(1 for n in lens if lo <= n <= hi) / len(lens) >= th["rhythm_share"]:
+        out.append(Hit(p.id, paras[0].start, paras[0].start + 1))
+    if len(lens) >= th["cv_min_sentences"] and cv(lens) < th["cv_low"]:
+        out.append(Hit(p.id, paras[-1].start, paras[-1].start + 1))
+    return out
+
+
+def h_cls12(ctx: Ctx, p) -> list:
+    seen: dict = {}
+    for bi, b in enumerate(ctx.seg.blocks):
+        ss = ctx.block_sents(bi)
+        if b.kind == "para" and len(ss) >= 2:
+            key = " ".join(w.lower() for w in WORD_RE.findall(ctx.sentence_text(ss[-1])))
+            if key:
+                seen.setdefault(key, []).append(ss[-1])
+    out = []
+    for key, lst in seen.items():
+        if len(lst) >= 2:
+            out += [Hit(p.id, s[0], s[1]) for s in lst]
+    return out
+
+
+def h_cls14(ctx: Ctx, p) -> list:
+    out = []
+    run: list = []
+    for bi, b in enumerate(ctx.seg.blocks + [None]):
+        ok = b is not None and b.kind == "para" and len(ctx.block_sents(bi)) == 1 and \
+            len(WORD_RE.findall(ctx.tell[b.start:b.end])) <= 12
+        if ok:
+            run.append(b)
+            continue
+        if len(run) >= 5:
+            out.append(Hit(p.id, run[0].start, run[-1].end))
+        run = []
+    return out
+
+
+def h_cls15(ctx: Ctx, p) -> list:
+    hits = [Hit(p.id, s[0] + m.start(), s[0] + m.end()) for s in ctx.seg.sentences
+            for m in re.finditer(r", [a-z]{3,20}ing\b", ctx.sentence_text(s))]
+    if len(hits) >= 3 and ctx.prose_words and len(hits) * 100 / ctx.prose_words >= HP.THRESHOLDS["ing_tail_per_100_words"]:
+        return hits
+    return []
+
+
+def h_cls04(ctx: Ctx, p) -> list:
+    rx = re.compile(p.rx[0], re.I)
+    paras = [(bi, b) for bi, b in enumerate(ctx.seg.blocks) if b.kind == "para"]
+    out = []
+    for bi, b in paras[-2:]:
+        ss = ctx.block_sents(bi)
+        if ss and rx.search(ctx.sentence_text(ss[0])):
+            out.append(Hit(p.id, ss[0][0], ss[0][1]))
+    if ctx.register in ("chat", "email", "pr"):
+        for level, text, pos, line in ctx.seg.headings:
+            if re.match(r"^conclusions?:?$", text.strip(), re.I):
+                out.append(Hit(p.id, pos, pos + len(text)))
+    return out
+
+
+def h_lex03(ctx: Ctx, p) -> list:
+    hits = run_rx(ctx, compiled()[p.id])
+    win, need = HP.THRESHOLDS["lex03_window_words"], HP.THRESHOLDS["lex03_medium_hits"]
+    idx = [ctx.word_index(h.start) for h in hits]
+    for k in range(len(hits)):
+        if sum(1 for j in range(len(hits)) if 0 <= idx[j] - idx[k] < win) >= need:
+            for j in range(len(hits)):
+                if 0 <= idx[j] - idx[k] < win:
+                    hits[j].strength = "medium"
+    return hits
+
+
+BOLD_RE = re.compile(r"\*\*([^*\n]{1,60})\*\*|__([^_\n]{1,60})__")
+
+
+def h_fmt01(ctx: Ctx, p) -> list:
+    hits, terms = [], {}
+    for b in ctx.seg.blocks:
+        if b.kind in ("para", "item"):
+            for m in BOLD_RE.finditer(ctx.tell, b.start, b.end):
+                hits.append(Hit(p.id, m.start(), m.end()))
+                key = (m.group(1) or m.group(2) or "").lower()
+                terms[key] = terms.get(key, 0) + 1
+    dense = ctx.prose_words and len(hits) >= 3 and len(hits) >= ctx.prose_words / HP.THRESHOLDS["bold_per_words"]
+    if dense or any(v >= 3 for v in terms.values()):
+        return hits
+    return []
+
+
+def h_fmt02(ctx: Ctx, p) -> list:
+    rx = re.compile(p.rx[0])
+    out = []
+    lines = ctx.tell.split("\n")
+    run: list = []
+    for li, line in enumerate(lines + [""]):
+        if rx.match(line):
+            run.append(li)
+            continue
+        if line.strip() and run and ITEM_RE.match(line):
+            run = []
+            continue
+        if len(run) >= 2:
+            for k in run:
+                st = ctx.seg.line_starts[k]
+                out.append(Hit(p.id, st, st + len(lines[k])))
+        run = []
+    return out
+
+
+def h_fmt03(ctx: Ctx, p) -> list:
+    items = [b for b in ctx.seg.blocks if b.kind == "item"]
+    out = []
+    stock = [h for h in ctx.seg.headings if re.match(r"^(?:overview|key (?:points|takeaways)|summary|conclusion)\b", h[1], re.I)]
+    for h in stock:
+        out.append(Hit(p.id, h[2], h[2] + len(h[1])))
+    if ctx.prose_words < HP.THRESHOLDS["short_answer_words"] and (ctx.seg.headings or len(items) >= 3) and not out:
+        first = ctx.seg.headings[0][2] if ctx.seg.headings else items[0].start
+        out.append(Hit(p.id, first, first + 1))
+    return out
+
+
+SMALL = frozenset("a an and as at but by for from in into nor of on or the to with vs via per".split())
+
+
+def _title_case(text: str) -> bool:
+    ws = [w for w in re.findall(r"[A-Za-z][A-Za-z'-]{0,40}", text)]
+    big = [w for w in ws[1:] if w.lower() not in SMALL]
+    return len(ws) >= 4 and bool(big) and sum(1 for w in big if w[0].isupper()) / len(big) >= 0.75
+
+
+def h_fmt04(ctx: Ctx, p) -> list:
+    hs = ctx.seg.headings
+    sentence_case = [h for h in hs if len(re.findall(r"[A-Za-z]{2,40}", h[1])) >= 2 and not _title_case(h[1])
+                     and any(w[0].islower() for w in re.findall(r"[A-Za-z][A-Za-z'-]{0,40}", h[1])[1:])]
+    if not sentence_case:
+        return []
+    return [Hit(p.id, h[2], h[2] + len(h[1])) for h in hs if _title_case(h[1])]
+
+
+def h_fmt05(ctx: Ctx, p) -> list:
+    out = []
+    for b in ctx.seg.blocks:
+        if b.kind in ("heading", "item"):
+            t = ctx.seg.text[b.start:b.end].lstrip("*_ ")
+            if t and is_emoji(t[0]):
+                out.append(Hit(p.id, b.start, b.start + 2))
+    return out
+
+
+def h_fmt06(ctx: Ctx, p) -> list:
+    lines = ctx.tell.split("\n")
+    rules = []
+    for li, line in enumerate(lines):
+        if re.match(r"^ {0,3}(?:-{3,40}|\*{3,40}|_{3,40}) {0,10}$", line) and (li == 0 or not lines[li - 1].strip()):
+            nxt = next((lines[k] for k in range(li + 1, len(lines)) if lines[k].strip()), "")
+            if HEADING_RE.match(nxt) or WIKI_HEADING_RE.match(nxt.strip()):
+                rules.append(li)
+    if len(rules) >= 2 and len(rules) >= 0.6 * max(1, len(ctx.seg.headings) - 1):
+        return [Hit(p.id, ctx.seg.line_starts[li], ctx.seg.line_starts[li] + 3) for li in rules]
+    return []
+
+
+def h_fmt07(ctx: Ctx, p) -> list:
+    out = []
+    blocks = ctx.seg.blocks
+    for bi, b in enumerate(blocks):
+        if b.kind != "heading" or bi + 1 >= len(blocks) or blocks[bi + 1].kind != "para":
+            continue
+        ss = ctx.block_sents(bi + 1)
+        if not ss:
+            continue
+        first = ctx.sentence_text(ss[0])
+        hw = set(content_words(ctx.tell[b.start:b.end]))
+        sw = set(content_words(first))
+        if hw and len(WORD_RE.findall(first)) <= 6 and len(hw & sw) / len(hw) >= 0.6:
+            out.append(Hit(p.id, ss[0][0], ss[0][1]))
+    return out
+
+
+def h_fmt10(ctx: Ctx, p) -> list:
+    rows = ctx.seg.table_rows
+    rules = [s for k, s, e in ctx.seg.protected if k == "table_rule"]
+    if len(rules) == 1 and 2 <= len(rows) <= 3:
+        return [Hit(p.id, rules[0], rules[0] + 3)]
+    return []
+
+
+def _rate(n: int, words: int) -> float:
+    return n * 1000 / words if words else 0.0
+
+
+DASH_RE = re.compile(r"(?<!\d)[—–](?!\d)| -- ")
+
+
+def prose_text(ctx: Ctx) -> str:
+    return "\n".join(ctx.tell[b.start:b.end] for b in ctx.seg.blocks if b.kind in ("para", "item", "cell"))
+
+
+def h_fmt11(ctx: Ctx, p) -> list:
+    hits = []
+    for b in ctx.seg.blocks:
+        for m in DASH_RE.finditer(ctx.tell, b.start, b.end):
+            hits.append(Hit(p.id, m.start(), m.end()))
+    norm = HP.REGISTER_NORMS.get(ctx.register, HP.REGISTER_NORMS["technical"])["dash"]
+    spaced = len(re.findall(r" [—–] ", prose_text(ctx)))
+    if len(hits) >= 2 and _rate(len(hits) + spaced, ctx.prose_words) > norm:
+        return hits
+    return []
+
+
+def h_fmt12(ctx: Ctx, p) -> list:
+    t = "\n".join(ctx.seg.code_masked[b.start:b.end] for b in ctx.seg.blocks)
+    if '"' in t and ("“" in t or "”" in t):
+        pos = ctx.seg.code_masked.find("“")
+        pos = pos if pos >= 0 else ctx.seg.code_masked.find("”")
+        return [Hit(p.id, pos, pos + 1)]
+    return []
+
+
+def h_fmt13(ctx: Ctx, p) -> list:
+    hits = [Hit(p.id, b.start + m.start(), b.start + m.end()) for b in ctx.seg.blocks
+            for m in re.finditer("!", ctx.tell[b.start:b.end])]
+    norm = HP.REGISTER_NORMS.get(ctx.register, HP.REGISTER_NORMS["technical"])["exclaim"]
+    return hits if len(hits) >= 3 and _rate(len(hits), ctx.prose_words) > norm else []
+
+
+def h_fmt14(ctx: Ctx, p) -> list:
+    hs = ctx.seg.headings
+    out = []
+    if sum(1 for h in hs if h[0] == 1) >= 2:
+        out += [Hit(p.id, h[2], h[2] + len(h[1])) for h in hs if h[0] == 1]
+    for a, b in zip(hs, hs[1:]):
+        if b[0] > a[0] + 1:
+            out.append(Hit(p.id, b[2], b[2] + len(b[1])))
+    return out
+
+
+def h_fmt15(ctx: Ctx, p) -> list:
+    lines = ctx.tell.split("\n")
+    out, run = [], []
+    for li, line in enumerate(lines + [""]):
+        if re.match(r"^[A-Z][A-Za-z ]{1,20}: \S", line) and not ITEM_RE.match(line):
+            run.append(li)
+            continue
+        if len(run) >= 3:
+            out += [Hit(p.id, ctx.seg.line_starts[k], ctx.seg.line_starts[k] + len(lines[k])) for k in run]
+        run = []
+    return out
+
+
+def h_cmt05(ctx: Ctx, p) -> list:
+    lines = [(li, l) for li, l in enumerate(ctx.tell.split("\n")) if l.strip()]
+    out = []
+    if lines and re.match(r"^(?:dear|hi|hello|greetings)\b[^\n]{0,40},? {0,3}$", lines[0][1].strip(), re.I):
+        st = ctx.seg.line_starts[lines[0][0]]
+        out.append(Hit(p.id, st, st + len(lines[0][1])))
+    for li, l in lines[-3:]:
+        if re.match(r"^(?:best regards|kind regards|warm regards|regards|sincerely|yours sincerely|yours truly|"
+                    r"thank you|thanks|cheers|best wishes),? {0,3}$", l.strip(), re.I):
+            st = ctx.seg.line_starts[li]
+            out.append(Hit(p.id, st, st + len(l)))
+    return out
+
+
+def h_wik01(ctx: Ctx, p) -> list:
+    if not ctx.seg.sentences:
+        return []
+    s = ctx.seg.sentences[0]
+    if re.search(p.rx[0], ctx.sentence_text(s), re.I):
+        return [Hit(p.id, s[0], s[1])]
+    return []
+
+
+def h_wik05(ctx: Ctx, p) -> list:
+    out = []
+    for b in ctx.seg.blocks:
+        found = list(re.finditer(r"\bWP:[A-Z0-9]{1,20}\b", ctx.seg.code_masked[b.start:b.end]))
+        if len(found) >= 4:
+            out += [Hit(p.id, b.start + m.start(), b.start + m.end()) for m in found]
+        for m in re.finditer(r"\bper WP(?:,| and) WP\b", ctx.seg.code_masked[b.start:b.end]):
+            out.append(Hit(p.id, b.start + m.start(), b.start + m.end()))
+    return out
+
+
+HEURISTICS = {
+    "RES-11": h_res11, "RES-13": h_res13, "STG-01": h_stg01, "STG-02": h_stg02, "STG-06": h_stg06,
+    "CLS-01": h_cls01, "CLS-03": h_cls03, "CLS-04": h_cls04, "CLS-07": h_cls07, "CLS-08": h_cls08,
+    "CLS-09": h_cls09, "CLS-12": h_cls12, "CLS-14": h_cls14, "CLS-15": h_cls15, "LEX-03": h_lex03,
+    "FMT-01": h_fmt01, "FMT-02": h_fmt02, "FMT-03": h_fmt03, "FMT-04": h_fmt04, "FMT-05": h_fmt05,
+    "FMT-06": h_fmt06, "FMT-07": h_fmt07, "FMT-10": h_fmt10, "FMT-11": h_fmt11, "FMT-12": h_fmt12,
+    "FMT-13": h_fmt13, "FMT-14": h_fmt14, "FMT-15": h_fmt15, "CMT-05": h_cmt05, "WIK-01": h_wik01,
+    "WIK-05": h_wik05,
+}
+# Detectors whose own function replaces the generic rx run (they read p.rx themselves).
+OWN_RX = {"CLS-01", "CLS-04", "LEX-03", "FMT-02", "WIK-01"}
+LEXICAL_FAMILIES = ("STG", "CLS", "INF", "ATT", "LEX", "RDR", "CMT", "FIC", "WIK")
+STRUCTURAL_IDS = {"CLS-03", "CLS-09", "CLS-14", "CLS-15"}
+
+ENGLISH_HINT = frozenset("the and of to in is that it for was on are with as be this by not or have from at "
+                         "but they you we his her".split())
+
+
+def is_english(ctx: Ctx) -> bool:
+    ws = [w.lower() for w in WORD_RE.findall(prose_text(ctx))]
+    if len(ws) < 30:
+        return True
+    return sum(1 for w in ws if w in ENGLISH_HINT) / len(ws) >= 0.06
+
+
+def detect(ctx: Ctx, ids: set | None = None, gate: bool = True, deadline: float | None = None) -> tuple:
+    """Run every active detector. gate=False ignores register and scope gating (the data tests
+    use it on samples). Returns (hits, notes)."""
+    notes: list = []
+    english = is_english(ctx)
+    if not english:
+        notes.append("not English: word lists skipped; residue, formatting and structure only")
+    hits: list = []
+    for pid, c in compiled().items():
+        if ids is not None and pid not in ids:
+            continue
+        p = c.p
+        if gate:
+            if p.registers and ctx.register not in p.registers:
+                continue
+            if p.scope == "wiki" and ctx.register != "wiki":
+                continue
+            if not english and p.family in LEXICAL_FAMILIES and pid not in STRUCTURAL_IDS:
+                continue
+        if deadline is not None and time.perf_counter() > deadline:
+            notes.append("partial scan: the time budget ran out; some patterns were not checked")
+            break
+        found = [] if pid in OWN_RX else run_rx(ctx, c)
+        if pid in HEURISTICS:
+            found += HEURISTICS[pid](ctx, p)
+        hits += found
+    for pid, fn in HEURISTICS.items():
+        if pid not in compiled() and (ids is None or pid in ids):
+            p = HP.BY_ID[pid]
+            if gate and ((p.registers and ctx.register not in p.registers) or (p.scope == "wiki" and ctx.register != "wiki")):
+                continue
+            hits += fn(ctx, p)
+    return dedupe(hits), notes
+
+
+def dedupe(hits: list) -> list:
+    hits.sort(key=lambda h: (h.start, -(h.end - h.start), h.id))
+    out: list = []
+    seen: dict = {}
+    for h in hits:
+        prev = seen.get(h.id)
+        if prev is not None and h.start < prev.end:          # the same id overlapping itself
+            if h.strength and not prev.strength:
+                prev.strength = h.strength
+            continue
+        out.append(h)
+        seen[h.id] = h
+    return out
+
+
+# ------------------------------------------------------------------------------------- the verdict
+RANK = {"strong": 3, "medium": 2, "weak": 1, "flag": 0, "keep": -1, "info": -1}
+
+
+def base_strength(p, register: str) -> str:
+    for reg, s in p.reg_strength:
+        if reg == register:
+            return s
+    return p.strength
+
+
+def resolve(hits: list, register: str) -> list:
+    """Final strength per hit: escalation, per-hit overrides, register overrides; then a weak hit
+    inside a stronger one is dropped (a word inside a phrase is one tell)."""
+    counts: dict = {}
+    for h in hits:
+        counts[h.id] = counts.get(h.id, 0) + 1
+    for h in hits:
+        p = HP.BY_ID[h.id]
+        s = base_strength(p, register)
+        if h.strength and RANK[h.strength] > RANK[s] and s != "flag":
+            s = h.strength
+        if p.escalate and counts[h.id] >= p.escalate and s in ("medium", "weak"):
+            s = "strong"
+        h.strength = s
+    strong = sorted((h.start, h.end) for h in hits if h.strength in ("strong", "medium"))
+    starts = [a for a, _ in strong]
+    reach, top = [], -1
+    for _, e in strong:                 # reach[i]: the furthest end among the first i+1 spans
+        top = max(top, e)
+        reach.append(top)
+    out = []
+    for h in hits:
+        k = line_of(starts, h.start) - 1
+        if h.strength == "weak" and k >= 0 and reach[k] >= h.end:
+            continue
+        out.append(h)
+    return out
+
+
+@dataclasses.dataclass
+class ScanResult:
+    doc: Doc
+    seg: Seg
+    register: dict
+    hits: list
+    words_total: int
+    words_prose: int
+    verdict: str
+    reasons: list
+    clusters: list
+    weak_per_1k: float
+    voice: dict | None
+    notes: list
+    readability: dict | None = None
+
+
+# Rate-based detectors fire only when a whole text is over a rate; each is one tell, however many
+# marks it points at, so a dash-heavy writer is not a "cluster" of dashes.
+RATE_IDS = frozenset(("FMT-01", "FMT-11", "FMT-13", "CLS-07", "CLS-15"))
+
+
+def counted_weak(hits: list) -> list:
+    out, seen = [], set()
+    for h in sorted(hits, key=lambda h: h.start):
+        if h.strength != "weak" or h.voice:
+            continue
+        if h.id in RATE_IDS:
+            if h.id in seen:
+                continue
+            seen.add(h.id)
+        out.append(h)
+    return out
+
+
+def clusters_of(ctx: Ctx, hits: list) -> list:
+    th = HP.THRESHOLDS
+    weak = counted_weak(hits)
+    idx = [ctx.word_index(h.start) for h in weak]
+    out = []
+    k = 0
+    while k < len(weak):
+        j = k
+        while j + 1 < len(weak) and idx[j + 1] - idx[k] < th["cluster_window_words"]:
+            j += 1
+        win = weak[k:j + 1]
+        ids = {h.id for h in win}
+        total = sum(h.weight for h in win)
+        same = max((sum(1 for h in win if h.id == i) for i in ids), default=0)
+        if (total >= th["cluster_min_hits"] and len(ids) >= th["cluster_min_ids"]) or same >= th["cluster_same_id"]:
+            out.append({"from_word": idx[k], "to_word": idx[j],
+                        "lines": [line_of(ctx.seg.line_starts, win[0].start), line_of(ctx.seg.line_starts, win[-1].start)],
+                        "ids": sorted(ids)})
+            k = j + 1
+        else:
+            k += 1
+    return out
+
+
+def verdict_of(hits: list, register: str, clusters: list, weak_per_1k: float, prose_words: int) -> tuple:
+    counted = [h for h in hits if not h.voice]
+    reasons = []
+    strong = [h for h in counted if h.strength == "strong"]
+    medium = [h for h in counted if h.strength == "medium"]
+    if strong:
+        reasons.append(f"strong {strong[0].id}")
+    if medium:
+        if register in HP.FORMAL:
+            reasons.append(f"medium {medium[0].id} in a formal register")
+        else:
+            fams = sorted({h.id.split('-')[0] for h in medium})
+            if len(fams) >= 2:
+                reasons.append(f"medium tells from {len(fams)} families")
+            elif strong or [h for h in counted if h.strength == "weak" and h.id.split('-')[0] not in fams]:
+                if strong:
+                    pass
+    if clusters:
+        reasons.append(f"weak cluster ({', '.join(clusters[0]['ids'])})")
+    th = HP.THRESHOLDS
+    if prose_words >= th["min_words_for_density"] and weak_per_1k >= th["weak_density_per_1k"]:
+        reasons.append(f"weak density {weak_per_1k:.1f} per 1,000 words")
+    return ("review" if reasons else "leave"), reasons
+
+
+# --------------------------------------------------------------------------------------- registers
+REG_FEATURES = {
+    "technical": (r"^ {0,3}(?:```|~~~)", r"^#{1,4} ", r"`[^`\n]{1,80}`", r"(?:^|\s)(?:\$ |npm |pip |git |python |sudo )", r"\b(?:install|config|api|cli|server|function|deploy|version|build|repo)\b",
+                  r"(?:[\w-]{1,40}/){1,5}[\w.-]{1,40}\.\w{1,4}"),
+    "academic": (r"\bet al\.", r"\(\s{0,2}[A-Z][a-z]{1,30}(?: et al\.)?,? \d{4}\)", r"\b(?:we propose|results|method|methods|findings|participants|significant|hypothesis|sample)\b"),
+    "business": (r"\bQ[1-4]\b", r"\b(?:revenue|kpis?|stakeholders?|roadmap|quarter|margin|customers?|growth|budget|okrs?)\b", r"[$€£]\d"),
+    "email": (r"^(?:hi|hello|dear)\b[^\n]{0,40},\s{0,3}$", r"^(?:best|thanks|regards|cheers|sincerely|kind regards|best regards)[,!]?\s{0,3}$", r"\b(?:attached|let me know|follow up|meeting|thanks)\b"),
+    "casual": (r"(?-i:[.!?] {1,3}[a-z])", r"\b(?:lol|lmao|tbh|ngl|omg|gonna|wanna|kinda)\b", r"!{1,3}", r"\b(?:awesome|cool|terrible|worst|honestly|yeah)\b"),
+    "fiction": (r"\b(?:said|asked|whispered|replied|shouted)\b", r"\b(?:she|he) (?:felt|looked|turned|walked|smiled|stared)\b", r"[\"“][^\"”\n]{1,200}[,.!?][\"”]"),
+    "chat": (r"(?-i:^[a-z][^\n.]{0,60}$)", r"\b(?:lol|tbh|ngl|idk|imo|btw)\b", r"[\U0001F300-\U0001FAFF]"),
+    "pr": (r"\b(?:LGTM|nit:|PR|merge|rebase|diff|commit|review|approve)\b", r"(?<!\w)@[A-Za-z0-9_-]{2,39}", r"\b(?:this change|the patch|the fix|ci)\b"),
+    "wiki": (r"\[\[", r"\{\{", r"^={2,4}[^=\n]{1,80}={2,4}\s{0,2}$", r"\bWP:[A-Z]{1,15}"),
+}
+_REG_RX = {k: [re.compile(r, re.I | re.M) if k not in ("pr",) else re.compile(r, re.M) for r in v] for k, v in REG_FEATURES.items()}
+
+
+def infer_register(seg: Seg) -> tuple:
+    raw = seg.text[:60000]
+    text = seg.code_masked[:60000]          # code is technical evidence, never chat or casual
+    words = max(1, len(WORD_RE.findall(raw)))
+    scores = {}
+    for reg, rxs in _REG_RX.items():
+        n = sum(min(20, len(r.findall(raw if reg == "technical" else text))) for r in rxs)
+        scores[reg] = n * 100 / words
+    scores["email"] *= 1.5
+    best = sorted(scores.items(), key=lambda kv: (-kv[1], HP.REGISTERS.index(kv[0])))
+    if best[0][1] == 0:
+        return "technical", best[1][0], "low"
+    conf = "high" if best[0][1] >= 1.5 * max(best[1][1], 0.01) else "low"
+    return best[0][0], best[1][0], conf
+
+
+# ------------------------------------------------------------------------------------------- voice
+def style_rates(ctx: Ctx) -> dict:
+    t = prose_text(ctx)
+    lens = sentence_lengths(ctx)
+    w = ctx.prose_words or 1
+    starts = [ctx.sentence_text(s)[:1] for s in ctx.seg.sentences]
+    return {
+        "words": ctx.prose_words,
+        "dash_per_1k": round(_rate(len(DASH_RE.findall(t)), w), 1),
+        "mean_sentence": round(sum(lens) / len(lens), 1) if lens else 0.0,
+        "sentence_cv": round(cv(lens), 2),
+        "contractions_per_100": round(len(re.findall(r"\b\w{1,10}'(?:s|t|re|ve|ll|d|m)\b", t)) * 100 / w, 1),
+        "exclaim_per_1k": round(_rate(t.count("!"), w), 1),
+        "semicolon_per_1k": round(_rate(t.count(";"), w), 1),
+        "colon_per_1k": round(_rate(t.count(":"), w), 1),
+        "paren_per_1k": round(_rate(t.count("("), w), 1),
+        "lowercase_start": round(sum(1 for c in starts if c.islower()) / len(starts), 2) if starts else 0.0,
+        "emoji": sum(1 for ch in t if ord(ch) > 0x2000 and is_emoji(ch)),
+    }
+
+
+def mark_voice(ctx: Ctx, hits: list, voice_ctx: Ctx, voice_hits: list) -> None:
+    if voice_ctx.prose_words < HP.THRESHOLDS["voice_min_words"]:
+        return
+    vd: dict = {}
+    for h in voice_hits:
+        vd[h.id] = vd.get(h.id, 0) + 1
+    td: dict = {}
+    for h in hits:
+        td[h.id] = td.get(h.id, 0) + 1
+    for h in hits:
+        dv = _rate(vd.get(h.id, 0), voice_ctx.prose_words)
+        dt = _rate(td[h.id], ctx.prose_words)
+        if dv and dv >= 0.5 * dt:
+            h.voice = True
+
+
+# ------------------------------------------------------------------------------------- readability
+def syllables(word: str) -> int:
+    w = word.lower().strip("'")
+    if len(w) <= 3:
+        return 1
+    w = re.sub(r"(?:es|ed|e)$", "", w)
+    return max(1, len(re.findall(r"[aeiouy]{1,4}", w)))
+
+
+def readability(ctx: Ctx) -> dict:
+    t = prose_text(ctx)
+    ws = WORD_RE.findall(t)
+    ns = max(1, len([s for s in ctx.seg.sentences if ctx.seg.blocks[s[2]].kind == "para"]))
+    if not ws:
+        return {"fre": 0.0, "fk_grade": 0.0, "words_per_sentence": 0.0, "syllables_per_word": 0.0}
+    wps = len(ws) / ns
+    spw = sum(syllables(w) for w in ws) / len(ws)
+    return {"fre": round(206.835 - 1.015 * wps - 84.6 * spw, 1), "fk_grade": round(0.39 * wps + 11.8 * spw - 15.59, 1),
+            "words_per_sentence": round(wps, 1), "syllables_per_word": round(spw, 2)}
+
+
+# ------------------------------------------------------------------------------------------- scan
+def make_ctx(doc: Doc, register: str | None) -> tuple:
+    seg = segment(doc)
+    reg_name, runner, conf = infer_register(seg)
+    if register:
+        reg = {"name": register, "source": "flag", "runner_up": reg_name if reg_name != register else runner,
+               "confidence": "high"}
+    else:
+        reg = {"name": reg_name, "source": "inferred", "runner_up": runner, "confidence": conf}
+    return Ctx(doc, seg, reg["name"]), reg
+
+
+def scan(doc: Doc, register: str | None = None, voice: Doc | None = None, want_read: bool = False,
+         budget: float | None = None, limit: bool = False) -> ScanResult:
+    ctx, reg = make_ctx(doc, register)
+    if limit and ctx.prose_words > MAX_PROSE_WORDS:
+        raise InputError(f"{doc.name}: over {MAX_PROSE_WORDS:,} prose words: scan a section (a heading or a line range)")
+    deadline = time.perf_counter() + (HP.THRESHOLDS["time_budget_s"] if budget is None else budget)
+    hits, notes = detect(ctx, deadline=deadline)
+    hits = resolve(hits, ctx.register)
+    vinfo = None
+    if voice is not None:
+        vctx, _ = make_ctx(voice, ctx.register)
+        vh, _ = detect(vctx)
+        vh = resolve(vh, ctx.register)
+        mark_voice(ctx, hits, vctx, vh)
+        vinfo = style_rates(vctx)
+        vinfo["name"] = voice.name
+        if vctx.prose_words < HP.THRESHOLDS["voice_min_words"]:
+            notes.append(f"voice sample under {HP.THRESHOLDS['voice_min_words']} words: rates only, no tells marked voice-normal")
+    weak_w = sum(h.weight for h in counted_weak(hits))
+    per_1k = round(_rate(weak_w, ctx.prose_words), 1)
+    cl = clusters_of(ctx, hits)
+    verdict, reasons = verdict_of(hits, ctx.register, cl, per_1k, ctx.prose_words)
+    if not any(b.kind in ("para", "item", "cell", "heading") for b in ctx.seg.blocks) or ctx.prose_words == 0:
+        notes.append("no prose found")
+    notes += ctx.seg.warnings
+    return ScanResult(doc, ctx.seg, reg, hits, len(WORD_RE.findall(doc.text)), ctx.prose_words, verdict, reasons,
+                      cl, per_1k, vinfo, notes, readability(ctx) if want_read else None)
+
+
+def quote_of(seg: Seg, h: Hit, n: int = 60) -> str:
+    q = " ".join(seg.text[h.start:h.end].split())
+    return q if len(q) <= n else q[:n - 3].rstrip() + "..."
+
+
+def hits_by_id(hits: list) -> dict:
+    by: dict = {}
+    for h in hits:
+        by.setdefault(h.id, []).append(h)
+    return by
+
+
+def protected_counts(seg: Seg) -> dict:
+    c: dict = {}
+    for k, s, e in seg.protected:
+        c[k] = c.get(k, 0) + 1
+    return c
+
+
+PROT_LABELS = (("code_block", "code block"), ("code", "inline code"), ("url", "link target"),
+               ("comment", "comment"), ("html", "html tag"), ("refdef", "link definition"),
+               ("table_rule", "table rule"))
+
+
+def protected_summary(pc: dict) -> str:
+    def label(k: str, name: str) -> str:
+        return name if pc[k] == 1 or k == "code" else name + "s"
+    return " · ".join(f"{pc[k]} {label(k, name)}" for k, name in PROT_LABELS if pc.get(k))
+
+
+def _clip(s: str, n: int) -> str:
+    return s if len(s) <= n else s[:n - 3].rstrip() + "..."
+
+
+def render_hit_lines(seg: Seg, hits: list, limit: int = 30) -> list:
+    by = hits_by_id([h for h in hits if not h.voice])
+    order = sorted(by.items(), key=lambda kv: (-max(RANK[h.strength] for h in kv[1]), kv[0]))
+    out = []
+    for k, (pid, hs) in enumerate(order):
+        if len(out) >= limit:
+            out.append(f"... {len(order) - k} more ids (use --json)")
+            break
+        p = HP.BY_ID[pid]
+        st = max((h.strength for h in hs), key=lambda s: RANK[s])
+        label = {"strong": "STRONG", "medium": "MED   ", "weak": "WEAK  ", "flag": "FLAG  "}.get(st, st.upper())
+        lines = [line_of(seg.line_starts, h.start) for h in hs]
+        if st == "weak":
+            terms = []
+            for h in hs:
+                t = _clip(" ".join(seg.text[h.start:h.end].split()).lower().strip(".,;:!? "), 30)
+                if t not in terms:
+                    terms.append(t)
+            where = f"L{min(lines)}" + (f"-L{max(lines)}" if max(lines) != min(lines) else "")
+            out.append(f"{label} {pid} {p.name} ×{len(hs)} ({_clip(', '.join(terms[:5]), 60)}) · {where}")
+            continue
+        spans = " · ".join(f"L{line_of(seg.line_starts, h.start)} \"{quote_of(seg, h, 40)}\"" for h in hs[:2])
+        out.append(f"{label} {pid} {p.name} ×{len(hs)} · {spans}")
+        out.append(f"       guard: {_clip(p.guard, 110)} | fix: {_clip(p.fix, 110)}")
+    voiced = sorted({h.id for h in hits if h.voice})
+    if voiced:
+        out.append("voice-normal (not counted): " + ", ".join(voiced))
+    return out
+
+
+def counts_line(hits: list) -> dict:
+    c = {"strong": 0, "medium": 0, "weak": len(counted_weak(hits)), "flag": 0}
+    for h in hits:
+        if not h.voice and h.strength in ("strong", "medium", "flag"):
+            c[h.strength] += 1
+    return c
+
+
+def render_scan(r: ScanResult) -> str:
+    reg = r.register
+    src = "flag" if reg["source"] == "flag" else f"inferred; runner-up {reg['runner_up']}"
+    pc = protected_counts(r.seg)
+    c = counts_line(r.hits)
+    lines = [f"humanize scan · {r.words_total} words ({r.words_prose} prose) · register {reg['name']} ({src}) · catalog {HP.CATALOG_DATE}",
+             "protected " + (protected_summary(pc) or "none")
+             + f" · front matter {'yes' if 'front_matter' in pc else 'no'}"]
+    cl = f"; cluster L{r.clusters[0]['lines'][0]}-L{r.clusters[0]['lines'][1]}" if r.clusters else ""
+    lines.append(f"verdict {r.verdict.upper()} · strong {c['strong']} · medium {c['medium']} · weak {c['weak']} "
+                 f"({r.weak_per_1k} per 1,000{cl})" + (f" · flags {c['flag']}" if c["flag"] else ""))
+    if r.reasons:
+        lines.append("reasons " + "; ".join(r.reasons))
+    lines += render_hit_lines(r.seg, r.hits)
+    if r.voice:
+        v = r.voice
+        lines.append(f"voice  {v['name']}: {v['words']} words · dashes/1k {v['dash_per_1k']} · mean sentence {v['mean_sentence']} "
+                     f"· CV {v['sentence_cv']} · contractions/100 {v['contractions_per_100']} · !/1k {v['exclaim_per_1k']} "
+                     f"· ;/1k {v['semicolon_per_1k']} · ()/1k {v['paren_per_1k']} · lowercase starts {v['lowercase_start']} "
+                     f"· emoji {v['emoji']}")
+    else:
+        lines.append("voice  none")
+    if r.readability:
+        rd = r.readability
+        lines.append(f"read FRE {rd['fre']:.0f} · FK grade {rd['fk_grade']} · words/sentence {rd['words_per_sentence']:.0f}")
+    for n in r.notes:
+        lines.append(f"note   {n}")
+    return "\n".join(lines) + "\n"
+
+
+def hits_json(seg: Seg, hits: list) -> list:
+    out = []
+    for pid, hs in sorted(hits_by_id(hits).items()):
+        st = max((h.strength for h in hs), key=lambda s: RANK[s])
+        out.append({"id": pid, "strength": st, "count": len(hs), "voice": any(h.voice for h in hs),
+                    "spans": [[h.start, h.end, line_of(seg.line_starts, h.start), quote_of(seg, h)] for h in hs[:5]]})
+    return out
+
+
+def scan_json(r: ScanResult) -> dict:
+    c = counts_line(r.hits)
+    return {"tool": "humanize_scan", "version": VERSION, "catalog": HP.CATALOG_DATE, "mode": "scan",
+            "register": r.register, "words": {"total": r.words_total, "prose": r.words_prose},
+            "protected": {"counts": protected_counts(r.seg)},
+            "hits": {"orig": hits_json(r.seg, r.hits)},
+            "density": {"orig": {"strong": c["strong"], "medium": c["medium"], "weak_per_1k": r.weak_per_1k, "flags": c["flag"]}},
+            "clusters": r.clusters, "verdict": {"action": r.verdict, "reasons": r.reasons},
+            "voice": r.voice, "readability": r.readability, "notes": r.notes}
+
+
+# ------------------------------------------------------------------------------------------- facts
+@dataclasses.dataclass
+class Fact:
+    cls: str
+    norm: str
+    shown: str
+    start: int
+    line: int = 0
+
+
+MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december")
+MON3 = {m[:3]: i + 1 for i, m in enumerate(MONTHS)}
+MON3["sept"] = 9
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+NUM_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+             "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+             "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+             "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+UNITS_ONLY = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
+ORD_WORDS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8,
+             "ninth": 9, "tenth": 10}
+MEASURE_NOUNS = r"(?:place|round|prize|edition|floor|grade|century|time|year|day|week|month|half|anniversary|term|season|generation|largest|biggest|highest|lowest)"
+UNIT_CANON = {
+    "ms": "ms", "millisecond": "ms", "milliseconds": "ms",
+    "s": "s", "sec": "s", "secs": "s", "second": "s", "seconds": "s",
+    "min": "min", "mins": "min", "minute": "min", "minutes": "min",
+    "h": "h", "hr": "h", "hrs": "h", "hour": "h", "hours": "h",
+    "day": "day", "days": "day", "week": "week", "weeks": "week", "month": "month", "months": "month",
+    "year": "year", "years": "year", "yr": "year", "yrs": "year",
+    "km": "km", "kilometre": "km", "kilometres": "km", "kilometer": "km", "kilometers": "km",
+    "m": "m", "metre": "m", "metres": "m", "meter": "m", "meters": "m",
+    "cm": "cm", "centimetre": "cm", "centimetres": "cm", "centimeter": "cm", "centimeters": "cm",
+    "mm": "mm", "millimetre": "mm", "millimetres": "mm", "millimeter": "mm", "millimeters": "mm",
+    "kg": "kg", "kilogram": "kg", "kilograms": "kg", "g": "g", "gram": "g", "grams": "g",
+    "lb": "lb", "lbs": "lb", "gb": "GB", "mb": "MB", "kb": "KB", "tb": "TB", "ghz": "GHz", "mhz": "MHz",
+    "°c": "C", "°f": "F", "px": "px", "pt": "pt", "x": "x", "mile": "mile", "miles": "mile",
+    "people": "people", "users": "users", "employees": "employees",
+}
+_UNIT_ALT = "|".join(sorted((re.escape(k) for k in UNIT_CANON), key=len, reverse=True))
+NUMBER_CORE = r"(?<![\w.,])[-+−]?(?:\d{1,3}(?:,\d{3}){1,5}|\d{1,15})(?:\.\d{1,6})?(?![\d])"
+SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mn": 1e6, "bn": 1e9, "b": 1e9, "billion": 1e9}
+QUAL_RE = re.compile(r"(?:\b(about|around|roughly|approximately|nearly|almost|more than|over|at least|less than|under|up to|at most)\s{1,3})$", re.I)
+QUAL = {"about": "~", "around": "~", "roughly": "~", "approximately": "~", "nearly": "~", "almost": "~",
+        "more than": ">", "over": ">", "at least": ">=", "less than": "<", "under": "<", "up to": "<=", "at most": "<="}
+COMMON_CAPS = frozenset(
+    "the a an this that these those it its in on at for with by from as is are was were be but and or if then when "
+    "where why how what who which we you he she they i our your his her their my me us them there here not no yes "
+    "so also only just all any each every some many most more less one two three new first last next after before "
+    "today tomorrow yesterday however although though while because since until unless once now still even both "
+    "either neither nor overall finally additionally moreover furthermore notably importantly meanwhile instead "
+    "please thanks thank hi hello dear note warning tip step see read use run add set get make keep let our "
+    "speed cost setup performance security overview summary conclusion introduction background goal goals risk "
+    "plan owner status result results update updates feature features fix fixes change changes".split())
+CAPS_COMMON = frozenset("NEVER ALWAYS IMPORTANT NOTE WARNING TODO FIXME CAUTION TIP YES NO OK AND OR NOT THE ALL NEW "
+                        "FREE NOW EVERY MUST SHOULD MAY REALLY HUGE STOP DO DONE NOTHING EVERYTHING ABSOLUTELY "
+                        "TOTALLY ZERO NOBODY EVERYONE MASSIVE READ THIS THAT HERE".split())
+
+
+class Masker:
+    """A working copy of a text for fact extraction: NFKC per character with a map back to the
+    original offsets, so later same-length masks and rewrites keep every offset."""
+
+    def __init__(self, text: str):
+        out, back = [], []
+        for i, ch in enumerate(text):
+            n = unicodedata.normalize("NFKC", ch) if ord(ch) > 127 else ch
+            if ch in "‘’":
+                n = "'"
+            elif ch in "“”«»":
+                n = '"'
+            elif ch in "−‒":
+                n = "-"
+            elif ch in "   ":
+                n = " "
+            out.append(n)
+            back.extend([i] * len(n))
+        self.s = "".join(out)
+        self.base = self.s          # before any mask: where sentences start (a masked date ate its period)
+        self.back = back + [len(text)]
+
+    def orig(self, pos: int) -> int:
+        return self.back[min(pos, len(self.back) - 1)]
+
+    def mask(self, a: int, b: int) -> None:
+        self.s = self.s[:a] + "".join("\n" if c == "\n" else " " for c in self.s[a:b]) + self.s[b:]
+
+    def replace_same(self, a: int, b: int, new: str) -> None:
+        new = new.rjust(b - a)
+        self.s = self.s[:a] + new + self.s[b:]
+
+
+def _f(x: str) -> float:
+    return float(x.replace(",", "").replace("−", "-"))
+
+
+def _numstr(v: float) -> str:
+    return ("%f" % v).rstrip("0").rstrip(".") if v != int(v) else str(int(v))
+
+
+def _finditer_chunked(rx, s: str):
+    size = 4000
+    pos = 0
+    n = len(s)
+    while pos < n:
+        end = min(n, pos + size)
+        if end < n:
+            cut = s.rfind("\n", pos, end)
+            if cut <= pos:
+                cut = s.rfind(" ", pos, end)
+            end = cut + 1 if cut > pos else end
+        for m in rx.finditer(s, pos, end):
+            yield m
+        pos = end
+
+
+def extract_facts(doc: Doc, seg: Seg | None = None, known_names: set | None = None) -> list:
+    seg = seg or segment(doc)
+    mk = Masker(doc.text)
+    starts = seg.line_starts
+    facts: list = []
+
+    def add(cls: str, norm: str, shown: str, pos: int) -> None:
+        o = mk.orig(pos)
+        facts.append(Fact(cls, norm, shown, o, line_of(starts, o)))
+
+    # 1-3: protected spans (their positions are original offsets; the Masker is char-aligned for ASCII)
+    fwd = {}
+    for i, o in enumerate(mk.back[:-1]):
+        fwd.setdefault(o, i)
+    fwd[len(doc.text)] = len(mk.s)
+
+    def fpos(o: int) -> int:
+        return fwd.get(o, min(len(mk.s), o))
+
+    for k, s, e in seg.protected:
+        content = doc.text[s:e]
+        if k in ("code_block", "front_matter", "comment", "code"):
+            facts.append(Fact(k, content.strip("\n"), _clip(" ".join(content.split()), 40), s, line_of(starts, s)))
+        elif k == "url":
+            u = content.strip("<>").split(" ")[0]
+            facts.append(Fact("url", u, _clip(u, 60), s, line_of(starts, s)))
+        if k in ("code_block", "front_matter", "comment", "code", "url", "refdef", "table_rule"):
+            mk.mask(fpos(s), fpos(e))
+    # ordered-list markers are structure, not facts
+    for m in re.finditer(r"^ {0,8}\d{1,3}[.)](?=[ \t])", mk.s, re.M):
+        mk.mask(m.start(), m.end())
+    # bare URLs in plain text are already protected; emails next
+    for m in _finditer_chunked(re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,5}\b"), mk.s):
+        add("email", m.group(0).lower(), m.group(0), m.start())
+        mk.mask(m.start(), m.end())
+    path_rx = (re.compile(r"(?<![\w./\\-])(?:[A-Za-z]:[\\/]|~/|\.{1,2}/|/)[\w.-]{1,100}(?:[\\/][\w.-]{1,100}){0,30}"),
+               re.compile(r"(?<![\w./-])[A-Za-z_][\w-]{0,99}(?:/[\w.-]{1,100}){1,20}\.[A-Za-z0-9]{1,5}\b"))
+    for rx in path_rx:
+        for m in _finditer_chunked(rx, mk.s):
+            t = m.group(0).rstrip(".")
+            segs = [x for x in re.split(r"[\\/]", t) if x]
+            if re.fullmatch(r"\d{1,6}/\d{1,6}", t) or (len(segs) < 2 and not re.search(r"\.[A-Za-z0-9]{1,5}$", t)):
+                continue
+            add("path", t.replace("\\", "/"), t, m.start())
+            mk.mask(m.start(), m.start() + len(t))
+    cit_rx = (r"\[\d{1,4}(?:\s{0,2}[,–-]\s{0,2}\d{1,4}){0,20}\]",
+              r"\([A-Z][\w'-]{1,40}(?: et al\.| and [A-Z][\w'-]{1,40}| & [A-Z][\w'-]{1,40})?,? \d{4}[a-z]?(?:, pp?\. ?\d{1,5}(?:-\d{1,5})?)?\)",
+              r"\b[A-Z][\w'-]{1,40} et al\. \(\d{4}[a-z]?\)",
+              r"\bdoi: ?10\.\d{4,9}/[^\s)]{1,200}", r"\b10\.\d{4,9}/[^\s)]{1,200}",
+              r"\bISBN[- ]?(?:\d[- ]?){9}[\dX]", r"\barXiv:\d{4}\.\d{4,5}(?:v\d{1,3})?", r"\bRFC ?\d{1,5}\b",
+              r"\bPMID:? ?\d{1,10}\b", r"(?<![\w&])#\d{1,7}\b", r"(?<![\w.@])@[A-Za-z0-9_-]{1,39}\b")
+    for r in cit_rx:
+        for m in _finditer_chunked(re.compile(r), mk.s):
+            g = m.group(0)
+            add("citation", re.sub(r"\s{1,5}", " ", g.rstrip(".,;")), g, m.start())
+            mk.mask(m.start(), m.end())
+    # 7 quotations: inner text must match exactly (straightened, whitespace collapsed, edge punctuation off)
+    for rx in (re.compile(r"(?<![^\s(\[-])\"([^\"\n]{1,400})\""), re.compile(r"(?<![^\s(\[-])'([^'\n]{1,400})'(?![A-Za-z])")):
+        for m in _finditer_chunked(rx, mk.s):
+            inner = m.group(1)
+            if len(WORD_RE.findall(inner)) >= 2:
+                add("quote", " ".join(inner.split()).strip(".,;:!? "), _clip(inner, 50), m.start())
+                mk.mask(m.start(), m.end())
+    # U.S. = US
+    for m in re.finditer(r"\b([A-Z])\.([A-Z])\.(?:([A-Z])\.)?", mk.s):
+        mk.replace_same(m.start(), m.end(), "".join(g for g in m.groups() if g).ljust(m.end() - m.start()))
+    for m in re.finditer(r"\b24/7\b", mk.s):              # an idiom, not a fraction
+        mk.mask(m.start(), m.end())
+    # 8 dates
+    mon =r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+
+    def mnum(s: str) -> int:
+        return MON3.get(s.lower()[:4] if s.lower().startswith("sept") else s.lower()[:3], 0)
+
+    date_rx = [
+        (re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b"), lambda m: f"{m[1]}-{m[2]}-{m[3]}"),
+        (re.compile(r"\b(\d{1,2}) (" + mon + r")\.? (\d{4})\b", re.I), lambda m: f"{m[3]}-{mnum(m[2]):02d}-{int(m[1]):02d}"),
+        (re.compile(r"\b(" + mon + r")\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{4})\b", re.I), lambda m: f"{m[3]}-{mnum(m[1]):02d}-{int(m[2]):02d}"),
+        (re.compile(r"\b(" + mon + r")\.? (\d{4})\b", re.I), lambda m: f"{m[2]}-{mnum(m[1]):02d}"),
+        (re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b"), lambda m: m[0]),
+        (re.compile(r"\bQ([1-4]) ?(?:FY ?)?'?(\d{2,4})\b"), lambda m: f"Q{m[1]}-{m[2]}"),
+        (re.compile(r"\b(first|second|third|fourth) quarter(?: of)?(?: (\d{4}))?\b", re.I),
+         lambda m: f"Q{ORD_WORDS[m[1].lower()]}" + (f"-{m[2]}" if m[2] else "")),
+        (re.compile(r"\bQ([1-4])\b"), lambda m: f"Q{m[1]}"),
+        (re.compile(r"\bFY ?(\d{2,4})\b"), lambda m: f"FY{m[1]}"),
+        (re.compile(r"\b(\d{3}0)s\b"), lambda m: f"{m[1]}s"),
+        (re.compile(r"\b(\d{1,2}):(\d{2})(?: ?([ap])\.?m\.?)?", re.I), lambda m: _time(m[1], m[2], m[3])),
+        (re.compile(r"\b(\d{1,2}) ?([ap])\.?m\.?(?![a-z])", re.I), lambda m: _time(m[1], "00", m[2])),
+        (re.compile(r"\b(" + mon + r")\.? (\d{1,2})(?:st|nd|rd|th)?\b(?![,:]? ?\d)", re.I), lambda m: f"{mnum(m[1]):02d}-{int(m[2]):02d}"),
+        (re.compile(r"(?<![\w.,$€£-])(1[5-9]\d\d|20\d\d)(?![\w%]|[.,]\d|\s{0,2}(?:%|percent))"), lambda m: m[1]),
+        (re.compile(r"\b(?:(?:in|on|by|since|until|till|from|of|last|next|this|early|late|mid-|during|through) {1,3})(May|March|August)\b"),
+         lambda m: f"month:{mnum(m[1])}"),
+        (re.compile(r"\b(January|February|April|June|July|September|October|November|December|Jan|Feb|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b\.?"),
+         lambda m: f"month:{mnum(m[1])}"),
+        (re.compile(r"\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)s?\b"),
+         lambda m: f"weekday:{WEEKDAYS.index(m[1].lower()) + 1}"),
+    ]
+    for rx, norm in date_rx:
+        for m in _finditer_chunked(rx, mk.s):
+            if rx.pattern.startswith(r"\b(January") and m.group(1) in ("May", "March", "August"):
+                continue
+            add("date", norm(m), m.group(0), m.start())
+            mk.mask(m.start(), m.end())
+    # number words to digits (same length, right-aligned), before the numeric classes (M4)
+    _number_words(mk)
+    # 9 money
+    money_rx = (re.compile(r"(?<![\w.])([$€£¥₹])\s{0,2}(\d{1,3}(?:,\d{3}){0,5}(?:\.\d{1,6})?|\d{1,15}(?:\.\d{1,6})?)\s{0,2}(k|K|m|M|mn|bn|B|million|billion|thousand)?\b"),
+                re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3}){0,5}(?:\.\d{1,6})?|\d{1,15}(?:\.\d{1,6})?)\s{0,2}(k|m|mn|bn|million|billion|thousand)?\s{0,2}(USD|EUR|GBP|JPY|INR|dollars?|euros?|pounds?)\b", re.I))
+    cur = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", "usd": "USD", "eur": "EUR",
+           "gbp": "GBP", "jpy": "JPY", "inr": "INR", "dollar": "USD", "dollars": "USD", "euro": "EUR", "euros": "EUR",
+           "pound": "GBP", "pounds": "GBP"}
+    for k, rx in enumerate(money_rx):
+        for m in _finditer_chunked(rx, mk.s):
+            if k == 0:
+                c, v, sc = cur[m[1]], _f(m[2]), (m[3] or "")
+            else:
+                c, v, sc = cur[m[3].lower()], _f(m[1]), (m[2] or "")
+            v *= SCALE.get(sc.lower(), 1)
+            add("money", f"{_qual(mk, m.start())}{c} {_numstr(v)}", m.group(0), m.start())
+            mk.mask(m.start(), m.end())
+    # 10 percent (percentage points apart)
+    for m in _finditer_chunked(re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3}){0,3}(?:\.\d{1,4})?)\s{0,2}(%|percent\b|per cent\b|percentage points?\b|pp\b)", re.I), mk.s):
+        kind = "pp" if m[2].lower().startswith(("percentage", "pp")) else "%"
+        add("percent", f"{_qual(mk, m.start())}{_numstr(_f(m[1]))}{kind}", m.group(0), m.start())
+        mk.mask(m.start(), m.end())
+    # 11 versions, 12 hashes
+    for m in _finditer_chunked(re.compile(r"(?<![\w.])v?\d{1,4}\.\d{1,4}(?:\.\d{1,4}){1,3}(?:-[\w.]{1,30})?\b"), mk.s):
+        add("version", m.group(0).lstrip("v"), m.group(0), m.start())
+        mk.mask(m.start(), m.end())
+    for m in _finditer_chunked(re.compile(r"\b(?=[0-9a-f]{0,39}[a-f])(?=[0-9a-f]{0,39}\d)[0-9a-f]{7,40}\b"), mk.s):
+        add("hash", m.group(0), m.group(0), m.start())
+        mk.mask(m.start(), m.end())
+    # 13 units
+    unit_rx = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3}){1,5}|\d{1,15})(?:\.(\d{1,6}))?\s{0,2}(?:-\s{0,1})?(" + _UNIT_ALT + r")(?![\w°])", re.I)
+    for m in _finditer_chunked(unit_rx, mk.s):
+        v = _f(m[1] + ("." + m[2] if m[2] else ""))
+        u = UNIT_CANON[m[3].lower()]
+        if u == "m" and m[3] == "M":
+            continue
+        add("unit", f"{_qual(mk, m.start())}{_numstr(v)} {u}", m.group(0), m.start())
+        mk.mask(m.start(), m.end())
+    # 14 numbers: phone shapes, ranges, fractions, ordinals, plain
+    num_rx = [
+        (re.compile(r"(?<![\w-])\d{3}-\d{4}\b"), lambda m: m[0]),
+        (re.compile(NUMBER_CORE + r"\s{0,2}(?:-|–|to)\s{0,2}" + NUMBER_CORE[len(r"(?<![\w.,])"):]),
+         lambda m: _range(m[0])),
+        (re.compile(r"(?<![\w/])(?!24/7\b)\d{1,4}/\d{1,4}(?![\w/])"), lambda m: m[0]),
+        (re.compile(r"\b(\d{1,4})(?:st|nd|rd|th)\b"), lambda m: f"ord:{m[1]}"),
+        (re.compile(r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) " + MEASURE_NOUNS + r"s?\b", re.I),
+         lambda m: f"ord:{ORD_WORDS[m[1].lower()]}"),
+        (re.compile(NUMBER_CORE + r"(?:\s{0,2}(k|K|M|bn|million|billion|thousand)\b)?"), lambda m: _plain_num(m)),
+        (re.compile(r"(?<![\w.])\.\d{1,6}\b"), lambda m: _numstr(float(m[0]))),
+    ]
+    for rx, norm in num_rx:
+        for m in _finditer_chunked(rx, mk.s):
+            add("number", f"{_qual(mk, m.start())}{norm(m)}", m.group(0), m.start())
+            mk.mask(m.start(), m.end())
+    # 15 names
+    facts += _names(doc, seg, mk, known_names or set())
+    return facts
+
+
+def _time(h: str, mnt: str, ap: str | None) -> str:
+    hh = int(h)
+    if ap:
+        if ap.lower() == "p" and hh < 12:
+            hh += 12
+        if ap.lower() == "a" and hh == 12:
+            hh = 0
+    return f"{hh:02d}:{mnt}"
+
+
+def _qual(mk: Masker, pos: int) -> str:
+    m = QUAL_RE.search(mk.s[max(0, pos - 20):pos])
+    return QUAL[m.group(1).lower()] if m else ""
+
+
+def _range(s: str) -> str:
+    a, b = re.split(r"\s{0,2}(?:-|–|to)\s{0,2}", s, maxsplit=1)
+    return f"{_numstr(_f(a))}..{_numstr(_f(b))}"
+
+
+def _plain_num(m) -> str:
+    raw = m.group(0)
+    sc = re.search(r"(k|K|M|bn|million|billion|thousand)$", raw)
+    num = re.match(r"[-+]?[\d,]{1,30}(?:\.\d{1,6})?", raw.strip()).group(0)
+    v = _f(num) * (SCALE.get(sc.group(1).lower(), 1) if sc else 1)
+    return _numstr(v)
+
+
+NUMWORD_RX = re.compile(
+    r"\b(?:(a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|"
+    r"seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:-(one|two|three|four|"
+    r"five|six|seven|eight|nine))?)(?: (hundred|thousand|dozen))?\b", re.I)
+
+
+def _number_words(mk: Masker) -> None:
+    for m in list(_finditer_chunked(NUMWORD_RX, mk.s)):
+        head, tail, mult = m.group(1).lower(), (m.group(2) or "").lower(), (m.group(3) or "").lower()
+        if head in ("a", "one") and not mult:
+            continue
+        if head == "a" and mult not in ("hundred", "thousand", "dozen"):
+            continue
+        v = 1 if head in ("a", "one") else NUM_WORDS.get(head, 0) + UNITS_ONLY.get(tail, 0)
+        if head == "ten":
+            v = 10
+        v *= {"hundred": 100, "thousand": 1000, "dozen": 12}.get(mult, 1)
+        mk.replace_same(m.start(), m.end(), str(v))
+
+
+NAME_RX = re.compile(r"(?<![\w'-])[A-Z][\w'-]{0,40}(?:(?: {1,2}(?:of|de|von|van|der|la|the|and|&|du|da|di|le|del))?(?: {1,2}[A-Z][\w'-]{0,40})){0,6}")
+
+
+def _initial(s: str, pos: int) -> bool:
+    k = pos - 1
+    while k >= 0 and s[k] in " \t*_\"'([":
+        k -= 1
+    if k < 0 or s[k] == "\n":
+        return True
+    if s[k] in ".!?:;":
+        return True
+    line_start = s.rfind("\n", 0, pos) + 1
+    head = s[line_start:pos]
+    return bool(re.match(r"^\s{0,8}(?:[-*+•]|\d{1,3}[.)]|#{1,6}|>)\s{0,6}[*_]{0,3}$", head))
+
+
+def name_tokens(mk, heading_lines: set, starts: list) -> tuple:
+    """(runs, noninitial words): each run is (start, tokens, initial, in_heading)."""
+    runs = []
+    nonini: set = set()
+    for m in _finditer_chunked(NAME_RX, mk.s):
+        toks = [t for t in re.split(r" {1,2}", m.group(0)) if t]
+        ini = _initial(mk.base, m.start())
+        line = line_of(starts, mk.orig(m.start()))
+        head = line in heading_lines
+        runs.append((m.start(), toks, ini, head))
+        caps = [t for t in toks if t[:1].isupper()]
+        for k, t in enumerate(caps):
+            if not head and (k > 0 or not ini):
+                nonini.add(re.sub(r"'s$", "", t))
+    return runs, nonini
+
+
+def _names(doc: Doc, seg: Seg, mk: Masker, known: set) -> list:
+    heading_lines = {h[3] for h in seg.headings}
+    runs, nonini = name_tokens(mk, heading_lines, seg.line_starts)
+    ok_single = nonini | known
+    out = []
+    for pos, toks, ini, head in runs:
+        toks = [re.sub(r"(?:'s|')$", "", t) for t in toks]
+        if "I" in toks:                                   # "Should I", "Then I": the pronoun ends a run
+            i = toks.index("I")
+            toks = toks[:i] or toks[i + 1:]
+        caps = [t for t in toks if t[:1].isupper()]
+        # M4: a sentence-initial word starts a name only if the text also capitalizes it elsewhere
+        if ini and caps and toks[0] == caps[0] and (caps[0].lower() in COMMON_CAPS
+                                                   or not _single_ok(caps[0], ok_single, True)):
+            toks = toks[1:]
+            while toks and not toks[0][:1].isupper():
+                toks = toks[1:]
+            caps = [t for t in toks if t[:1].isupper()]
+        if not caps:
+            continue
+        if len(caps) >= 2 and not head:
+            name = " ".join(toks)
+        else:
+            if len(caps) >= 2 and head:
+                for t in caps:
+                    if _single_ok(t, ok_single, True):
+                        o = mk.orig(pos)
+                        out.append(Fact("name", t, t, o, line_of(seg.line_starts, o)))
+                continue
+            t = caps[0]
+            if not _single_ok(t, ok_single, ini or head):
+                continue
+            name = t
+        if name.lower() in MONTHS or name.lower() in WEEKDAYS or name in ("I", "I'm", "I'd", "I'll", "I've"):
+            continue
+        o = mk.orig(pos)
+        out.append(Fact("name", name, name, o, line_of(seg.line_starts, o)))
+    return out
+
+
+def _single_ok(t: str, ok: set, initial: bool) -> bool:
+    if t in ("I",) or t.lower() in MONTHS or t.lower() in WEEKDAYS:
+        return False
+    if re.fullmatch(r"[A-Z]{2,12}\d{0,3}s?", t):
+        return t.rstrip("s") not in CAPS_COMMON and t not in CAPS_COMMON
+    if re.search(r"[a-z][A-Z]|\d|[A-Z]-[A-Z]", t):
+        return True
+    if not initial and t.lower() not in COMMON_CAPS:
+        return True
+    return t in ok and t.lower() not in COMMON_CAPS
+
+
+SOFT = {
+    "negation": r"\b(?:not|no|never|none|nor|without|cannot)\b|n't\b",
+    "hedge": r"\b(?:may|might|could|possibly|likely|perhaps|approximately|appears?|suggests?|seems?)\b",
+    "ranking": r"\b(?:first|only|largest|smallest|most|least|best|worst|top|leading|biggest|fastest|sole)\b|#1\b",
+    "simultaneity": r"\b(?:while|whereas|simultaneously|at the same time|meanwhile|during)\b",
+    "modality": r"\b(?:must|should|may|will|can|shall)\b",
+    "direction": r"\b(?:increase[sd]?|decrease[sd]?|rose|fell|grew|shrank|more|less|before|after|above|below|higher|lower|up|down)\b",
+}
+RFC_WORDS_RE = re.compile(r"\b(?:MUST NOT|MUST|SHOULD NOT|SHOULD|SHALL NOT|SHALL|MAY|REQUIRED|RECOMMENDED|OPTIONAL)\b")
+
+
+@dataclasses.dataclass
+class FactsDiff:
+    kept: int
+    lost: list
+    added: list
+    reduced: list
+    soft: list
+    by_class: dict
+    warns: list
+
+
+def _ms(facts: list, cls_skip=("name",)) -> dict:
+    d: dict = {}
+    for f in facts:
+        d.setdefault((f.cls, f.norm), []).append(f)
+    return d
+
+
+def _value(norm: str) -> float | None:
+    m = re.search(r"-?\d{1,15}(?:\.\d{1,6})?", norm)
+    return float(m.group(0)) if m else None
+
+
+NUMERIC = ("money", "percent", "unit", "number", "date")
+
+
+def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
+    A, B = _ms(fa), _ms(fb)
+    lost, added, reduced, warns = [], [], [], []
+    names_b = [f.norm for f in fb if f.cls == "name"]
+    names_a = [f.norm for f in fa if f.cls == "name"]
+
+    def subsumed(n: str, pool: list) -> bool:
+        rx = re.compile(r"(?<![\w])" + re.escape(n) + r"(?![\w])")
+        return any(rx.search(x) or re.search(r"(?<![\w])" + re.escape(x) + r"(?![\w])", n) for x in pool if x != n)
+
+    for key, lst in A.items():
+        nb = len(B.get(key, []))
+        if nb == 0:
+            f = lst[0]
+            if f.cls == "name" and subsumed(f.norm, names_b):
+                continue
+            if res_spans and all(any(s <= g.start < e for s, e, _ in res_spans) for g in lst):
+                rid = next(i for s, e, i in res_spans if s <= lst[0].start < e)
+                warns.append(f"dropped with {rid}: {f.cls} \"{f.shown}\"")
+                continue
+            lost.append(f)
+        elif nb < len(lst):
+            reduced.append({"class": key[0], "norm": key[1], "from": len(lst), "to": nb})
+    for key, lst in B.items():
+        if key not in A:
+            f = lst[0]
+            if f.cls == "name" and subsumed(f.norm, names_a):
+                continue
+            added.append(f)
+    # a numeric fact that moved class (same value) is a WARN, not a LOST plus an ADDED
+    for f in list(lost):
+        if f.cls in NUMERIC:
+            v = _value(f.norm)
+            twin = next((g for g in added if g.cls in NUMERIC and g.cls != f.cls and v is not None and _value(g.norm) == v), None)
+            if twin:
+                lost.remove(f)
+                added.remove(twin)
+                warns.append(f"reclassified {f.cls} \"{f.shown}\" as {twin.cls} \"{twin.shown}\"")
+    # a quote whose words survive without the marks
+    by_class: dict = {}
+    for (c, n), lst in A.items():
+        by_class.setdefault(c, [0, 0])[0] += len(lst)
+    for (c, n), lst in B.items():
+        by_class.setdefault(c, [0, 0])[1] += len(lst)
+    kept = sum(min(len(lst), len(B.get(k, []))) for k, lst in A.items())
+    return FactsDiff(kept, lost, added, reduced, [], by_class, warns)
+
+
+def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: str) -> list:
+    """Soft classes: WARN, never FAIL. sa/sb are sentence texts."""
+    out = []
+    if register == "technical":
+        ra, rb = sorted(RFC_WORDS_RE.findall(ta)), sorted(RFC_WORDS_RE.findall(tb))
+        if ra != rb:
+            out.append(("FAIL", f"RFC 2119 words changed: {', '.join(ra) or 'none'} -> {', '.join(rb) or 'none'}"))
+    sm = difflib.SequenceMatcher(None, [s.lower() for s in sa], [s.lower() for s in sb], autojunk=False)
+    neg = re.compile(SOFT["negation"], re.I)
+    pairs = []
+    for i, s in enumerate(sa):
+        best, bj = 0.0, -1
+        for j in range(max(0, i - 3), min(len(sb), i + 4)):
+            r = difflib.SequenceMatcher(None, s.lower().split(), sb[j].lower().split(), autojunk=False).ratio()
+            if r > best:
+                best, bj = r, j
+        if bj >= 0 and best >= 0.5:
+            pairs.append((i, bj))
+    for i, j in pairs:
+        if i in stg_sents:
+            continue
+        if len(neg.findall(sa[i])) != len(neg.findall(sb[j])):
+            out.append(("WARN", f"negation changed: check meaning (\"{_clip(sa[i], 50)}\")"))
+            break
+    for cls in ("hedge", "modality", "direction"):
+        rx = re.compile(SOFT[cls], re.I)
+        na, nb = len(rx.findall(ta)), len(rx.findall(tb))
+        if cls == "hedge" and na >= 2 and nb < na / 2:
+            out.append(("WARN", "uncertainty may now be overstated (hedges down by more than half)"))
+        if cls in ("modality", "direction") and na >= 2 and nb < na / 2:
+            out.append(("WARN", f"{cls} words down by more than half: check meaning"))
+    rk = re.compile(SOFT["ranking"], re.I)
+    la = {w.lower() for w in rk.findall(ta)}
+    lb = {w.lower() for w in rk.findall(tb)}
+    if la - lb:
+        out.append(("WARN", f"ranking word lost: {', '.join(sorted(la - lb))}"))
+    del sm
+    return out
+
+
+def pairing_changes(fa: list, fb: list, ta_sents: list, tb_sents: list) -> list:
+    """SHOULD 2: a fact paired with a different name in its sentence (swapped years or percentages)."""
+    def pairs(facts: list, sents: list) -> set:
+        out = set()
+        for s, e in sents:
+            inside = [f for f in facts if s <= f.start < e]
+            names = [f for f in inside if f.cls == "name"]
+            for f in inside:
+                if f.cls in ("percent", "money", "number", "date", "unit"):
+                    prev = [n for n in names if n.start < f.start]
+                    if prev:
+                        out.add((prev[-1].norm, f.cls, f.norm))
+        return out
+    pa, pb = pairs(fa, ta_sents), pairs(fb, tb_sents)
+    names_b = {f.norm for f in fb if f.cls == "name"}
+    vals_b = {(f.cls, f.norm) for f in fb}
+    out = []
+    for n, c, v in sorted(pa - pb):
+        if n in names_b and (c, v) in vals_b and any(x[1] == c and x[2] == v and x[0] != n for x in pb):
+            out.append(f"pairing changed: {c} \"{v}\" is no longer next to \"{n}\"")
+    return out[:3]
+
+
+# ------------------------------------------------------------------------------- protected and check
+def slug(text: str) -> str:
+    s = text.strip().lower()
+    s = re.sub(r"[^\w\- ]", "", s)
+    return s.replace(" ", "-")
+
+
+def protected_diff(sa: Seg, sb: Seg) -> list:
+    out = []
+
+    def items(seg: Seg) -> dict:
+        d: dict = {}
+        for k, s, e in seg.protected:
+            if k in ("code_block", "front_matter", "comment", "code", "url", "refdef"):
+                d.setdefault(k, []).append(seg.text[s:e].replace("\r\n", "\n"))
+        return d
+    ia, ib = items(sa), items(sb)
+    for k in sorted(set(ia) | set(ib)):
+        a, b = sorted(ia.get(k, [])), sorted(ib.get(k, []))
+        if a != b:
+            gone = [x for x in a if x not in b]
+            new = [x for x in b if x not in a]
+            what = f"\"{_clip(' '.join((gone or new)[0].split()), 50)}\"" if (gone or new) else ""
+            out.append(("FAIL", f"protected {k.replace('_', ' ')} changed {what}".rstrip()))
+    if sa.table_rows != sb.table_rows and sa.table_rows:
+        out.append(("WARN", f"table pipe counts changed ({len(sa.table_rows)} rows -> {len(sb.table_rows)})"))
+    ha = [slug(h[1]) for h in sa.headings]
+    hb = {slug(h[1]) for h in sb.headings}
+    for s in ha:
+        if s and s not in hb:
+            out.append(("WARN", f"heading anchor changed: may break links to #{s}"))
+    for w in sb.warnings:
+        out.append(("WARN", w))
+    return out
+
+
+FILLER_RX = {
+    "honestly": r"\bhonestly\b", "frankly": r"\bfrankly\b", "basically": r"\bbasically\b", "literally": r"\bliterally\b",
+    "kinda": r"\bkinda\b", "sorta": r"\bsorta\b", "gonna": r"\bgonna\b", "wanna": r"\bwanna\b", "stuff": r"\bstuff\b",
+    "totally": r"\btotally\b", "ngl": r"\bngl\b", "tbh": r"\btbh\b", "lol": r"\blol\b", "low-key": r"\blow-?key\b",
+    "vibe": r"\bvibes?\b", "wild": r"\b(?:pretty |so |kinda )?wild\b", "crazy": r"\bcrazy\b", "insane": r"\binsane\b",
+    "super": r"\bsuper (?:easy|fast|simple|cool|useful|quick|helpful|nice|clean|handy|smooth)\b",
+    "pretty": r"\bpretty (?:much|good|cool|fast|easy|simple|great|bad|neat|slick)\b",
+    "you know?": r"\byou know\?", "i mean": r"\bi mean\b", "classic": r"(?:^|[.!?] {1,3})classic\.",
+    "ellipsis": r"\w(?:\.\.\.|…) {0,2}\w",
+}
+PASSIVE_RX = re.compile(r"\b(?:is|are|was|were|be|been|being)\s{1,3}(?:[a-z]{2,20}ly\s{1,3})?(?:[a-z]{2,25}(?:ed|en)|built|made|done|sent|kept|held|found|paid|sold|told|taught|bought|brought|thought|caught|set|put|run|shown|known|given|taken|seen|written|chosen|left|lost|met|read|split|cut|shut)\b", re.I)
+CONNECT_RX = re.compile(r"\b(?:because|so|but|although|though|while|since|however|therefore|yet|unless|whereas)\b", re.I)
+
+
+def count_rx(rx: str, t: str) -> int:
+    return len(re.findall(rx, t, re.I | re.M))
+
+
+@dataclasses.dataclass
+class CheckResult:
+    ra: ScanResult
+    rb: ScanResult
+    facts: FactsDiff
+    findings: list       # (level, text)
+    swap: bool
+    introduced: list
+    monotone: list
+    result: str
+    style: dict
+    kept_ids: list
+
+
+def _sent_texts(ctx: Ctx) -> list:
+    return [ctx.sentence_text(s) for s in ctx.seg.sentences]
+
+
+def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = None, keep: tuple = (),
+          want_read: bool = False) -> CheckResult:
+    ra = scan(orig, register, voice, want_read, limit=True)
+    reg = ra.register["name"]
+    rb = scan(new, reg, voice, want_read, limit=True)
+    ca, cb = Ctx(orig, ra.seg, reg), Ctx(new, rb.seg, reg)
+    findings: list = []
+    res_spans = [(h.start, h.end, h.id) for h in ra.hits if h.id.startswith("RES-") and h.strength == "strong"]
+    fa = extract_facts(orig, ra.seg)
+    known = {t for f in fa if f.cls == "name" for t in f.norm.split()}
+    fb = extract_facts(new, rb.seg, known)
+    fd = diff_facts(fa, fb, res_spans)
+    for f in fd.lost:
+        findings.append(("FAIL", f"lost {f.cls} \"{f.shown}\" (L{f.line} orig)"))
+    for f in fd.added:
+        findings.append(("FAIL", f"added {f.cls} \"{f.shown}\" (L{f.line} new)"))
+    for r in fd.reduced:
+        if r["class"] != "name":            # a rewrite names a thing once where the original repeated it
+            findings.append(("WARN", f"reduced {r['class']} \"{r['norm']}\": {r['from']} -> {r['to']}"))
+    for w in fd.warns:
+        findings.append(("WARN", w))
+    findings += protected_diff(ra.seg, rb.seg)
+    sents_a = [(s[0], s[1]) for s in ra.seg.sentences]
+    sents_b = [(s[0], s[1]) for s in rb.seg.sentences]
+    for w in pairing_changes(fa, fb, sents_a, sents_b):
+        findings.append(("WARN", w))
+    stg = {i for i, s in enumerate(ra.seg.sentences)
+           if any(h.id in ("STG-01", "STG-02", "STG-03") and s[0] <= h.start < s[1] for h in ra.hits)}
+    ta, tb = prose_text(ca), prose_text(cb)
+    findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg)
+    # tells
+    keep = tuple(k.upper() for k in keep)
+    ids_a = {h.id for h in ra.hits}
+    surv = sorted({h.id for h in rb.hits if h.strength == "strong" and not h.voice and h.id not in keep})
+    for pid in surv:
+        h = next(x for x in rb.hits if x.id == pid)
+        findings.append(("FAIL", f"strong tell remains: {pid} {HP.BY_ID[pid].name.lower()} (L{line_of(rb.seg.line_starts, h.start)} new)"))
+    introduced = sorted({h.id for h in rb.hits if h.id not in ids_a and not h.voice and h.id not in keep
+                         and h.strength in ("strong", "medium", "weak")})
+    for pid in introduced:
+        st = max((h.strength for h in rb.hits if h.id == pid), key=lambda s: RANK[s])
+        if st in ("strong", "medium") and pid not in surv:
+            findings.append(("FAIL", f"introduced {pid} {HP.BY_ID[pid].name.lower()}"))
+        elif st == "weak":
+            findings.append(("WARN", f"introduced weak {pid} {HP.BY_ID[pid].name.lower()}"))
+    if rb.weak_per_1k > ra.weak_per_1k and rb.weak_per_1k > 0:
+        findings.append(("WARN", f"weak density up ({ra.weak_per_1k} -> {rb.weak_per_1k} per 1,000)"))
+    # monotone
+    mono = monotone(ca, cb, ra, rb, voice)
+    findings += mono
+    swap = swap_only(ca, cb, ra, rb)
+    if swap:
+        findings.append(("FAIL", "synonym swap: structure unchanged, tells remain"))
+    if keep:
+        findings.append(("INFO", f"kept by guard: {', '.join(keep)}"))
+    result = "FAIL" if any(l == "FAIL" for l, _ in findings) else "PASS"
+    style = {"cv": (round(cv(sentence_lengths(ca)), 2), round(cv(sentence_lengths(cb)), 2)),
+             "dash_per_1k": (round(_rate(len(DASH_RE.findall(ta)), ca.prose_words), 1), round(_rate(len(DASH_RE.findall(tb)), cb.prose_words), 1)),
+             "passive": (len(PASSIVE_RX.findall(ta)), len(PASSIVE_RX.findall(tb))),
+             "filler": sum(count_rx(r, tb) for r in FILLER_RX.values()) - sum(count_rx(r, ta) for r in FILLER_RX.values())}
+    return CheckResult(ra, rb, fd, findings, swap, introduced, mono, result, style, list(keep))
+
+
+def monotone(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult, voice: Doc | None) -> list:
+    out = []
+    ta, tb = prose_text(ca), prose_text(cb)
+    tv = voice.text if voice else ""
+    injected = []
+    for name, rx in FILLER_RX.items():
+        n = count_rx(rx, tb) - count_rx(rx, ta) - count_rx(rx, tv)
+        if n > 0:
+            injected += [name] * n
+    if len(injected) >= 2:
+        out.append(("FAIL", f"casual filler added: {', '.join(sorted(set(injected)))}"))
+    elif injected:
+        out.append(("WARN", f"casual filler added: {injected[0]}"))
+    la, lb = sentence_lengths(ca), sentence_lengths(cb)
+    if len(lb) >= 8 and cv(lb) < 0.30 and cv(lb) < 0.7 * cv(la):
+        out.append(("WARN", f"sentence lengths evened out (CV {cv(la):.2f} -> {cv(lb):.2f})"))
+    pa = len(re.findall(r"[;:—(?]", ta))
+    if ca.prose_words and pa * 200 / ca.prose_words >= 1 and not re.search(r"[;:—(?]", tb):
+        out.append(("WARN", "punctuation collapsed: the rewrite has only commas and full stops"))
+    if len(PASSIVE_RX.findall(ta)) >= 3 and not PASSIVE_RX.findall(tb):
+        out.append(("WARN", "every passive was removed: passive voice is not a tell"))
+    norms = HP.REGISTER_NORMS.get(ca.register, HP.REGISTER_NORMS["technical"])
+    vrate = None
+    if voice is not None:
+        vctx, _ = make_ctx(voice, ca.register)
+        vrate = _rate(len(DASH_RE.findall(prose_text(vctx))), vctx.prose_words)
+    da, db = _rate(len(DASH_RE.findall(ta)), ca.prose_words), _rate(len(DASH_RE.findall(tb)), cb.prose_words)
+    if vrate is not None and vrate > 1 and db == 0:
+        out.append(("WARN", f"dashes wiped although the voice sample uses them ({vrate:.1f} per 1,000)"))
+    base = vrate if vrate is not None else da
+    if len(DASH_RE.findall(tb)) >= 2 and db > max(1.5 * base, norms["dash"]):
+        out.append(("WARN", f"dash rate overshot ({db:.1f} per 1,000)"))
+    for mark, key, label in ((":", "colon", "colon"), (";", "semicolon", "semicolon"), ("(", "paren", "parenthesis")):
+        a, b = ta.count(mark), tb.count(mark)
+        rb_ = _rate(b, cb.prose_words)
+        if b >= 2 and rb_ > max(1.5 * _rate(a, ca.prose_words), norms[key]):
+            out.append(("WARN", f"{label} rate overshot ({_rate(a, ca.prose_words):.1f} -> {rb_:.1f} per 1,000)"))
+    na, nb = len(CONNECT_RX.findall(ta)), len(CONNECT_RX.findall(tb))
+    if na >= 4 and nb < 0.5 * na:
+        out.append(("WARN", f"logic flattened: causal and contrast words {na} -> {nb}"))
+    res = sum(1 for h in ra.hits if h.id.startswith("RES-"))
+    if ca.prose_words >= 60 and cb.prose_words < 0.6 * ca.prose_words and res <= 1:
+        out.append(("WARN", f"over-compressed: {ca.prose_words} -> {cb.prose_words} prose words"))
+    return out
+
+
+def swap_only(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult) -> bool:
+    sa = [[w.lower() for w in WORD_RE.findall(t)] for t in _sent_texts(ca)]
+    sb = [[w.lower() for w in WORD_RE.findall(t)] for t in _sent_texts(cb)]
+    if not sa or not sb:
+        return False
+    aligned, changed = 0, 0
+    for i, a in enumerate(sa):
+        best, bj = 0.0, None
+        for j in range(max(0, i - 2), min(len(sb), i + 3)):
+            r = difflib.SequenceMatcher(None, a, sb[j], autojunk=False).ratio()
+            if r > best:
+                best, bj = r, j
+        if bj is not None and best >= 0.55 and abs(len(a) - len(sb[bj])) <= 3:
+            aligned += 1
+            if best < 1.0:
+                changed += 1
+    if aligned < 0.8 * len(sa) or not changed:
+        return False
+    before = [h for h in ra.hits if h.strength in ("strong", "medium")]
+    if not before:
+        return False
+    after = [h for h in rb.hits if h.strength in ("strong", "medium")]
+    return len(after) >= 0.7 * len(before)
+
+
+def render_check(c: CheckResult, diff_text: str = "") -> str:
+    ra, rb = c.ra, c.rb
+    fd = c.facts
+    total = sum(v[0] for v in fd.by_class.values())
+    red = "; ".join(f"{r['class']} \"{r['norm']}\": {r['from']} -> {r['to']}" for r in fd.reduced[:3])
+    pc = protected_counts(ra.seg)
+    prot_bad = [t for l, t in c.findings if t.startswith("protected ")]
+    anchors_bad = any(t.startswith("heading anchor") for l, t in c.findings)
+    ca_, cb_ = counts_line(ra.hits), counts_line(rb.hits)
+    med_left = sorted({h.id for h in rb.hits if h.strength == "medium" and not h.voice})
+    lines = [f"humanize check · {ra.words_prose} -> {rb.words_prose} prose words · register {ra.register['name']}",
+             f"facts  kept {fd.kept}/{total} · lost {len(fd.lost)} · added {len(fd.added)} · reduced {len(fd.reduced)}"
+             + (f" ({red})" if red else ""),
+             "safety protected spans " + ("same" if not prot_bad else "CHANGED")
+             + (f" ({protected_summary(pc).replace(' · ', ', ')})" if protected_summary(pc) else "")
+             + " · heading anchors " + ("changed" if anchors_bad else "same"),
+             f"tells  strong {ca_['strong']} -> {cb_['strong']} · medium {ca_['medium']} -> {cb_['medium']}"
+             + (f" ({', '.join(med_left[:3])})" if med_left else "")
+             + f" · weak/1k {ra.weak_per_1k} -> {rb.weak_per_1k} · introduced {len([i for i in c.introduced])}",
+             f"style  sentence CV {c.style['cv'][0]} -> {c.style['cv'][1]} · dashes/1k {c.style['dash_per_1k'][0]} -> "
+             f"{c.style['dash_per_1k'][1]} · casual filler {c.style['filler']:+d} · passive {c.style['passive'][0]} -> "
+             f"{c.style['passive'][1]} · swap {'yes' if c.swap else 'no'}"]
+    if ra.readability and rb.readability:
+        a, b = ra.readability, rb.readability
+        lines.append(f"read FRE {a['fre']:.0f} -> {b['fre']:.0f} · FK grade {a['fk_grade']} -> {b['fk_grade']} · "
+                     f"words/sentence {a['words_per_sentence']:.0f} -> {b['words_per_sentence']:.0f}")
+    warns = sum(1 for l, _ in c.findings if l == "WARN")
+    fails = sum(1 for l, _ in c.findings if l == "FAIL")
+    tail = f" ({fails} fail{'s' if fails != 1 else ''})" if fails else (f" ({warns} warning{'s' if warns != 1 else ''})" if warns else "")
+    lines.append(f"RESULT {c.result}{tail}")
+    shown = [f for f in c.findings if f[0] == "FAIL"] + [f for f in c.findings if f[0] != "FAIL"]
+    for lvl, text in shown[:25]:
+        lines.append(f"{lvl} {text}")
+    if len(shown) > 25:
+        lines.append(f"... {len(shown) - 25} more (use --json)")
+    out = "\n".join(lines) + "\n"
+    if diff_text:
+        out += diff_text
+    return out
+
+
+def unified(orig: Doc, new: Doc, path_hint: str) -> str:
+    d = list(difflib.unified_diff(orig.text.splitlines(), new.text.splitlines(), f"a/{orig.name}", f"b/{new.name}",
+                                  n=1, lineterm=""))
+    if len(d) > 400:
+        more = len(d) - 400
+        d = d[:400] + [f"diff truncated: {more} more lines; full rewrite at {path_hint}"]
+    return ("\n".join(d) + "\n") if d else "no differences\n"
+
+
+def check_json(c: CheckResult) -> dict:
+    fd = c.facts
+    ca_, cb_ = counts_line(c.ra.hits), counts_line(c.rb.hits)
+    prot_bad = [t for l, t in c.findings if t.startswith("protected ")]
+    return {"tool": "humanize_scan", "version": VERSION, "catalog": HP.CATALOG_DATE, "mode": "check",
+            "register": c.ra.register, "words": {"total": c.ra.words_total, "prose": c.ra.words_prose,
+                                                 "new_total": c.rb.words_total, "new_prose": c.rb.words_prose},
+            "protected": {"same": not prot_bad, "counts": protected_counts(c.ra.seg), "changed": prot_bad},
+            "facts": {"kept": fd.kept,
+                      "lost": [{"class": f.cls, "norm": f.norm, "text": f.shown, "line": f.line} for f in fd.lost],
+                      "added": [{"class": f.cls, "norm": f.norm, "text": f.shown, "line": f.line} for f in fd.added],
+                      "reduced": fd.reduced, "soft": [t for l, t in c.findings if l == "WARN"],
+                      "by_class": fd.by_class},
+            "hits": {"orig": hits_json(c.ra.seg, c.ra.hits), "new": hits_json(c.rb.seg, c.rb.hits)},
+            "density": {"orig": {"strong": ca_["strong"], "medium": ca_["medium"], "weak_per_1k": c.ra.weak_per_1k},
+                        "new": {"strong": cb_["strong"], "medium": cb_["medium"], "weak_per_1k": c.rb.weak_per_1k}},
+            "clusters": c.ra.clusters, "monotone": [{"level": l, "text": t} for l, t in c.monotone],
+            "swap_only": c.swap, "introduced": c.introduced, "keep": c.kept_ids,
+            "voice": c.ra.voice, "readability": ({"orig": c.ra.readability, "new": c.rb.readability} if c.ra.readability else None),
+            "result": c.result, "findings": [{"level": l, "text": t} for l, t in c.findings]}
+
+
+# --------------------------------------------------------------------------------- where, clean, verify
+def scratch_dir() -> Path:
+    return doctor().genprompt_home() / "tmp" / "humanize"
+
+
+def where() -> list:
+    sd = scratch_dir()
+    try:
+        sd.mkdir(parents=True, exist_ok=True)
+        if os.name != "nt":
+            os.chmod(sd, 0o700)
+    except OSError as exc:
+        return [f"scratch (unavailable: cannot create {sd.as_posix()}: {exc.strerror or exc})",
+                f"python {'.'.join(map(str, sys.version_info[:3]))}"]
+    now = time.time()
+    try:
+        with os.scandir(sd) as it:
+            for e in it:
+                if RUN_FILE_RE.match(e.name) and e.is_file(follow_symlinks=False) and \
+                        now - e.stat(follow_symlinks=False).st_mtime > PRUNE_AGE_S:
+                    try:
+                        os.unlink(e.path)
+                    except OSError:
+                        pass
+    except OSError:
+        pass
+    run = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
+    return [f"scratch {sd.as_posix()}", f"run {run}", f"python {'.'.join(map(str, sys.version_info[:3]))}"]
+
+
+def clean(run: str) -> int:
+    if not RUN_RE.match(run):
+        raise ValueError(f"bad run id {run!r}: expected YYYYMMDD-HHMMSS-xxxx")
+    sd = scratch_dir()
+    n = 0
+    if sd.is_dir():
+        with os.scandir(sd) as it:
+            for e in it:
+                m = RUN_FILE_RE.match(e.name)
+                if m and m.group(1) == run and e.is_file(follow_symlinks=False):
+                    os.unlink(e.path)
+                    n += 1
+    return n
+
+
+def verify(target: Doc, expected: Doc) -> tuple:
+    a = target.text.rstrip("\n")
+    b = expected.text.rstrip("\n")
+    notes = []
+    if target.bom != expected.bom:
+        notes.append(f"WARN BOM differs (target {'has' if target.bom else 'has none'}, expected {'has' if expected.bom else 'has none'})")
+    if a == b:
+        return True, ["verify same"] + notes
+    la, lb = a.split("\n"), b.split("\n")
+    n = next((i for i, (x, y) in enumerate(zip(la, lb)) if x != y), min(len(la), len(lb)))
+    return False, [f"verify differs: first difference at line {n + 1}"] + notes
+
+
+def explain(ids: list) -> tuple:
+    out, bad = [], []
+    for i in ids:
+        p = HP.BY_ID.get(i.upper())
+        if p is None:
+            bad.append(i)
+            out.append(f"unknown id {i}")
+        else:
+            out += HP.entry_lines(p) + [""]
+    return out, bad
+
+
+# ------------------------------------------------------------------------------------------- main
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        sys.stderr.write(f"humanize_scan: usage: {message}\n")
+        sys.exit(EXIT_USAGE)
+
+
+def _parser() -> argparse.ArgumentParser:
+    ap = _Parser(prog="humanize_scan.py", description="The scanner behind /genprompt:humanize.")
+    sub = ap.add_subparsers(dest="cmd")
+    for name in ("scan", "check"):
+        s = sub.add_parser(name)
+        s.add_argument("files", nargs=1 if name == "scan" else 2)
+        s.add_argument("--register", choices=HP.REGISTERS)
+        s.add_argument("--voice")
+        s.add_argument("--format", choices=("md", "plain"))
+        s.add_argument("--json", action="store_true")
+        s.add_argument("--readability", action="store_true")
+        if name == "check":
+            s.add_argument("--keep", action="append", default=[], metavar="ID")
+            s.add_argument("--diff", action="store_true")
+    v = sub.add_parser("verify")
+    v.add_argument("files", nargs=2)
+    e = sub.add_parser("explain")
+    e.add_argument("ids", nargs="+")
+    c = sub.add_parser("clean")
+    c.add_argument("run")
+    for p in sub.choices.values():
+        p.error = ap.error
+    return ap
+
+
+def _out(s: str) -> None:
+    sys.stdout.write(s if s.endswith("\n") else s + "\n")
+
+
+def main(argv: list | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        rc = getattr(stream, "reconfigure", None)
+        if callable(rc):
+            try:
+                rc(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
+    argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        if argv == ["--where"]:
+            _out("\n".join(where()))
+            return EXIT_OK
+        a = _parser().parse_args(argv)
+        if a.cmd is None:
+            _parser().print_usage(sys.stderr)
+            return EXIT_USAGE
+        if a.cmd == "explain":
+            lines, bad = explain(a.ids)
+            _out("\n".join(lines).rstrip("\n"))
+            return EXIT_USAGE if bad else EXIT_OK
+        if a.cmd == "clean":
+            try:
+                n = clean(a.run)
+            except ValueError as exc:
+                sys.stderr.write(f"humanize_scan: usage: {exc}\n")
+                return EXIT_USAGE
+            _out(f"cleaned {n}")
+            return EXIT_OK
+        if a.cmd == "verify":
+            ok, lines = verify(load_text(a.files[0]), load_text(a.files[1]))
+            _out("\n".join(lines))
+            return EXIT_OK if ok else EXIT_FAIL
+        unknown = [k for k in getattr(a, "keep", []) if k.upper() not in HP.BY_ID]
+        if unknown:
+            sys.stderr.write(f"humanize_scan: usage: unknown id {unknown[0]} for --keep\n")
+            return EXIT_USAGE
+        voice = None
+        notes = []
+        if a.voice:
+            try:
+                voice = load_text(a.voice)
+            except InputError as exc:
+                notes.append(f"voice sample not used: {exc}")
+        if a.cmd == "scan":
+            r = scan(load_text(a.files[0], a.format), a.register, voice, a.readability, limit=True)
+            r.notes = notes + r.notes
+            _out(json.dumps(scan_json(r), ensure_ascii=False) if a.json else render_scan(r))
+            return EXIT_OK
+        orig, new = load_text(a.files[0], a.format), load_text(a.files[1], a.format)
+        c = check(orig, new, a.register, voice, tuple(a.keep), a.readability)
+        c.ra.notes = notes + c.ra.notes
+        if a.json:
+            _out(json.dumps(check_json(c), ensure_ascii=False))
+        else:
+            _out(render_check(c, unified(orig, new, a.files[1]) if a.diff else ""))
+        return EXIT_FAIL if c.result == "FAIL" else EXIT_OK
+    except InputError as exc:
+        sys.stderr.write(f"humanize_scan: input error: {exc}\n")
+        return EXIT_INPUT
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001 - one line, then the manual path
+        if os.environ.get("GENPROMPT_DEBUG") == "1":
+            import traceback
+            traceback.print_exc()
+        sys.stderr.write(f"humanize_scan: internal error: {type(exc).__name__}: {exc}\n")
+        return EXIT_INTERNAL
+
+
+if __name__ == "__main__":
+    sys.exit(main())
