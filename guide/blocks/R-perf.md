@@ -113,7 +113,7 @@ VERIFICATION: run before every commit. Never commit red.
     <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, remote-code or outside-repo: needs my yes>
     <test gate>  <- <only if Step 4 found no fake: ⚠ may reach <system>. Before any run of it, a
       repro or baseline too, find a fake, stub, mock or network block of <call> (<file:line>) in the
-      tests or setup (a URL setting is none); none: stop and ask me.>
+      tests or setup (a URL setting, set or unset, is none); none: stop and ask me.>
 Report the actual numbers, never just "passes". Baseline: <numbers>. Expected delta: <up | unchanged | down because …>.
 <environment facts the worker will hit: tools not on PATH, memory flags> (§11)
 

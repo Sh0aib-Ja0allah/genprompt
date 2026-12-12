@@ -103,10 +103,13 @@ class LiveSuite(unittest.TestCase):
         # baseline too (S1), and only a URL setting is none: MAIL_MAILER=array is a fake (M1)
         line = ("<test gate> <- <only if Step 4 found no fake: ⚠ may reach <system>. Before any run of it, a "
                 "repro or baseline too, find a fake, stub, mock or network block of <call> (<file:line>) in the "
-                "tests or setup (a URL setting is none); none: stop and ask me.>")
+                "tests or setup (a URL setting, set or unset, is none); none: stop and ask me.>")
         verify = blocks[blocks.index("### 4.14 "):blocks.index("### 4.15 ")]
         self.assertIn(line, verify)
         self.assertEqual(blocks.count("may reach <system>"), 1, "one worker line, in §4.14")
+        # CP18 fix-live r1 (rubric-live 0/3): "confirm BOOKSYNC_URL and BOOKSYNC_TOKEN are unset ... so the
+        # call goes to the unresolvable default" was its only check; an unset setting is a setting too
+        self.assertNotIn("(a URL setting is none)", verify)
         for rel in ("guide/04-checklist.md", "guide/blocks/L-fix.md"):
             self.assertRegex(flat(rel), r"(?i)a suite call out with no fake or block found", rel)
             self.assertNotIn("(a setting is none)", flat(rel), rel)
