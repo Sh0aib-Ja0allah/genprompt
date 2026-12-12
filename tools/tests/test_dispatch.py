@@ -308,9 +308,12 @@ class DispatchText(unittest.TestCase):
         # answers ("it needs your go"), against §1 step 1. The step says when, and that no go is needed.
         spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
         step = spec[spec.index("1. **Activation"):spec.index("2. **Survey.**")]
-        self.assertIn("1. **Activation, first, in the command's own turn** (only it holds the grants): no "
-                      "question and no go before it.", step)
+        self.assertIn("1. **Activation, first, in the command's own turn** (only it holds the grants), even "
+                      "with an empty request or no goal: no question and no go before it.", step)
         self.assertIn("reuse a fresh one, else write it now with", step)
+        # 1.9.1, CP17 H14 (Haiku 5.5): with an empty request P2 ran no activation ("I don't know what the
+        # team should build. I haven't run any setup yet"), so the damaged copy's doctor never ran.
+        self.assertIn("No goal: ask for it after the lock, with the card shown.", step)
 
     def test_the_mode_comes_from_the_hook_record_never_from_the_owner(self):
         # 1.9.1 (CP16 P.jsonl:134): P asked the owner to confirm bypass mode, which the hook's
