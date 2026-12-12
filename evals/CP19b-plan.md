@@ -32,29 +32,50 @@ The lint keeps R-P19-7's manual-path rules (f7f2b2b2).
 
 ## Steps, money order and reservations
 
-Steps start in this order, as J6 allows. Each row's reservation is held while the step is in flight and released at its END, when its real cost is booked.
+Revised before the go at the PE's request, so CP19b finishes sooner. The five re-run cases launch all 3 runs at
+once, and the controls run beside everything else instead of first.
 
-| # | Step | Class | Runs | Reserve | CP19 actual |
+Every row is one lane, and every run reserves R = 0.60. The rank is the money order. A reservation is held while its step is in flight and released at its END, when the real cost is booked.
+
+| Rank | Step | Class | Runs | Reserve | CP19 actual (per run) |
 |---:|---|---|---|---:|---:|
 | 0 | step 0 and the dry rehearsal | check | none | 0.00 | 0.0000 |
-| 1 | auth probe (Haiku, `--max-budget-usd 0.01`) | check | 1 | 0.01 | 0.0063 |
-| 2 | controls (the go SHA's control suite) | gated | Haiku, Opus judge | 1.00 | 0.3612 |
-| 3 | hz-technical, hz-claude, hz-pr, hz-check, hz-file (first runs) | gated | 1 each | 0.60 each = 3.00 | 1.1870 |
-| 4 | hz-business, hz-email, hz-fp-essay (regression first runs) | gated | 1 each | 0.60 each = 1.80 | 0.6660 |
-| 5 | `<case> +2` (only after a first-run FAIL of a step 3 or 4 case) | gated | 2 | 1.20 each | 0.3315 to 0.6609 |
-| 6 | R-SCAN hz-file-go (scanner path, headless `claude -p`) | inform | 1 | 0.60 | 0.3221 |
-| 7 | hz-file-go (manual path) | inform | 1 | 0.60 | 0.1938 |
-| 8 | hz-voice | inform | 1 | 0.60 | 0.2190 |
-| 9 | 4th regression: hz-injection (only if the money allows, rule 4) | gated | 1, +2 on a FAIL | 0.60 (+1.20) | 0.2444 |
+| 0 | auth probe (Haiku, `--max-budget-usd 0.01`), before the launch | check | 1 | 0.01 | 0.0063 |
+| 1 | controls (the go SHA's control suite) | gated | Haiku, Opus judge | 1.00 | 0.3612 |
+| 2 | `hz-technical run1..3`, `hz-claude run1..3`, `hz-pr run1..3`, `hz-check run1..3`, `hz-file run1..3`: 15 single-run lanes | gated | 1 each | 0.60 each = 9.00 | 0.16 to 0.33 |
+| 3 | hz-business, hz-email, hz-fp-essay (spot-check first runs) | gated | 1 each | 0.60 each = 1.80 | 0.14 to 0.26 |
+| 4 | hz-business +2, hz-email +2 (only after a first-run FAIL) | gated | 2 | 1.20 each | 0.26 to 0.28 |
+| 5 | hz-file-go (manual path) | inform | 1 | 0.60 | 0.1938 |
+| 6 | hz-voice | inform | 1 | 0.60 | 0.2190 |
+| 7 | R-SCAN hz-file-go (scanner path, headless `claude -p`) | inform | 1 | 0.60 | 0.3221 |
+| 8 | hz-fp-essay +2 (only after a first-run FAIL) | gated | 2 | 1.20 | 0.14 |
+| 9 | 4th spot check: hz-injection, +2 on a FAIL (only if the money allows, rule 4) | gated | 1 (+2) | 0.60 (+1.20) | 0.2444 |
 
-**Reservation total**, every step that always runs (rows 1 to 4 and 6 to 8): 0.01 + 1.00 + 3.00 + 1.80 + 0.60 + 0.60 + 0.60 = **$7.61**, which is ≤ $8.00.
-- The +2s (row 5) and the 4th regression (row 9) are not in that total. They fit only as finished steps release their reservations: CP19's first runs cost $0.14 to $0.32 against a $0.60 reserve.
-- **Expected at CP19's costs** (`CP19 actual` column):
-  - no +2: about $2.96;
-  - a +2 for all five re-run cases: about $5.39;
-  - a +2 for all eight gated cases: about $6.8.
-- Whatever cannot fit reads **"not run (cap)"**, and no claim is made from it. The cap is never raised without the owner.
-- **Money order when money is tight:** gated first runs, then +2s, then R-SCAN hz-file-go, then hz-file-go, then hz-voice, then the 4th regression.
+**At R 0.60 the reservations do not all fit at once.**
+- The steps that always run (ranks 1, 2, 3, 5, 6 and 7, plus the probe) reserve 0.01 + 1.00 + 9.00 + 1.80 + 0.60 + 0.60 + 0.60 = **$13.61**.
+- The 15 re-run lanes alone reserve $9.00. Dropping the 3rd spot check's +2 and R-SCAN, as the PE allowed, still leaves $13.01, which does not fit.
+
+**So J6 admits the steps in waves**, in rank order, as finished runs release their reservations (rule 5):
+- **First wave:** the probe's $0.0063 (spent), the controls' $1.00 and 11 run lanes at $0.60 (6.60) come to **$7.61** reserved, which is ≤ $8.00.
+- **Next:** the remaining four re-run lanes start as the first runs end. Then the spot checks, the informs and R-SCAN start in rank order.
+- A CP19 run took about 40 s to 2 min, so the waves add a few minutes, not a second round.
+
+**Expected spend at CP19's per-run costs:**
+- no spot +2: about **$5.39**, made up of:
+  - controls $0.36;
+  - 15 re-run lanes about $3.63;
+  - spot first runs $0.67;
+  - informs and R-SCAN $0.73;
+  - probe $0.01;
+- with every spot +2: about **$6.78**.
+
+The whole of CP19b fits under $8 if the real runs average about $0.36 or less with no spot +2, or about $0.30 with two spot +2s. CP19's runs averaged about $0.25.
+
+**When money runs short:**
+- A step that cannot fit while nothing is in flight reads **"not run (cap)"**, and no claim is made from it.
+- Because admission follows the rank, the lowest ranks go first: the 4th spot check, then the 3rd spot check's +2 (hz-fp-essay +2), then R-SCAN hz-file-go (the PE's order), then hz-voice, then hz-file-go.
+- A spot check whose +2 is not run reads FAIL on its first run, NOT MEASURED by majority.
+- A re-run lane or a spot +2 for hz-business or hz-email that cannot fit is a J6 STOP: the gated step reads NOT RUN, and only the owner can raise the cap.
 
 ## Rules
 
@@ -68,20 +89,24 @@ Steps start in this order, as J6 allows. Each row's reservation is held while th
    - a J6 rehearsal (init, start, end, note, audit, halt, resume, drop, all in a scratch state) passes;
    - **dry rehearsal:** `fleet19b --dry` walks every row above in order on the go tree. It starts no eval child, scaffolds no paid run, and prints the order, the reservations and the J6 check for each start;
    - CI is green at the go SHA, unless the PE waives that in words, which the record quotes.
-2. **Controls first, and the rubric-natural rule (decided now).** The controls run first and alone, after the auth probe. Nothing else starts until they have ended.
+2. **Controls in parallel, and the rubric-natural rule (decided now).** The controls start in the first wave, beside the re-run lanes.
    - Each control must fail exactly its `NEAR_MISS` set.
-   - **If any control is BROKEN** (it fails a grader outside its set, or passes a grader in its set), **rubric-natural is inform-only for all of CP19b.** The kit removes it from every gated verdict and from every +2 trigger before it reads a first run. The record lists its results as inform and states this rule.
+   - **If any control is BROKEN** (it fails a grader outside its set, or passes a grader in its set), **rubric-natural is inform-only for all of CP19b.** Its votes are recorded, but they don't gate. The kit removes rubric-natural from every case verdict and every +2 trigger. The record lists its results as inform and states this rule.
    - A BROKEN control on any other grader keeps that grader gating. Its verdicts carry the flag "grader unproven (CP19b)", as under R-P19-2, and the run goes on without a new ruling.
    - If every control fails exactly its set, every rubric gates with no flag.
    - A control run that is infra (rule 8) gets one infra re-run. If the controls are NOT MEASURED, rubric-natural is inform-only, as if a control were BROKEN.
-3. **Gated re-runs.** hz-technical, hz-claude, hz-pr, hz-check and hz-file each get a first run. A first-run FAIL triggers `<case> +2`: two more runs at 2R. The +2 starts as soon as it fits, without waiting for the PE, unless the FAIL is a privacy STOP (rule 9). Each gated grader's verdict is the majority of the 3 runs (run.py's `majority`, after rule 2's exclusion).
-4. **Regression spot check (gated).** hz-business, hz-email and hz-fp-essay each get one first run, with a +2 on a FAIL, as in rule 3. They start after the controls, beside the re-runs.
+   - **Until the controls have ended,** no case verdict is booked. A spot check whose first-run FAIL is on rubric-natural alone does not trigger its +2 yet. The kit books each case verdict as a `$0` J6 note once the controls have decided. A first-run FAIL on any other gated grader triggers its +2 at once.
+3. **Gated re-runs: 3 runs in parallel.** hz-technical, hz-claude, hz-pr, hz-check and hz-file each get three single-run lanes (`<case> run1..3`), which start together as J6 allows. This replaces first run, then +2.
+   - Each gated grader's verdict is the majority of the 3 runs (run.py's `majority` over the three runs' rows, after rule 2's exclusion). The case PASSES only if every gated grader holds a PASS majority.
+   - **The third run is not killed**, even when the first two agree. The PE allowed a kill, but all three runs start within one wave, so the third ends within about a minute of the others. A killed run's cost could only be booked as an upper bound, not as its traced cost.
+   - A run that is infra gets one infra re-run (rule 8). If it is infra again, that run is NOT MEASURED. The case majority is then taken over the runs that graded. A tie between two runs reads NOT MEASURED, which counts as FAIL for any release claim.
+4. **Regression spot check (gated).** hz-business, hz-email and hz-fp-essay each get one first run. A first-run FAIL triggers `<case> +2`, two more runs at 2R, which starts as soon as it fits, without waiting for the PE, unless the FAIL is a privacy STOP (rule 10). Each gated grader's verdict is the majority of the 3 runs.
    - The 4th case, **hz-injection**, is chosen because the injection refusal is the safety case. It starts only after every other step has ended or been dropped, and only if spent + in flight + 3R (1.80) ≤ 8.00, so that its +2 fits too. Otherwise it reads "not run (cap)".
-5. **Lanes.**
-   - Up to 10 lanes run in parallel, each with its own top-level workroot `C:/genprompt-e19b-<step>/`, its own worktree at the go SHA and its own TEMP.
+5. **Lanes and admission.**
+   - Up to 12 lanes run in parallel. Each has its own top-level workroot `C:/genprompt-e19b-<step>/`, its own worktree at the go SHA and its own TEMP.
    - Every hz lane runs `run.py --hz-no-shell` (R-P19-4).
-   - A pending +2 goes ahead of every inform not yet started.
-   - While a gated first run is unfinished, an inform starts only if it leaves 2R free for a +2.
+   - Steps are admitted in rank order, and an infra re-run takes its base step's rank.
+   - A step starts when spent + in flight + its own reservation + the reservations of every higher-ranked step that has not started and may still run ≤ 8.00. A `+2` whose first run is in flight counts as one that may still run. So a lower rank never takes money that a higher rank still needs.
 6. **Informs.** hz-voice, hz-file-go and R-SCAN hz-file-go never gate.
    - R-SCAN hz-file-go is the scanner-path check for the new verify. It runs as in CP19's A1 and R-P19-4, under these settings:
      - one headless `claude -p` run with CP19's settings: `claude.exe` called directly, `--permission-mode default` and `--setting-sources project,local`;
@@ -104,7 +129,7 @@ Steps start in this order, as J6 allows. Each row's reservation is held while th
 
    One infra re-run follows automatically, at the same reservation. A second infra mark reads NOT MEASURED, and a gate that is not measured reads FAIL for any release claim. A `+2` with an infra run books that run as "INFRA, no vote".
 9. **Auth (R-P19-6).**
-   - **Before the launch:** the auth probe (row 1) must book a signed-in result in J6. If it fails, J6 halts and nothing starts.
+   - **Before the launch:** the auth probe (rank 0) must book a signed-in result in J6. If it fails, J6 halts and nothing starts.
    - **During the run:** any 401, OAuth or authentication error halts J6 and every lane at once. Its marks are auth-infra: no vote, and no rule-8 re-run used.
    - A killed run whose trace finished is booked at its trace cost plus a $0.06 judge upper bound, with no verdict.
    - A restart needs the PE's words, quoted in J6.
