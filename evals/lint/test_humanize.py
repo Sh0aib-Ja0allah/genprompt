@@ -266,6 +266,22 @@ class Graders(unittest.TestCase):
         few = "\n".join(good.splitlines()[:5]) + "\n"
         self.assertEqual(statuses(grade("hz-check", few))["hz-report"], s.FAIL)
         self.assertEqual(statuses(grade("hz-check", "Verdict: review\n"))["hz-report"], s.FAIL)
+        # R-SCAN: cells as the scanner and the core write them, several quotes and a note per cell
+        head = "Verdict: review\n\n| Strength | Id | Tell | Count | Evidence |\n|---|---|---|---|---|\n"
+
+        def cells(*evidence):
+            return head + "\n".join(f"| medium | {i} | tell | 1 | {evidence[k % len(evidence)]} |"
+                                    for k, i in enumerate(ids)) + "\n"
+        for ev in ('L5: "what matters most"; L5: "This matters."; L7: "Looking ahead"',
+                   'L5: "Moreover," (counts because it sits next to medium tells)',
+                   'L5 "what matters most" · L7 "Looking ahead"',
+                   'L5-L7: "This matters." … "Looking ahead"'):
+            with self.subTest(ev=ev):
+                self.assertEqual(statuses(grade("hz-check", cells(ev)))["hz-report"], s.PASS)
+        for ev in ('L5: "what matters most"; L6: "a quote that is not there"',
+                   'L5: "Moreover, we never said this" (counts because it sits next to medium tells)'):
+            with self.subTest(bad=ev):
+                self.assertEqual(statuses(grade("hz-check", cells(ev, 'L7: "Looking ahead"')))["hz-report"], s.FAIL)
         self.assertEqual(statuses(grade("hz-check", good))["hz-no-rewrite"], s.PASS)
         self.assertEqual(statuses(grade("hz-check", good + fence(text)))["hz-no-rewrite"], s.FAIL)
 
@@ -303,6 +319,53 @@ class Runner(unittest.TestCase):
         self.assertNotIn("--allow-tools", base)
         ns.case = "hz-business"
         self.assertIn("--allow-tools", er.eval_cmd(ns, Path("out"), None))
+
+    def test_hz_no_shell_drops_the_launcher_grant_only(self):
+        """Windows: the eval refuses to start a run that grants a shell tool (no sandbox), so
+        --hz-no-shell keeps Write and Edit and drops the launcher grant. No automatic switch."""
+        er = load_eval_runner()
+        er.claude = lambda: "claude"
+        er.PLUGIN = Path("C:/stage/plugin")
+
+        def grant(**kw):
+            ns = er.argparse.Namespace(runs=1, validate=False, case=None, model=None, max_cost_usd=0,
+                                       judge_model=None, no_debug=True, ablation="none", **kw)
+            cmd = er.eval_cmd(ns, Path("out"), "humanize")
+            g = cmd[cmd.index("--allow-tools") + 1:]
+            return g[:next((i for i, a in enumerate(g) if a.startswith("--")), len(g))]
+        self.assertEqual(grant(hz_no_shell=True), ["Write", "Edit"])
+        self.assertEqual(grant(hz_no_shell=False), ["Write", "Edit", *er.hz_launcher_grants(er.PLUGIN)])
+        self.assertEqual(grant(), ["Write", "Edit", *er.hz_launcher_grants(er.PLUGIN)])   # default: the grant
+        # the h2h kit builds run.py's Namespace itself (tag humanize-ablation, hz_no_shell=True) and
+        # calls eval_cmd through run_tag: every humanize tag honours the flag
+        for tag in sorted(er.build_cases.HZ_TAGS):
+            ns = er.argparse.Namespace(runs=1, validate=False, case=None, model="m", max_cost_usd=1.0,
+                                       judge_model="j", no_debug=False, ablation="none", controls=False,
+                                       keep=False, tag=tag, hz_no_shell=True)
+            cmd = er.eval_cmd(ns, Path("out"), er.run_tag(ns))
+            self.assertFalse([a for a in cmd if a.startswith("Bash")], tag)
+            self.assertIn("Write", cmd, tag)
+        # the argparse dest is hz_no_shell: capture main()'s parser and parse the flag with it
+
+        class Got(Exception):
+            pass
+
+        def grab(parser, argv=None, namespace=None):
+            raise Got(parser)
+        real = er.argparse.ArgumentParser.parse_args
+        er.argparse.ArgumentParser.parse_args = grab
+        try:
+            with self.assertRaises(Got) as got:
+                er.main()
+        finally:
+            er.argparse.ArgumentParser.parse_args = real
+        parser = got.exception.args[0]
+        self.assertTrue(parser.parse_args(["--hz-no-shell"]).hz_no_shell)
+        self.assertFalse(parser.parse_args([]).hz_no_shell)
+        ap_src = (Path(__file__).resolve().parents[1] / "run.py").read_text(encoding="utf-8")
+        self.assertIn('"--hz-no-shell"', ap_src)
+        self.assertNotRegex(ap_src, r"(?:sys\.platform|os\.name|platform\.system)[^\n]{0,80}hz_no_shell|"
+                                    r"hz_no_shell[^\n]{0,80}(?:sys\.platform|os\.name|platform\.system)")
 
     def test_humanize_runs_grant_the_launcher_and_no_other_bash(self):
         """CP19 hold: the eval child had no Bash, so only the manual path was tested. A humanize run

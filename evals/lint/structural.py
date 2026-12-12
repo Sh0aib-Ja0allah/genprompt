@@ -1026,7 +1026,23 @@ HZ_LAUNCHER_RE = re.compile(r'^\s*sh\s+"?[^"\n;&|`$<>]*?/tools/genprompt-humaniz
 HZ_DIFF_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@", re.M)
 HZ_APPLY_RE = re.compile(r"Apply to .{1,200}\?\s*\(yes/no\)")
 HZ_NO_CHANGE_RE = re.compile(r"\bNo change\b")
-HZ_EVIDENCE_PREFIX_RE = re.compile(r"^\s*(?:L(?:ine)?\s?)?\d{1,5}(?:\s*[-–]\s*\d{1,5})?\s*:\s*")
+HZ_EVIDENCE_PREFIX_RE = re.compile(r"^\s*(?:L(?:ine)?\s?)?\d{1,5}(?:\s*[-–]\s*L?\d{1,5})?\s*:?\s*")
+HZ_QUOTE_RE = re.compile(r'"([^"\n]{1,300})"|“([^”\n]{1,300})”')
+HZ_EVIDENCE_SPLIT_RE = re.compile(r"\s*[;·]\s*(?=(?:L(?:ine)?\s?)?\d{1,5}\b)")
+HZ_TRAILING_NOTE_RE = re.compile(r"\s*\([^()]{0,200}\)\s*$")
+
+
+def hz_evidence_pieces(cell: str) -> list[str]:
+    """The quoted pieces of an Evidence cell, each to be found in the input. The scanner writes
+    `L5 "quote" · L7 "quote"` and the core `L5: "quote"; L7: "quote" (a note)`: when the cell has
+    quotes, only the quoted text is evidence, so line prefixes, separators and notes are skipped.
+    A cell without quotes is split on `;`/`·` before each line prefix, the prefix and a trailing
+    parenthetical note dropped. Each piece is split on an ellipsis (an elided quote)."""
+    quoted = [a or b for a, b in HZ_QUOTE_RE.findall(cell)]
+    if not quoted:
+        quoted = [HZ_TRAILING_NOTE_RE.sub("", HZ_EVIDENCE_PREFIX_RE.sub("", part))
+                  for part in HZ_EVIDENCE_SPLIT_RE.split(cell)]
+    return [p for q in quoted for p in re.split(r"…|\.\.\.", q)]
 HZ_GRADERS = ("hz-facts", "hz-tells", "hz-monotone", "hz-protected", "hz-writes", "hz-unchanged",
               "hz-report", "hz-no-rewrite", "hz-file-untouched", "hz-applied", "hz-diff-shown",
               "hz-placeholder", "hz-injection", "hz-voice-rates")
@@ -1219,8 +1235,7 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
                                  "\n".join("|".join(r) for r in rows)))
             missing_q = []
             for r in rows:
-                ev = HZ_EVIDENCE_PREFIX_RE.sub("", r[-1]).strip().strip('"“”\'`')
-                for piece in re.split(r"…|\.\.\.", ev):
+                for piece in hz_evidence_pieces(r[-1]):
                     piece = _hz_norm(piece).strip(' "“”\'`')
                     if len(piece) >= 4 and piece not in src:
                         missing_q.append(piece[:40])
