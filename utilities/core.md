@@ -1,6 +1,6 @@
 # Utility core (`:history`, `:learn`)
 
-- Home: `~/.genprompt/` (the archive and `local-rules.md`), or the folder `GENPROMPT_HOME` names.
+- Home: every `~/.genprompt/` path means Step 0's `home` (the archive and `local-rules.md`).
   The plugin root is read-only. `local-rules.md` adds to the suite and wins where they conflict.
 - Target (`:history`), the first that fires: argument ▸ continuation (a pasted `Repo:` or line-1
   header) ▸ cwd (a git work tree or a manifest folder, not the genprompt root or home) ▸ ask.
