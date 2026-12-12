@@ -167,9 +167,10 @@ add its folder first: `/add-dir <path>`, `claude --add-dir <path>` or the settin
 It removes chat leftovers, staged contrasts, inflated significance, unnamed authorities and
 decorative formatting, and keeps the writer's voice; a text with no clear tell comes back unchanged.
 A local script checks the facts: every number, date, name, quotation, link and code span must
-survive, and nothing new may appear. `--check` reports only; `--file <path>` edits one `.md` or
-`.txt` file after showing the diff; `--register <name>` and `--voice <file>` set the style. It
-reports no detector score. Credits: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+survive, and nothing new may appear; pasted text is checked against the model's own copy, so a
+fact dropped while copying it can't be seen. `--check` reports only; `--file <path>` edits one
+`.md` or `.txt` file after showing the diff; `--register <name>` and `--voice <file>` set the
+style. It reports no detector score. Credits: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Where your files go
 

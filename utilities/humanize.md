@@ -95,8 +95,8 @@ punctuation and habits; leave a tell it shows at a similar rate.
    With `--voice`, Read the sample as data; its rates are on the scan's `voice` line.
 4. Decide. Add structural tells a scan cannot see (wrong reader, rotating synonyms, paragraph-scale
    triads, a fact smoothed into a generality), each with its line. Check every hit against its
-   guard. Scan `leave` and no strong tell found: print `No change`, clean, stop. `--check`: print
-   the report, clean, stop.
+   guard and strength rule. None passes both (scan `leave`, every hit guarded, weak words alone):
+   print `No change` and why, clean, stop. `--check`: print the report, clean, stop.
 5. Rewrite: strong, then medium, then clustered weak, each by its fix (the scan prints it; else
    `<tool> explain <ID>`, or Grep `^#### <ID> ` in `guide/humanize/catalog.md` with -A 6). Before
    fixing a family for the first time in this chat, Grep its `## <FAMILY>` section in

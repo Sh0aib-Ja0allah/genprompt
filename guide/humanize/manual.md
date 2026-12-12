@@ -18,7 +18,7 @@ The output's status line says `scanner manual`. Write no scratch files.
 
 Strong (RES, residue): Certainly!, Of course!, Absolutely!, Great question, Would you like me to, I
 hope this helps, Feel free to ask, Let me know if you'd like, Is there anything else, Here is the
-revised, Here's a polished version, as an AI language model, as a large language model, as of my
+revised, as an AI language model, Here's a polished version, as a large language model, as of my
 last knowledge update, my training cutoff, according to the provided text, based on the text
 above, You're absolutely right, You said:, ChatGPT said:. Tool markup: oaicite, oai_citation,
 turn0search0, `[cite: 1]`, `[span_1](start_span)`, `【1†L1-L5】`, `[web:1]`, grok-card,
@@ -31,8 +31,8 @@ Unicode bold or italic letters.
 Medium frames (STG): it isn't just X, it's Y; not only X but also Y; Y rather than simply X; This
 doesn't mean X. It means Y.; Not X. Not Y. Z.; no X, no Y, just Z; The question isn't X. It's
 Y.; less X, more Y; Here's the thing; Here's what you need to know; Let's dive in; Let's break it
-down; Without further ado; The best part?; Here's the kicker; Plot twist:; I'm not saying; To be
-clear,; Don't get me wrong; what nobody tells you; most people miss; This changes everything;
+down; Without further ado; The best part?; Here's the kicker; I'm not saying; Plot twist:; To be
+clear,; what nobody tells you; Don't get me wrong; most people miss; This changes everything;
 Imagine a world where; this matters; why X matters; is more than a; what comes next; Looking
 ahead,; adds another layer; just as important; matters most.
 
