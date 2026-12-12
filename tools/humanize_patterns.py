@@ -1751,6 +1751,14 @@ def _cell(s: str) -> str:
     return s.replace("|", "\\|").replace("\n", " ")
 
 
+def _code_cell(s: str) -> str:
+    """A term in a code span, so `[x](y)` or `<tag>` renders as text, never a link or a tag (HB-7)."""
+    s = _cell(s)
+    tick = "``" if "`" in s else "`"
+    pad = " " if s.startswith("`") or s.endswith("`") else ""
+    return f"{tick}{pad}{s}{pad}{tick}"
+
+
 def entry_lines(p: Pattern) -> list[str]:
     """One catalog entry: the heading and at most six lines, so `Grep -A 6` returns all of it and
     the scanner's `explain` prints the same block."""
@@ -1829,7 +1837,7 @@ def render_words() -> str:
              "|---|---|---|---|---|---|---|---|---|"]
     for fam in FAMILIES:
         for t in sorted((t for t in TERMS if t.pattern.split("-")[0] == fam), key=lambda t: (t.pattern, t.text.lower())):
-            lines.append(f"| {_cell(t.text)} | {t.kind} | {t.pattern} | {_cell(t.sense)} | {t.weight:g} | "
+            lines.append(f"| {_code_cell(t.text)} | {t.kind} | {t.pattern} | {_cell(t.sense)} | {t.weight:g} | "
                          f"{', '.join(t.eras)} | {', '.join(t.models)} | {', '.join(t.sources)} | "
                          f"{'scanned' if t.scanned else 'listed'} |")
     return "\n".join(lines) + "\n"

@@ -269,7 +269,12 @@ class Data(unittest.TestCase):
         for fam in HP.FAMILIES:
             self.assertIn(f"\n## {fam}: ", cat)
         for t in HP.TERMS:
-            self.assertIn(f"| {t.text.replace('|', chr(92) + '|')} |", words)
+            self.assertIn(f"| {HP._code_cell(t.text)} |", words)
+        # HB-7: no render may hold a relative Markdown link outside a code span (test_links reads it)
+        for name, text in (("catalog", cat), ("words", words)):
+            bare = re.sub(r"(`+).*?\1", "", text)
+            self.assertIsNone(re.search(r"\]\((?![a-z][a-z0-9+.-]*:)[^)]*\)", bare), name)
+        self.assertIn("| `[span_N](start_span)` |", words)
 
     def test_d8_regex_safety_walk(self):
         """MUST 6: no unbounded repeat anywhere a text is matched, and no 3.11-only syntax."""
