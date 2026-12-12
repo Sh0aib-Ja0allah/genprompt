@@ -126,7 +126,8 @@ stay (seen on one Windows PC with Claude Code 2.1.318). genprompt writes nothing
   (an estimate).
 - Each check-in is one short turn every 10 minutes while the team runs, also when nothing changed.
 - Each worker's work is that session's own cost.
-- {V1100_TEAM_COST} Watch `/cost` in each session.
+- No whole team run has completed yet, so there is no total to quote: CP18e's test run on Haiku 5.5
+  cost $0.30 in all, but no worker got a prompt. Watch `/cost` in each session.
 
 **Uninstalling.** Uninstall the plugin from `/plugin`; its hooks go with it. Then, if you want,
 remove:
