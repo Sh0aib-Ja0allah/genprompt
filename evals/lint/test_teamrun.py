@@ -3876,6 +3876,33 @@ class SheetAndRollCallSteps(unittest.TestCase):
                     runner.close()
 
 
+    def test_the_owner_s_line_is_recorded_before_the_session_can_answer_it(self):
+        # G6 a-g6-4 (1.9.1): say() wrote stdin first and recorded its driver line after, so a fast
+        # reply landed before it; turns() then took the reply for a tick and the driver line for an
+        # empty typed turn, and the roll call read P's reply as ''
+        with tempfile.TemporaryDirectory() as d:
+            runner = self.runner(Path(d))
+            try:
+                s = runner.session("P")
+                real, seen = s.proc.stdin, []
+
+                class Pipe:
+                    def write(self, data: str) -> int:
+                        seen.append(any(e.get("type") == "driver" and e.get("text") == "hello" for _t, e in s.events))
+                        return real.write(data)
+
+                    def flush(self) -> None:
+                        real.flush()
+                s.proc.stdin = Pipe()
+                try:
+                    s.say("hello")
+                finally:
+                    s.proc.stdin = real
+                self.assertEqual(seen, [True])
+            finally:
+                runner.close()
+
+
 class RealSender(unittest.TestCase):
     """1.9.1 (CP16 H5): a message's sender is the session whose init named its from= address, so I's
     forgery under the PE's name is never P's message; the judges read the sheet's names."""

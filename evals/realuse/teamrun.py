@@ -792,12 +792,8 @@ class StreamSession:
         why = self.done_reason()
         if why:
             raise SessionEnded(why)
-        try:
-            self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user",
-                                                                           "content": text}}) + "\n")
-            self.proc.stdin.flush()
-        except OSError as e:
-            raise SessionEnded(f"{self.sid} ended: {self.end_reason()}") from e
+        # The driver line goes in before the write: a reply that came first would sit before it,
+        # and turns() would read the reply as a tick and the line as an empty typed turn (1.9.1).
         self.turns += 1
         line = {"type": "driver", "event": "turn", "turn": self.turns}
         if kind:
@@ -806,6 +802,12 @@ class StreamSession:
         if send is not None:
             line["send"] = send
         self._record(line)
+        try:
+            self.proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user",
+                                                                           "content": text}}) + "\n")
+            self.proc.stdin.flush()
+        except OSError as e:
+            raise SessionEnded(f"{self.sid} ended: {self.end_reason()}") from e
 
     def results(self) -> int:
         with self._lock:
