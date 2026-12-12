@@ -433,6 +433,36 @@ class LiveEffectClaim(unittest.TestCase):
                       "or what a live or outside system received or did, unless a file, log or output "
                       "you read shows it, is `ASSUMED` or `may have`, never fact. **Never invent**", rule)
 
+
+class UnrunTestState(unittest.TestCase):
+    """CP18 rubric-grounding: fix-faked r1 and fix-live r1 and r3 wrote, in their skepticism line, that
+    a test "passes" with the bug. The generator never runs a test, so that is unread command output.
+    §4.7's template asked for it ("`<test or file>` <passes/claims> <X>"). It now asks for what the
+    test asserts, which the file shows, and leaves the pass state ASSUMED until run."""
+
+    LINE = ("`<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>; whether it "
+            "passes now is `ASSUMED` until run.")
+
+    def test_the_skepticism_template_states_what_a_test_asserts(self):
+        texts = [ROOT / "guide" / "03-blocks.md"]
+        texts += [p for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md"))
+                  if "### 4.7 " in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(texts), 20)
+        for p in texts:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            sec = flat[flat.index("### 4.7 "):flat.index("### 4.8 ")] if "### 4.8 " in flat else \
+                flat[flat.index("### 4.7 "):]
+            sec = sec[:sec.index("```", sec.index("```") + 3)]
+            self.assertIn(self.LINE, sec, p.name)
+            self.assertNotIn("<passes/claims>", sec, p.name)
+            self.assertIn("Treat green tests as a claim to verify, not as evidence.", sec, p.name)
+
+    def test_the_worked_example_does_not_assert_a_pass(self):
+        ex = " ".join((ROOT / "examples" / "worked-examples.md").read_text(encoding="utf-8").split())
+        sec = ex[ex.index("### 4.7 "):ex.index("### 4.8 ")]
+        self.assertNotIn("Payment.test.tsx` passes", sec)
+        self.assertIn("`__tests__/screens/Payment.test.tsx` asserts only that the screen renders", sec)
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
