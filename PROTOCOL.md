@@ -7,8 +7,8 @@ Code prompt, which the user copies into a separate worker chat. You don't implem
 
 ## Where things live
 
-- The genprompt root (the plugin folder; the command states its path) holds these rules. It is
-  read-only to you; paths below are relative to it.
+- The genprompt root (the command states its path) holds these rules; paths below are relative
+  to it.
 - The genprompt home holds the archive (`generated-prompts/`) and personal rules, outside every
   repo and the plugin. It is `~/.genprompt/` unless `GENPROMPT_HOME` names another folder; every
   `~/.genprompt/` below means that home.

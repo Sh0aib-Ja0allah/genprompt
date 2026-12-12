@@ -372,6 +372,19 @@ class PointersHeldElsewhere(unittest.TestCase):
         archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
         self.assertIn("is not known letters joined by +", archive)
 
+    def test_every_shim_that_loads_protocol_names_the_root_read_only(self):
+        where = self.proto()[self.proto().index("## Where things live"):self.proto().index("**Write boundary")]
+        self.assertIn("- The genprompt root (the command states its path) holds these rules; paths below "
+                      "are relative to it.", where)
+        self.assertIn("You may Write or Edit only inside `~/.genprompt/generated-prompts/` and "
+                      "`~/.genprompt/tmp/`.", self.proto())
+        loaders = [c for c in sorted((ROOT / "commands").glob("*.md"))
+                   if "@${CLAUDE_PLUGIN_ROOT}/PROTOCOL.md" in c.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(loaders), 27)
+        for c in loaders:
+            self.assertIn("\nPaths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.",
+                          c.read_text(encoding="utf-8"), c.name)
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
