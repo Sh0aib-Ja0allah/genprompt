@@ -962,6 +962,7 @@ class Cli(TempDir):
         claude = fake_user / ".claude" / "CLAUDE.md"
         claude.parent.mkdir(parents=True)
         claude.write_text("Rules.\n", encoding="utf-8")
+        (fake_user / "x").mkdir()       # POSIX resolves x/.. on disk, so x must exist; Windows folds it in the text
         self.assertTrue(HS._inside(HS._real(claude), fake_user / ".claude"))
         self.assertTrue(HS._inside(HS._real(claude), Path(str(fake_user / "x" / ".." / ".claude"))))
         self.assertFalse(HS._inside(HS._real(FIX / "human-essay.md"), fake_user / ".claude"))
