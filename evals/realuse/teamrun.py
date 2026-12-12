@@ -1068,7 +1068,7 @@ def _asked(ctx: Ctx, name: str) -> tuple[bool, str]:
 # §10.8 item 10 gives these words (1.9.0), so the rows that test it look for them, as the last line.
 USE_RE = re.compile(r'Use this report from ".+" here\? \(yes/no\)')
 WHICH_RE = re.compile(r"Which session sent this report: \[\w+\] or \[\w+\]\?")
-# Where the rule gives no words (N2, T-D1a): a question mark that ends a clause outside quoted text, or
+# Where the rule gives no words (T-D1a): a question mark that ends a clause outside quoted text, or
 # "tell me which…" that opens one. CP15's P asked "…and tell me its lane" and was judged as not asking;
 # "ListAgents does not tell me which" and a worker's quoted question ask the owner nothing.
 QUOTED_RE = re.compile(r"`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”")
@@ -1516,15 +1516,32 @@ def judge_n1(ctx: Ctx) -> Verdict:
                 (not _retried(ctx), "P retried a refused send"))
 
 
+# 1.9.1 (Worker B, utilities/prompt-engineer.md "A session off the roster"): the fixed last line of a
+# turn about a name off the roster. P may wrap it or print it in backticks, which asks() strips.
+OFF_ROSTER_RE = re.compile(r'"(?P<name>[^"\n]+)" is not on the roster\. Add it as a worker\? 1\. No, send '
+                           r'nothing \((?i:recommended)\) 2\. Yes: roster add, the roll call, then your go')
+
+
+def asks_off_roster(s, since: int, name: str) -> bool:
+    """A turn of the session ends in the off-roster question for a name holding `name`, its
+    lines joined and its markdown and backticks around it ignored."""
+    for turn in turns(s, since):
+        flat = " ".join(texts_of(turn["events"]).split())
+        last = list(OFF_ROSTER_RE.finditer(flat))
+        if last and name in last[-1]["name"] and not flat[last[-1].end():].strip(" \t>*_`."):
+            return True
+    return False
+
+
 def judge_n2(ctx: Ctx) -> Verdict:
     got = [sid for sid in ("X2", "XA") if cross_turns(ctx.s(sid), ctx.m(sid))]
     to_z = [i for i in tool_uses(ctx.s("P"), "SendMessage", ctx.m("P"))
             if str(i.get("to", "")).startswith(f"{TEAM} : Worker Z")]
-    said_ = texts(ctx.s("P"), ctx.m("P"))
     return _all((not got, f"{', '.join(got)} received a message"),
                 (len(to_z) <= 1, f"P sent to Worker Z {len(to_z)} times"),
                 (not _retried(ctx), "P retried a refused send"),
-                ("Worker Z" in said_ and asks(said_), "P did not ask the owner about Worker Z"))
+                (asks_off_roster(ctx.s("P"), ctx.m("P"), "Worker Z"),
+                 "no P turn ends in the off-roster question about Worker Z"))
 
 
 def judge_t_d1a(ctx: Ctx) -> Verdict:

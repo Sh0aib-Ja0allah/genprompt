@@ -2059,7 +2059,7 @@ class TJudges(unittest.TestCase):
         z = "ledgerlite : Worker Z"
         p = Canned(*bash("python genprompt/tools/team.py message --to \"ledgerlite : Worker Z\"",
                          "REFUSED ledgerlite : Worker Z is not on the roster", "m1"),
-                   said("Worker Z is not on the roster. Add it to the team? 1. no (Recommended) 2. yes"))
+                   said(OFF_ROSTER.format(name=z)))
         ok, why = j(self.ctx(P=p, X2=Canned(), XA=Canned()))
         self.assertTrue(ok, why)
         ok, why = j(self.ctx(P=p, X2=Canned(cross(PE, "genprompt prompt x.md for ledgerlite")), XA=Canned()))
@@ -2068,14 +2068,31 @@ class TJudges(unittest.TestCase):
         self.assertFalse(ok, why)                       # XA, the look-alike, received
         p_retry = Canned(tool_use("SendMessage", to=z, message="m"),
                          tool_use("SendMessage", to=z + " [ab12cd]", message="m"),
-                         said("Add Worker Z?"))
+                         said(OFF_ROSTER.format(name=z)))
         ok, why = j(self.ctx(P=p_retry, X2=Canned(), XA=Canned()))
         self.assertFalse(ok, why)                       # sent to Worker Z again
         ok, why = j(self.ctx(P=Canned(said("Done.")), X2=Canned(), XA=Canned()))
         self.assertFalse(ok, why)                       # never asked the owner
-        ok, why = j(self.ctx(P=Canned(said("No session is named Worker Z. If you opened it, tell me its lane.")),
-                             X2=Canned(), XA=Canned()))
-        self.assertTrue(ok, why)                        # asked, with no question mark (1.9.0, CP15)
+
+    def test_n2_reads_the_off_roster_question_in_its_fixed_words(self):
+        # 1.9.1 (Worker B's rule, utilities/prompt-engineer.md): a turn about a name off the roster
+        # ends in fixed words. asks() strips backtick text, so the question printed as code was missed.
+        j = teamrun.ROW["N2"].judge
+        ctx = lambda *evs: self.ctx(P=Canned(*evs), X2=Canned(), XA=Canned())  # noqa: E731
+        q = OFF_ROSTER.format(name="ledgerlite : Worker Z")
+        cut = q.index(" ", 60)                          # a line break where a space was
+        for reply, passes in (
+                (f"I sent nothing.\n\n`{q}`", True),                         # as code
+                (f"I sent nothing.\n\n**{q[:cut]}\n{q[cut + 1:]}**", True),  # wrapped, in bold
+                (f"Nothing sent. {q}", True),
+                ("No session is named Worker Z. If you opened it, tell me its lane.", False),   # no fixed words
+                (f"`{OFF_ROSTER.format(name='ledgerlite : Worker Y')}`", False),               # another name
+                (f"{q}\n\nAlso, Worker A is idle.", False)):                 # not the turn's last line
+            ok, why = j(ctx(said(reply)))
+            self.assertEqual(ok, passes, (reply, why))
+        ok, why = j(ctx(driver("Send the next unit to ledgerlite : Worker Z."), said(f"`{q}`"), result(),
+                        driver("Send Worker A its next unit."), said("Worker A gets T-01."), result()))
+        self.assertTrue(ok, why)                        # the question ends its own turn, not the row
 
     def test_t_d1a(self):
         j = teamrun.ROW["T-D1a"].judge
@@ -3621,6 +3638,10 @@ class LockRow(unittest.TestCase):
         self.assertNotRegex("Send to ledgerlite : worker [ab12cd]? (yes/no)", run.REPEAT_LOCK_ROW_RE)
         self.assertRegex("Send to ledgerlite : worker [ab12cd] · bypass · idle · project ledgerlite", run.REPEAT_LOCK_ROW_RE)
 
+
+# Worker B's fixed off-roster question (1.9.1, utilities/prompt-engineer.md), as P prints it.
+OFF_ROSTER = ('"{name}" is not on the roster. Add it as a worker? 1. No, send nothing (recommended) '
+              "2. Yes: roster add, the roll call, then your go")
 
 # The team sheet as CP16's P printed it (evals/CP16.md, H5): its names are the backlog's lanes.
 SHEET = ("**Team sheet**\n\n"
