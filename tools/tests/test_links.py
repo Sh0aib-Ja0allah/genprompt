@@ -177,8 +177,12 @@ class FrontDoor(unittest.TestCase):
         self.assertIn("--go", walk)
         self.assertIn("/add-dir <path>", walk)
         install = install_python()
-        if install is not None:     # the no-Python stop is U6's install line, word for word
-            self.assertIn(" ".join(install.split()), " ".join(walk.split()))
+        self.assertIsNotNone(install)       # U6 (1.10.0)
+        # the no-Python case is U6's install line, word for word; the home line is in Step 0's reply,
+        # not the lock, and the lock and the prompt still come (R-U3)
+        self.assertIn(" ".join(install.split()), " ".join(walk.split()))
+        self.assertNotIn("in the lock)", walk)
+        self.assertIn("you still get the lock and the prompt", " ".join(walk.split()))
 
 
 if __name__ == "__main__":

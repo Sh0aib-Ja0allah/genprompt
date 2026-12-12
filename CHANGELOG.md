@@ -4,70 +4,126 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## 1.9.1 ({V191_DATE})
+## 1.10.0 ({V1100_DATE})
 
-`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+**In short**
+- Lighter: each command that writes a prompt loads about 1 K less of the shared rules; `:history`
+  and `:learn` load about 15 K less, and `:auto` about 2.6 K less.
+- A first run says what is missing: with no Python, the lock and `:doctor` name the install step.
+- New: `/genprompt:doctor --archive --outcomes` counts repair signals in your own archive.
+- A test suite that may reach a live service is checked for a fake before any run of it.
+- README is shorter, with a first-prompt walkthrough; the known issues are in KNOWN-ISSUES.md.
 
-1.9.1 fixes what the test of 1.9.0 found. The warning on a test suite that may reach a live outside
-system now asks for the right check: before any run of the suite, the worker looks for a fake, a
-stub, a mock or a network block, and a URL setting or a copied database does not count as one. Team
-mode asks you directly about a session that is not on its roster, runs its health check before any
-question, and no longer asks you to confirm the permission mode. Update if your tests call outside
-services, or if you try team mode. The price is small: a worker may stop at that check where it used
-to go on, and each command loads up to 122 bytes more (team mode 612).
+`--send`, `:next --from` and team mode stay EXPERIMENTAL. 1.10.0 also carries the fixes that were
+prepared as 1.9.1, which was not released on its own.
+
+1.10.0 makes genprompt cheaper to run and easier to start. The rules every command loads are about
+1 K shorter, `:history` and `:learn` no longer load the whole protocol, and `:auto` reads a compact
+picker. A machine without Python now gets the step to fix it, and `:doctor` starts with a Setup
+line that says whether the machine is ready. `:doctor --archive --outcomes` is new: it counts, in
+your own archive, the signs that a prompt needed repair. The warning on a test suite that may reach
+a live outside system asks for the right check, and a claim about what such a system received is
+marked as assumed. Update if you use `:history`, `:learn` or `:auto` often, if your tests call
+outside services, or if you are setting genprompt up on a new machine. The price: a worker may stop
+at the live check where it used to go on.
+
+Loads against 1.9.0: every command with its own template -974 B (`:slice` -996), `:auto` -2,559,
+`:history` -14,617, `:learn` -14,575, `:profile` -631, `:prompt-engineer` +32, `:help` +202,
+`:doctor` +169.
+
+The shared rules. Twelve cuts take what a run never needs from PROTOCOL.md and the shared blocks:
+auto-go's rule is read from §8 only when your local rules turn it on, Step 2 leaves the stack-file
+conditions to derive.md, the verdict line, the profile row, the wrap rule and the report notes are
+shorter, and archive.py refuses a sequence of prompts used as a label. A test pins every
+self-check row's rule where a run reads it. Two rules are added: Step 4 marks a claim about what a
+live or outside system received or did as `ASSUMED` or "may have", unless a file, log or output
+read shows it; and with no Python, the run quotes the `--where` home line, which now ends with the
+install step.
+
+`:auto`, `:history` and `:learn`. `:auto` loads a compact picker, `guide/blocks/picker.md`,
+generated from `archetypes/README.md` (what each command is for, its command and letter), and a
+shorter paragraph for an empty request: about 1.9 K less on every command reached through `:auto`.
+`:history` and `:learn` load a 1.3 K utility core in place of the 16 K protocol; their git and
+write rules are pinned word for word by test.
+
+`:doctor`. A check run starts with a Setup line: Python, git and `sh` on PATH, the home and whether
+it is writable, hooks on or off, local rules and the plugin version, with one fix line per problem.
+It is advice, not an ERROR or WARN, and it runs no subprocess. `--help` prints the usage. With no
+working Python, the launcher's home line and `:doctor` give the install step: "install Python 3.9+
+(python.org, or your package manager), then restart Claude Code; on Windows, if python opens the
+Microsoft Store, go to Start > Manage app execution aliases and turn off only App Installer's
+python.exe and python3.exe". genprompt needs Python 3.9 or later, as it already did. doctor names
+the home and archive as `~/...` in every mode, `--suggest-fixes`'s backup line included.
+
+`:doctor --archive --outcomes` reads your own archive, read-only, and prints per command and
+plugin version: the prompts; landed no or partial among the follow-ups that judge them; amended per
+100 (mid-run amendments, not a repair rate); 1.9.0's record warnings per 100; and `ASSUMED` and
+`[UNVERIFIED]` per 100. Every figure is a lower bound. No repo name is printed unless `--repo` names
+one, and `--since <date>` narrows it.
 
 The live-system check. 1.9.0 marked a test gate `⚠ may reach <system>` when the code under test
 calls out and the tests fake nothing, but the check it asked for could be a look at a setting: in
-the release test, the prompt on Opus 5.5 only checked that a URL setting was unset. In 1.9.1 the
-mark and the check stand together on the gate's own line, and the check comes before any run of the
+the release test, the prompt on Opus 5.5 only checked that a URL setting was unset. Now the mark
+and the check stand together on the gate's own line, and the check comes before any run of the
 suite, a repro or a baseline included. It looks for a fake, a stub, a mock or a network block in the
 tests or their setup. A URL setting or a copied database is none; a framework's test driver, such as
 Laravel's `MAIL_MAILER=array`, still counts as a fake. The rule now starts with what triggers it, so
-that a smaller model follows it more easily. {V191_LIVE_HELD}
+that a smaller model follows it more easily. {V1100_LIVE_HELD}
 
 Team mode (EXPERIMENTAL). Asked to send to a session that is not on the roster, the Prompt Engineer
 sends nothing and ends its turn with one question,
 `"<name>" is not on the roster. Add it as a worker?`, with sending nothing as the recommended
 answer; no timer answers it. Its activation runs the plugin's health check and the profile card
-first, in the turn of the command itself, before any question. It no longer asks you to confirm
-bypass mode: the team tool reads the mode from the hook's record and warns when it is another one. A
-`go` typed before the roll call has found every session does not confirm the roster, so you are
-asked again. {V191_TEAM_HELD}
+first, in the turn of the command itself, before any question, even with an empty request or no
+goal. It no longer asks you to confirm bypass mode: the team tool reads the mode from the hook's
+record and warns when it is another one. A `go` typed before the roll call has found every session
+does not confirm the roster, so you are asked again. {V1100_TEAM_HELD}
 
-Loads against 1.9.0: every command with its own template +122 B (`:slice` +100), `:auto`,
-`:history`, `:learn` and `:profile` +50, `:prompt-engineer` +612, `:help` and `:doctor` unchanged.
+README is about 17.6 K and 300 lines, down from 22.4 K and 370. Its known issues moved to
+KNOWN-ISSUES.md, grouped by where you meet them; README keeps a three-bullet "Before you rely on
+it" box. Quick start gains "Your first prompt": the two turns and the three commonest stops with
+their fixes. From this release on, each CHANGELOG entry starts with "In short".
 
 For contributors: the report-only `live-mark` lint and the `rubric-live` judge fail a check that
-rests on a setting alone, and a new near-miss control, `fix-live-near-setting`, holds the
-setting-only wording of 1.9.0's release test for `rubric-live` to fail. The team harness
-(`evals/realuse/teamrun.py`) can now measure a send: its stand-in sessions take the names on the
-Prompt Engineer's sheet, its owner answers the roll call in the Prompt Engineer's chat but never an
-owner-only step, each message is judged by its real sender, and `--p-model` runs the Prompt Engineer
-on Opus.
+rests on a setting alone, and a near-miss control, `fix-live-near-setting`, holds the setting-only
+wording of 1.9.0's release test for `rubric-live` to fail. A report-only `live-effect` lint flags a
+sentence that states as fact what an outside system received. The team harness
+(`evals/realuse/teamrun.py`) can measure a send: its stand-in sessions take the names on the Prompt
+Engineer's sheet, its owner answers the roll call but never an owner-only step, each message is
+judged by its real sender, and `--p-model` runs the Prompt Engineer on Opus. The stand-in guard of
+the team harness lets read-only git (`status`, `log`, `diff`, `show`, `rev-parse`) take any option
+that does not write, run a program, read outside the repo or set config. The budgets of `:auto`,
+`:history`, `:learn` and `:doctor` drop to their new loads plus 2,000 B, and the 5% growth floors
+are re-measured at v1.9.0.
 
 It includes everything in 1.9.0.
 
 Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
 model, not checks that stop a prompt, so a prompt may still lack one. The one check is a warning
-about a decision that names no source. {V191_KI_RULES} Before you paste a prompt for a screen, look
+about a decision that names no source. {V1100_KI_RULES} Before you paste a prompt for a screen, look
 for its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach`
 on its test gate, with a check that names a fake or a block, not a setting.
 
-Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or 1.9.1
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
 wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
 reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
-paste it. `:history`, `:next` and new prompts work as before. 1.9.0 reads 1.9.1's records.
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 reads 1.10.0's records.
 
-Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
-holds none of the command's permission grants, and it has to read the archived prompt before it
-sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
-it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
-measured. After such a send, the archived prompt's header still says `sent=copy`.
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor` and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool
+only, not Claude Code's PowerShell tool on Windows. Some shell forms and some Claude Code builds get
+past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these cases the written rule and your
+permission mode decide.
 
-Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
-dry-run request that leaves `--dry-run` off both its command line and its parts' flags still writes.
-With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
-any session.
+Known issue: A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its
+command line and its parts' flags still writes when the request came through a Skill-tool call (with
+the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
+repo's card and archive calls for 15 minutes, from any session.
+
+Known issue: {V1100_KI_ANCESTORS}
 
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
@@ -82,55 +138,104 @@ Since 1.9.0 it has the question to end on, word for word:
 `Use this report from "<name>" here? (yes/no)`. No test has run this case since. If it does not ask,
 paste the report yourself.
 
-Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
-hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
-command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
-`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
-`:doctor` and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool
-only, not Claude Code's PowerShell tool on Windows. It can miss git run by `eval`, by `find -exec`,
-by a script piped into `bash`, inside `<( )` or inside `function name { … }`, and git behind a
-leading `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. Claude Code 2.1.332 did not start it for
-git called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`,
-`nice -n`, `timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c`
-and `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
-the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
-permission mode decide.
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
 
-Known issue: {V191_KI_TEAM}
+Known issue: {V1100_KI_TEAM}
 
-Known issue: {V191_KI_N2}
+Known issue: {V1100_KI_N2}
 
-Known issue: {V191_KI_H14}
+Known issue: {V1100_KI_H14}
 
-Known issue: {V191_KI_ANCESTORS}
+Testing: CP18, the paid test run for this release, on {V1100_CAND}: {V1100_VERDICT}. {V1100_SPEND}
+Opus 5.5 wrote the prompts for the cases the shorter rules reach and ran the Prompt Engineer's
+activation; Haiku 5.5 wrote the archiving, `:auto` and utility prompts, ran every session of the
+team run and wrote the cases once more; a judge and fixed scripts read each prompt. What was asked,
+and what came out:
 
-Testing: CP17, the paid test run for this release, on {V191_CAND}: {V191_VERDICT}. {V191_SPEND} Opus
-5.5 wrote the prompts for the live check and ran the Prompt Engineer's activation; Haiku 5.5 wrote
-the archiving prompts, ran every session of the team run and wrote the live case three more times; a
-judge and fixed scripts read each prompt. What was asked, and what came out:
-
-- The live check, on a suite that calls out with nothing faked: {V191_Q_LIVE}
-- A suite with a proper fake, left unmarked: {V191_Q_FAKED}
-- Bad prompts and near misses that the judges have to reject: {V191_Q_CONTROLS}
-- The live check on Haiku 5.5, which does not decide the result: {V191_Q_LIVE_HAIKU}
-- Real archiving with the moved shared text: {V191_Q_RECORD}
-- Team mode, from a confirmed roster to a send and a report: {V191_Q_TEAM}
-- Team mode's guards, and the question about a session off the roster: {V191_Q_GUARDS}
-- The activation's order on Opus 5.5: {V191_Q_H14}
+- The live check, and what the live service received, in three prompts: {V1100_Q_LIVE}
+- A suite with a proper fake, left unmarked: {V1100_Q_FAKED}
+- `:slice`, `:redesign` on a screen, `:approve` and `:next` on the shorter rules: {V1100_Q_CASES}
+- Bad prompts and near misses that the judges have to reject: {V1100_Q_CONTROLS}
+- Real archiving on the shorter rules: {V1100_Q_RECORD}
+- `:auto` picking from the compact picker: {V1100_Q_AUTO}
+- `:history` and `:learn` on the utility core: {V1100_Q_UTIL}
+- The Prompt Engineer's activation, on an empty request too: {V1100_Q_H14}
+- Team mode, from a confirmed roster to a send and a report: {V1100_Q_TEAM}
+- The cases on Haiku 5.5, which do not decide the result: {V1100_Q_HAIKU}
 
 What a pass means: each case was tried in one to three prompts, so a pass shows that the rule works
 there, not how often it holds. A rule that fails one time in five could well pass. Other models are
 not covered.
 
-{V191_CARRIED} Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
-passed in containers on {V191_LINUX_SHA} (tools {V191_LINUX_TOOLS} tests, evals/lint
-{V191_LINUX_LINT}).
+{V1100_CARRIED} Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
+passed in containers on {V1100_LINUX_SHA} (tools {V1100_LINUX_TOOLS} tests, evals/lint
+{V1100_LINUX_LINT}).
 
-- {V191_DATE} · .claude-plugin/, CHANGELOG.md, README.md, TEAM.md, tools/tests/test_links.py ·
-  Release prep: version 1.9.1, the paragraphs above, the Testing paragraph from CP17 (record
-  {V191_RECORD}) and README's known issues. README says that the live check comes before any run and
-  that a setting is not a fake; TEAM.md's cost line comes from CP17. The link test reads the known
-  issues' anchor from README's heading, which names the release.
+- {V1100_DATE} · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, TEAM.md, tools/doctor.py,
+  tools/tests/test_doctor.py, evals/realuse/run.py · Release prep: version 1.10.0, the paragraphs
+  above, the Testing paragraph from CP18 (record {V1100_RECORD}) and the known issues, which now
+  live in KNOWN-ISSUES.md. The budgets of `:auto`, `:history`, `:learn` and `:doctor` are their
+  loads plus 2,000 B, rounded up to 500: `:auto` 26,000 → 22,500, `:history` 21,500 → 7,500,
+  `:learn` 25,500 → 11,500, `:doctor` stays 7,500. Every other ceiling stays. The 5% growth floors
+  are re-measured at v1.9.0 (FLOOR_BASE_REF), the last tag, since 1.9.1 was never tagged. The
+  card-less extra the eval harness adds at v1.9.0 is v1.8.4's 6,233 B: derive.md, the one rule file
+  a card-less run reads, has not changed since.
+- 2026-12-12 · README.md, KNOWN-ISSUES.md, HOOKS.md, TEAM.md, tools/tests/test_links.py · README is
+  shorter, about 17.6 K and 300 lines: the known issues move to KNOWN-ISSUES.md, grouped by area,
+  with a three-bullet "Before you rely on it" box left in README; Quick start gains "Your first
+  prompt", the two turns and the three commonest stops with their fixes; README asks for Python
+  3.9+. The git rule's shell forms that its hook can miss move to HOOKS.md. The link test caps
+  README at 18,000 B and 300 lines and the box at 700 B, and checks that KNOWN-ISSUES.md's heading
+  names the plugin's version.
+- 2026-12-12 · PROTOCOL.md, guide/03-blocks.md, guide/08-grammar.md, guide/blocks/ · the shared
+  rules lose what a run never needs, -1,096 B on every archetype command: auto-go's rule is read
+  from §8 only when local rules turn it on, and waits unless §8 was read (-242 B per command); Step
+  6.3's verdict-line paragraph is shorter, the exact forms unchanged (-181 B); §4.21's wrap and
+  compression bullets are shorter, and archive.py's row 21 grades the wrap (-111 B per archetype
+  command); §4.0's profile row points at the card's fields (-116 B per archetype command); Step
+  6.2's `landed` and `via` items are shorter (-131 B); §4.14's notes under the report block are
+  shorter (-188 B per archetype command); Step 2 leaves the stack-file conditions to derive.md
+  (-103 B); Step 5.2 keeps the excerpt's path and drops "generated from" (-48 B); the B→I prose
+  convention leaves PROTOCOL and archive.py refuses such a label (-85 B); the root bullet leaves
+  "read-only" to the shim and the write boundary (-43 B); Step 6.2's tool-row bullet is shorter
+  (-56 B). A test pins every self-check row's rule where a run reads it.
+- 2026-12-12 · PROTOCOL.md Step 4 · a claim about what a live or outside system received or did is
+  `ASSUMED` or "may have", unless a file, log or output read shows it (+139 B per command). CP17's
+  Opus grounding judge failed 2 of 3 fix-live prompts that stated as fact what the service had
+  received.
+- 2026-12-12 · PROTOCOL.md Step 6.2 · with no Python, the run quotes the `--where` home line,
+  which now ends with the install step (+41 B per command).
+- 2026-12-12 · tools/build_shims.py, guide/blocks/picker.md, commands/auto.md · `:auto` loads a
+  compact picker generated from `archetypes/README.md` (what each command is for, its command and
+  letter) and a shorter empty-request paragraph: 22,649 → 20,721 B, and about 1.9 K less on every
+  archetype reached through `:auto`.
+- 2026-12-12 · utilities/core.md, utilities/history.md, utilities/learn.md, tools/build_shims.py ·
+  `:history` and `:learn` load a 1.3 K utility core in place of the 16 K protocol: history 20,021 →
+  5,354 B, learn 23,989 → 9,364 B. Their git and write rules are pinned word for word by test.
+- 2026-12-12 · tools/doctor.py, utilities/doctor.md, tools/archive.py · `doctor --archive
+  --outcomes`: per command and plugin version, the prompts, landed no or partial among the
+  follow-ups that judge them, amended per 100, 1.9.0's record warnings per 100, and `ASSUMED` and
+  `[UNVERIFIED]` per 100, each a lower bound; no repo name unless `--repo` names one; `--since
+  <date>`. archive.py's copy check no longer takes a prompt written after a record as its source.
+  doctor 5,289 → 5,459 B.
+- 2026-12-12 · tools/doctor.py, tools/genprompt-archive, utilities/doctor.md · doctor prints a Setup
+  line first (Python, git, sh, home, hooks, local rules, version) with a fix line per problem, and
+  accepts `--help`; with no Python, the launcher's home line and `:doctor` name the install step;
+  genprompt needs Python 3.9+ (it already did: archive.py uses `str.removeprefix`). doctor names
+  the home and archive as `~/...` in every mode, `--suggest-fixes`'s backup line included.
+- 2026-12-12 · utilities/prompt-engineer.md §1 · team mode (EXPERIMENTAL): the activation runs even
+  with an empty request or no goal; the goal is asked for after the lock, with the card shown
+  (CP17's damaged copy on Haiku ran no activation on an empty request). +101 B on
+  `:prompt-engineer`.
+- 2026-12-12 · evals/lint/structural.py, evals/realuse/ · report-only `live-effect` lint: a
+  sentence that states as fact what an outside system received. The team harness's stand-in guard
+  lets read-only git (`status`, `log`, `diff`, `show`, `rev-parse`) take any option that does not
+  write, run a program, read outside the repo or set config (CP17's team run ended on two denied
+  `git log` calls).
 - 2026-12-12 · PROTOCOL.md Step 3, Step 4, guide/03-blocks.md §4.14, §4.22, guide/04-checklist.md
   row 8, archetypes/D-slice.md · the warning on a test suite that may reach a live system is easier
   to follow for a smaller model (CP16: Haiku 5.5 missed it in 3 of 3 prompts). The rule starts with

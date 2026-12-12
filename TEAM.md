@@ -126,7 +126,7 @@ stay (seen on one Windows PC with Claude Code 2.1.318). genprompt writes nothing
   (an estimate).
 - Each check-in is one short turn every 10 minutes while the team runs, also when nothing changed.
 - Each worker's work is that session's own cost.
-- {V191_TEAM_COST} Watch `/cost` in each session.
+- {V1100_TEAM_COST} Watch `/cost` in each session.
 
 **Uninstalling.** Uninstall the plugin from `/plugin`; its hooks go with it. Then, if you want,
 remove:

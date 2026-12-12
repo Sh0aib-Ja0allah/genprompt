@@ -115,8 +115,7 @@ A typical loop on a new repo: `:onboard` → `:slice` → `:next` → `:review` 
 ### Your first prompt
 
 1. Open Claude Code in the repo you want to work on.
-2. Type a command and what you want. It answers with a **TARGET LOCK**: repo, branch, stack,
-   contract, gates and open questions, read from the repo.
+2. Type a command and what you want. It answers with a **TARGET LOCK**: what it read from the repo.
 3. Correct a line in plain words, or accept: the same command with `--go`.
 4. Paste the prompt you get into a second Claude Code chat open on the same repo.
 5. Paste that chat's stop-report back here for the next prompt.
@@ -126,13 +125,14 @@ A typical loop on a new repo: `:onboard` → `:slice` → `:next` → `:review` 
 /genprompt:fix --go                              ← turn 2: the prompt
 ```
 
-Where a first run stops most often:
-- **No Python** (`home (unavailable: …)` in the lock): install Python 3.9+ (python.org, or your
-  package manager), then restart Claude Code; on Windows, if python opens the Microsoft Store, go to
-  Start > Manage app execution aliases and turn off only App Installer's python.exe and python3.exe.
-- **`--repo` names a folder outside the session:** run `/add-dir <path>` (or start with
-  `claude --add-dir <path>`), then the command again.
-- **A plain `go`:** it carries no command, so nothing is written; type the line the lock ends with.
+Common snags:
+- **No Python** (`home (unavailable: …)` in the reply): you still get the lock and the prompt, but
+  nothing is archived, so `--send`, team mode and `:history` cannot use it. To fix it, install
+  Python 3.9+ (python.org, or your package manager), then restart Claude Code; on Windows, if python
+  opens the Microsoft Store, go to Start > Manage app execution aliases and turn off only App
+  Installer's python.exe and python3.exe.
+- **`--repo` names a folder outside the session:** run `/add-dir <path>`, then the command again.
+- **A plain `go`** writes nothing: type the line the lock ends with.
 
 ## Commands
 
@@ -157,8 +157,8 @@ nothing; only staging files under `~/.genprompt/tmp/` are written, the hook's 15
 record among them), `--follows <file>`, `--send <session>` (EXPERIMENTAL: also deliver the prompt to
 that Claude session; asks you first, whatever the permission mode), `--verbose` (full self-check
 table in chat). The flags of one command (`--split`, `--chat-only`, `--verify`, `--pr`,
-`--readonly-phase`, `--from`) are in the grammar. For a `--repo` outside the session, add its folder
-first: `/add-dir <path>`, `claude --add-dir <path>` or the settings key
+`--readonly-phase`, `--from` (EXPERIMENTAL)) are in the grammar. For a `--repo` outside the session,
+add its folder first: `/add-dir <path>`, `claude --add-dir <path>` or the settings key
 `permissions.additionalDirectories`. genprompt then makes one `cd "<repo>"` call and runs plain git.
 
 ## Where your files go
