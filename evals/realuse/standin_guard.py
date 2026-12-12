@@ -34,8 +34,8 @@ a Windows backslash may stand and the path is judged whole by _outside (PE rulin
 in a single-quoted --options or --question value of `team.py decide ask`, which may hold | ( )
 (an owner question's "a|b" and "(Recommended)"); and (B-L3) a `|` in a single-quoted part of a git
 log/show --format/--pretty token (FMT_PIPE_RE, _fmt), or (1.9.1) a double-quoted one. A double-quoted
-part never ends in a backslash nor holds `\\` (R-A191g M-1: bash would read `\"` as text and run
-the part on, and `\\` as one `\`). No token but a git range (abc..HEAD, no slash) holds `..`;
+part never ends in a backslash nor holds two in a row (R-A191g M-1: bash reads a
+backslash-quote as text and runs the part on, and two backslashes as one). No token but a git range (abc..HEAD, no slash) holds `..`;
 none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
 anywhere. Every path a shape
 takes must resolve inside <work> from the session's cwd. There is no -C, --git-dir,
@@ -332,7 +332,7 @@ TOKEN_RE = re.compile(r"""([^ "']*)(?:"([^"]*)"|'([^']*)')?(?= |$)""")
 
 def _tokens(cmd: str) -> list[_Tok] | None:
     """The tokens of a one-line command, or None when it is not a plain sequence of them."""
-    if not cmd or any(c in cmd for c in "\r\n\t"):
+    if not cmd or any(ord(c) < 32 or ord(c) == 127 for c in cmd):   # R-A191g-delta M-2: bash drops a NUL
         return None
     toks, i = [], 0
     while i < len(cmd):

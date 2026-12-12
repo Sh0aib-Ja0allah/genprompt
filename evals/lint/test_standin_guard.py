@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -1681,6 +1682,22 @@ class ReadOnlyGitArgs(unittest.TestCase):
                 # on POSIX a path that starts with one backslash is outside (WIN_ROOT_RE, 1.6.0)
                 check = self.assertIsNone if sys.platform == "win32" else self.assertIsNotNone
                 check(self.v(cmd, "P"))
+
+    def test_a_control_character_is_refused(self):
+        # R-A191g-delta M-2: bash fed on stdin drops a NUL, so "--out<NUL>put=x" runs as --output=x
+        for cmd in ('git log "--out\x00put=evil.txt" -1', 'git log "--ext\x00-diff" -1',
+                    'git log "--format=%\x00GG" -1', "git log\x0b--oneline", 'git log "--format=%h\x1b"',
+                    'git log "--format=%h\x7f" -1'):
+            for sid in ("P", "DA", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+    def test_the_guard_compiles_with_warnings_as_errors(self):
+        # R-A191g-delta S-1: a crashed PreToolUse hook does not block the call, so a docstring escape
+        # a future Python refuses would leave the guard open
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compile(GUARD.read_text(encoding="utf-8"), str(GUARD), "exec")
 
     def test_a_signature_placeholder_is_refused_as_show_signature_is(self):
         # R-A191g N-1: %G placeholders run gpg.program on a signed commit
