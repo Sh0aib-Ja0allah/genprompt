@@ -50,12 +50,22 @@ class DecisionEvidence(unittest.TestCase):
         # excerpt, so every archetype has the rule and its check.
         rule = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
         rule = rule[rule.index("**Every instruction must rest"):rule.index("**Verify by reading")]
+        # what the repo can show is read, not assumed, and one fact gets one mark, or the marks bury it
         for words in ("wherever it stands: a step, a spec, a baseline", self.ASSUMED,
+                      "Read what the repo can show. What it cannot show is `ASSUMED:",
+                      "once, where the prompt first rests on it",
                       "`[UNVERIFIED]` when nothing in the prompt rests on it"):
             self.assertIn(words, rule)
         for p in (ROOT / "guide" / "blocks").glob("*-*.md"):
             row = re.search(r"^\| 7 \|.*$", p.read_text(encoding="utf-8"), re.M).group(0)
             self.assertIn("in steps, specs and baselines too; unchecked ones in row 23's `ASSUMED` form", row, p.name)
+
+    def test_a_cut_rule_still_stands_where_a_run_reads_it(self):
+        # 22 templates have no §4.22 slot, and no run loads guide/05, so every excerpt carries both
+        for p in (ROOT / "guide" / "blocks").glob("*-*.md"):
+            text = " ".join(p.read_text(encoding="utf-8").split())
+            self.assertIn("verify-at-start (§4.22) before any work", text, p.name)
+            self.assertIn("no finality claim (state coverage and method)", text, p.name)
 
     def test_every_decision_line_of_the_block_shows_a_form(self):
         blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")

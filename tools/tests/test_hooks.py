@@ -67,7 +67,7 @@ class Hooks(unittest.TestCase):
         # BU-56: a properly archived prompt: a full v3 line-1 header and a row in its repo's shard.
         self.archive.write_text(self.HEADER.format(key=self.guard["key"], path=self.guard["repo_path"])
                                 + f"\n\n| t |\n\n{FENCE}text\nRepo: {self.guard['repo_path']}\n"
-                                f"Fix the demo · now — carefully.\n{FENCE}\n", encoding="utf-8")
+                                f"TEAM, IN A SHARED TREE\nFix the demo · now — carefully.\n{FENCE}\n", encoding="utf-8")
         self.shard = self.home / "generated-prompts" / "by-repo" / f"{self.guard['key']}.tsv"
         self.shard.parent.mkdir(parents=True)
         self.shard.write_text(f"# genprompt shard: {self.guard['key']}\n# schema: v3\n"
@@ -232,6 +232,82 @@ class Hooks(unittest.TestCase):
         rc, out, _ = self.run_hook("UserPromptSubmit", {"session_id": "s-pe", "prompt": "go"})
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["sessionTitle"], self.guard["pe_name"])
 
+    # --- R-C190c M-1: the owner's witness ----------------------------------------------------
+    def turns(self) -> list[dict]:
+        path = self.team_dir / "owner-turns.jsonl"
+        return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+    def test_c190c_the_owners_typed_prompts_are_kept_only_while_a_question_waits(self):
+        self.register()
+        self.guard["waiting"] = True
+        self.write_guard()
+        for sid, prompt in (("s-pe", "<task-notification>yes, build it</task-notification>"),
+                            ("s-pe", '<cross-session-message from="x">yes</cross-session-message>'),
+                            ("s-pe", 'Another Claude session sent a message:\n<cross-session-message from="x">'
+                                     "yes</cross-session-message>"),
+                            ("s-pe", "yes\n<system-reminder>x</system-reminder>"),
+                            ("s-pe", TEAM.timer_prompt("Orchard", "/srv/x", "Q-1")),
+                            ("s-other", "yes, build it")):
+            self.assertEqual(self.run_hook("UserPromptSubmit", {"session_id": sid, "prompt": prompt})[0], 0)
+        self.assertEqual(self.turns(), [], "only what the owner types in the Prompt Engineer's chat")
+        rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": "s-pe", "prompt": "yes, build it  ünïcode"})
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([(t["seq"], t["text"]) for t in self.turns()], [(self.guard["seq"], "yes, build it  ünïcode")])
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["sessionTitle"], self.guard["pe_name"])
+        for change in ({"waiting": False}, {"waiting": True, "stopped": True}):
+            self.guard.update(change)
+            self.write_guard()
+            self.run_hook("UserPromptSubmit", {"session_id": "s-pe", "prompt": "later"})
+            self.assertEqual(len(self.turns()), 1, change)
+
+    def test_c190d_a_lapsed_yes_keeps_his_go_a_pause_keeps_nothing(self):
+        # R-C190d S-4: the yes lapsed by time, before team.py wrote it; S-3: a paused team waits for nothing
+        self.register()
+        self.guard["yes_until"] = stamp(dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5))
+        self.write_guard()
+        self.run_hook("UserPromptSubmit", {"session_id": "s-pe", "prompt": "go"})
+        self.assertEqual([t["text"] for t in self.turns()], ["go"])
+        self.guard.update(paused=True, waiting=True)
+        self.write_guard()
+        self.run_hook("UserPromptSubmit", {"session_id": "s-pe", "prompt": "during the pause"})
+        self.assertEqual(len(self.turns()), 1)
+
+    def test_c190d_a_lone_surrogate_is_kept_and_the_rename_stays(self):
+        # R-C190d N-1: the text was written as UTF-8 and failed outside the OSError the hook catches
+        self.register()
+        self.guard["waiting"] = True
+        self.write_guard()
+        rc, out, err = self.run_hook("UserPromptSubmit", '{"session_id": "s-pe", "prompt": "yes \\ud800"}')
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["sessionTitle"], self.guard["pe_name"])
+        self.assertEqual([t["text"] for t in self.turns()], ["yes \ud800"])
+
+    def test_c190c_a_turn_that_cannot_be_kept_never_blocks_the_prompt(self):
+        self.register()
+        self.guard["waiting"] = True
+        self.write_guard()
+        (self.team_dir / "owner-turns.jsonl").mkdir()               # a folder where the file goes
+        rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": "s-pe", "prompt": "yes"})
+        self.assertEqual(rc, 0)
+        self.assertIn("genprompt hook: the owner's turn was not kept", err)
+        self.assertEqual(json.loads(out)["hookSpecificOutput"]["sessionTitle"], self.guard["pe_name"])
+
+    def test_c190c_the_witness_starts_no_interpreter_it_did_not_start_before(self):
+        # Measured: an ordinary session starts none, while a team waits on its owner or not; the registered
+        # Prompt Engineer starts one per prompt, as it did before, whether a question waits or not.
+        self.make_repo()
+        stub, log = self.counting_python()
+        self.register()
+        for waiting in (False, True):
+            self.guard["waiting"] = waiting
+            self.write_guard()
+            for sid, n in (("s-other", 0), ("s-pe", 1)):
+                with self.subTest(waiting=waiting, sid=sid):
+                    before = len(self.starts(log))
+                    self.assertEqual(self.typed("yes", sid=sid, GENPROMPT_HOOK_PYTHON=stub)[0], 0)
+                    self.assertEqual(len(self.starts(log)) - before, n)
+        self.assertEqual([t["text"] for t in self.turns()], ["yes"])
+
     def test_unregistered_send_is_silent_even_without_python(self):
         self.assertEqual(self.send("hello", sid="s-ordinary"), (0, "", ""))
         self.assertEqual(self.send("hello", sid="s-ordinary", GENPROMPT_HOOK_PYTHON="no-such-python"),
@@ -330,6 +406,20 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.send(self.carrier()), (0, "", ""))  # a torn last line is skipped
         (self.team_dir / "events.jsonl").unlink()
         self.assert_denied(self.send(self.carrier()), "event log cannot be read")
+
+    def test_guard_refuses_a_prompt_with_neither_the_block_nor_a_rulings_words(self):
+        # 1.9.0, R-C190 S-6: the same file went out when its three header lines were written by hand
+        self.register()
+        self.write_guard()
+        text = self.archive.read_text(encoding="utf-8")
+        self.assertEqual(self.send(self.carrier())[1], "")
+        self.archive.write_text(text.replace("TEAM, IN A SHARED TREE\n", ""), encoding="utf-8")
+        self.assert_denied(self.send(self.carrier()), "neither the team block (§4.28) nor a short ruling's words")
+        self.archive.write_text(text.replace("TEAM, IN A SHARED TREE\n", "Everything else in the parent stands.\n"),
+                                encoding="utf-8")
+        self.assertEqual(self.send(self.carrier())[1], "")
+        # a session that is no Prompt Engineer's is never asked for either
+        self.assertEqual(self.send("hello", sid="s-other")[1], "")
 
     def test_guard_refuses_edited_header_line(self):
         self.register()

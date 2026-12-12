@@ -529,6 +529,16 @@ class RecordWarnings(unittest.TestCase):
         self.assertEqual(self.warns("--dry-run", landed="-"), "")
         # a short ruling's parent is still running by definition (§4.29)
         self.assertEqual(self.warns("--dry-run", landed="-", **{**over, "flags": "--team --short"}), "")
+        # the notes say it could not be checked: the record is honest, so there is nothing left to ask
+        for said, want in (("`landed` is open: the branch could not be read.", False),
+                           ("landed: not checked (no git in this session).", False),
+                           ("I couldn't tell whether the previous\n  prompt landed.", False),
+                           ("It is unknown if the plan landed; CI is green.", False),
+                           ("The plan landed at a1b2c3d, and CI was not checked.", True),
+                           ("The plan has not landed on main.", True),
+                           ("CI was not checked. The plan landed.", True)):
+            got = self.warns("--dry-run", landed="-", body=self.body(ground=f"{self.GROUND}\n- {said}"), **over)
+            self.assertEqual("WARN  landed" in got, want, said)
         # it never blocks, and says how to mend the record
         got = self.warns(landed="-", **over)
         self.assertIn("--replace", got)

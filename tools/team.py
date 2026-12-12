@@ -1,9 +1,9 @@
 """genprompt team state: the event log, the roster and the owner's yes, and the guard's snapshot.
 
 Usage:  python tools/team.py <subcommand> --team <name> --repo <path> [arguments] [--dry-run]
-        subcommands: init, roster, queue, message, sent, report, verify, decide, status, handover,
-        stop, sweep, resource, closeout (`python tools/team.py <subcommand> --help` lists each
-        one's arguments)
+        subcommands: init, roster, queue, interface, block, message, sent, report, verify, decide,
+        status, handover, stop, sweep, resource, closeout (`python tools/team.py <subcommand>
+        --help` lists each one's arguments)
 
 The Prompt Engineer of a team (/genprompt:prompt-engineer) runs this tool through Bash; the model
 computes no state, table or time itself. The send guard hook imports carrier() from this file.
@@ -12,6 +12,10 @@ Files, under the genprompt home (doctor.genprompt_home(), the one place the home
   teams/<slug>@<key>/events.jsonl   one JSON object per line, append-only, written under the lock
   teams/<slug>@<key>/guard.json     the snapshot the send guard reads (temp file + os.replace)
   teams/<slug>@<key>/events.lock    present only while a call holds doctor.file_lock()
+  teams/<slug>@<key>/owner-turns.jsonl   the prompts the owner typed in the Prompt Engineer's chat
+                                    while a question or the roster waited for him, appended by the
+                                    hook (1.9.0); read by `decide answer` and `roster yes`; deleted by
+                                    the first write that leaves nothing waiting (a pause, a stop)
   teams/<slug>@<key>/STOP           the owner's stop file; this tool never writes it
   teams/STOP                        the owner's stop file for every team on this machine
   teams/_registry/<session>.json    the hook's registration of a Prompt Engineer session; this
@@ -27,7 +31,8 @@ when nothing is left); <key> is the repo key of guide/06-library.md §10.1.
 Exit codes: 0 done (WARN lines allowed) · 1 done with errors · 2 bad input, nothing written ·
 3 refused, nothing written · 4 busy: the lock stayed busy, nothing written.
 --dry-run reads everything, takes no lock, writes nothing and prints what it would write.
-Paths print POSIX-style, and the home prints as {home}, except under `status --where`.
+Paths print POSIX-style, and the home prints as {home}, except under `status --where` and in
+`block`, whose STOP and resource paths a worker has to open.
 Importing this file has no side effect: no file is read or written, no home is looked up.
 GENPROMPT_TEAM_CLOCK=<epoch seconds>[,<+HH:MM>] fixes the clock, and GENPROMPT_TEAM_LOCK_WAIT=<seconds>
 shortens the lock wait (tests only).
@@ -45,6 +50,7 @@ import re
 import subprocess
 import shutil
 import sys
+import textwrap
 import time
 import unicodedata
 from pathlib import Path
@@ -54,7 +60,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume", "drafted", "resource")
+               "tick", "resume", "drafted", "resource", "interface")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -65,15 +71,60 @@ TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
                "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file"),
-               "resource": ("name", "action")}
+               "resource": ("name", "action"), "interface": ("id", "text")}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
 RESOURCE_STALE_MIN = 60            # PE-E12, DECIDE 7: a slot held longer shows stale (per resource)
 RESOURCE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 # Ruling 2 (2026-11-27; the owner: "You decide all but money and sign-in"): the question timer never
-# decides these classes; no answer means no. `spend` is money past a cap (a spend inside the cap is
-# `none`), `account` is a sign-in or logout, the rest are outward or irreversible actions.
-NEVER_AUTO = ("push", "merge", "release", "deploy", "spend", "install", "account", "destructive")
+# decides these classes; no answer means no. `spend` is money past a cap (a spend inside the cap needs
+# no question), `account` is a sign-in or logout, `look` is the owner's eye on a LOOK FIRST picture
+# (§4.32, 1.9.0: nobody else can say it looks right), `owner` is any other step only he can give: an
+# edit to the repo's contract file, a step that file keeps for him, a report from outside the roster.
+# The rest are outward or irreversible actions.
+NEVER_AUTO = ("push", "merge", "release", "deploy", "spend", "install", "account", "destructive", "look", "owner")
+# The default is the owner's (R-C190b S-1): the timer decides only a question the Prompt Engineer classes
+# `technical`, a choice he may leave to it. Every other question, of class `none`, of no class or of a
+# NEVER_AUTO class, waits for him, because words cannot tell an owner's question from a technical one.
+TIMED = "technical"
+# The words only help to name the class: a `technical` question that plainly names one of these is
+# refused with the class it needs (OWNER_ONLY, and the contract files below). A question that asks for
+# the same thing in other words is not caught here, which is why the default is the owner's.
+OWNER_ONLY = (
+    ("look", "a LOOK FIRST picture", r"\bLOOK FIRST\b|\bapprov\w*\b[^.?!]{0,40}\b(?:picture|mock-?up|screenshot)\b|"
+     r"\b(?:picture|mock-?up|screenshot)\b[^.?!]{0,60}\b(?:approv\w*|looks? (?:right|good|ok))\b"),
+    ("spend", "money", r"\b(?:I|we|you)\b[^.?!]{0,40}\b(?:spend|pay|buy|purchase|subscribe)\b|"
+     r"\bpaid (?:run|plan|tier|service|api|test|account|subscription|licen[cs]e)\b|"
+     r"\b(?:over|past|raise|exceed) (?:the|its|our|your) (?:cap|budget)\b"),
+    ("account", "a sign-in", r"(?<![\w./-])/log(?:in|out)\b|\b(?:az|gh auth|npm|docker|gcloud|claude auth|vercel) "
+     r"log(?:in|out)\b|\b(?:your|his|the owner's) (?:account|password|credentials?|api key|token)\b"),
+    ("owner", "a report from outside the roster", r"\bUse this report from\b|\bWhich session sent this report\b"),
+    ("owner", "the repo's contract file", r"\bcontract file\b"))
+# The owner's witness (R-C190c M-1): what he typed in the Prompt Engineer's chat while a question waited,
+# as the hook saw it. `decide answer` takes only words that stand in such a turn.
+OWNER_TURNS = "owner-turns.jsonl"
+TURN_MAX = 20000                   # characters kept of one typed prompt
+# A prompt the Prompt Engineer schedules for itself (the check-in, a question's timer) reaches the hook as
+# plain text, as a typed one does. team.py writes both, on one line that starts with this mark, and the
+# hook keeps no prompt that starts with it.
+SCHEDULED_MARK = "genprompt scheduled:"
+# Turns nobody typed, by their text, the only thing the hook sees (PE-S1): one of these tags anywhere, or
+# one of these starts. Fail safe: a turn that may not be the owner's is not kept as his.
+NOT_TYPED_TAGS = ("<cross-session-message", "<task-notification", "<system-reminder")
+NOT_TYPED_STARTS = ("<", "Another Claude session sent a message", SCHEDULED_MARK)
+# What a team prompt must carry (1.9.0): the team block of §4.28, or the two things that make a short
+# form honest (§4.29, §4.31): it names what it continues, and it says the rest of that still stands.
+BLOCK_HEAD = "TEAM, IN A SHARED TREE"
+PROMPT_FILE_RE = re.compile(r"\b\d{4}-\d\d-\d\d-[\w+-]+\.md\b")
+# The files that bind every session in the tree (guide/01-target-profile.md names them): no lane owns
+# one, and a change to one needs the owner's words. A file that CLAUDE.md imports with `@` is not known
+# here: the worker's own rule (§4.28) is all that covers it.
+LANE_CHANGED = "lane changed"      # a roster event that says nothing about when the session was heard of
+CONTRACT_FILE_RE = re.compile(
+    r"(?i)(?:^|/)(?:(?:CLAUDE(?:\.local)?|AGENTS|GEMINI)\.md|\.github/copilot-instructions\.md|\.cursorrules|"
+    r"\.windsurfrules|\.cursor/rules(?:/.*)?|\.claude/(?:settings(?:\.local)?\.json|rules(?:/.*)?))$")
+INTERFACE_RE = re.compile(r"^[A-Za-z0-9][\w-]{0,19}$")
+PARENT_LINES = 8                   # a short form names its parent in its first lines
 
 _cache: dict[str, object] = {}
 
@@ -316,7 +367,10 @@ def guard_from_log(folder: Path, events: list[dict] | None = None) -> None:
     if events is None:
         events, _ = read_events(folder)
     try:
-        write_guard(folder, guard_snapshot(fold(events)))
+        snap = guard_snapshot(fold(events))
+        write_guard(folder, snap)
+        if not snap["waiting"]:
+            drop_owner_turns(folder)                     # his typed prompts are kept only while he is awaited
     except OSError as exc:
         GUARD_STALE.append(str(exc))
         say(f"FAIL  guard  guard.json not rewritten ({exc.strerror or exc}); "
@@ -336,12 +390,13 @@ def fold(events: list[dict]) -> dict:
     st: dict = {"init": None, "registration": None, "roster": {}, "stopped": False, "paused": False,
                 "last_event": None, "seq": 0, "yes_at": None, "last_send": None, "units": {}, "order": [],
                 "questions": {}, "since": {}, "confirm_at": {}, "last_tick": None, "last_tables": None,
-                "resources": {},
+                "resources": {}, "reached": {}, "briefed": set(), "interfaces": {}, "holds": {}, "used_turns": set(),
                 "events": events}
     for e in sorted(events, key=lambda x: x.get("seq", 0)):
         st["seq"] = max(st["seq"], e.get("seq", 0))
         st["last_event"] = e
         kind = e.get("ev")
+        was = {n: r.get("state") for n, r in st["roster"].items()}
         if kind == "init":
             st["init"] = e
             st["stopped"] = False
@@ -349,11 +404,13 @@ def fold(events: list[dict]) -> dict:
             st["registration"] = e
         elif kind == "roster":
             r = st["roster"].setdefault(e["name"], {"name": e["name"]})
+            new_process(st, e["name"], e.get("ref"))
             for k in ("ref", "role", "lane", "model", "model_stated", "state"):
                 if k in e:
                     r[k] = e[k]
         elif kind == "confirm_again":
             r = st["roster"].setdefault(e["name"], {"name": e["name"]})
+            new_process(st, e["name"], e["new_ref"])
             r.update(ref=e["new_ref"], state="confirm_again")
         elif kind == "unreachable":
             r = st["roster"].get(e["name"])
@@ -363,8 +420,11 @@ def fold(events: list[dict]) -> dict:
             for addr in e.get("names", []):
                 m = ADDRESS_RE.match(addr)
                 if m and m["name"] in st["roster"]:
+                    new_process(st, m["name"], m["ref"])
                     st["roster"][m["name"]].update(ref=m["ref"], state="confirmed")
             st["yes_at"] = e["ts"]
+            if e.get("turn_id"):
+                st["used_turns"].add(e["turn_id"])
         elif kind == "yes_expired":
             for addr in e.get("names", []):
                 m = ADDRESS_RE.match(addr)
@@ -392,15 +452,48 @@ def fold(events: list[dict]) -> dict:
             for r in st["roster"].values():
                 if r.get("state") in ("confirmed", "expired"):
                     r["state"] = "confirm_again"
+        for n, r in st["roster"].items():               # when each entry came to its state (C-190e)
+            if r.get("state") != was.get(n):
+                r["state_seq"] = e.get("seq", 0)
         _fold_work(st, e)
     return st
+
+
+AWAITING = ("proposed", "confirm_again", "expired", "held")     # a roster entry that waits for his yes
+
+
+def waiting_for(st: dict, t: float | None = None) -> list[str]:
+    """What waits for the owner: each open question, and the roster (one thing) while an entry waits for his
+    yes or his yes has lapsed (C-190e, R-C190d S-4). Nothing during a pause or after a stop (R-C190d S-3)."""
+    if st["stopped"] or st["paused"]:
+        return []
+    t = now()[0] if t is None else t
+    until = yes_until(st)
+    roster = (any(r.get("state") in AWAITING for r in st["roster"].values())
+              or (until is not None and epoch(until) < t))
+    return [q["qid"] for q in st["questions"].values() if q["open"]] + (["the roster"] if roster else [])
+
+
+def waiting(st: dict) -> bool:
+    """The hook keeps his typed prompts only while this holds."""
+    return bool(waiting_for(st))
+
+
+def new_process(st: dict, name: str, ref: str | None) -> None:
+    """A ref belongs to one process (§10.9 item 3). Under a new one the session has had neither the team
+    block nor the interface words the old one had (R-C190b S-2). What its unit was sent stays: each send
+    keeps its ref, so a restart neither drops a LOOK FIRST nor the owner's words its unit had (R-C190c S-1)."""
+    old = st["roster"].get(name, {}).get("ref")
+    if old and ref and ref != old:
+        st["briefed"].discard(name)
+        st["holds"].pop(name, None)
 
 
 def _fold_work(st: dict, e: dict) -> None:
     """Units, questions, ticks, and when each session was last heard of."""
     kind, units = e.get("ev"), st["units"]
     stamp = (e["ts"], e["tz"])
-    if kind == "roster" or kind in ("confirm_again", "unreachable"):
+    if kind in ("roster", "confirm_again", "unreachable") and e.get("why") != LANE_CHANGED:
         st["since"][e["name"]] = stamp
         if kind == "confirm_again":
             st["confirm_at"][e["name"]] = stamp
@@ -415,8 +508,18 @@ def _fold_work(st: dict, e: dict) -> None:
         m = ADDRESS_RE.match(e.get("to", ""))
         if m:
             st["since"][m["name"]] = stamp
+        if m and e.get("result") in ("delivered", "copy"):         # what this session has been sent, by ref
+            st["reached"].setdefault(m["name"], []).append((e.get("file"), e.get("unit"), e.get("seq", 0), m["ref"]))
+            if e.get("block"):                                     # the team block has reached it (§4.28)
+                st["briefed"].add(m["name"])
+            st["holds"].setdefault(m["name"], {}).update(e.get("interfaces") or {})
         if u is not None and e.get("result") in ("delivered", "copy"):
-            u.update(status="inflight", sent=stamp, to=e.get("to"), file=e.get("file"), base=e.get("base", "-"),
+            # The base stands from the unit's first send until a check says ok (R-C190 M-3): a ruling or a
+            # fix sent meanwhile would else put the unit's own first commits outside its range.
+            base = u.get("base")
+            if base in (None, "-") or u["status"] in ("queued", "verified"):
+                base, u["claimed"] = e.get("base", "-"), []
+            u.update(status="inflight", sent=stamp, to=e.get("to"), file=e.get("file"), base=base,
                      report=None)
             u["sends"] += 1
             u.pop("draft", None)                                   # PE-E4: the draft went out
@@ -428,8 +531,11 @@ def _fold_work(st: dict, e: dict) -> None:
         st["since"][e.get("from", "")] = stamp
         u = units.get(e.get("unit"))
         if u is not None:
-            u.update(report=e, reported=stamp)
-            if e.get("status") in ("partial", "blocked"):
+            # One report fails its unit once, whatever the check of it adds (1.9.0).
+            u.update(report=e, reported=stamp, counted=e.get("status") in ("partial", "blocked"))
+            u["claimed"] = list(dict.fromkeys([*u.get("claimed", []), *e.get("commits", [])]))
+            u.pop("unchecked", None)
+            if u["counted"]:
                 u["failures"].append((e["status"], stamp))
                 u["status"] = "failed"
             else:
@@ -437,11 +543,32 @@ def _fold_work(st: dict, e: dict) -> None:
     elif kind == "verified":
         u = units.get(e.get("unit"))
         if u is not None:
-            if e.get("result") == "flagged":
-                u["failures"].append(("flagged", stamp))
-                u["status"] = "flagged"
+            # An open check is written as `flagged` with `unchecked` beside it (R-C190b N-1): 1.8.4 takes
+            # any other result as ok, so after a rollback it would release the units that wait on this one.
+            why = e.get("unchecked") or (e.get("why") if e.get("result") == "unchecked" else None)
+            if why:
+                u["unchecked"] = why                              # still `reported`: nothing is released on it
+                u["unchecked_commits"] = list(e.get("contract_commits") or [])
+                if u["status"] in ("flagged", "verified"):
+                    u["status"] = "reported"
+            elif e.get("result") == "flagged":
+                if not u.get("counted"):
+                    u["failures"].append(("flagged", stamp))
+                u.update(status="flagged", counted=True)
+                # every later check looks at these paths again, whichever commits its report lists
+                u["flagged_paths"] = sorted({*u.get("flagged_paths", []), *(e.get("outside_lane") or [])})
             else:
-                u["status"], u["failures"] = "verified", []       # Q-7: an ok verify clears it
+                u.pop("flagged_paths", None)
+                u["skipped"] = list(e.get("skipped") or [])       # a base the Prompt Engineer moved past them
+                if (u.get("report") or {}).get("status") in ("partial", "blocked"):
+                    u["status"] = "failed"                        # its commits are real; its work is not done
+                else:
+                    u["status"], u["failures"] = "verified", []   # Q-7: an ok verify clears it
+    elif kind == "interface":
+        if e["text"]:
+            st["interfaces"][e["id"]] = {"units": list(e.get("units") or []), "text": e["text"], "at": stamp}
+        else:                                                     # `interface end`: the units no longer meet
+            st["interfaces"].pop(e["id"], None)
     elif kind == "blocked":
         u = units.get(e.get("unit"))
         if u is not None:
@@ -449,6 +576,8 @@ def _fold_work(st: dict, e: dict) -> None:
     elif kind == "asked":
         st["questions"][e["qid"]] = dict(e, open=True)
     elif kind == "decided":
+        if e.get("turn_id"):
+            st["used_turns"].add(e["turn_id"])
         q = st["questions"].get(e["qid"])
         if q is not None:
             q.update(open=False, decided=e)
@@ -473,7 +602,9 @@ def guard_snapshot(st: dict) -> dict:
     init = st["init"] or {}
     return {"v": SCHEMA, "team": init.get("team"), "slug": init.get("slug"), "key": init.get("key"),
             "repo_path": init.get("repo_path"), "pe_name": init.get("pe_name"),
-            "pe_nonce": init.get("pe_nonce"), "stopped": bool(st["stopped"]),
+            "pe_nonce": init.get("pe_nonce"), "stopped": bool(st["stopped"]), "paused": bool(st["paused"]),
+            # the hook keeps the owner's typed prompts only while this is true (R-C190c M-1)
+            "waiting": waiting(st),
             "yes_until": yes_until(st),
             "last_event": st["last_event"]["ts"] if st["last_event"] else None, "seq": st["seq"],
             "roster": [{"name": r["name"], "ref": r.get("ref"), "state": r.get("state")}
@@ -509,6 +640,148 @@ def read_guard(path: Path, wait: float = 0.1) -> dict | None:
             time.sleep(0.001)
         except (OSError, ValueError):
             return None
+
+
+# --- the owner's witness (R-C190c M-1) ------------------------------------------------------------
+
+def record_owner_turn(folder: Path, seq: object, text: str) -> None:
+    """The hook's half: append one prompt the owner typed while a question waited, with the log's seq as
+    guard.json showed it, so `decide answer` can tell a turn typed after the question from one before.
+    A turn typed_by_owner refuses is not kept."""
+    if not typed_by_owner(text):
+        return
+    line = json.dumps({"id": os.urandom(4).hex(), "ts": iso(now()[0]), "seq": seq if isinstance(seq, int) else 0,
+                       "text": text[:TURN_MAX]})
+    with (folder / OWNER_TURNS).open("a", encoding="utf-8", newline="\n") as f:
+        f.write(line + "\n")
+
+
+def owner_turns(folder: Path) -> list[dict]:
+    """The recorded turns; a line that cannot be read is skipped."""
+    try:
+        raw = (folder / OWNER_TURNS).read_bytes().decode("utf-8", errors="replace")
+    except FileNotFoundError:
+        return []
+    out = []
+    for ln in raw.splitlines():
+        try:
+            t = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(t, dict) and isinstance(t.get("seq"), int) and isinstance(t.get("text"), str):
+            out.append(t)
+    return out
+
+
+def drop_owner_turns(folder: Path) -> None:
+    """Typed prompts are kept only while a question waits."""
+    try:
+        (folder / OWNER_TURNS).unlink(missing_ok=True)
+    except OSError as exc:
+        say(f"WARN  turns  {OWNER_TURNS} not deleted ({exc.strerror or exc}); the next write deletes it")
+
+
+def quoted(text: str) -> str:
+    """Words as compared: one space for any run of blanks, no quote marks around them."""
+    return same(text).strip("\"“” ")
+
+
+def turn_lines(t: dict) -> list[tuple[str, str]]:
+    """(identity, text) of what a kept turn can answer with: the whole message, and each line of a short one
+    (at most 5 lines, 500 characters) that is no slash command and holds no report (R-C190d S-1)."""
+    tid, text = str(t.get("id") or f"{t.get('ts')}#{t.get('seq')}"), str(t.get("text", ""))
+    out = [(f"{tid}:*", text)]
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if 1 < len(lines) <= 5 and len(text) <= 500 and not text.lstrip().startswith("/") \
+            and not any("GENPROMPT-REPORT" in ln for ln in lines):
+        out += [(f"{tid}:{i}", ln) for i, ln in enumerate(lines)]
+    return out
+
+
+def turn_used(ident: str, used: set) -> bool:
+    """A whole message and any of its lines are one answer each, never two."""
+    tid, _, part = ident.rpartition(":")
+    return any(u == ident or (u.rpartition(":")[0] == tid and "*" in (part, u.rpartition(":")[2])) for u in used)
+
+
+TAG_RE = re.compile(r"^\s*(?P<tag>[^:\n]{1,40}?)\s*:\s*(?P<rest>\S.*)$|^\s*(?P<qid>Q-\S+)\s+(?P<rest2>\S.*)$", re.S)
+
+
+def find_turn(c: "Ctx", since: int, words: str, tags: list[str]) -> tuple[dict | None, str, str]:
+    """(the kept turn, the identity of its part, "") that holds `words`, typed after seq `since`: his whole
+    message or one line of it, used for nothing else yet. When more than one thing waited as he typed it,
+    the part must name what it answers ("Q-1: yes", "A: go"). Else (None, "", why not)."""
+    turns = [t for t in owner_turns(c.folder) if t["seq"] >= since]
+    if not turns:
+        return None, "", "none"
+    w, why = quoted(words), "missing"
+    names = {x.casefold() for x in tags}
+    for t in turns:
+        for ident, part in turn_lines(t):
+            m = TAG_RE.match(part)
+            tag, rest = ((m["tag"] or m["qid"]), (m["rest"] or m["rest2"])) if m else (None, None)
+            named = tag is not None and tag.strip().casefold() in names and quoted(rest) == w
+            if not named and quoted(part) != w:
+                continue
+            if turn_used(ident, c.st["used_turns"]):
+                why = "used"
+                continue
+            if not named:
+                at = fold([e for e in c.events if e.get("seq", 0) <= t["seq"]])
+                crowd = waiting_for(at, epoch(t["ts"]) if TS_RE.match(str(t.get("ts", ""))) else None)
+                if len(crowd) > 1:
+                    why = "crowd:" + ", ".join(crowd)
+                    continue
+            return t, ident, ""
+    return None, "", why
+
+
+def turn_refusal(what: str, words: str, why: str, again: str, name: str, since: str) -> str:
+    if why == "none":
+        return (f"REFUSED {what}: nothing he typed since {since} was kept: show him {again} again now and "
+                "record what he types")
+    if why == "used":
+        return f'REFUSED {what}: "{quoted(words)}" already answered another question: one typed line answers one thing'
+    if why.startswith("crowd:"):
+        return (f'REFUSED {what}: "{quoted(words)}" was typed while {why[6:]} waited; ask him to name what he answers '
+                f'("{name}: {quoted(words)}")')
+    return f'REFUSED {what}: "{quoted(words)}" is in no turn the owner typed since it was asked; quote his message as he typed it'
+
+
+def typed_by_owner(text: str) -> bool:
+    """Whether the hook may keep this prompt as one the owner typed: not a tagged or scheduled turn."""
+    t = text.lstrip()
+    return bool(t) and not t.startswith(NOT_TYPED_STARTS) and not any(tag in text for tag in NOT_TYPED_TAGS)
+
+
+def checkin_steps() -> list[str]:
+    """§10.9 item 8's steps, read from the guide, so the check-in's prompt holds them as written there."""
+    try:
+        lines = (Path(__file__).resolve().parent.parent / "guide" / "06-library.md").read_text(
+            encoding="utf-8").splitlines()
+        at = next(i for i, ln in enumerate(lines) if ln.startswith("8. **The check-in**"))
+    except (OSError, StopIteration):
+        return ["Read guide/06-library.md §10.9 item 8 and run its steps, `team.py status --tick` first"]
+    steps: list[str] = []
+    for ln in lines[at + 1:]:
+        if not ln.strip():
+            break
+        if ln.startswith("   - "):
+            steps.append(ln[5:].strip())
+        elif steps:
+            steps[-1] += " " + ln.strip()
+    return [x.rstrip(";.") for x in steps]
+
+
+def checkin_prompt(team: str, repo: str) -> str:
+    """The check-in job's prompt, on one line (R-C190c M-1): no line of it can stand as the owner's answer."""
+    return (f'{SCHEDULED_MARK} the check-in of team "{team}" (guide/06-library.md §10.9 item 8). Each tick: '
+            + "; ".join(checkin_steps()) + f'. Every team.py call takes --team "{team}" --repo "{repo}".')
+
+
+def timer_prompt(team: str, repo: str, qid: str) -> str:
+    return (f'{SCHEDULED_MARK} the timer of question {qid} in team "{team}": run team.py decide due --qid {qid} '
+            f'--team "{team}" --repo "{repo}", then report its line as printed.')
 
 
 # --- registrations (the hook's files; read only) ------------------------------------------------
@@ -751,10 +1024,21 @@ def cmd_roster(c: Ctx) -> int:
         if not a.ref or not REF_RE.match(a.ref):
             say(f"FAIL  input  --ref must be the 6-hex ref ListAgents shows (got {a.ref!r})")
             return EXIT_INPUT
-        lane = [x.strip() for x in (a.lane or "").split(",") if x.strip()]
+        lane = lane_of(a.lane)
+        if not lane_ok(c, name, lane):
+            return EXIT_INPUT
         new.append(("roster", "pe", {"name": name, "ref": a.ref, "role": a.role, "lane": lane,
                                      "model": a.model or "-", "state": "proposed", "why": "roll call"}))
         msg = f"ROSTER    {name} [{a.ref}] proposed"
+    elif a.action == "lane":                             # work moves between files; the yes stays
+        lane = lane_of(a.lane)
+        if name not in roster or not lane:
+            say("FAIL  input  roster lane needs --name of a roster session, and --lane")
+            return EXIT_INPUT
+        if not lane_ok(c, name, lane):
+            return EXIT_INPUT
+        new.append(("roster", "pe", {"name": name, "lane": lane, "why": LANE_CHANGED}))
+        msg = f"ROSTER    {name}: lane {', '.join(lane)}"
     elif a.action == "seen":
         if not a.ref or not REF_RE.match(a.ref):
             say(f"FAIL  input  --ref must be the 6-hex ref ListAgents shows (got {a.ref!r})")
@@ -808,9 +1092,22 @@ def cmd_roster(c: Ctx) -> int:
         if c.st["stopped"]:
             say("REFUSED the team is stopped: run handover --resume first")
             return EXIT_REFUSED
+        # C-190e: his yes on the roster is one he typed, after these entries came to wait for it
+        since = max(roster[n].get("state_seq", 0) for n in names)
+        words = quoted(a.words)
+        tags = ["roster", "the roster"] + [x for n in names for x in (n, n.rsplit(" : ", 1)[-1], n.rsplit(" ", 1)[-1])]
+        turn, ident, why = find_turn(c, since, words, tags)
+        if turn is None:
+            say(turn_refusal("roster yes", words, why, "the roster", names[0].rsplit(" ", 1)[-1],
+                             f"{', '.join(names)} came to wait for his yes"))
+            off = team_guard_off(c)
+            if off:
+                say(f"WHY       the hooks are off ({off}), so no turn he types is recorded: nothing is confirmed")
+            return EXIT_REFUSED
         addrs = [f"{n} [{roster[n].get('ref')}]" for n in names]
         t_now = now()[0]
-        new.append(("yes", "owner", {"names": addrs, "words": a.words,
+        new.append(("yes", "owner", {"names": addrs, "words": a.words, "turn": str(turn.get("ts", "-")),
+                                     "turn_id": ident,
                                      "until": iso(t_now + YES_IDLE_S)}))
         msg = "\n".join(f"ROSTER    {n}: {roster[n].get('state')} -> confirmed [{roster[n].get('ref')}]"
                         for n in names)
@@ -850,6 +1147,32 @@ def cmd_roster(c: Ctx) -> int:
     say(msg)
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
+
+
+def lane_of(text: str) -> list[str]:
+    return [x.strip() for x in (text or "").split(",") if x.strip()]
+
+
+def lane_ok(c: Ctx, name: str, lane: list[str]) -> bool:
+    """A lane holds paths from the repo root. A lane that is empty or in words makes verify flag
+    honest units, and a check that flags honest work stops being run."""
+    tracked = (git(c.repo, "ls-files", "-z") or "").split("\0")
+    for x in lane:
+        if CONTRACT_FILE_RE.search(x):
+            say(f"FAIL  input  {x} is the repo's contract file and belongs to no lane: a change to it goes to a "
+                "worker only with the owner's words (§4.28)")
+            return False
+        if tracked != [""] and not re.search(r"[*?\[]|^\./|/$", x) and ("/" not in x or " " in x) \
+                and not any(in_lane(f, [x]) for f in tracked):
+            say(f'FAIL  input  lane entry "{x}" is not a path in this repo: write it from the repo root '
+                "(`src/cart/**`; a new file as `./name`, a new folder as `name/`)")
+            return False
+    bare = [x[2:] if x.startswith("./") else x for x in lane]
+    for r in c.st["roster"].values():
+        theirs = [] if r["name"] == name or r.get("state") == "removed" else r.get("lane") or []
+        for hit in lanes_overlap(bare, [x[2:] if x.startswith("./") else x for x in theirs]):
+            say(f"WARN  lanes  {hit} is also in {r['name']}'s lane ({', '.join(theirs)})")
+    return True
 
 
 def first_error_line(err: str) -> str:
@@ -1015,10 +1338,24 @@ def blocker(st: dict, u: dict) -> str | None:
     return None
 
 
+def names_contract_file(text: str) -> str | None:
+    words = (w.rstrip(".,;:!?)\"'`").lstrip("(\"'`") for w in text.split())
+    return next((w for w in words if CONTRACT_FILE_RE.search(w)), None)
+
+
+def owner_only(q: dict) -> tuple[str, str] | None:
+    """(class, what it names) when a question plainly asks for what only the owner can give."""
+    text = " ".join([str(q.get("question", "")), *map(str, q.get("options") or [])])
+    if names_contract_file(text):
+        return "owner", "the repo's contract file"
+    return next(((cls, what) for cls, what, rx in OWNER_ONLY if re.search(rx, text, re.I)), None)
+
+
 def never_decided(q: dict) -> bool:
-    """Ruling 2: the timer decides only a question of class exactly "none"; a class in NEVER_AUTO,
-    an unknown one or none at all waits for the owner, because no answer means no."""
-    return q.get("class") != "none"
+    """Ruling 2 and R-C190b S-1: the timer decides only a question of class exactly `technical`; any
+    other class, `none` included, an unknown one or none at all waits for the owner, because no answer
+    means no. So does a `technical` one whose own words name an owner-only thing."""
+    return q.get("class") != TIMED or owner_only(q) is not None
 
 
 def session_rows(st: dict, t_now: float, tz: str, held: dict | None = None) -> list[list[str]]:
@@ -1140,8 +1477,9 @@ def waiting_lines(c: "Ctx", t_now: float, tz: str) -> list[str]:
         opts = " ".join(f"{i + 1}. {o}" for i, o in enumerate(q.get("options", [])))
         asked = local_hhmm(q["ts"], q["tz"], today)
         src, cls = q.get("source", "plan"), q.get("class", "none")
-        if cls != "none":
-            out.append(f"- {q['qid']} (asked {asked}): {q['question']} {cls.capitalize()} is yours: it waits.")
+        if never_decided(q):
+            what = {"owner": "This step", "none": "This question", TIMED: "This question"}.get(cls, cls.capitalize())
+            out.append(f"- {q['qid']} (asked {asked}): {q['question']} {what} is yours: it waits.")
         else:
             origin = (", from a worker's report" if src.startswith("report:")
                       else ", from repo text" if src.startswith("repo:") else "")
@@ -1293,16 +1631,20 @@ def cmd_closeout(c: Ctx) -> int:
             last_done.pop(worker, None)
         elif kind == "report":
             u["reports"].append(t)
-            if e.get("status") in ("partial", "blocked"):
+            u["counted"] = u["open"] = e.get("status") in ("partial", "blocked")
+            if u["open"]:
                 u["failures"] += 1
                 u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
             if worker:
                 last_done[worker] = t
         elif kind == "verified":
-            if e.get("result") == "flagged":
-                u["failures"] += 1
+            if e.get("unchecked") or e.get("result") == "unchecked":
+                pass                                             # an open check fails nothing, as in fold()
+            elif e.get("result") == "flagged":
+                u["failures"] += not u.get("counted")            # one report fails its unit once, as in fold()
+                u["counted"] = True
                 u["fail_before_ok"] = u["fail_before_ok"] or u["first_ok"] is None
-            elif u["first_ok"] is None:
+            elif u["first_ok"] is None and e.get("result") == "ok" and not u.get("open"):
                 u["first_ok"] = t
             if worker:
                 last_done[worker] = t
@@ -1377,6 +1719,32 @@ def faster_line(st: dict, srows: list[list[str]]) -> str:
     return "Faster: nothing the state shows"
 
 
+def unsettled_lines(st: dict) -> list[str]:
+    """Reports nothing may be built on yet: flagged, open (UNCHECKED), or, in a log from before
+    1.9.0, never checked."""
+    units = [st["units"][x] for x in st["order"]]
+    who = {u["unit"]: (u.get("report") or {}).get("from", "?") for u in units}
+    out = [f"Not settled: {u['unit']} ({who[u['unit']]}): verify flagged it; send a fix, or correct the lane and verify "
+           "it again" for u in units if u["status"] == "flagged"]
+    for u in units:
+        if u["status"] == "reported" and u.get("unchecked") in UNCHECKED:
+            why, step = UNCHECKED[u["unchecked"]]
+            out.append(f"Not settled: {u['unit']} ({who[u['unit']]}): {why}; "
+                       + step.format(w=who[u["unit"]], u=u["unit"], h=(u.get("report") or {}).get("head", "<head>"),
+                                     c=", ".join(u.get("unchecked_commits") or []) or "<sha>"))
+    old = [u["unit"] for u in units if u["status"] == "reported" and u.get("unchecked") not in UNCHECKED]
+    more = f" and {len(old) - 5} more" if len(old) > 5 else ""
+    named = named_commits(st)
+    for u in units:                                       # R-C190b N-3: ok, on the Prompt Engineer's word
+        left = [s for s in u.get("skipped") or [] if not is_named(s, named)]
+        if left and u["status"] == "verified":
+            out.append(f"Base set by the Prompt Engineer: {u['unit']} is ok, but {len(left)} commits in its range were "
+                       f"not compared ({', '.join(left[:5])}{' …' if len(left) > 5 else ''}); a report that names "
+                       "them, or the owner's yes to decide ask --class owner --commit <sha>, clears this line")
+    return out + ([f"Not settled: {', '.join(old[:5])}{more}: reported, never checked; run verify --unit <id>"]
+                  if old else [])
+
+
 def table(head: list[str], rows: list[list[str]]) -> list[str]:
     return (["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
             + ["| " + " | ".join(cell.replace("|", "/") for cell in r) + " |" for r in rows])
@@ -1415,6 +1783,8 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
             done = ", ".join(f"{k} {local_hhmm(s[0], s[1], today)}" for k, s in u["failures"][:2])
             lines.append(f"Failed twice: {u['unit']} ({done}): do not send it again unchanged; use "
                          f":investigate, another worker, or ask the owner")
+    behind = behind_lines(st) + unsettled_lines(st)
+    lines += behind
     for r in st["roster"].values():                      # PE-E2: the sheet against the report
         sheet, stated = r.get("model") or "-", r.get("model_stated")
         if r.get("state") != "removed" and stated and sheet != "-" and stated.lower() != sheet.lower():
@@ -1424,7 +1794,7 @@ def build_tables(c: "Ctx", t_now: float, tz: str) -> tuple[list[str], str]:
     # The guard and stop states are in the digest, so a switch set or a STOP file made between two
     # ticks prints the tables instead of "no news since" (BU-42, BU-42b).
     stopped = [shown(p, c.home) for p in stops]
-    digest = hashlib.sha256(json.dumps([stable, waiting, guard, stopped],
+    digest = hashlib.sha256(json.dumps([stable, waiting, guard, stopped, behind],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
     return lines, digest
 
@@ -1499,7 +1869,7 @@ def cmd_status(c: Ctx) -> int:
             for ln in lines:
                 say(ln)
         if not (c.st["stopped"] or c.st["paused"]):     # no re-create after pause or stop (BU-49)
-            say("CHECK-IN  run CronList; re-create the 10-minute job if it is missing")
+            say("CHECK-IN  run CronList; re-create the 10-minute job if it is missing, with the prompt handover prints")
         until = yes_until(c.st)
         if until and not new:
             say(f"EXPIRY    the yes for {c.team} ends at {local_hhmm(until, tz, today_of(t_now, tz))} with no activity")
@@ -1727,6 +2097,69 @@ def check_archive(c: Ctx, file: str) -> tuple[str | None, str | None]:
     return block, None
 
 
+def stands(text: str) -> bool:
+    """A sentence that says the rest of the parent stands: "Everything else in the parent stands", "All
+    stands". A prompt that only uses the word (a page stands, stand-alone) does not say it."""
+    return any(re.search(r"\bstands\b(?![-\w])", s)
+               and re.search(r"(?i)\b(?:parent|root|else|rest)\b|^\W*(?:all|everything)\b", s)
+               for s in re.split(r"(?<=[.:;])\s+", " ".join(text.split())))
+
+
+def carries_form(block: str) -> bool:
+    """What the send guard asks of a team message, and no more: the team block's heading, or the
+    words of a short ruling. `message` asks for both and the rest; all it passes, this passes."""
+    return BLOCK_HEAD in block or stands(block)
+
+
+def has_block(block: str, name: str) -> tuple[bool, str | None]:
+    """(the prompt carries the team block of this session, why not). A heading alone tells a worker
+    nothing, and another session's block tells it the wrong lane."""
+    lines = [ln.strip() for ln in block.splitlines()]
+    at = next((i for i, ln in enumerate(lines) if ln.startswith(BLOCK_HEAD)), None)
+    if at is None:
+        return False, None
+    you = re.search(r'(?m)^You are "([^"\n]+)"', "\n".join(lines[at:]))
+    if you and you[1] != name:
+        return False, f'its team block was printed for "{you[1]}"'
+    if not you or not any(ln.startswith("Base: ") for ln in lines[at:]):
+        return False, "its team block is only a heading, with no `You are` or no `Base:` line"
+    return True, None
+
+
+def prompt_gap(c: Ctx, name: str, file: str, block: str) -> tuple[str, list[str]] | None:
+    """(why a prompt cannot stand in the team, what to add), or None. It carries this session's team
+    block (§4.28), or it is a ruling (E or J, §4.29, or a series unit's `Root:`, §4.31) that says the
+    rest of its parent stands, for a session that has had the block: the parent it leans on."""
+    ok, why = has_block(block, name)
+    if ok:
+        return None
+    full = f"what `team.py block --unit <unit> --to \"{name}\"` prints, before its stop-list"
+    if why:
+        return why, [f"in its place {full}"]
+    lost = f"{name} would not know its lane, its neighbours, the STOP files or where to report"
+    lines = [ln.strip() for ln in block.splitlines()[1:-1] if ln.strip()]
+    head = " ".join(lines[:PARENT_LINES])
+    meta = doctor().parse_header(archive_file(c, file).read_text(encoding="utf-8").partition("\n")[0])[0] or {}
+    letters = meta.get("archetype", "")
+    # The letter is the Prompt Engineer's choice, so new work under a ruling's letter is told by its shape
+    # too: a second letter (J+D is a next unit) or a checkpoint or gate of its own (R-C190b N-4).
+    ruling = letters[:1] in ("E", "J") and "+" not in letters and not re.search(r"(?m)^\s*(?:CHECKPOINT\b|GATE:)", block)
+    if not ruling and not re.search(r"\bRoot: \S+\.md", head):
+        return f"it has no team block (§4.28): {lost}", [full]
+    if name not in c.st["briefed"]:
+        return f"{name} has never been sent the team block, so a ruling has nothing to lean on", [full]
+    ref = c.st["roster"].get(name, {}).get("ref")
+    got = [x for x in c.st["reached"].get(name, []) if x[0] != file and x[3] == ref]      # this process's
+    named = any(f in PROMPT_FILE_RE.findall(head) or re.search(rf"(?<![\w-]){re.escape(str(u))}(?![\w-])", head)
+                for f, u, *_ in got)
+    if stands(" ".join(lines) if named else head):
+        return None
+    last = got[-1][0] if got else "<file>"
+    return (f"it has no team block (§4.28) and does not say that its parent stands (§4.29): {lost}",
+            [full, "or, in its first lines, " + ("" if named else f"`Parent: {last}` (its last prompt) and ")
+             + "`Everything else in the parent stands.`"])
+
+
 def recipient(c: Ctx, name: str) -> tuple[str | None, str | None]:
     r = c.st["roster"].get(name)
     if r is None:
@@ -1735,6 +2168,12 @@ def recipient(c: Ctx, name: str) -> tuple[str | None, str | None]:
         return None, f"{name} is {r.get('state')}, not confirmed"
     until = yes_until(c.st)
     if until is None or epoch(until) < now()[0]:
+        gone = expire_if_idle(c, now()[0])
+        if gone and not c.dry:                     # as `status` does, so the roster waits for his go (R-C190d S-4)
+            try:
+                c.write(gone)
+            except Busy:
+                say("WARN  yes    the lapse is not written yet (busy); the next status call writes it")
         return None, "the owner's yes has expired; ask him again"
     return f"{name} [{r['ref']}]", None
 
@@ -1763,12 +2202,228 @@ def cmd_message(c: Ctx) -> int:
     if block is None:
         say(f"REFUSED {why}")
         return EXIT_REFUSED
+    why, add = prompt_gap(c, a.to, a.file, block) or ("", [])
+    if not why:
+        gap = interface_gap(c, a.to, a.unit, block)
+        if gap:
+            why = (f"it does not hold interface {gap} as `interface set` recorded it: units that meet build on the "
+                   "same words")
+            add = [f"what `team.py interface show --id {gap}` prints, unchanged, under the team block"]
+    if not why and look_gap(c, a.unit, block):
+        why = (f"it calls a LOOK FIRST picture approved, and no prompt of {a.unit} quotes the owner's recorded yes on "
+               f"{a.unit}'s picture, given after its last LOOK FIRST: the yes is his alone (§4.32)")
+        add = [f"his answer to `decide ask --class look --unit {a.unit}`, as `decide answer` recorded it: OWNER'S WORDS "
+               "(<when>, in the Prompt Engineer chat, asked \"<the question that showed the picture>\"): \"<verbatim>\""]
+    if why:
+        say(f"REFUSED {a.file}: {why}")
+        for i, ln in enumerate(add):
+            say(("        " if i else "ADD     ") + ln.replace("<unit>", a.unit))
+        say("THEN    archive it again with --replace, and repeat this call")
+        return EXIT_REFUSED
     init = c.st["init"]
     if c.dry:
         say("DRY RUN: nothing written")
     sys.stdout.write(carrier(a.file, init["key"], init["repo_path"], init["pe_name"]) + block + "\n")
     sys.stderr.write(f"TO  {to}\n")
     return EXIT_OK
+
+
+def template(head: str) -> str:
+    """§4.28's fenced template that starts with `head`, read from the guide: one definition."""
+    guide = (Path(__file__).resolve().parents[1] / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+    section = re.split(r"\n### ", guide[guide.index("### 4.28") + 4:], maxsplit=1)[0]
+    return textwrap.dedent(re.search(rf"(?ms)^ *```text\n( *{head}.*?)\n *```$", section)[1])
+
+
+# --- interfaces between units that meet (1.9.0) --------------------------------------------------
+# Units built at once that each carry their own copy of the names, states and load order they share
+# drift apart. The words are kept once, here, so copies cannot differ.
+
+def same(text: str) -> str:
+    return " ".join(text.split())
+
+
+def digest_of(text: str) -> str:
+    return hashlib.sha256(same(text).encode("utf-8")).hexdigest()[:12]
+
+
+def interfaces_in(st: dict, block: str) -> dict[str, str]:
+    """{interface id: digest} of the interfaces whose words stand in a prompt as they stand now."""
+    flat = same(block)
+    return {i: digest_of(k["text"]) for i, k in st["interfaces"].items() if same(k["text"]) in flat}
+
+
+def interface_gap(c: Ctx, name: str, unit: str, block: str) -> str | None:
+    """The interface of this unit that a prompt fails to carry. A short form may lean on the copy
+    its worker already holds, so long as those are still the recorded words."""
+    inside, full = interfaces_in(c.st, block), BLOCK_HEAD in block
+    for i, k in c.st["interfaces"].items():
+        held = not full and c.st["holds"].get(name, {}).get(i) == digest_of(k["text"])
+        if unit in k["units"] and i not in inside and not held:
+            return i
+    return None
+
+
+def interface_behind(st: dict) -> list[tuple[str, str, str]]:
+    """(interface, unit, session) of each unit in flight whose worker holds other words, or none."""
+    return [(i, x, w) for i, k in st["interfaces"].items() for x in k["units"]
+            for u in [st["units"].get(x) or {}] for w in [(u.get("to") or "")[:-9]]
+            if u.get("status") == "inflight" and st["holds"].get(w, {}).get(i) != digest_of(k["text"])]
+
+
+def behind_lines(st: dict) -> list[str]:
+    return [f"Interface {i}: {x} ({w}) does not have the recorded words: send it a ruling that holds them"
+            for i, x, w in interface_behind(st)]
+
+
+def cmd_interface(c: Ctx) -> int:
+    a, st = c.args, c.st
+    if not c.need_state():
+        return EXIT_INPUT
+    if a.action == "show":
+        for i, k in st["interfaces"].items():
+            if a.id in ("", i):
+                say(k["text"])
+        if a.id and a.id not in st["interfaces"]:
+            say(f"FAIL  input  no interface {a.id}")
+            return EXIT_INPUT
+        return EXIT_OK
+    if a.action == "end":
+        if a.id not in st["interfaces"]:
+            say(f"FAIL  input  no interface {a.id or '-'}")
+            return EXIT_INPUT
+        try:
+            lines = c.write([("interface", "pe", {"id": a.id, "units": [], "text": ""})])
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
+        say(f"INTERFACE {a.id} ended: no prompt needs its words any more")
+        emit(lines, c.dry, c.home, c.folder)
+        return EXIT_OK
+    units = list(dict.fromkeys(x.strip() for x in (a.units or "").split(",") if x.strip()))
+    unknown = [x for x in units if x not in st["units"]]
+    if not INTERFACE_RE.match(a.id or "") or len(units) < 2 or unknown:
+        say("FAIL  input  interface set needs --id, and --units with two or more queued units"
+            + (f" (not queued: {', '.join(unknown)})" if unknown else ""))
+        return EXIT_INPUT
+    path = Path(a.file.replace("{home}", str(c.home))) if a.file else None
+    if path is None or not path.is_file():
+        say("FAIL  input  --file must be a text file with the interface's lines")
+        return EXIT_INPUT
+    items = template("INTERFACE").split("\n- ")
+    labels = [x.split(": <", 1)[0] for x in items[1:] if ": <" in x]
+    given = re.split(rf"(?m)^\W*({'|'.join(labels)}):", path.read_text(encoding="utf-8"))
+    parts = {k: same(v) for k, v in zip(given[1::2], given[2::2])}
+    missing = [x for x in labels if not parts.get(x)]
+    if missing:
+        say(f"FAIL  input  {path.name} lacks: " + "; ".join(f"`{x}: …`" for x in missing)
+            + ' (write "none" where there is none)')
+        return EXIT_INPUT
+    bound = names_contract_file(" ".join(parts.values()).replace("`", " "))
+    if bound:
+        say(f"FAIL  input  {path.name} names {bound}, the repo's contract file: no unit may write it on an "
+            "interface's word; it needs OWNER'S WORDS (§4.28)")
+        return EXIT_INPUT
+    head = same(items[0]).replace("<id>", a.id).replace("<units>", " and ".join(
+        x for x in (", ".join(units[:-1]), units[-1])))
+    text = "\n".join([*wrap(head), *(ln for x in labels for ln in wrap(f"- {x}: {parts[x]}")),
+                      *wrap("- " + items[-1])])
+    if a.id in st["interfaces"] and (st["interfaces"][a.id]["text"], st["interfaces"][a.id]["units"]) == (text, units):
+        say(f"INTERFACE {a.id}: no change")
+        return EXIT_OK
+    try:
+        lines = c.write([("interface", "pe", {"id": a.id, "units": units, "text": text})])
+    except Busy as exc:
+        say(f"BUSY  {exc}")
+        return EXIT_BUSY
+    st["interfaces"][a.id] = {"units": units, "text": text}
+    say(f"INTERFACE {a.id} for {', '.join(units)}: `block` prints it, `message` checks it")
+    for ln in behind_lines(st):
+        say(ln)
+    emit(lines, c.dry, c.home, c.folder)
+    return EXIT_OK
+
+
+def team_block(c: Ctx, unit: str, name: str) -> str:
+    """§4.28's template with every slot the team state can fill filled in, then the interfaces this
+    unit is in. OWNER'S WORDS is left out: only the owner's own words go there."""
+    body = template(BLOCK_HEAD)
+    st, init = c.st, c.st["init"]
+    sessions = [r for r in st["roster"].values() if r.get("state") != "removed"]
+    rows = []
+    for r in sessions:
+        me, inflight = r["name"] == name, worker_units(st, r["name"])[0]
+        lane = ", ".join(r.get("lane") or []) or ("read-only" if r.get("role") == "planner" else "not set")
+        rows.append(f"| {r['name']}{'  ◀ you' if me else ''} | {lane} | "
+                    f"{unit if me else inflight['unit'] if inflight else '-'} |")
+    sha = git(c.repo, "rev-parse", "--short", "HEAD") or "-"
+    fill = {'"<team> : <role>"': f'"{name}"', "<n>": str(len(sessions)), "<base>": sha,
+            "<sha> on <branch>": f"{sha} on {git(c.repo, 'branch', '--show-current') or '-'}",
+            "<sha subject>, … (or none)": "none",
+            "<team STOP path>": (c.folder / "STOP").as_posix(),
+            "<all-teams STOP path>": (teams_root(c.home) / "STOP").as_posix(),
+            '"<team> : Prompt Engineer"': f'"{init["pe_name"]}"'}
+    out: list[str] = []
+    for item in re.split(r"\n(?=\S)", body.split("\nOWNER'S WORDS", 1)[0]):   # a line with its continuations
+        text = " ".join(item.split())
+        if text.startswith("| <team>"):
+            out += [w for row in rows for w in wrap(row)]
+            rows = []
+            continue
+        if "resource lock for a heavy gate" in text:
+            text = text.split(": ", 1)[1]
+            for res, d in sorted(st["resources"].items()):
+                one = text.replace("<heavy gate>", d["gate"] if d["gate"] != "-" else f"using {res}")
+                one = one.replace("<resource dir>", (resources_root(c.home) / res).as_posix())
+                more = f", up to `slot-{d['slots']}`" if d["slots"] > 1 else ""
+                one = one.replace('slot-<n>"`', f'slot-1"`{more}')
+                out += wrap("- B" + one[1:].replace("<tries>", str(d["stale_min"])))
+            continue
+        for slot, value in fill.items():
+            text = text.replace(slot, value)
+        out += wrap(text)
+    return "\n".join(out + [k["text"] for k in st["interfaces"].values() if unit in k["units"]])
+
+
+def wrap(text: str) -> list[str]:
+    """Prompt lines of at most 100 characters (§4.21); a `path with spaces` is never split."""
+    kept = re.sub(r"`[^`]*`", lambda m: m[0].replace(" ", "\0"), text)
+    return [ln.replace("\0", " ") for ln in textwrap.wrap(
+        kept, 100, subsequent_indent="  ", break_long_words=False, break_on_hyphens=False)]
+
+
+def cmd_block(c: Ctx) -> int:
+    a = c.args
+    if not c.need_state():
+        return EXIT_INPUT
+    r = c.st["roster"].get(a.to)
+    if r is None or r.get("state") == "removed":
+        say(f"FAIL  input  {a.to} is not on the roster")
+        return EXIT_INPUT
+    if a.unit not in c.st["units"]:
+        say(f"FAIL  input  unit {a.unit} is not queued")
+        return EXIT_INPUT
+    say(team_block(c, a.unit, a.to))
+    return EXIT_OK
+
+
+def mark_archive(c: Ctx, file: str) -> None:
+    """§10.9 item 4: line 1 of the archived file says whom it went to. The tool has archive.py write
+    it, because a step the model must remember on every send is the one it forgets. The names
+    come from the log, read again after the write, so two sends at once, or an `archive.py
+    --replace` between two sends, leave every name."""
+    names: list[str] | None = None
+    for _ in range(3):
+        sends = [e for e in read_events(c.folder)[0] if e["ev"] == "sent" and e.get("file") == file]
+        went = list(dict.fromkeys(m["name"] for e in sends if e.get("result") == "delivered"
+                                  for m in [ADDRESS_RE.match(e.get("to", ""))] if m))
+        if went == names:
+            return
+        names = went
+        if not archive().mark_sent(c.home, (c.st["init"] or {}).get("key", ""), file,
+                                   names or [doctor().SENT_COPY], team=True):
+            say(f"WARN  sent   line 1 of {file} could not be marked; the event log has the send")
+            return
 
 
 def cmd_sent(c: Ctx) -> int:
@@ -1783,16 +2438,21 @@ def cmd_sent(c: Ctx) -> int:
         say(f"FAIL  input  unit {a.unit} is not queued")
         return EXIT_INPUT
     init = c.st["init"]
-    sha = "-"
+    sha, gap, held, named, briefed = "-", None, {}, None, False
     path = archive_file(c, a.file)
     if path.is_file():
         block = fenced_block(path.read_text(encoding="utf-8"))
         if block:
             text = carrier(a.file, init["key"], init["repo_path"], init["pe_name"]) + block
             sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    base = git(c.repo, "rev-parse", "--short", "HEAD") or "-"
+            gap = prompt_gap(c, m["name"], a.file, block) if a.result in ("delivered", "copy") else None
+            briefed = has_block(block, m["name"])[0]
+            held = interfaces_in(c.st, block)
+            named = re.search(r"(?m)^Base: ([0-9a-f]{7,40}) on ", block)     # what the worker was told
+    base = named[1] if named else git(c.repo, "rev-parse", "--short", "HEAD") or "-"
     new = [("sent", "pe", {"unit": a.unit, "to": a.to, "file": a.file, "key": init["key"], "carrier_sha256": sha,
-                           "result": a.result, "msg_id": a.msg_id or "-", "base": base})]
+                           "result": a.result, "msg_id": a.msg_id or "-", "base": base,
+                           **({"block": True} if briefed else {}), **({"interfaces": held} if held else {})})]
     if a.result == "refused" and a.error.strip().startswith("No agent named"):
         new.append(("unreachable", "pe", {"name": m["name"], "ref": m["ref"], "how": "send-refused",
                                           "error": first_error_line(a.error)}))
@@ -1810,7 +2470,12 @@ def cmd_sent(c: Ctx) -> int:
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
+    if not c.dry and a.result in ("delivered", "copy"):
+        mark_archive(c, a.file)
     say(f"SENT      {a.unit} -> {a.to}  ({a.file})  {a.result}")
+    if gap:                                              # sent past `message`, which refuses it
+        say(f"WARN  form   {a.file} went out, but {gap[0]}. Its next prompt must carry the block: build it with "
+            "team.py message")
     if len(new) > 1:
         say(f"ROSTER    {m['name']}: unreachable (the send was refused)")
     emit(lines, c.dry, c.home, c.folder)
@@ -1829,7 +2494,7 @@ def cmd_report(c: Ctx) -> int:
     if u is None or not u.get("sent"):
         say(f"REFUSED no send of {a.unit} is recorded; a report is taken only for a unit that was sent")
         return EXIT_REFUSED
-    commits = [x.strip() for x in (a.commits or "").split(",") if x.strip()]
+    commits = [x for x in re.split(r"[,\s]+", a.commits or "") if x and x.lower() not in ("none", "-")]
     bad = option_rev(a.head, *commits)
     if bad:
         say(f"FAIL  input  {bad!r} is not a commit: a rev never starts with '-'")
@@ -1842,14 +2507,31 @@ def cmd_report(c: Ctx) -> int:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
     say(f"REPORT    {a.unit} from {a.sender}: {a.status}, {a.branch} @ {a.head}, {len(commits)} commits listed")
-    say(f"NEXT      run: verify --unit {a.unit}")
     emit(lines, c.dry, c.home, c.folder)
-    return EXIT_OK
+    # 1.9.0: the report is checked in this same call, because a check that is a step of its own
+    # gets skipped.
+    ts, tz = now()
+    _fold_work(c.st, {"ev": "report", "ts": iso(ts), "tz": tz, **new[0][2]})
+    rc = verify_unit(c, a.unit)
+    for x in [x for x in c.st["order"] if x != a.unit and c.st["units"][x].get("unchecked") in ("commits", "contract")
+              and c.st["units"][x]["status"] == "reported"]:
+        r = check_unit(c, x)                             # this report may name the commits it waited for
+        if r and r["result"] == "ok" and rc not in (EXIT_INPUT, EXIT_BUSY):
+            try:
+                c.write([("verified", "tool", r["fields"])])
+                say(f"SETTLED   {x}: the commits it waited for are in {a.unit}'s report")
+            except Busy:
+                break                                    # the status still names it
+    if rc in (EXIT_INPUT, EXIT_BUSY):                    # nothing more was written, but the report was
+        say(f"NEXT      the report is recorded; run verify --unit {a.unit}")
+        return EXIT_ERRORS
+    return rc
 
 
 def in_lane(path: str, lane: list[str]) -> bool:
     import fnmatch
     for g in lane:
+        g = g[2:] if g.startswith("./") else g
         g = g + "**" if g.endswith("/") else g
         if fnmatch.fnmatchcase(path, g) or (not any(ch in g for ch in "*?[") and path.startswith(g.rstrip("/") + "/")):
             return True
@@ -1857,69 +2539,355 @@ def in_lane(path: str, lane: list[str]) -> bool:
 
 
 def cmd_verify(c: Ctx) -> int:
+    """The check `report` runs, again: after a lane was corrected, or with another --base."""
     a = c.args
     if not c.need_state():
         return EXIT_INPUT
-    u = c.st["units"].get(a.unit)
-    if u is None or not u.get("report"):
+    if not (c.st["units"].get(a.unit) or {}).get("report"):
         say(f"FAIL  input  {a.unit} has no report to verify")
         return EXIT_INPUT
+    return verify_unit(c, a.unit, a.base)
+
+
+# What each open check waits for (M-2 of R-C190): `unchecked` is neither ok nor flagged. The unit
+# stays `reported`, so nothing that depends on it is released on a check that compared nothing.
+UNCHECKED = {
+    "head": ("its reported head is no commit here", "record the report again with the --head the worker gave"),
+    "commits": ("it lists no commit, and commits in its range are in no report",
+                "record it again with --commits if they are its own; else it settles with the report that names them; "
+                "if they are the owner's, decide ask --class owner --commit <sha>, his answer, then verify --unit {u}; "
+                "if they are no one's here, verify --unit {u} --base {h}"),
+    "lane": ("its session has no lane, so its files were not compared",
+             "roster lane --name \"{w}\" --lane <paths>, then verify --unit {u}"),
+    # No lane owns the contract file, so a change to it that no report names is no worker's honest lane
+    # work: it is unruled, or another unit's that has the owner's words (R-C190b M-1), or the owner's own.
+    "contract": ("the repo's contract file changed in a commit no report names",
+                 "record it again with --commits if it is {w}'s; else, if it is the owner's: decide ask --class owner "
+                 "--commit {c}, his answer, then verify --unit {u}")}
+
+
+def named_commits(st: dict, skip: str = "") -> list[str]:
+    """Every commit a report names (but unit `skip`'s), as typed: 7 or more hex characters, never "3" from
+    "3 commits"; and every commit the owner said is his own (R-C190c S-2)."""
+    return [s.lower() for k, x in st["units"].items() if k != skip
+            for s in (x.get("report") or {}).get("commits", []) if re.fullmatch(r"(?i)[0-9a-f]{7,40}", s)] \
+        + [q["commit"] for q in st["questions"].values() if q.get("commit") and owners_word(q) is not None]
+
+
+def is_named(sha: str, named: list[str]) -> bool:
+    """A full or short sha against names typed short (reports) or stored full (the owner's --commit)."""
+    return any(sha.startswith(n) or n.startswith(sha) for n in named)
+
+
+def check_unit(c: Ctx, unit: str, base: str = "") -> dict | None:
+    """The check itself: {result, lines to print, the `verified` event's fields, next step}, or None
+    after printing why git cannot be asked. Every commit this unit reported since its base counts,
+    so a later report cannot drop a flagged one. A commit that left the branch does not, but a path an
+    earlier check flagged is looked at again, against the unit's own base, until the lane holds it, the
+    owner's words name it or it is as it was (R-C190b M-1). A --base that leaves out a reported commit
+    is an input error, written nowhere (R-C190c S-2)."""
+    u = c.st["units"][unit]
     rep = u["report"]
-    base = a.base or (u.get("base") if u.get("base") not in (None, "-") else c.st["init"].get("base"))
-    head = rep.get("head")
-    bad = option_rev(base, head, *rep.get("commits", []))
+    own = u.get("base") if u.get("base") not in (None, "-") else c.st["init"].get("base")
+    moved = bool(base) and base != own
+    base = base or own
+    head, last = rep.get("head"), rep.get("commits", [])
+    earlier = [x for x in u.get("claimed", []) if x not in last]
+    bad = option_rev(base, head, *last)
     if bad:
         say(f"FAIL  input  {bad!r} is not a commit: a rev never starts with '-'")
-        return EXIT_INPUT
+        return None
     if git(c.repo, "rev-parse", "--is-inside-work-tree") != "true":
         say("FAIL  git    not a git work tree, or git is not available")
-        return EXIT_INPUT
+        return None
     worker = rep.get("from")
-    lane = c.st["roster"].get(worker, {}).get("lane") or []
-    fails, files, outside = [], set(), []
-    say(f"VERIFY    {a.unit}  base {base} .. head {head}  ({len(rep.get('commits', []))} reported commits)")
-    for sha in rep.get("commits", []):
+    who = c.st["roster"].get(worker, {})
+    lane, planner = who.get("lane") or [], who.get("role") == "planner"
+    fails, files, older, full, left_out = [], set(), None, [], []
+    lines = [f"VERIFY    {unit}  base {base} .. head {head}  ({len(last)} reported commits"
+             + (f", {len(earlier)} from earlier reports)" if earlier else ")")]
+
+    def before(a: str, b: str) -> bool:
+        return git(c.repo, "merge-base", "--is-ancestor", "--end-of-options", a, b) is not None
+
+    known = git(c.repo, "cat-file", "-e", "--end-of-options", f"{head}^{{commit}}") is not None
+    for sha in (last + earlier) if known else []:
+        new = sha in last
         if git(c.repo, "cat-file", "-e", "--end-of-options", f"{sha}^{{commit}}") is None:
-            fails.append(f"FAIL  commit {sha} does not exist")
+            fails += [f"FAIL  commit {sha} does not exist"] if new else []
             continue
-        inside = (git(c.repo, "rev-parse", sha) != git(c.repo, "rev-parse", base)      # base..head excludes base
-                  and git(c.repo, "merge-base", "--is-ancestor", "--end-of-options", base, sha) is not None
-                  and git(c.repo, "merge-base", "--is-ancestor", "--end-of-options", sha, head) is not None)
-        if not inside:
-            fails.append(f"FAIL  commit {sha} is not between base and head")
+        if not before(sha, head) or not before(base, sha) \
+                or git(c.repo, "rev-parse", sha) == git(c.repo, "rev-parse", base):       # base..head excludes base
+            if new and moved and before(sha, head):
+                left_out.append(sha)
+            elif new:
+                fails.append(f"FAIL  commit {sha} is not between base and head")
+                if before(sha, head) and (older is None or before(sha, older)):
+                    older = sha
             continue
-        for f in (git(c.repo, "show", "--name-only", "--format=", "--end-of-options", sha) or "").splitlines():
-            if f.strip():
-                files.add(f.strip())
-    for f in sorted(files):
-        if not in_lane(f, lane):
-            outside.append(f)
-    listed = (git(c.repo, "rev-list", "--end-of-options", f"{base}..{head}") or "").split()
-    rep_full = [git(c.repo, "rev-parse", s) or s for s in rep.get("commits", [])]
-    unattributed = [s[:7] for s in listed if s not in rep_full]
-    say(f"FILES     {len(files)} changed by the reported commits")
-    for f in outside:
-        say(f"FLAGGED   {f}  (outside {worker}'s lane: {', '.join(lane) or 'none'})")
-    for s in unattributed:
-        say(f"WARN      unattributed: {s} (in range, not in the report; another worker's?)")
-    for f in fails:
-        say(f)
-    result = "flagged" if outside or fails else "ok"
-    if result == "ok":
-        say(f"VERIFIED  ok")
-    new = [("verified", "tool", {"unit": a.unit, "base": base, "head": head, "commits_checked": rep.get("commits", []),
-                                 "files": len(files), "outside_lane": outside, "unattributed": unattributed,
-                                 "result": result})]
+        full.append(git(c.repo, "rev-parse", sha) or sha)
+        shown_files = git(c.repo, "show", "--name-only", "--format=", "--end-of-options", sha) or ""
+        files |= {f.strip() for f in shown_files.splitlines() if f.strip()}
+    if left_out:
+        say(f"FAIL  input  --base {base} leaves the reported commit {', '.join(left_out)} out of base..head; nothing "
+            f"written: give a base older than it, or none for {unit}'s own ({own})")
+        return None
+    # A file that is as it was at the base again needs no ruling: the fix took the change back.
+    def changed(f: str, since: str) -> bool:
+        return git(c.repo, "diff", "--quiet", "--end-of-options", since, head, "--", f) is None
+
+    kept = [f for f in sorted(files) if changed(f, base)]
+    kept += [f for f in u.get("flagged_paths", []) if known and f not in kept and changed(f, own)]
+    sent = [(f, b) for f, _x, b, _seq in reached_blocks(c, unit=unit)]     # to every session, every ref (S-1)
+    prompts = [b for _f, b in sent]
+
+    fold_case = (git(c.repo, "config", "--get", "core.ignorecase") or "").lower() == "true"
+
+    def about(f: str):                          # his yes on this path in this unit (R-C190c M-2)
+        return lambda q: q.get("unit") == unit and (q.get("file") == f or (
+            fold_case and str(q.get("file", "")).casefold() == f.casefold()))
+
+    def ruled(f: str) -> bool:                  # the owner's recorded yes on this file, quoted (R-C190b S-4)
+        return owners_yes(c, prompts, about(f))
+
+    unruled = [f for f in kept if CONTRACT_FILE_RE.search(f) and not ruled(f)]
+    outside = [f for f in kept if not CONTRACT_FILE_RE.search(f) and (lane or planner) and not in_lane(f, lane)]
+    listed = (git(c.repo, "rev-list", "--end-of-options", f"{base}..{head}") or "").split() if known else []
+    named, theirs = named_commits(c.st), named_commits(c.st, skip=unit)
+    unattributed = [s[:7] for s in listed if s not in full and not is_named(s, named)]
+    # The contract file, from the whole range: a change to it that this unit's report leaves out is still
+    # this unit's to answer for, unless another unit's report names every commit that made it.
+    in_range = (git(c.repo, "diff", "--name-only", "--no-renames", "--end-of-options", base, head) or "").splitlines() \
+        if known else []
+    made = {f: [s for s in (git(c.repo, "rev-list", "--end-of-options", f"{base}..{head}", "--", f) or "").split()
+                if not is_named(s, theirs)] for f in in_range if CONTRACT_FILE_RE.search(f) and f not in kept}
+    stray = [f for f, shas in made.items() if shas and not ruled(f)]
+    shas = sorted({s[:7] for f in stray for s in made[f]})
+    skipped = []                                                       # R-C190b N-3: commits a moved base skips
+    if base != own and git(c.repo, "merge-base", "--is-ancestor", "--end-of-options", own, base) is not None:
+        skipped = [s[:7] for s in (git(c.repo, "rev-list", "--end-of-options", f"{own}..{base}") or "").split()
+                   if not is_named(s, named)]
+    lines.append(f"FILES     {len(files)} changed by the reported commits")
+    lines += [f"FLAGGED   {f}  (" + (f"outside {worker}'s lane: {', '.join(lane)})" if lane
+                                     else f"{worker} is a planner with no lane: it writes no repo file)") for f in outside]
+    for f in unruled:
+        lines.append(f"FLAGGED   {f}  (the repo's contract file, and no prompt of {unit} quotes the owner's recorded yes on "
+                     f"it: ask the owner with decide ask --class owner --unit {unit} --file {f})")
+        lines += words_notes(c, sent, about(f), f"a yes on {f} in {unit}")
+    if unattributed:
+        more = f" and {len(unattributed) - 5} more" if len(unattributed) > 5 else ""
+        lines.append(f"WARN      unattributed: {', '.join(unattributed[:5])}{more} (in range, in no report; another "
+                     "worker's?)")
+    lines += fails
+    why = None
+    if outside or unruled or fails:
+        result = "flagged"
+        step = (f"{unit} is not settled. Send {worker} a fix, against base {base}"
+                + (f"; or, if the lane above is wrong, roster lane --name \"{worker}\" --lane <paths>, then verify "
+                   f"--unit {unit}" if outside and lane else "")
+                + ("; or, once he has said yes (decide answer), a ruling that quotes it as OWNER'S WORDS, then verify "
+                   f"--unit {unit}" if unruled else ""))
+        if older:
+            parent = git(c.repo, "rev-parse", "--short", f"{older}~1")
+            step += f"; or, if {older} is this unit's work, verify --unit {unit} --base {parent}" if parent else ""
+    else:
+        why = ("head" if not known else "lane" if files and not lane else "contract" if stray
+               else "commits" if not full and unattributed else None)
+        result = "unchecked" if why else "ok"
+        if why:
+            lines.append(f"UNCHECKED {unit}: {UNCHECKED[why][0]}")
+            step = UNCHECKED[why][1].format(w=worker, u=unit, h=head, c=", ".join(shas) or "<sha>")
+        else:
+            lines.append("VERIFIED  ok" + (f" on a base the Prompt Engineer set: {len(skipped)} commits in range not "
+                                           "compared; " if skipped else ": ")
+                         + (f"{len(full)} commits, {len(files)} files, all in lane" if files
+                            else "no file changed") + "; the gate figures are still the worker's word")
+            step = (f"{unit} stays open ({rep.get('status')}): send what is left, or what unblocks it"
+                    if rep.get("status") != "done" else
+                    f"queue next --worker \"{worker}\": its next prompt goes out in this turn")
+    fields = {"unit": unit, "base": base, "head": head, "commits_checked": last, "files": len(files),
+              "outside_lane": outside + unruled, "unattributed": unattributed,
+              # an open check is `flagged` to a reader that does not know `unchecked` (R-C190b N-1)
+              "result": "flagged" if why else result, **({"unchecked": why} if why else {}),
+              **({"contract_commits": shas} if why == "contract" else {}),
+              **({"by_base": True, "skipped": skipped} if skipped and result == "ok" else {})}
+    return {"result": result, "lines": lines, "step": step, "fields": fields}
+
+
+def answers_in(block: str) -> list[str]:
+    """The owner's answer in each OWNER'S WORDS part of a prompt: the quoted text after `):`, up to the line
+    that ends in the closing quote (R-C190c S-4), whatever follows it. Unquoted, the rest of that line."""
+    out = []
+    for m in re.finditer(r"(?m)^OWNER'S WORDS \(", block):
+        rest = block[m.end():]
+        head = re.match(r'(?s)[^\n]*?\basked "(?:.*?)"\):', rest) or re.match(r"[^)\n]*\):", rest)
+        if not head:
+            continue
+        body = rest[head.end():].lstrip()
+        q = re.match(r'(?s)["“](.*?)["”][ \t]*(?:\n|$)', body)
+        out.append(same(q[1] if q else body.split("\n", 1)[0]))
+    return out
+
+
+# A no in his own words, or in the option he chose. Words, not meaning: a no worded otherwise passes this,
+# which is why the answer must also be one `decide answer` recorded.
+NO_RE = re.compile(r"(?i)^\W*(?:no|nope|not|don'?t|do not|never|leave|stop|deny|reject|decline)\b")
+
+
+YES_RE = re.compile(r"(?i)^\W*(?:(?:yes|yep|yeah|go ahead|go|ok|okay|sure|approved?|do it|fine|agreed|lgtm|build it)\b"
+                    r"|y\W*$)")
+# A no or a condition anywhere in it makes a yes-word no yes (R-C190e S-1): "ok but not CLAUDE.md".
+BUT_RE = re.compile(r"(?i)\b(?:no|not|don'?t|never|wait|later|but|if|unless|leave|stop|hold|back)\b")
+
+
+def yes_only(q: dict) -> bool:
+    """A question the tool wrote as yes|no (--file, --commit, class look): its yes must say yes (R-C190d S-2)."""
+    return bool(q.get("file") or q.get("commit") or q.get("class") == "look")
+
+
+def is_yes(words: str) -> bool:
+    return bool(YES_RE.search(words)) and not NO_RE.search(words) and not BUT_RE.search(words)
+
+
+def owners_word(q: dict) -> str | None:
+    """The owner's yes on a question, as `decide answer` recorded it from a turn he typed, or None: his
+    answer was a no (in his words or the option he chose), the timer decided it, or nobody has. On a
+    question the tool wrote (--file, --commit), only choice 0 is the yes."""
+    d = q.get("decided") or {}
+    opts, i = q.get("options") or [], d.get("choice")
+    pick = opts[i] if isinstance(i, int) and 0 <= i < len(opts) else ""
+    words = quoted(str(d.get("words", "")))
+    if d.get("by") != "owner" or not d.get("turn") or NO_RE.search(pick) or NO_RE.search(words):
+        return None
+    if yes_only(q) and (i != 0 or not is_yes(words)):
+        return None
+    return words
+
+
+def owners_yes(c: Ctx, prompts: list[str], about, since: int = 0) -> bool:
+    """R-C190b S-4, R-C190c M-2: one of these prompts quotes, verbatim, the owner's yes (owners_word) on a
+    question `about` accepts, recorded after seq `since`. The Prompt Engineer's text alone, his no, or his
+    yes on another unit, path or picture never passes."""
+    said = {a for b in prompts for a in answers_in(b)}
+    return any(about(q) and (q.get("decided") or {}).get("seq", 0) > since and owners_word(q) in said
+               for q in c.st["questions"].values() if owners_word(q) is not None)
+
+
+def words_notes(c: Ctx, sent: list[tuple[str, str]], about, what: str) -> list[str]:
+    """What each OWNER'S WORDS part of these prompts quotes, when it is not the yes asked for (S-4)."""
+    out = []
+    for f, b in sent:
+        for x in answers_in(b):
+            qs = [q for q in c.st["questions"].values() if (q.get("decided") or {}).get("by") == "owner"
+                  and quoted(str(q["decided"].get("words", ""))) == x]
+            if not qs:
+                out.append(f"WHY       OWNER'S WORDS in {f} quote \"{x}\", which no recorded answer matches")
+            elif not any(about(q) and owners_word(q) is not None for q in qs):
+                out.append(f"WHY       OWNER'S WORDS in {f} quote \"{x}\", the owner's answer to {qs[-1]['qid']}, "
+                           f"which is not {what}")
+    return list(dict.fromkeys(out))
+
+
+def reached_blocks(c: Ctx, name: str = "", unit: str = "") -> list[tuple[str, str, str, int]]:
+    """(file, unit, fenced prompt, seq of its send) of each prompt sent to this session (or any), under any
+    of its refs, of one unit (or any), in the order sent."""
+    out = []
+    for f, x, seq, _ref in sorted((s for n, xs in c.st["reached"].items() if name in ("", n) for s in xs),
+                                  key=lambda s: s[2]):
+        p = archive_file(c, f)
+        if unit in ("", x) and p.is_file():
+            out.append((f, x, fenced_block(p.read_text(encoding="utf-8")) or "", seq))
+    return out
+
+
+PICTURE = r"(?:LOOK FIRST|picture|mock-?up)"
+
+
+def look_gap(c: Ctx, unit: str, block: str) -> bool:
+    """The prompt calls a LOOK FIRST picture approved (§4.32) while a LOOK FIRST has gone out to any session,
+    under any ref, and no prompt of this unit quotes the owner's yes on this unit's picture (class `look`,
+    --unit), given after this unit's last LOOK FIRST (R-C190c M-2): one yes covers one picture of one unit."""
+    said = " ".join(re.sub(r"(?m)^LOOK FIRST:.*\n(?:[- ].*\n)*", "", block).split())     # its own lines
+    if not re.search(rf"(?i)\bapprov\w*\b[^.]{{0,60}}\b{PICTURE}\b|\b{PICTURE}\b[^.]{{0,60}}\bapproved\b", said):
+        return False
+    had = reached_blocks(c)
+    looks = [(x, seq) for _f, x, b, seq in had if re.search(r"(?m)^LOOK FIRST:", b)]
+    if not looks:
+        return False
+    since = max((seq for x, seq in looks if x == unit), default=0)
+    prompts = [b for _f, x, b, seq in had if x == unit and seq > since] + [block]
+    return not owners_yes(c, prompts, lambda q: q.get("class") == "look" and q.get("unit") == unit, since)
+
+
+def verify_unit(c: Ctx, unit: str, base: str = "") -> int:
+    r = check_unit(c, unit, base)
+    if r is None:
+        return EXIT_INPUT
+    for ln in r["lines"]:
+        say(ln)
     try:
-        emit(c.write(new), c.dry, c.home, c.folder)
+        emit(c.write([("verified", "tool", r["fields"])]), c.dry, c.home, c.folder)
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
-    return EXIT_ERRORS if result == "flagged" else EXIT_OK
+    say(f"NEXT      {r['step']}")
+    return EXIT_OK if r["result"] == "ok" else EXIT_ERRORS
 
 
 SOURCE_RE = re.compile(r"^(plan|report:.+|repo:.+)$")
-CLASSES = ("none", *NEVER_AUTO)
+CLASSES = (TIMED, "none", *NEVER_AUTO)
+
+
+def ask_parts(c: Ctx) -> tuple[str, list[str], dict] | str:
+    """(question, options, the fields that tie it) for `decide ask`, or why the input is wrong. With --file
+    or --commit the tool writes the question, options yes|no, so choice 0 is always the yes (R-C190c M-2, S-2)."""
+    a, u = c.args, c.st["units"].get(c.args.unit) if c.args.unit else None
+    if a.unit and u is None:
+        return f"unit {a.unit} is not queued"
+    if (a.cls == "look" or a.file) and not a.unit:
+        return "a question of class look, or on the contract file, names its unit: add --unit <id>"
+    if a.cls == "look":
+        if a.question or a.options or a.file or a.commit:
+            return "a look question is the tool's: --class look --unit <id>, and no --question or --options"
+        return f"Is the picture of {a.unit} right?", ["yes", "no"], {"unit": a.unit}
+    if not (a.file or a.commit):
+        return a.question, [o.strip() for o in (a.options or "").split("|") if o.strip()], \
+            ({"unit": a.unit} if a.unit else {})
+    if a.question or a.options or a.cls != "owner" or (a.file and a.commit):
+        return "--file or --commit (one of them) goes with --class owner and no --question or --options: the tool writes them"
+    if a.file:
+        path = a.file.strip().replace("\\", "/")
+        path = path[2:] if path.startswith("./") else path
+        if not CONTRACT_FILE_RE.search(path):
+            return f"{path} is not one of the repo's contract files; a lane holds any other path"
+        tracked = (git(c.repo, "ls-files", "-z") or "").split("\0")
+        path = next((x for x in tracked if x == path), None) \
+            or next((x for x in tracked if x.casefold() == path.casefold()), path)
+        return f'May "{u.get("worker")}" change {path} in {a.unit}?', ["yes", "no"], {"unit": a.unit, "file": path}
+    sha = None if option_rev(a.commit) else git(c.repo, "rev-parse", "--verify", "-q", "--end-of-options",
+                                                  f"{a.commit}^{{commit}}")
+    if not sha:
+        return f"{a.commit!r} is not a commit here"
+    subject = git(c.repo, "log", "-1", "--format=%s", "--end-of-options", sha) or ""
+    files = (git(c.repo, "show", "--name-only", "--format=", "--end-of-options", sha) or "").split()
+    ct = git(c.repo, "show", "-s", "--format=%ct", "--end-of-options", sha) or ""
+    t_now, tz = now()
+    when = local_hhmm(iso(float(ct)), tz, today_of(t_now, tz)) if ct.isdigit() else "?"
+    shown_files = ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
+    return (f'Is commit {sha[:7]} "{subject}" ({shown_files or "no file"}; {when}) yours, made outside every unit?',
+            ["yes", "no"],
+            {**({"unit": a.unit} if a.unit else {}), "commit": sha.lower()})
+
+
+def source_refusal(c: Ctx, src: str) -> str | None:
+    """R-C190c S-3: a `technical` question from the contract file or from a session off the roster is the owner's."""
+    kind, _, what = src.partition(":")
+    what = what.strip()
+    if kind == "repo" and CONTRACT_FILE_RE.search(what.replace("\\", "/")):
+        return f"comes from the repo's contract file ({what})"
+    if kind == "report" and (c.st["roster"].get(what) or {}).get("state") != "confirmed":
+        return f'comes from a report of "{what}", which is no confirmed roster session'
+    return None
 
 
 def cmd_decide(c: Ctx) -> int:
@@ -1928,34 +2896,66 @@ def cmd_decide(c: Ctx) -> int:
         return EXIT_INPUT
     qs = c.st["questions"]
     t_now, tz = now()
+    if a.action == "timer":                      # read-only: the one-shot for a technical question
+        if a.qid in qs:
+            say(f"FAIL  input  {a.qid} was already asked")
+            return EXIT_INPUT
+        sign = -1 if tz.startswith("-") else 1
+        off = sign * (int(tz[1:3]) * 3600 + int(tz[4:6]) * 60)
+        at = (int(t_now + off + 300) // 60 + (1 if (t_now + off + 300) % 60 else 0)) * 60
+        while time.gmtime(at).tm_min in (0, 30):     # :00 and :30 can fire early (PE-S2)
+            at += 60
+        g = time.gmtime(at)
+        init = c.st["init"]
+        say(f"TIMER     CronCreate cron \"{g.tm_min} {g.tm_hour} {g.tm_mday} {g.tm_mon} *\" recurring false, "
+            f"prompt: {timer_prompt(init['team'], init['repo_path'], a.qid)}")
+        say(f"THEN      decide ask --qid {a.qid} … --class technical --timer <its job id> --due {iso(at - off)}")
+        return EXIT_OK
     if a.action == "ask":
-        options = [o.strip() for o in (a.options or "").split("|") if o.strip()]
+        parts = ask_parts(c)
+        if isinstance(parts, str):
+            say(f"FAIL  input  {parts}")
+            return EXIT_INPUT
+        question, options, tie = parts
         # --class has no default: a forgotten one must not fail toward the timer (BU-26 N-1).
-        if (not a.qid or not a.question or len(options) < 2 or not SOURCE_RE.match(a.source or "")
+        if (not a.qid or not question or len(options) < 2 or not SOURCE_RE.match(a.source or "")
                 or a.cls not in CLASSES or not 0 <= a.recommended < len(options)):
             say("FAIL  input  ask needs --qid, --question, 2+ --options (a|b), --recommended <index>, "
-                "--source plan|report:<name>|repo:<path>, --class " + "|".join(CLASSES))
+                "--source plan|report:<name>|repo:<path>, --class " + "|".join(CLASSES)
+                + "; or, for the owner, --class owner with --unit <id> --file <path>, or --commit <sha>")
             return EXIT_INPUT
         if a.qid in qs:
             say(f"FAIL  input  {a.qid} was already asked")
             return EXIT_INPUT
-        q = {"qid": a.qid, "source": a.source, "class": a.cls}
+        q = {"qid": a.qid, "source": a.source, "class": a.cls, "question": question, "options": options}
+        only = owner_only(q) if a.cls == TIMED else None
+        src = source_refusal(c, a.source) if a.cls == TIMED else None
+        if only or src:
+            say(f"REFUSED {a.qid} " + (f"names {only[1]}" if only else src) + ", and only the owner can rule on that: "
+                f"ask it again with --class {only[0] if only else 'owner'} and no --timer")
+            return EXIT_REFUSED
         if never_decided(q) and a.timer:
             say(f"REFUSED {a.qid} is never decided for the owner (class: {a.cls}); no timer: delete "
                 f"the timer job {a.timer} with CronDelete")
             return EXIT_REFUSED
-        fields = {"qid": a.qid, "question": a.question, "options": options, "recommended": a.recommended,
-                  "source": a.source, "class": a.cls, "timer": a.timer or "-", "due": a.due or "-"}
+        fields = {"qid": a.qid, "question": question, "options": options, "recommended": a.recommended,
+                  "source": a.source, "class": a.cls, "timer": a.timer or "-", "due": a.due or "-", **tie}
         try:
             lines = c.write([("asked", "pe", fields)])
         except Busy as exc:
             say(f"BUSY  {exc}")
             return EXIT_BUSY
+        if options == ["yes", "no"] and (tie.get("file") or tie.get("commit") or a.cls == "look"):
+            say(f"ASK       {question} 1. yes 2. no")
         if never_decided(q):
-            say(f"NEVER     {a.qid} waits for the owner: {a.cls} is his")
+            say(f"NEVER     {a.qid} waits for the owner: {({'owner': 'this step', 'none': 'this question'}).get(a.cls, a.cls)}"
+                " is his")
         else:
             at = local_hhmm(a.due, tz, today_of(t_now, tz)) if a.due else "the timer"
             say(f"AUTO      {a.qid} decides itself at {at} if unanswered (recommended: {options[a.recommended]})")
+        if not (tie.get("file") or tie.get("commit")) and names_contract_file(question):
+            say(f"NOTE      a yes to {a.qid} approves no edit of the contract file: for one, ask with --class owner "
+                "--unit <id> --file <path>")
         emit(lines, c.dry, c.home, c.folder)
         return EXIT_OK
     q = qs.get(a.qid)
@@ -1969,8 +2969,21 @@ def cmd_decide(c: Ctx) -> int:
         if not q["open"]:
             say(f"ALREADY   {a.qid} was decided at {local_hhmm(q['decided']['ts'], q['decided']['tz'])}")
             return EXIT_OK
+        # R-C190c M-1, R-C190d: his words, as the hook saw him type them after the question was recorded
+        words = quoted(a.words)
+        if a.choice == 0 and yes_only(q) and not is_yes(words):
+            say(f'REFUSED {a.qid}: "{words}" is not a yes; ask him to answer yes or no')
+            return EXIT_REFUSED
+        turn, ident, why = find_turn(c, q["seq"], words, [a.qid])
+        if turn is None:
+            say(turn_refusal(a.qid, words, why, "the question", a.qid, f"{a.qid} was recorded"))
+            off = team_guard_off(c)
+            if off:
+                say(f"WHY       the hooks are off ({off}), so no turn he types is recorded: the step stays his")
+            return EXIT_REFUSED
         try:
-            lines = c.write([("decided", "owner", {"qid": a.qid, "choice": a.choice, "words": a.words})])
+            lines = c.write([("decided", "owner", {"qid": a.qid, "choice": a.choice, "words": a.words,
+                                                   "turn": str(turn.get("ts", "-")), "turn_id": ident})])
         except Busy as exc:
             say(f"BUSY  {exc}")
             return EXIT_BUSY
@@ -1986,8 +2999,9 @@ def cmd_decide(c: Ctx) -> int:
         say(f"ALREADY   {a.qid} answered by {who} at {local_hhmm(d['ts'], d['tz'], today_of(t_now, tz))}")
         return EXIT_OK
     if never_decided(q):
-        say(f"REFUSED {a.qid} is never decided for the owner (class: {q.get('class', 'missing')}); "
-            "no answer means no")
+        only = owner_only(q)
+        why = f"it names {only[1]}" if q.get("class") == TIMED and only else f"class: {q.get('class', 'missing')}"
+        say(f"REFUSED {a.qid} is never decided for the owner ({why}); no answer means no")
         return EXIT_REFUSED
     try:
         lines = c.write([("decided", "pe", {"qid": a.qid, "choice": q["recommended"], "words": "-"})])
@@ -2026,7 +3040,7 @@ def cmd_handover(c: Ctx) -> int:
         if q["open"]:
             say(f"OPEN      {q['qid']}" + (" never decided for the owner" if never_decided(q) else
                                           f" decides itself at {q.get('due', '-')}"))
-    say("CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: §10.9 item 8's steps, copied in full")
+    say(f"CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: {checkin_prompt(init['team'], init['repo_path'])}")
     say("NEXT      1. ListAgents roll call  2. roster seen for each  3. the owner's yes for confirm_again rows")
     if not a.resume:
         return EXIT_OK
@@ -2193,7 +3207,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--hold-model", default="")             # PE-E2: comma patterns, case-insensitive
 
     s = common(sub.add_parser("roster"))
-    s.add_argument("action", choices=("add", "seen", "yes", "unreachable", "remove", "show"))
+    s.add_argument("action", choices=("add", "lane", "seen", "yes", "unreachable", "remove", "show"))
     s.add_argument("--name", default="")
     s.add_argument("--ref", default="")
     s.add_argument("--role", default="worker", choices=("worker", "planner"))
@@ -2219,6 +3233,16 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--milestone", default="")
     s.add_argument("--file", default="")                  # queue draft (PE-E4)
     s.add_argument("--base", default="")
+
+    s = common(sub.add_parser("interface"))                # 1.9.0: the words units that meet share
+    s.add_argument("action", choices=("set", "show", "end"))
+    s.add_argument("--id", default="")
+    s.add_argument("--units", default="")
+    s.add_argument("--file", default="")
+
+    s = common(sub.add_parser("block"))                   # 1.9.0: §4.28, filled in; read-only
+    s.add_argument("--unit", required=True)
+    s.add_argument("--to", required=True)
 
     s = common(sub.add_parser("message"))
     s.add_argument("--unit", required=True)
@@ -2248,7 +3272,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--base", default="")
 
     s = common(sub.add_parser("decide"))
-    s.add_argument("action", choices=("ask", "answer", "due"))
+    s.add_argument("action", choices=("timer", "ask", "answer", "due"))
     s.add_argument("--qid", required=True)
     s.add_argument("--question", default="")
     s.add_argument("--options", default="")
@@ -2259,6 +3283,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--due", default="")
     s.add_argument("--choice", type=int, default=-1)
     s.add_argument("--words", default="")
+    s.add_argument("--unit", default="")                  # 1.9.0: what the owner's yes covers (R-C190c M-2)
+    s.add_argument("--file", default="")
+    s.add_argument("--commit", default="")
 
     common(sub.add_parser("closeout"))                     # PE-E11: read-only
 
@@ -2286,7 +3313,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
-            "message": cmd_message, "sent": cmd_sent, "report": cmd_report, "verify": cmd_verify,
+            "interface": cmd_interface, "block": cmd_block, "message": cmd_message, "sent": cmd_sent,
+            "report": cmd_report, "verify": cmd_verify,
             "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep,
             "resource": cmd_resource, "closeout": cmd_closeout}
 

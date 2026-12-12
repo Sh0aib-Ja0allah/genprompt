@@ -26,9 +26,9 @@
 - Name what not to start. Read the roadmap or backlog doc and list every open item that
   touches the same files, by ID or path, under SCOPE. A fix prompt that names no out-of-scope item
   fails §6 row 10.
-- Mark every claim you could not read at a line `[UNVERIFIED]`, or ASSUMED where the fix rests on
-  it; label each count `verified by artifact` or `reported, not confirmed`; order the source of
-  truth with one staleness or exclusion note, and the code wins over docs.
+- Write every claim that no file shows as ASSUMED (the FIX line's form), or `[UNVERIFIED]` if the
+  fix does not rest on it; label each count `verified by artifact` or `reported, not confirmed`;
+  order the source of truth with one staleness or exclusion note, and the code wins over docs.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 

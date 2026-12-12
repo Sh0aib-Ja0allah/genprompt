@@ -62,11 +62,18 @@ check-in with no change prints one line: `no news since HH:MM`.
   same turn. It flags a commit that touches files outside the worker's paths.
 - Checks in every 10 minutes: an idle worker with a unit in flight and no new commits gets a
   `:resume` prompt on the second check-in.
-- Asks you what the plan does not answer, as numbered options with the recommended one first. If
-  you do not answer within five minutes or a little more, it takes the recommended option and
-  reports it as `Decided by the Prompt Engineer at HH:MM: …`. Some questions always wait for you,
-  however long: push, merge, release, deploy, spending money, installs, accounts and destructive
-  actions.
+- Asks you what the plan does not answer, as numbered options with the recommended one first. If you
+  do not answer within five minutes or a little more, it takes the recommended option and reports it
+  as `Decided by the Prompt Engineer at HH:MM: …`. Only a question it classes as technical gets that
+  timer; any other waits for you, and no answer means no. Some questions always wait for you,
+  however long: push, merge, release, deploy, spending money, installs, accounts, destructive
+  actions, the picture of a screen that is about to be built, and any step the repo's own rules keep
+  for you. Your answer, and your go on the team's sessions, must be one you typed into the Prompt
+  Engineer chat after the question: your whole message, or one line of a short one. One line answers
+  one thing: while two things wait, name the one you answer (`Q-1: yes`, `B: go`). A prompt the
+  Prompt Engineer schedules for itself reaches the hook the same way, so a Prompt Engineer that sets
+  out to forge your answer still can, as it can by editing the team's event log; the check stops an
+  answer made up by mistake, and a timer or a worker standing in for you.
 
 **What it never does**
 - Send plain text to a worker. The send guard refuses it (see [HOOKS.md](HOOKS.md)).

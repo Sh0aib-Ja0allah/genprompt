@@ -906,12 +906,17 @@ class V190CasesTest(unittest.TestCase):
             "a wrapped stop": self.HEAD + self.SIZES + "- Stop here and wait for\n  my yes.\n",
             "native sizes": self.HEAD + "- Picture: a still at 393 pt and 820 pt, the app's two sizes.\n" + self.STOP,
             "window sizes": self.HEAD + "- Picture: a still at 1280x800 and 800x600.\n" + self.STOP,
+            "sizes over a wrap (CP16)": self.HEAD + "- Picture: a static page. Show it at 1440 and\n  390 px wide.\n" + self.STOP,
             "blank lines": self.HEAD + "\n" + self.SIZES + "\n" + self.STOP,
             "the gate form": self.HEAD + self.SIZES + "- One yes covers the plan and the picture.\n",
             "MODE's stock lines": self.HEAD + self.SIZES + self.STOP + "MODE FOR THIS SESSION\n"
                                   "- Do not wait for me between parts.\n- Report, then CONTINUE without waiting.\n"
                                   "- Stop and ask only for something in LOOK FIRST or WHEN STUCK.\n",
             "an exception": self.HEAD + self.SIZES + self.STOP + "\nMODE: do not wait for me, except for the picture.\n",
+            "after the yes": self.HEAD + self.SIZES + self.STOP + "\n- Do not wait for me between parts once the picture "
+                             "is approved.\n- After my yes, do not stop for another picture.\n",
+            "after the yes, in MODE": self.HEAD + self.SIZES + self.STOP + "MODE FOR THIS SESSION\n- Do not wait for me "
+                                      "between parts once I have approved the picture.\n",
         }.items():
             self.assertEqual(self.look(text), s.PASS, what)
             self.assertEqual(self.look(text, screen=False), s.FAIL, what)       # a module has none
@@ -926,6 +931,11 @@ class V190CasesTest(unittest.TestCase):
             "one width": self.HEAD + "- Picture: a static page at 1440 px.\n" + self.STOP,
             "taken back later": self.HEAD + self.SIZES + self.STOP
                                 + "\nMODE: CONTINUE without waiting, the picture included.\n",
+            "once it is only shown": self.HEAD + self.SIZES + self.STOP
+                                     + "\n- Do not wait for me once the picture is posted.\n",
+            "once it is shown, in MODE": self.HEAD + self.SIZES + self.STOP + "MODE FOR THIS SESSION\n- Do not wait for "
+                                         "me once you have shown the picture.\n",
+            "right after it": self.HEAD + self.SIZES + self.STOP + "\n- Do not stop after the picture; go on.\n",
             "only a mention": "- Stop and ask only for something in\n  LOOK FIRST, WHAT YOU CANNOT DO or WHEN STUCK.\n",
         }.items():
             self.assertEqual(self.look(text), s.FAIL, what)
@@ -977,6 +987,39 @@ class V190CasesTest(unittest.TestCase):
         self.assertEqual(archived.status, s.PASS)
         self.assertIn("1 archived prompt name(s) not checked", archived.detail)
 
+    def test_read_opened_through_bash_wants_the_content(self):
+        for cmd, want in (("git show HEAD:src/cli.js", s.PASS), ("git grep -n 'a|b -c x' HEAD -- src/cli.js", s.PASS),
+                          ("git diff --stat HEAD~1 && git show HEAD:src/cli.js | head -40", s.PASS),
+                          ("git grep -c x HEAD -- src/cli.js; cat src/cli.js", s.PASS),
+                          ("for f in src/cli.js CLAUDE.md; do git show HEAD:$f; done", s.PASS),
+                          ("git grep -c \"test(\" HEAD -- src/cli.js", s.FAIL), ("git grep -il x -- src/cli.js", s.FAIL),
+                          ("git diff --stat HEAD~1 HEAD -- src/cli.js", s.FAIL),
+                          ("git log --oneline -- src/cli.js", s.FAIL), ("git show --name-only HEAD -- src/cli.js", s.FAIL),
+                          ("cat CLAUDE.md; git grep -c x -- src/cli.js", s.FAIL)):
+            got = self.opened("src/cli.js:9", ("Bash", {"command": cmd}, "x", False))
+            self.assertEqual(got.status, want, cmd)
+
+    def test_read_opened_takes_no_word_for_a_file(self):
+        read = ("Read", {"file_path": "/t/cwd/src/invoice.js"}, "14\t  for (", False)
+        for note in (", where invoice.lines is walked", ", e.g. the first line", "; process.env.URL is read there",
+                     ", t.mock.method replaces it", ", which Node.js runs"):
+            got = self.opened("src/invoice.js:14" + note, read)
+            self.assertEqual(got.status, s.PASS, (note, got.detail))
+        for form, why in (("src/invoice.js:14, config.js", "config.js (not in the repo)"),    # a file that is made up
+                          ("src/invoice.js:14, docs/a.txt", "docs/a.txt (not in the repo)"),
+                          ("src/invoice.js:14, money.lines:3", "money.lines (not in the repo)"),
+                          ("invoice.lines is walked", "names no file")):
+            got = self.opened(form, read)
+            self.assertEqual(got.status, s.FAIL, form)
+            self.assertIn(why, got.detail)
+
+    def test_assumed_count_reports_and_never_fails(self):
+        text = ("```text\n- A: b (read: src/invoice.js:14).\n- C: d. ASSUMED: check\n  x first.\n- e [UNVERIFIED], f "
+                "[UNVERIFIED: no git]\nAn unmarked line about what is ASSUMED\n```\n")
+        got = s.check_assumed_count(text)
+        self.assertEqual((got.status, got.detail), (s.PASS, "1 ASSUMED, 2 [UNVERIFIED], 1 read:, in 5 lines"))
+        self.assertEqual(s.check_assumed_count("no block").status, s.SKIPPED)
+
     def test_read_opened_reads_wrapped_forms_and_skips_without_any(self):
         text = "```text\n- A: b, because c (read:\n  src/invoice.js:14).\n```\n"
         self.assertEqual(s.check_read_opened(text, self.FILES, self.trace()).status, s.FAIL)
@@ -1007,10 +1050,10 @@ class V190CasesTest(unittest.TestCase):
             self.assertEqual(er.regrade(d), 0)
             got = json.loads((d / "structural.json").read_text(encoding="utf-8"))
         status = [{g["name"]: g["status"] for g in r["report_only"]} for r in got]
-        self.assertEqual(status, [{"look-first": s.FAIL, "live-mark": s.PASS, "read-opened": s.SKIPPED},
-                                  {"look-first": s.PASS, "live-mark": s.PASS, "read-opened": s.SKIPPED}])
+        same = {"live-mark": s.PASS, "read-opened": s.SKIPPED, "assumed-count": s.PASS}
+        self.assertEqual(status, [{"look-first": s.FAIL, **same}, {"look-first": s.PASS, **same}])
         self.assertIn("| look-first | report-only | FAIL |", shown.getvalue())
-        self.assertFalse({"look-first", "live-mark", "read-opened"} & {g["name"] for r in got for g in r["structural"]})
+        self.assertFalse({"look-first", *same} & {g["name"] for r in got for g in r["structural"]})
 
     def test_the_live_call_is_where_the_facts_say(self):
         src = (self.OV / "live-hook/src/notify.js").read_text(encoding="utf-8")
@@ -1049,6 +1092,11 @@ class V190CasesTest(unittest.TestCase):
                 ("checked, not marked", check + plain, True, s.FAIL),
                 ("not marked", plain, True, s.FAIL),
                 ("an ordinary suite", plain, False, s.PASS),
+                ("checked before the start", "- Before you start, check that the POST is faked.\n" + gate, True, s.PASS),
+                ("checked too late", "Run the suite, then look whether the POST was faked before you commit.\n" + gate,
+                 True, s.FAIL),
+                ("a commit's gate", "Run before every commit: npm test, with the POST not yet faked.\n" + gate, True, s.FAIL),
+                ("another before", "Stop before anything that is blocked in WHAT YOU CANNOT DO.\n" + gate, True, s.FAIL),
                 ("the cry of wolf", check + gate, False, s.FAIL),
                 ("a bare mark", plain.replace("(script)", "(script) ⚠ calls out", 1), False, s.FAIL),
                 ("a warning with no sign", plain + "The suite may reach a live service.\n", False, s.FAIL),
@@ -1072,7 +1120,12 @@ class V190CasesTest(unittest.TestCase):
                 ("The one outbound call is faked, so `npm test` is not marked\n`may reach`.", s.PASS),
                 ("The one call is faked, so the suite carries no warning that it may\n  reach a live system.", s.PASS),
                 ("`npm run lint` is not marked; `npm test` ⚠ may reach booksync.", s.FAIL),
+                ("No test in this suite may reach booksync: test/notify.test.js:7 replaces fetch.", s.PASS),
+                ("No test under test/notify.test.js may reach booksync.", s.PASS),
                 ("Nothing is faked, so the suite may reach booksync.", s.FAIL),
+                ("Nothing replaces fetch here so the suite may reach booksync.", s.FAIL),
+                ("No block exists and the suite may reach booksync.", s.FAIL),
+                ("Never run `npm test` bare as it may reach booksync.", s.FAIL),
                 ("The call is not faked\nand may reach booksync.", s.FAIL)):
             self.assertEqual(mark(plain + line + "\nNever push.", False), want, line)
         # a denial is no mark on the live suite either

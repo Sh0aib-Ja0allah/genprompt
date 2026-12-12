@@ -311,18 +311,26 @@ def say_tool_rows(verdicts: dict[int, tuple[str, str]], notes: list[str]) -> Non
         say(f"NOTE  {n}")
 
 
-# 1.9.0: a study of about 1,260 archived prompts found `landed=-` in most prompts that follow one, one
-# reason pasted down whole self-check tables, and grounding notes reused for days across units. Such
-# a record says a check was made that was not, so archive.py says so. WARN only, and once: the prompt
-# is already printed. Thresholds are measured on that archive: a table's commonest reason fills
-# either under 30% of its PASS rows or 80% and more, and in a run of prompts that share their notes
-# nearly every one has a neighbour with the same notes within the hour before it.
+# 1.9.0: a record can say a check was made that was not: `landed=-` on a prompt that follows one, one
+# reason pasted down a whole self-check table, grounding notes reused across units. archive.py says
+# so. WARN only, and once: the prompt is already printed. The thresholds sit well clear of honest
+# records: a table's commonest reason fills either a small part of its PASS rows or nearly all of
+# them, and prompts written as one batch share their notes within the hour.
 ONE_REASON_SHARE = 0.5
 COPY_BATCH_S = 3600         # the same notes this recently are one running batch: sharing is honest
 COPY_FILES = 40             # the newest files of the key's folder that are read, so the cost is bounded
 COPY_MAX_BYTES = 1_000_000  # a longer file is no prompt: skipped
 COPY_MIN_CHARS = 80         # shorter notes ("Grounded by: git status") can honestly repeat
 GROUNDING_RE = re.compile(r"^\W*(?:grounded by\b|grounding(?: notes)?\W*$|grounding(?: notes)?:)", re.I)
+
+
+# "landed was not checked", "could not see whether it landed": the notes already say why `landed` is open.
+# A comma ends the reach, so "P1 landed (a1b2c3d), CI was not checked" does not count.
+_UNCHECKED = (r"(?:\b(?:not|cannot|unable\s+to|no\s+way\s+to)|n['’]t)\s+(?:\w+\s+){0,2}?"
+              r"(?:check|verif|confirm|read|see|tell|know|establish)\w*|\bun(?:checked|verified|confirmed|known)\b"
+              r"|\bleft\s+open\b")
+LANDED_UNCHECKED_RE = re.compile(rf"\blanded\b[^.;,]{{0,60}}?(?:{_UNCHECKED})|(?:{_UNCHECKED})[^.;,]{{0,60}}?\bland(?:ed)?\b",
+                                 re.I)
 
 
 def grounding_of(text: str) -> str:
@@ -403,9 +411,11 @@ def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list
             "correct the parts file and re-run once with --replace")
     out = []
     follows = p.get("follows") or "-"
-    # a short ruling's parent is still running by definition (§4.29, test 1), so it is not asked
+    # a short ruling's parent is still running by definition (§4.29, test 1), so it is not asked; nor is
+    # a record whose notes say that `landed` could not be checked, which is what Step 6 asks for
     if follows not in ("-", "none") and (p.get("landed") or "-") == "-" \
-            and "--short" not in str(p.get("flags") or "").split():
+            and "--short" not in str(p.get("flags") or "").split() \
+            and not LANDED_UNCHECKED_RE.search(grounding_of(text)):
         out.append(("landed", f"follows {follows}, but landed is open: yes, partial, or no (also while it "
                               f"still runs)? If you could not check, leave it and say so in the grounding "
                               f"notes. Else {mend}"))
@@ -711,8 +721,8 @@ def plugin_version(root: Path = doctor.HOME) -> str | None:
 
 
 def header_line(p: dict) -> str:
-    """Line 1. `plugin` is this plugin's version, never the parts' (1.9.0): the study behind it
-    could not tell which release wrote a prompt, so no release could be compared with another."""
+    """Line 1. `plugin` is this plugin's version, never the parts' (1.9.0):
+    without it no release's prompts could be told from another's."""
     fields = [("key", p["key"]), ("repo", p["repo"]), ("path", p["path"]), ("date", p["date"]),
               ("archetype", p["archetype"]), ("follows", p.get("follows") or "-")]
     p = {**p, "plugin": plugin_version()}
@@ -984,22 +994,46 @@ def stage_send(home: Path, p: dict, file: str) -> str:
             "send_to/send_from is not a bare session name): on a yes, Read the archived file and send it")
 
 
-def mark_sent(home: Path, key: str, file: str, name: str) -> bool:
+def mark_sent(home: Path, key: str, file: str, name: str | list[str], team: bool = False) -> bool:
     """sent=copy -> sent=<name> in an archived file's line-1 header, after a real send; nothing
-    else in the file changes. False when the file, its header or a name does not fit."""
-    if not KEY_RE.match(key) or "/" in file or "\\" in file or not doctor.SENT_NAME_RE.match(name):
+    else in the file changes, its time included. False when the file, its header or a name does not
+    fit. With `team` (§10.9 item 4; team.py calls it) `name` is the list of every session the file
+    went to: it replaces the field, and the flags gain `--send --team`."""
+    names = name if isinstance(name, list) else [name]
+    if not KEY_RE.match(key) or "/" in file or "\\" in file or not names \
+            or not all(doctor.SENT_NAME_RE.match(n) for n in names):
         return False
     path = home / "generated-prompts" / key / file
     try:
         first, sep, rest = path.read_text(encoding="utf-8").partition("\n")
     except OSError:
         return False
-    new, n = re.subn(r"(?<= \| )sent=copy(?= \| | -->)", lambda _m: f"sent={name}", first)
-    if n != 1 or not first.startswith("<!-- genprompt v3: "):
-        return False
+    if team:
+        meta, problems = doctor.parse_header(first)
+        if meta is None or problems:
+            return False
+        flags = [f for f in meta.get("flags", "-").split() if f != "-"]
+        meta.update(flags=" ".join(flags + [f for f in ("--send", "--team") if f not in flags]), sent=", ".join(names))
+        order = [*doctor.HEADER_KEYS, *(k for k in doctor.HEADER_OPTIONAL if k in meta)]
+        order += [k for k in meta if k not in order]      # a newer plugin's field stays, last
+        new = "<!-- genprompt v3: " + " | ".join(f"{k}={meta[k]}" for k in order) + " -->"
+        if new == first:
+            return True
+    else:
+        new, n = re.subn(r"(?<= \| )sent=copy(?= \| | -->)", lambda _m: f"sent={names[0]}", first)
+        if n != 1 or not first.startswith("<!-- genprompt v3: "):
+            return False
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(new + sep + rest, encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    # Windows refuses os.replace while a reader (the send guard) holds the file. The send is already in
+    # team.py's log, so a refusal here is a False its caller reports, never a crash (R-C190b N-2).
+    try:
+        was = path.stat()
+        tmp.write_text(new + sep + rest, encoding="utf-8", newline="\n")
+        os.utime(tmp, ns=(was.st_atime_ns, was.st_mtime_ns))
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        return False
     return True
 
 

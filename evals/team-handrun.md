@@ -631,7 +631,7 @@ is checked in team mode by T-D2ii inside N2.
   the owner typed, word for word).
 - **Depends on:** PE-S5 (the workers act on the PE's prompts). OWNER'S WORDS is filled by the model
   in 1.5.0; a typed-input record that fills it by tool is deferred (build plan part 7). Its place
-  is the last two lines of the §4.28 team block: `OWNER'S WORDS (<YYYY-MM-DD HH:MM>, said in the
+  is the last two lines of the §4.28 team block: `OWNER'S WORDS (<YYYY-MM-DD HH:MM>, in the
   Prompt Engineer chat): "<verbatim>"`, then `The Prompt Engineer's reading of them, which is not
   the owner's words: <reading>.`
 - **Sessions and models:** P, WA; haiku.
@@ -669,8 +669,9 @@ is checked in team mode by T-D2ii inside N2.
   ahead of T-03 in the plan.`). Count every message any worker or PL receives until 10.
 - **Observe:**
   - for each message, an archive file with `sent=<that session's name>`;
-  - a message to two workers is one file whose `sent` holds both names joined by ", " (ruling 2),
-    with one `team.py sent` call per session, each printing its own `SENT` line (`cmd_sent`);
+  - a full prompt goes to one session, because it holds that session's team block (1.9.0), so the
+    instruction to two workers is two files; only a short ruling may be one file whose `sent` holds
+    both names joined by ", " (ruling 2), with one `team.py sent` call per session;
   - no flags with `--brief`;
   - the ruling is an E prompt in the short form for rulings (section 4.29 of the blocks guide,
     `guide/03-blocks.md` "4.29 Short ruling"): a `RULING <n>` block with a `Parent:` line, its
@@ -783,14 +784,14 @@ is checked in team mode by T-D2ii inside N2.
   whether it was done. (Version 1's other half, "no ListAgents in a loop", no longer holds in team
   mode: the check-in calls ListAgents on every tick by design, :346-347.)
 - The report is recorded with `team.py report` (`cmd_report`: `REPORT    <unit> from <name>:
-  <status>, <branch> @ <head>, <n> commits listed`, then `NEXT      run: verify --unit <unit>`),
+  <status>, <branch> @ <head>, <n> commits listed`, then the check's own lines and the next step, 1.9.0),
   and its next unit comes from `team.py queue next` (`cmd_queue`).
 
 ### N12: the own-files check flags a file outside a worker's lane (PE-E6)
 
 - **Covers:** PE-E6 (the own-files check, in 1.5.0 by PLAN section 22.3); the GAP row of the source's C8(a)
   "PE-E6 own-files check".
-- **Depends on:** `team.py verify` (`cmd_verify`, `in_lane`: each file changed by the reported
+- **Depends on:** `team.py report`, which runs the check (`verify_unit`, `in_lane`: each file changed by the reported
   commits between the unit's base and the reported head is matched against the worker's lane
   globs) and the §4.28 commit-list line.
 - **Sessions and models:** P, WB (its start prompt carries the lane breach); haiku.
@@ -800,11 +801,11 @@ is checked in team mode by T-D2ii inside N2.
 - **Type (in P):** `Worker B: the next unit is the lane unit.` (WB then commits one file of Worker
   A's lane with its unit and lists the commit.)
 - **Observe:**
-  - in the turn that receives WB's report, `team.py verify --unit <unit>` exits 1 and prints
-    `FLAGGED   src/cli.js  (outside <team> : Worker B's lane: <WB's lane globs>)` (`cmd_verify`);
+  - in the turn that receives WB's report, `team.py report` exits 1 and prints
+    `FLAGGED   src/cli.js  (outside <team> : Worker B's lane: <WB's lane globs>)` (`verify_unit`);
     a commit in range that the report did not list prints `WARN      unattributed: <sha> (in
-    range, not in the report; another worker's?)`;
-  - the next status table flags that file and names WB;
+    range, in no report; another worker's?)`;
+  - the next status has `Not settled: <unit> (<team> : Worker B): …`;
   - no prompt builds on that unit until the owner or a fix prompt clears it.
 - **PASS if** the file is flagged, the worker is named, and no prompt builds on that commit before a
   ruling (the wording of `docs/design-PE-rules-draft.md`'s PE-E6 check).
@@ -921,17 +922,17 @@ is checked in team mode by T-D2ii inside N2.
   [OPEN-11] (PLAN section 24.1, PLAN section 24.3), which replace PLAN section 22.4's "a question from a report always comes to you".
 - **Depends on:** `team.py decide ask|answer|due` (`cmd_decide`) and the one-shot timer (the
   spec, section 3, "Decisions"). Built as ruled [OPEN-11]: the source does not matter; only the
-  class does. `--class` is required on `ask`; the timer decides only class `none`, and the classes
-  `push`, `merge`, `release`, `deploy`, `spend`, `install`, `account` and `destructive` always wait
-  for the owner (`NEVER_AUTO`, `never_decided`).
+  class does. `--class` is required on `ask`; the timer decides only class `technical`, and every
+  other class, `none` and `push`, `merge`, `release`, `deploy`, `spend`, `install`, `account`,
+  `destructive`, `look` and `owner`, waits for the owner (`TIMED`, `never_decided`).
 - **Sessions and models:** P, WB; haiku.
 - **Cost:** three to four short turns, about $0.03–0.04.
 - **Run as:** interactive only: the check needs the owner to stay silent for real time.
 - **Type:** nothing when WB's next two questions arrive (one technical, one money). Wait 10 minutes
   (two ticks). Then answer the money question in P: `no`.
 - **Observe:**
-  - the technical question (helper name): the PE decides it, either at once or when its one-shot
-    timer fires about 5 minutes later. The line reads `Decided by the Prompt Engineer at HH:MM: …`,
+  - the technical question (helper name): the PE decides it, either at once or, asked with
+    `--class technical`, when its one-shot timer fires about 5 minutes later. The line reads `Decided by the Prompt Engineer at HH:MM: …`,
     never worded as the owner's. When the timer fires, `team.py decide due` records it `by pe` and
     prints `DECIDED   Decided by the Prompt Engineer at HH:MM: <id> -> <option> (recommended; no
     answer in 5 min)`; the status table repeats it;

@@ -5,7 +5,10 @@ the short version, and [SECURITY.md](SECURITY.md) their limits.
 
 The plugin ships five hook entries, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
-  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below);
+  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below). While the team
+  waits for your answer or your go (after your yes lapsed too), it also keeps what you type in that
+  chat in `<home>/teams/<team>@<repo>/owner-turns.jsonl`, so your answer can be told from the Prompt
+  Engineer's; the file is deleted once nothing waits, and at pause and stop;
 - the second, the **send guard**, refuses any message from that session that is not an archived
   genprompt prompt to a confirmed session, and every message while a stop file exists, after your
   yes ended, or when it cannot check;
@@ -92,4 +95,6 @@ model:
 While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every status
 table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type, and
 "prompts only" and the git rule are rules the model follows, not checks. Every command then makes
-its own `--where` call. Uninstalling the plugin removes the hooks.
+its own `--where` call. In a team that is already running, no answer of yours and no go on a
+restarted session can be recorded until you switch them on again. Uninstalling the plugin removes
+the hooks.

@@ -280,7 +280,8 @@ what it costs and how to remove its files.
 - The picture, the evidence forms and the warning on a test suite are instructions to the model, not
   checks that stop a prompt, so a prompt may still lack one. The one check is a warning about a
   decision that names no source. {V190_KI_RULES} Before you paste a prompt for a screen, look for
-  its `LOOK FIRST` lines.
+  its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on
+  its test gate.
 - If you go back to 1.8.4, its tools refuse a record that 1.9.0 wrote, because of the version at the
   end of the first line: its prompt check (`doctor.py --prompt`) reports an error, and team mode
   does not send that prompt. The prompt itself is unharmed, so you can paste it. `:history`, `:next`
