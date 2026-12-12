@@ -347,10 +347,16 @@ class PointersHeldElsewhere(unittest.TestCase):
 
 
     def test_the_excerpt_is_named_by_the_command_that_loads_it(self):
-        # every archetype shim @-includes guide/blocks/<stem>.md, and its header names 03-blocks
+        # every archetype shim @-includes guide/blocks/<stem>.md, and its header names 03-blocks.
+        # R-U1 S2: the team PE loads no excerpt and is told to read one (utilities/prompt-engineer.md
+        # §9), so Step 5.2 keeps the excerpt's path; only "generated from …" was cut.
         step5 = self.proto()[self.proto().index("## Step 5"):self.proto().index("## Step 6")]
-        self.assertIn("2. Its blocks are in your excerpt. Read `guide/03-blocks.md` only for a hybrid's "
-                      "extra letter or §4.27 on an occupied tree, and name it in the grounding notes;", step5)
+        self.assertIn("2. Its blocks are in your excerpt (`guide/blocks/<letter>-<command>.md`). Read "
+                      "`guide/03-blocks.md` only for a hybrid's extra letter or §4.27 on an occupied tree, "
+                      "and name it in the grounding notes;", step5)
+        pe = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn("Read only that archetype's file and block excerpt", pe)
+        self.assertNotIn("guide/blocks/", (ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8"))
         for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md")):
             head = p.read_text(encoding="utf-8").split("\n", 4)
             self.assertIn("From `guide/03-blocks.md`", head[3], p.name)

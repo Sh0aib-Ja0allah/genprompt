@@ -159,9 +159,10 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
 ## Step 5: Compose
 
 1. Follow the archetype file (required blocks, template, traps, autonomy, baseline, tier).
-2. Its blocks are in your excerpt. Read `guide/03-blocks.md` only for a hybrid's extra letter or
-   §4.27 on an occupied tree, and name it in the grounding notes; compose anything else in your own
-   words. Copy the wording pattern, never an example's specifics.
+2. Its blocks are in your excerpt (`guide/blocks/<letter>-<command>.md`). Read `guide/03-blocks.md`
+   only for a hybrid's extra letter or §4.27 on an occupied tree, and name it in the grounding
+   notes; compose anything else in your own words. Copy the wording pattern, never an example's
+   specifics.
 3. Carry everything the §6 rows grade, each scope item with its mechanism and consequence, and end
    on a terminal imperative. The **literal gates are in this prompt** even in a delta ("same as last
    time" is banned).
