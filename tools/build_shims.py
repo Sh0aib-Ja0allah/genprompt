@@ -339,7 +339,8 @@ def frontmatter(desc: str, hint: str, extra: str = "", cmd: str = "",
 
 def includes(files: list[str], protocol: bool = True, where: bool = False) -> str:
     """where: the shim carries the ARCHIVE grant, so Step 0 asks `archive.py --where` for the
-    home (GENPROMPT_HOME or ~/.genprompt, E-09e); other shims keep `ls -d ~`."""
+    home (GENPROMPT_HOME or ~/.genprompt, E-09e). The core's utilities (history, learn) run
+    --where too, under a --where-only grant (CP18b); other shims keep `ls -d ~`."""
     load = ["PROTOCOL.md", *files] if protocol else list(files)
     inc = "\n".join(f"@{PLUGIN_ROOT}/{f}" for f in load)
     reads = ", ".join(f"`{PLUGIN_ROOT}/{f}`" for f in load)

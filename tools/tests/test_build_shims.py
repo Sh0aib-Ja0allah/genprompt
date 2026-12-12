@@ -287,7 +287,8 @@ class BuildShims(unittest.TestCase):
         self.assertIn("the EXCLUDE copy differs from §2.1", out)
 
     # E-09e: shims with the ARCHIVE grant (archetypes, :auto) read the home from archive.py --where
-    # (GENPROMPT_HOME or ~/.genprompt); learn/profile/history have no such grant and keep ls -d ~.
+    # (GENPROMPT_HOME or ~/.genprompt); history and learn run --where under a --where-only grant
+    # (CP18b), and profile, with no such grant, keeps ls -d ~.
     # E-13: --split <N> is offered by plan and roadmap only, its rules live on demand in §8.1, and
     # the archetypes that take it (and :next, for lane reports) point there.
     def test_split_flag_only_on_plan_and_roadmap(self):
