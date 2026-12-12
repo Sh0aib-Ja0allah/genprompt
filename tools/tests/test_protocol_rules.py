@@ -345,6 +345,18 @@ class PointersHeldElsewhere(unittest.TestCase):
             self.assertIn(words, derive)
 
 
+    def test_the_excerpt_is_named_by_the_command_that_loads_it(self):
+        # every archetype shim @-includes guide/blocks/<stem>.md, and its header names 03-blocks
+        step5 = self.proto()[self.proto().index("## Step 5"):self.proto().index("## Step 6")]
+        self.assertIn("2. Its blocks are in your excerpt. Read `guide/03-blocks.md` only for a hybrid's "
+                      "extra letter or §4.27 on an occupied tree, and name it in the grounding notes;", step5)
+        for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md")):
+            head = p.read_text(encoding="utf-8").split("\n", 4)
+            self.assertIn("From `guide/03-blocks.md`", head[3], p.name)
+            loaders = [c for c in (ROOT / "commands").glob("*.md")
+                       if f"@${{CLAUDE_PLUGIN_ROOT}}/guide/blocks/{p.name}" in c.read_text(encoding="utf-8")]
+            self.assertEqual(len(loaders), 1, p.name)
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
