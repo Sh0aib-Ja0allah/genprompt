@@ -742,6 +742,34 @@ class RecordWarnings(unittest.TestCase):
         got = arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md", time.time())
         self.assertEqual({name for _w, name, _h in got}, {old.name})
 
+    def test_a_prompt_rewritten_within_the_same_float_mtime_is_read_again(self):
+        # R-U4 delta: the notes cache is keyed on st_mtime_ns, so a rewrite whose mtime differs by
+        # less than a float can hold (same size) is not served from the cache
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        f = folder / "2026-10-07-slice-old.md"
+        f.write_text(self.body("reason a{n}"), encoding="utf-8")
+
+        def stamp(ns: int) -> os.stat_result:
+            os.utime(f, ns=(ns, ns))
+            return f.stat()
+        # two stamps 100 ns apart (NTFS keeps 100 ns) that read back as one float mtime
+        base = int((time.time() - 5 * 3600) * 1e7) * 100
+        for ns in range(base, base + 100_000, 1000):
+            a, b = stamp(ns), stamp(ns + 100)
+            if a.st_mtime == b.st_mtime and a.st_mtime_ns != b.st_mtime_ns:
+                break
+        else:
+            self.fail("found no two stamps 100 ns apart with one float mtime")
+        stamp(ns)
+        target = folder / "2026-10-07-slice-new.md"
+        self.assertEqual(arc.copied_from(self.body("reason b{n}", ""), target), [])
+        f.write_text(self.body("reason b{n}"), encoding="utf-8")
+        stamp(ns + 100)
+        got = arc.copied_from(self.body("reason b{n}", ""), target)
+        self.assertEqual([(what, name) for what, name, _h in got], [("self-check reasons", f.name)])
+
     def test_each_earlier_prompt_is_read_once_per_process(self):
         # R-U4 S2: doctor --outcomes runs the copy check on every record of a folder; each
         # neighbour's notes are parsed once, not once per record that looks at them

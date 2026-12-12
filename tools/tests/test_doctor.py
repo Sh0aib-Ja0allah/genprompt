@@ -576,7 +576,7 @@ def outcome_record(key: str, date: str, letters: str, slug: str, *, follows: str
 def outcome_home(root: Path) -> None:
     """acme-portal: a redesign amended once, a slice re-issued, followed, judged and copied from;
     beta-shop: a redesign before 2026-11-01, its redo after (the older `| Follows | Amends` row), and
-    a shard row whose file is gone."""
+    a shard row whose file is gone and one that does not split into fields."""
     acme = [
         (outcome_record("acme-portal", "2026-11-01", "A", "home-hero", block=(
             "- ASSUMED: check docs/brand.md first; if it is false, stop and report.",
@@ -618,6 +618,7 @@ def outcome_home(root: Path) -> None:
             rows.append(f"{date} | {letters} | {slug} | {name} | fixture task for {slug}")
         if key == "beta-shop":
             rows.append("2026-11-03 | A | gone | 2026-11-03-redesign-gone.md | fixture task whose file is gone")
+            rows.append("2026-11-04 A torn row with no separators")     # a broken row: it does not split
         (shards / f"{key}.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
@@ -705,13 +706,14 @@ class Outcomes(unittest.TestCase):
             for cell in cells[:2] + cells[3:]:
                 self.assertFalse(cell.startswith(">="), (key, cell))
 
-    def test_skipped_rows_are_counted(self):
-        self.assertIn("1 row(s) skipped", self.out)
+    def test_skipped_rows_are_counted_by_cause(self):
+        self.assertIn("skipped: 1 broken row(s), 1 row(s) whose file is missing or unreadable", self.out)
 
     def test_a_record_check_that_fails_skips_that_record_only(self):
         _doc, out = outcomes_in_process(self.home, lint_prompt=mock.Mock(side_effect=RecursionError("x")))
         self.assertIn("3 prompt(s)", out)                 # the 5 records with plugin= could not be read
-        self.assertIn("6 row(s) skipped", out)
+        self.assertIn("skipped: 1 broken row(s), 1 row(s) whose file is missing or unreadable, "
+                      "5 record(s) whose checks failed", out)
         self.assertNotIn("Traceback", out)
 
     def test_build_shims_loads_once_per_report(self):
@@ -741,6 +743,8 @@ class Outcomes(unittest.TestCase):
             self.assertEqual(rows[("A redesign", "-")][1:3], ["1 of 1", ">=100.0"], out)
             self.assertIn(f"repo {name}", out)
             self.assertNotIn("acme", out.lower())
+            # matched by key or by its display name, the repo's skipped rows are counted all the same
+            self.assertIn("skipped: 1 broken row(s), 1 row(s) whose file is missing or unreadable", out)
         code, out = run_tool(DOCTOR, "--outcomes", "--repo", "nowhere", home=self.home)
         self.assertEqual(code, 0, out)
         self.assertIn("0 prompt(s)", out)

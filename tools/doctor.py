@@ -1596,17 +1596,21 @@ def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
                 "assumed": len(re.findall(r"\bASSUMED:\s*\S", block)), "unverified": block.count("[UNVERIFIED]")}
 
     recs: dict[tuple[str, str], dict] = {}
-    skipped = 0
+    skipped: dict[str, Counter] = {}        # per key: broken rows, missing or unreadable files
+    failed = 0
     for shard in sorted(SHARDS.glob("*.tsv")):
         key = shard.stem
         for _ln, fields, is_v3, _raw in shard_rows(shard):
             if fields[1:2] == ["none"] or (fields[:1] and fields[0] < (since or "")):
                 continue
             ref = (fields[3] if len(fields) > 3 else "") if is_v3 else next((f for f in fields if f.endswith(".md")), "")
-            path = resolve_row_file(key, ref, is_v3) if DATE_RE.match(fields[0]) else None
+            if not DATE_RE.match(fields[0]):    # the row does not split into its fields
+                skipped.setdefault(key, Counter())["broken"] += 1
+                continue
+            path = resolve_row_file(key, ref, is_v3)
             text = read(path, "archive") if path and path.is_file() else None
-            if text is None:                    # a missing or unreadable file, or a broken row
-                skipped += not repo or repo.lower() == key
+            if text is None:                    # no file named, or it is missing or unreadable
+                skipped.setdefault(key, Counter())["file"] += 1
                 continue
             if (key, path.name) in recs:
                 continue
@@ -1616,7 +1620,7 @@ def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
             try:
                 recs[(key, path.name)] = outcome_of(text, meta, fields[1], path)
             except Exception:  # noqa: BLE001 - one odd old file is skipped and counted, never the report
-                skipped += 1
+                failed += 1
     groups: dict[tuple[str, str], Counter] = {}
     for (key, _name), r in recs.items():
         groups.setdefault(r["group"], Counter()).update(
@@ -1632,10 +1636,15 @@ def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
             groups[judged["group"]].update(judged=1, bad=r["landed"] != "yes")
         if r["amends"] and (named := parent(r["amends"], key)):
             groups[named["group"]].update(amended=1)
+    # --repo by key or by display name: a repo's skipped rows count once any of its records matched
+    keys = {k for k, _n in recs} | ({repo.lower()} if repo else set(skipped))
+    lost = sum((skipped.get(k, Counter()) for k in keys), Counter())
+    why = [f"{n} {what}" for n, what in ((lost["broken"], "broken row(s)"),
+                                          (lost["file"], "row(s) whose file is missing or unreadable"),
+                                          (failed, "record(s) whose checks failed")) if n]
     say(f"Outcomes (read-only; per dominant archetype x plugin version): {len(recs)} prompt(s), "
         + (f"repo {repo}" if repo else "all repos, names left out (--repo <name> shows one)")
-        + (f", since {since}" if since else "")
-        + (f"; {skipped} row(s) skipped (file missing or unreadable, or its checks failed)" if skipped else ""))
+        + (f", since {since}" if since else "") + ("; skipped: " + ", ".join(why) if why else ""))
     say("Lower bound: fixes typed into a worker chat never reach the archive, so the >= figure is a floor.")
     say("amended: a later prompt's Amends or Re-issues row names it, mostly a mid-run ruling; a repair sent "
         "as a new prompt has no such row, so this is not a repair rate.")

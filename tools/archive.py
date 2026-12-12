@@ -362,9 +362,9 @@ def one_reason(text: str) -> tuple[int, int, str] | None:
 
 
 @functools.lru_cache(maxsize=4096)
-def _notes(path: str, mtime: float, size: int) -> dict[str, object]:
+def _notes(path: str, mtime_ns: int, size: int) -> dict[str, object]:
     """An earlier prompt's grounding notes and self-check reasons, parsed once per process: doctor
-    --outcomes runs the copy check on every record of a folder. mtime and size key a changed file anew."""
+    --outcomes runs the copy check on every record of a folder. mtime_ns and size key a changed file anew."""
     old = Path(path).read_text(encoding="utf-8-sig")
     return {"grounding notes": grounding_of(old), "self-check reasons": model_reasons(old)}
 
@@ -392,19 +392,19 @@ def copied_from(text: str, target: Path, now: float | None = None) -> list[tuple
         for e in os.scandir(target.parent) if wanted else ():
             try:
                 if e.name.endswith(".md") and unit(e.name) != own and (st := e.stat()).st_mtime <= cutoff:
-                    files.append((st.st_mtime, e.name, st.st_size))
+                    files.append((st.st_mtime, e.name, st.st_size, st.st_mtime_ns))
             except OSError:                          # a dangling link, or a file gone meanwhile
                 continue
     except OSError:                                  # the first prompt of a key has no folder yet
         return []
     out = []
-    for mtime, name, size in sorted(files, reverse=True)[:COPY_FILES]:
+    for mtime, name, size, mtime_ns in sorted(files, reverse=True)[:COPY_FILES]:
         if not wanted:
             break
         if size > COPY_MAX_BYTES:
             continue
         try:
-            notes = _notes(str(target.parent / name), mtime, size)
+            notes = _notes(str(target.parent / name), mtime_ns, size)
             same = [what for what, mine in wanted.items() if notes[what] == mine]
         except (OSError, ValueError):                # unreadable, not UTF-8, or a damaged table
             continue
