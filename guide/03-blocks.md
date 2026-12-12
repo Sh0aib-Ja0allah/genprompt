@@ -11,7 +11,7 @@ or 4.19. The archetype file lists what else it requires. The rest are situationa
 
 | Notation | Meaning |
 |---|---|
-| `<PROFILE.field>` | From the profile card (§2.9). Fields: `path branch default_branch scope stack role contract ancestors truth gates docnaming code_roots forbidden blockers` |
+| `<PROFILE.field>` | That field of the profile card (§2.9). |
 | `<…>` | Fill from grounding before emitting; none may reach the user. |
 | `[INSERT §x.y]` | That block, adapted to this repo. |
 | `[generator: …]` | An instruction to you; strip it. |

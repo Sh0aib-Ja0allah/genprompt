@@ -250,6 +250,32 @@ class ShapeText(unittest.TestCase):
         self.assertEqual(arc.doctor.LINE_WIDTH, 100)
 
 
+class NotationText(unittest.TestCase):
+    """U1 (1.10.0): §4.0's `<PROFILE.field>` row listed the card's 14 field names in all 27
+    excerpts. A run fills the field from the card it reads, whose names archive.py writes (its
+    CARD_FIELDS order) and derive.md's §2.9 template shows, so the row names the card only."""
+
+    def test_the_profile_row_points_at_the_card(self):
+        row = "| `<PROFILE.field>` | That field of the profile card (§2.9). |"
+        for p in (ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*-*.md"))):
+            text = p.read_text(encoding="utf-8")
+            self.assertIn(row, text, p.name)
+            self.assertNotIn("Fields: `path branch", text, p.name)
+        derive = (ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8")
+        archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
+        # every field a template names is a card field, by the tool's list and the card template
+        used = set()
+        for p in (ROOT / "archetypes").glob("*.md"):
+            used |= set(re.findall(r"<PROFILE\.([a-z_]+)>", p.read_text(encoding="utf-8")))
+        used |= set(re.findall(r"<PROFILE\.([a-z_]+)>", (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")))
+        used.discard("field")
+        self.assertTrue(used)
+        for field in used:
+            self.assertRegex(derive, rf"(?m)^{field}:", field)
+            if field != "gates":    # never cached: Step 2 re-derives the gates on every run
+                self.assertIn(f'"{field}"', archive, field)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 

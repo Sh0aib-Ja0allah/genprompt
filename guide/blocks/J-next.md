@@ -7,7 +7,7 @@ From `guide/03-blocks.md` (§4.21: tier J only).
 
 | Notation | Meaning |
 |---|---|
-| `<PROFILE.field>` | From the profile card (§2.9). Fields: `path branch default_branch scope stack role contract ancestors truth gates docnaming code_roots forbidden blockers` |
+| `<PROFILE.field>` | That field of the profile card (§2.9). |
 | `<…>` | Fill from grounding before emitting; none may reach the user. |
 | `[INSERT §x.y]` | That block, adapted to this repo. |
 | `[generator: …]` | An instruction to you; strip it. |
