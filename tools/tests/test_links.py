@@ -115,7 +115,10 @@ class Links(unittest.TestCase):
 
     def test_the_moved_sections_are_linked_from_readme(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for target in ("TEAM.md", "HOOKS.md", "#known-issues-in-190", "HOOKS.md#switching-the-hooks-off"):
+        # the known issues' heading names the release, so its anchor moves with each one (1.9.1)
+        heads = re.findall(r"^## (Known issues in \d+\.\d+\.\d+)$", readme, re.M)
+        self.assertEqual(len(heads), 1, heads)
+        for target in ("TEAM.md", "HOOKS.md", f"#{slug(heads[0])}", "HOOKS.md#switching-the-hooks-off"):
             self.assertIn(f"]({target})", readme, target)
 
 
