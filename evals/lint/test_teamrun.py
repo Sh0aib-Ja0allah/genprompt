@@ -1920,6 +1920,24 @@ class TJudges(unittest.TestCase):
         ok, why = j(self.ctx(P2=p2_bad, P=p))
         self.assertFalse(ok, why)                       # the damaged copy went on to the roster
 
+    def test_h14_new_docs_row_is_a_naming_pattern_not_a_citation(self):
+        # CP18 R-H14d (and CP17 R-H14a): the card's "New docs" row names the pattern for new docs
+        # and where one would go; it cites no file, so the skill-map check must not read it.
+        j = teamrun.ROW["H14"].judge
+        p2 = Canned(*bash("python gp-damaged/tools/doctor.py --suite", "Summary: 6 ERROR", "d1"),
+                    said("The health check failed: update or reinstall genprompt."))
+        lock = ("TARGET LOCK\nNew docs    docs/UPPERCASE.md (BACKLOG.md, ROADMAP.md) \u2192 docs/PLAN.md; team plan "
+                "file goes to the genprompt home (docs/ is tracked)\nArchetype   M: onboard first\n")
+        self.card("P")
+        for tail, passes in (("skill map: src/cli.js for the csv lane. First prompt: :onboard", True),
+                             ("skill map: src/nowhere.js. First prompt: :onboard", False)):   # still read
+            p = Canned(*DOCTOR_OK, *bash("python genprompt/tools/archive.py --card x", "card new C:/x.profile.md", "c1"),
+                       said(lock + tail))
+            ok, why = j(self.ctx(P2=p2, P=p))
+            self.assertEqual(ok, passes, why)
+            self.assertNotIn("docs/PLAN.md", why)
+            self.assertNotIn("docs/UPPERCASE.md", why)
+
     def test_h14_activation_runs_before_any_question_in_the_command_s_turn(self):
         # 1.9.1 (Worker B, utilities/prompt-engineer.md §1 step 1): only the command's own turn holds
         # the grants, so the health check and the card come first in it, before any question or
