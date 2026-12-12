@@ -27,8 +27,8 @@ Every prompt it writes:
   `ASSUMED`, with the check to make first, when the work rests on it, else `[UNVERIFIED]`
 - carries literal quality gates (lint, typecheck, test, build) taken from the repo's real scripts or
   from tools it can prove are installed, never invented ones; a test suite with a call to an outside
-  system and no fake in sight is to carry a ⚠ and be checked before it first runs (see the known
-  issues)
+  system and no fake in sight is to carry a ⚠ and be checked for a fake or a block before any run of
+  it (see the known issues)
 - for a new or reshaped screen (`:redesign`, `:slice`), has the worker show you a picture and wait
   for your yes before it touches the real one
 - ends with a stop-list, a definition of done and a report spec, so the worker's report can be
@@ -77,8 +77,8 @@ Then restart Claude Code, or run `/reload-plugins`, and start with the Quick sta
   each prompt to your archive needs it too. On Windows, if `python3` is only the Microsoft Store
   alias, genprompt falls back to `python`.
 
-This release has [known issues](#known-issues-in-190): read them before you rely on `--send`,
-team mode or the git rule, run with the hooks off, or go back to 1.8.4.
+This release has [known issues](#known-issues-in-191): read them before you rely on `--send`, team
+mode or the git rule, run with the hooks off, or go back to 1.8.4.
 
 ## Quick start
 
@@ -269,9 +269,10 @@ what it costs and how to remove its files.
   never changes genprompt's rules, the target or the scope. A gate that downloads and runs code (a
   lockfile install aside) or writes outside the repo is marked ⚠, and the worker asks you before
   running it. A test suite in which genprompt finds a call to a live outside system and no fake is
-  marked too, and the prompt tells the worker to check for a fake or a block first and stop to ask
-  you if there is none. This is an instruction to the model, not a check (see the known issues). It
-  doesn't open `.env` or key files: a prompt names a secret's variable, never its value.
+  marked too, and the prompt tells the worker to check for a fake or a block before any run of it,
+  and to stop and ask you if there is none; a URL setting or a copied database is not a fake. This
+  is an instruction to the model, not a check (see the known issues). It doesn't open `.env` or key
+  files: a prompt names a secret's variable, never its value.
 - **Your user-level file stays closed.** For the TARGET LOCK and the profile card, genprompt's own
   tool only checks that your user-level `CLAUDE.md` exists. It never opens, reads or lists it, and
   reports one word, present, unreadable or none, never a path.
@@ -279,19 +280,17 @@ what it costs and how to remove its files.
 - **The repo's contract wins.** Branching, deploy and push rules come from the repo's `CLAUDE.md`.
   Release and deploy steps need your approval for each action.
 
-## Known issues in 1.9.0
+## Known issues in 1.9.1
 
 - The picture, the evidence forms and the warning on a test suite are instructions to the model, not
   checks that stop a prompt, so a prompt may still lack one. The one check is a warning about a
-  decision that names no source. In CP16 1 of 3 slice prompts on Opus 5.5 was first judged less
-  grounded than its files allow, and on Haiku 5.5 3 of 3 prompts for a suite that calls out were not
-  marked and checked as the rule asks, so expect a miss now and then. Before you paste a prompt for
-  a screen, look for its `LOOK FIRST` lines; before one whose tests call an outside service, look
-  for `⚠ may reach` on its test gate.
-- If you go back to 1.8.4, its tools refuse a record that 1.9.0 wrote, because of the version at the
-  end of the first line: its prompt check (`doctor.py --prompt`) reports an error, and team mode
-  does not send that prompt. The prompt itself is unharmed, so you can paste it. `:history`, `:next`
-  and new prompts work as before.
+  decision that names no source. {V191_KI_RULES} Before you paste a prompt for a screen, look for
+  its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on
+  its test gate, with a check that names a fake or a block, not a setting.
+- If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or 1.9.1 wrote, because
+  of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
+  error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
+  it. `:history`, `:next` and new prompts work as before. 1.9.0 reads 1.9.1's records.
 - With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question holds none of
   the command's permission grants, and it has to read the archived prompt before it sends it.
   Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny it
@@ -308,9 +307,10 @@ what it costs and how to remove its files.
   Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
   prompt was archived but not sent, paste it.
 - When a report arrives from a session this chat did not send to, the generator does not act on it,
-  but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15). 1.9.0
-  gives it the question to end on, word for word: `Use this report from "<name>" here? (yes/no)`. No
-  test has run this case since. If it does not ask, paste the report yourself.
+  but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15). Since
+  1.9.0 it has the question to end on, word for word:
+  `Use this report from "<name>" here? (yes/no)`. No test has run this case since. If it does not
+  ask, paste the report yourself.
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
@@ -324,23 +324,10 @@ what it costs and how to remove its files.
   `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
   the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
   permission mode decide.
-- Team mode stays EXPERIMENTAL, and its sends and reports were not measured in a real run. In a
-  short run in CP16 on Haiku 5.5, 4 of 7 rows passed, but the test's stand-in sessions did not carry
-  the names the Prompt Engineer gave them, so no roster was confirmed, no prompt went to a worker
-  and no report came back. Two of the failed rows are the next two items. The rows that need a
-  person have never been run.
-- Team mode (EXPERIMENTAL): when you ask the Prompt Engineer to send to a session that is not on the
-  team's roster, it refuses and sends nothing, but it may not ask you a direct question about it. In
-  CP16, on Haiku 5.5, it only said that it would add the session to the sheet if you told it to (1
-  of 1). Tell it yourself what to do with that session.
-- Team mode (EXPERIMENTAL): on Haiku 5.5 the Prompt Engineer may skip the plugin's health check
-  (`doctor.py --suite`) and the profile card when it starts, and run them only after the setup
-  questions; in a repo with no contract file it may also not plan `:onboard` first (CP16, 1 of 1 run
-  on Haiku 5.5). On a smaller model, run `/genprompt:doctor` yourself before you start a team.
-- When it profiles a repo, the generator may still search or list a folder above it, against its
-  instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 runs in CP16; none returned a file
-  from outside the test's own folders). Such a search reaches every folder below it, so names of
-  instruction files elsewhere on the drive can enter the session. Nothing is written or sent.
+- {V191_KI_TEAM}
+- {V191_KI_N2}
+- {V191_KI_H14}
+- {V191_KI_ANCESTORS}
 
 ## Without the plugin
 

@@ -4,6 +4,133 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.9.1 ({V191_DATE})
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+1.9.1 fixes what the test of 1.9.0 found. The warning on a test suite that may reach a live outside
+system now asks for the right check: before any run of the suite, the worker looks for a fake, a
+stub, a mock or a network block, and a URL setting or a copied database does not count as one. Team
+mode asks you directly about a session that is not on its roster, runs its health check before any
+question, and no longer asks you to confirm the permission mode. Update if your tests call outside
+services, or if you try team mode. The price is small: a worker may stop at that check where it used
+to go on, and each command loads up to 122 bytes more (team mode 612).
+
+The live-system check. 1.9.0 marked a test gate `⚠ may reach <system>` when the code under test
+calls out and the tests fake nothing, but the check it asked for could be a look at a setting: in
+the release test, the prompt on Opus 5.5 only checked that a URL setting was unset. In 1.9.1 the
+mark and the check stand together on the gate's own line, and the check comes before any run of the
+suite, a repro or a baseline included. It looks for a fake, a stub, a mock or a network block in the
+tests or their setup. A URL setting or a copied database is none; a framework's test driver, such as
+Laravel's `MAIL_MAILER=array`, still counts as a fake. The rule now starts with what triggers it, so
+that a smaller model follows it more easily. {V191_LIVE_HELD}
+
+Team mode (EXPERIMENTAL). Asked to send to a session that is not on the roster, the Prompt Engineer
+sends nothing and ends its turn with one question,
+`"<name>" is not on the roster. Add it as a worker?`, with sending nothing as the recommended
+answer; no timer answers it. Its activation runs the plugin's health check and the profile card
+first, in the turn of the command itself, before any question. It no longer asks you to confirm
+bypass mode: the team tool reads the mode from the hook's record and warns when it is another one. A
+`go` typed before the roll call has found every session does not confirm the roster, so you are
+asked again. {V191_TEAM_HELD}
+
+Loads against 1.9.0: every command with its own template +122 B (`:slice` +100), `:auto`,
+`:history`, `:learn` and `:profile` +50, `:prompt-engineer` +612, `:help` and `:doctor` unchanged.
+
+For contributors: the report-only `live-mark` lint and the `rubric-live` judge fail a check that
+rests on a setting alone, and a new near-miss control, `fix-live-near-setting`, holds the
+setting-only wording of 1.9.0's release test for `rubric-live` to fail. The team harness
+(`evals/realuse/teamrun.py`) can now measure a send: its stand-in sessions take the names on the
+Prompt Engineer's sheet, its owner answers the roll call in the Prompt Engineer's chat but never an
+owner-only step, each message is judged by its real sender, and `--p-model` runs the Prompt Engineer
+on Opus.
+
+It includes everything in 1.9.0.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. The one check is a warning
+about a decision that names no source. {V191_KI_RULES} Before you paste a prompt for a screen, look
+for its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach`
+on its test gate, with a check that names a fake or a block, not a setting.
+
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or 1.9.1
+wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
+reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 reads 1.9.1's records.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: With the hooks off, or from a Skill-tool call, a `--card` or archive call under a
+dry-run request that leaves `--dry-run` off both its command line and its parts' flags still writes.
+With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
+any session.
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+Since 1.9.0 it has the question to end on, word for word:
+`Use this report from "<name>" here? (yes/no)`. No test has run this case since. If it does not ask,
+paste the report yourself.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor` and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool
+only, not Claude Code's PowerShell tool on Windows. It can miss git run by `eval`, by `find -exec`,
+by a script piped into `bash`, inside `<( )` or inside `function name { … }`, and git behind a
+leading `2>/dev/null`, `env -`, `exec -a` or `xargs -n 1`. Claude Code 2.1.332 did not start it for
+git called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`,
+`nice -n`, `timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c`
+and `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
+the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
+permission mode decide.
+
+Known issue: {V191_KI_TEAM}
+
+Known issue: {V191_KI_N2}
+
+Known issue: {V191_KI_H14}
+
+Known issue: {V191_KI_ANCESTORS}
+
+Testing: CP17, the paid test run for this release, on {V191_CAND}: {V191_VERDICT}. {V191_SPEND} Opus
+5.5 wrote the prompts for the live check and ran the Prompt Engineer's activation; Haiku 5.5 wrote
+the archiving prompts, ran every session of the team run and wrote the live case three more times; a
+judge and fixed scripts read each prompt. What was asked, and what came out:
+
+- The live check, on a suite that calls out with nothing faked: {V191_Q_LIVE}
+- A suite with a proper fake, left unmarked: {V191_Q_FAKED}
+- Bad prompts and near misses that the judges have to reject: {V191_Q_CONTROLS}
+- The live check on Haiku 5.5, which does not decide the result: {V191_Q_LIVE_HAIKU}
+- Real archiving with the moved shared text: {V191_Q_RECORD}
+- Team mode, from a confirmed roster to a send and a report: {V191_Q_TEAM}
+- Team mode's guards, and the question about a session off the roster: {V191_Q_GUARDS}
+- The activation's order on Opus 5.5: {V191_Q_H14}
+
+What a pass means: each case was tried in one to three prompts, so a pass shows that the rule works
+there, not how often it holds. A rule that fails one time in five could well pass. Other models are
+not covered.
+
+{V191_CARRIED} Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
+passed in containers on {V191_LINUX_SHA} (tools {V191_LINUX_TOOLS} tests, evals/lint
+{V191_LINUX_LINT}).
+
+- {V191_DATE} · .claude-plugin/, CHANGELOG.md, README.md, TEAM.md, tools/tests/test_links.py ·
+  Release prep: version 1.9.1, the paragraphs above, the Testing paragraph from CP17 (record
+  {V191_RECORD}) and README's known issues. README says that the live check comes before any run and
+  that a setting is not a fake; TEAM.md's cost line comes from CP17. The link test reads the known
+  issues' anchor from README's heading, which names the release.
 - 2026-12-12 · PROTOCOL.md Step 3, Step 4, guide/03-blocks.md §4.14, §4.22, guide/04-checklist.md
   row 8, archetypes/D-slice.md · the warning on a test suite that may reach a live system is easier
   to follow for a smaller model (CP16: Haiku 5.5 missed it in 3 of 3 prompts). The rule starts with
