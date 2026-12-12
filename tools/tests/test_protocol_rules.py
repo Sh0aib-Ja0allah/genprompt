@@ -173,6 +173,32 @@ class RowRules(unittest.TestCase):
                 self.assertTrue(term in place, f"row {n}: {term!r} is not in {where} ({p.name})")
 
 
+class AutoGoOnDemand(unittest.TestCase):
+    """U1 (1.10.0): auto-go is opt-in, a rare path, so its rule moved from PROTOCOL Step 3 (in every
+    command's load) to §8's Auto-go paragraph, which a run reads only when local-rules turns it on.
+    A run that misses the read keeps the wait: the safe side."""
+
+    def test_step_3_points_at_the_rule_and_section_8_holds_it(self):
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        step3 = proto[proto.index("## Step 3"):proto.index("## Step 4")]
+        self.assertIn("- Auto-go is opt-in: with the line `auto-go: on` in local-rules, read §8's Auto-go "
+                      "first; else never.", step3)
+        self.assertNotIn("all four hold", step3)
+        # the map at the top names §8's file, so the pointer resolves without a search
+        self.assertIn("§8 `guide/08-grammar.md`", proto)
+        grammar = " ".join((ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8").split())
+        rule = grammar[grammar.index("Auto-go (no flag):"):grammar.index("### 8.1 ")]
+        for words in ("`auto-go: on` in `~/.genprompt/local-rules.md`",
+                      "`/genprompt:learn auto-go on`", "Off by default.",
+                      "all four hold (target from an explicit argument, card fresh by its stamps, no "
+                      "Unknown section, no Step 1 conflict), act as `--go`",
+                      "add the line `auto-go: argument + fresh card + no unknowns` to the lock",
+                      "archive it as `lock=auto`"):
+            self.assertIn(words, rule)
+        # Step 6.2's lock values still name `auto`, so archive.py's vocabulary and the text agree
+        self.assertIn("`auto` (opt-in auto-go)", proto)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
