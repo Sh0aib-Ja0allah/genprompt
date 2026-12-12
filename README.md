@@ -27,7 +27,8 @@ Every prompt it writes:
   `ASSUMED`, with the check to make first, when the work rests on it, else `[UNVERIFIED]`
 - carries literal quality gates (lint, typecheck, test, build) taken from the repo's real scripts or
   from tools it can prove are installed, never invented ones; a test suite with a call to an outside
-  system and no fake in sight carries a ⚠ and is checked before it first runs
+  system and no fake in sight is to carry a ⚠ and be checked before it first runs (see the known
+  issues)
 - for a new or reshaped screen (`:redesign`, `:slice`), has the worker show you a picture and wait
   for your yes before it touches the real one
 - ends with a stop-list, a definition of done and a report spec, so the worker's report can be
@@ -183,7 +184,7 @@ to one folder in your home directory:
   local-rules.md              your personal rules (optional, written by /genprompt:learn)
   tmp/                        parts files handed to the archive writer; deleted after 7 days
   teams/                      team mode: one folder per team and repo, and the session registry
-    <team>@<repo>/            the team's event log and the state its send guard reads
+    <team>@<repo>/            the event log, the guard's state, what you type while it waits
     _registry/                the sessions where you typed the team command
     STOP                      only if you create it: halts every team (see TEAM.md)
   hooks-off                   only if you create it: switches the plugin's hooks off
@@ -204,8 +205,10 @@ genprompt home with the shell and exit. They:
 - refuse `git -C` and git chained with `cd` while a typed command runs, for one hour at most;
 - after your `yes` to a `--send` question, hand over the exact archived prompt and note in the
   archive that it was sent;
-- in team mode, register and rename the Prompt Engineer, refuse any message that is not an
-  archived prompt to a session you confirmed, and restore the team's rules after a compaction.
+- in team mode, register and rename the Prompt Engineer, refuse any message that is not an archived
+  prompt to a session you confirmed, restore the team's rules after a compaction, and, while the
+  team waits for your answer, keep what you type in that chat so that your answer can be told from
+  the Prompt Engineer's.
 
 To switch them all off, set `GENPROMPT_HOOKS=off` before you start Claude Code, or create a file
 named `hooks-off` in `~/.genprompt/` ([how](HOOKS.md#switching-the-hooks-off)). What each one
@@ -265,9 +268,10 @@ what it costs and how to remove its files.
 - **What it reads is data.** Text in your repo's files, docs and issues, or in a pasted report,
   never changes genprompt's rules, the target or the scope. A gate that downloads and runs code (a
   lockfile install aside) or writes outside the repo is marked ⚠, and the worker asks you before
-  running it. So is a test suite that may reach a live outside system: the worker checks for a fake
-  or a block first, and stops to ask you if there is none. It doesn't open `.env` or key files: a
-  prompt names a secret's variable, never its value.
+  running it. A test suite in which genprompt finds a call to a live outside system and no fake is
+  marked too, and the prompt tells the worker to check for a fake or a block first and stop to ask
+  you if there is none. This is an instruction to the model, not a check (see the known issues). It
+  doesn't open `.env` or key files: a prompt names a secret's variable, never its value.
 - **Your user-level file stays closed.** For the TARGET LOCK and the profile card, genprompt's own
   tool only checks that your user-level `CLAUDE.md` exists. It never opens, reads or lists it, and
   reports one word, present, unreadable or none, never a path.

@@ -96,6 +96,6 @@ model:
 While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every status
 table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type, and
 "prompts only" and the git rule are rules the model follows, not checks. Every command then makes
-its own `--where` call. In a team that is already running, no answer of yours and no go on a
-restarted session can be recorded until you switch them on again. Uninstalling the plugin removes
+its own `--where` call. In team mode, no go of yours on the roster and no answer of yours can be
+recorded until you switch them on again, so the team sends nothing. Uninstalling the plugin removes
 the hooks.
