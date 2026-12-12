@@ -312,6 +312,15 @@ class DispatchText(unittest.TestCase):
                       "question and no go before it.", step)
         self.assertIn("reuse a fresh one, else write it now with", step)
 
+    def test_the_mode_comes_from_the_hook_record_never_from_the_owner(self):
+        # 1.9.1 (CP16 P.jsonl:134): P asked the owner to confirm bypass mode, which the hook's
+        # registration records and `team.py init` warns about when it is another mode.
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn("`team.py init` warns if the hook's record shows another mode (never ask the owner)", spec)
+        team_md = " ".join((ROOT / "TEAM.md").read_text(encoding="utf-8").split())
+        # Worker A: a go typed before the roll call ends cannot confirm the roster (C-190e)
+        self.assertIn("A `go` typed before the roll call has found every session does not count", team_md)
+
     # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`
     # left no new archive file and, once, no printed prompt, because "the text equals an earlier
     # archived file". Exit 3 now says a new request is a new record, and the `no` path says an

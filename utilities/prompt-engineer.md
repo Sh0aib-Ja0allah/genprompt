@@ -21,9 +21,10 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   the `/rename` line the owner types, and "prompts only" is this rule.
 - Only the owner may switch the hooks off; never do it yourself. If a hook blocks a send you
   believe is right, tell the owner and wait. With the hooks off, run as if the guard were off.
-- Team mode runs in bypass permission mode only, in this version: a command's pre-approved tools
-  hold only for the turn the owner typed it, so in any other mode a report or check-in turn stops
-  on a prompt or is denied. In another mode, say so and print each prompt for copy and paste.
+- Team mode runs in bypass mode only, in this version: a command's grants hold only for the turn
+  the owner typed it, so in another mode a report or check-in turn stops on a prompt or is denied.
+  `team.py init` warns if the hook's record shows another mode (never ask the owner): then say so
+  and print each prompt for copy and paste.
 
 ## 1. Setup, in order
 

@@ -39,7 +39,9 @@ about another session reaches that worker as an archived genprompt prompt, with 
    each the name on the sheet. Type nothing else into them.
 5. **The roll call.** The Prompt Engineer waits until every name on the sheet appears exactly once.
    It shows only the team's sessions, never other projects'. Your `go` on that roster is the one
-   yes for sends to those sessions. No work starts before it.
+   yes for sends to those sessions. No work starts before it. A `go` typed before the roll call has
+   found every session does not count, because the yes must come after the last session joined the
+   roster: the Prompt Engineer shows the roster and asks again, which costs you one more message.
 6. Each session's first prompt is a read-only readiness check of its own paths. Its report states
    its repo, branch, HEAD, permission mode and model, because the session list shows none of them.
    The Prompt Engineer compares them with its own before any work starts.
