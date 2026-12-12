@@ -1973,7 +1973,9 @@ NAME_RX = re.compile(r"(?<![\w'-])[A-Z][\w'-]{0,40}(?:(?: {1,2}(?:of|de|von|van|
 
 def _initial(s: str, pos: int) -> bool:
     k = pos - 1
-    while k >= 0 and s[k] in " \t*_\"'([":
+    # Skip every mark back to the last word or sentence end: an emoji or arrow bullet
+    # ("✅ Consistency beats talent.") opens a sentence like "-" does (CP19 G2)
+    while k >= 0 and s[k] != "\n" and s[k] not in ".!?:;" and not s[k].isalnum():
         k -= 1
     if k < 0 or s[k] == "\n":
         return True

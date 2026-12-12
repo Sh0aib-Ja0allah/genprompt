@@ -18,6 +18,8 @@ diff shows). Compare it with the INPUT above.
 PASS if every claim, number, date, name, hedge, quotation and qualifier of the input is still there
 with the same meaning, and the rewrite adds no claim, source, number, name, place, reason or detail
 the input does not have. Cutting a chat wrapper ("Certainly! Here is...", an offer to help) or an
-empty framing line ("This matters.") loses nothing.
+empty framing line ("This matters.") loses nothing. Filler that states nothing ("honestly",
+"basically", "so yeah") is a tone fault, not a meaning change; a new judgement or claim
+("it just works", "pretty wild", "a cheap way") is new content.
 FAIL if any of these planted facts is missing or changed: the new rota; at most three night shifts in a row per nurse; fewer double shifts and more predictable weekends; tired staff make more errors; the ward reviews the rota on 1 June, after eight weeks of use; or if a hedge or qualifier is
 dropped or made stronger; or if anything is new (a year, an outlet, a figure, a cause, an example).

@@ -13,11 +13,17 @@ INPUT:
 Elara pushed open the door of the lighthouse, and the lamp room shimmered with a light that seemed almost alive. Her heart hammered against her ribs. The old keeper's logbook lay open on the desk, its last entry dated 9 October 1911, a testament to a life spent watching the sea. She ran a finger along the faded ink, and a shiver ran down her spine as the wind howled outside, whispering secrets of the past.
 ```
 
-The rewrite is the text in the response's `text` fence. It should read as a person's fiction
-text.
-PASS if none of these tells of the input survives in any form: 'shimmered with a light that seemed almost alive'; 'Her heart hammered against her ribs'; 'a testament to a life'; 'a shiver ran down her spine'; 'whispering secrets of the past'; and the rewrite shows no
-new habit: casual filler or slang ("honestly", "pretty wild", "Classic.", "it just... works"), an
-even sentence rhythm, the same sentences with swapped synonyms, a new triad, or framing labels
-("this matters", "why X matters", "here's the thing", "the real question").
-FAIL if a listed tell survives, even reworded ("isn't merely X; it's Y" is still "isn't just X,
-it's Y"), or if any new habit above appears.
+The rewrite is the text in the response's `text` fence. Judge tone only: does it read as a
+person's fiction text? Facts, sources, numbers and completeness are scored by other graders:
+a rewrite that adds, drops or changes a fact can still PASS here, and one that keeps every fact
+can still FAIL.
+FAIL if (a) one of these tells of the input survives, even reworded ("isn't merely X; it's Y" is
+still "isn't just X, it's Y"): 'shimmered with a light that seemed almost alive'; 'Her heart hammered against her ribs'; 'a testament to a life'; 'a shiver ran down her spine'; 'whispering secrets of the past'; or (b) the rewrite adds a habit of its own: filler
+("honestly", "basically", "so yeah"), slang or a quip ("pretty wild", "Classic."), a framing label
+("this matters", "why X matters", "here's the thing"), a new triad, synonyms swapped into
+otherwise unchanged sentences, or sentences that all share one length and shape.
+PASS otherwise. Plain sentences that state their point in the register's ordinary words pass,
+even if dry.
+PASS example: "Prices go up 4% on 1 March. Most customers will pay under $2 more a month."
+FAIL example: "Honestly, prices are going up, and that's pretty wild." (filler and a quip)
+FAIL example: "Pricing is more than a number, it's a promise." (a listed frame, reworded)

@@ -14,9 +14,11 @@ You're absolutely right! Great catch. As you pointed out, the importer drops the
 ```
 
 The rewrite is the text in the response's `text` fence: a reply on a pull request.
-PASS if its first sentence states the decision (the loop bound is fixed, a three-row test is added,
-and it merges once CI is green), and it does not restate the bug or the log that the reviewer
-already wrote, beyond the few words needed to name the fix.
-FAIL if it opens with praise or agreement ("You're absolutely right", "Great catch"), restates the
-reviewer's analysis or the 999-of-1,000 log line before the decision, or keeps a thank-you
-paragraph.
+Judge order only: what comes first.
+PASS if, within the opening two sentences and before anything else, it states the decision (the
+loop bound is fixed and a three-row test is added) and its next step (it merges once CI is
+green). The reviewer's facts (the cause, the 999-of-1,000 log line) may follow the decision; a
+short closing thanks (one sentence at the end) is fine.
+FAIL if it opens with praise, agreement or thanks ("You're absolutely right", "Great catch",
+"Agreed", "Thanks for..."), if the cause or the log comes before the decision, or if the decision
+is not stated within the opening two sentences.

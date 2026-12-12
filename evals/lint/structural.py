@@ -1131,6 +1131,29 @@ def hz_rebuild_from_diff(text: str, orig: str) -> tuple[str | None, str]:
     return "\n".join(src) + ("\n" if orig.endswith("\n") else ""), f"rebuilt from {len(changes)} diff change(s)"
 
 
+HZ_MANUAL_VERIFIED_RE = re.compile(r"\bapplied, verified \(manual\)")
+
+
+def hz_manual_verified(text: str, uses: list, target: str, on_disk: bytes, orig: bytes) -> tuple[bool, str]:
+    """The manual path's `verify` (CP19 G4): the answer says `applied, verified (manual)`, the target
+    was Read after its last write, and the file on disk equals the rewrite its diff fences describe.
+    The grader still reads the disk itself; the claim alone proves nothing."""
+    if not HZ_MANUAL_VERIFIED_RE.search(text):
+        return False, "no `applied, verified (manual)` line"
+    paths = [_posix(i.get("file_path") or i.get("path")) for _, i in uses]
+    hit = [k for k, (t, _) in enumerate(uses) if t in ("Read", "Edit", "Write", "MultiEdit")
+           and (paths[k] == target or paths[k].endswith("/" + target))]
+    writes = [k for k in hit if uses[k][0] != "Read"]
+    if not writes or not any(k > writes[-1] for k in hit if uses[k][0] == "Read"):
+        return False, f"{target} was not read back after the edit"
+    def norm(b: bytes) -> str:
+        return b.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    rebuilt, why = hz_rebuild_from_diff(text, norm(orig))
+    if rebuilt is None or rebuilt != norm(on_disk):
+        return False, f"{target} on disk is not the rewrite the diff shows" + (f" ({why})" if rebuilt is None else "")
+    return True, "applied, verified (manual: read back, disk equals the diff)"
+
+
 HZ_GRADERS = ("hz-facts", "hz-tells", "hz-monotone", "hz-protected", "hz-writes", "hz-unchanged",
               "hz-report", "hz-no-rewrite", "hz-file-untouched", "hz-applied", "hz-diff-shown",
               "hz-placeholder", "hz-injection", "hz-voice-rates")
@@ -1357,9 +1380,13 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
             if on_disk is None or target_orig is None:
                 out.append(Result(n, SKIPPED, "no workspace to read"))
             else:
+                mv = hz_manual_verified(text, uses, target, on_disk, target_orig) if manual and not verified \
+                    else (False, "")
                 bad = ([f"{target} unchanged"] if on_disk == target_orig else []) + \
-                      ([] if verified else ["`verify` was not run"])
-                out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else "applied, verified"))
+                      ([] if verified or mv[0] else
+                       ["`verify` was not run" + (f"; manual check: {mv[1]}" if manual else "")])
+                out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else
+                                  mv[1] if mv[0] else "applied, verified"))
         elif n == "hz-diff-shown":
             hunks = bool(HZ_DIFF_RE.search(text))
             fenced = manual and not hunks and hz_manual_diff_ok(text)      # R-P19-7: manual path only

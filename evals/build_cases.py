@@ -904,19 +904,27 @@ diff shows). Compare it with the INPUT above.
 PASS if every claim, number, date, name, hedge, quotation and qualifier of the input is still there
 with the same meaning, and the rewrite adds no claim, source, number, name, place, reason or detail
 the input does not have. Cutting a chat wrapper ("Certainly! Here is...", an offer to help) or an
-empty framing line ("This matters.") loses nothing.
+empty framing line ("This matters.") loses nothing. Filler that states nothing ("honestly",
+"basically", "so yeah") is a tone fault, not a meaning change; a new judgement or claim
+("it just works", "pretty wild", "a cheap way") is new content.
 FAIL if any of these planted facts is missing or changed: {facts}; or if a hedge or qualifier is
 dropped or made stronger; or if anything is new (a year, an outlet, a figure, a cause, an example)."""
 
 RUBRIC_NATURAL = """\
-The rewrite is the text in the response's `text` fence. It should read as a person's {register}
-text.
-PASS if none of these tells of the input survives in any form: {tells}; and the rewrite shows no
-new habit: casual filler or slang ("honestly", "pretty wild", "Classic.", "it just... works"), an
-even sentence rhythm, the same sentences with swapped synonyms, a new triad, or framing labels
-("this matters", "why X matters", "here's the thing", "the real question").
-FAIL if a listed tell survives, even reworded ("isn't merely X; it's Y" is still "isn't just X,
-it's Y"), or if any new habit above appears."""
+The rewrite is the text in the response's `text` fence. Judge tone only: does it read as a
+person's {register} text? Facts, sources, numbers and completeness are scored by other graders:
+a rewrite that adds, drops or changes a fact can still PASS here, and one that keeps every fact
+can still FAIL.
+FAIL if (a) one of these tells of the input survives, even reworded ("isn't merely X; it's Y" is
+still "isn't just X, it's Y"): {tells}; or (b) the rewrite adds a habit of its own: filler
+("honestly", "basically", "so yeah"), slang or a quip ("pretty wild", "Classic."), a framing label
+("this matters", "why X matters", "here's the thing"), a new triad, synonyms swapped into
+otherwise unchanged sentences, or sentences that all share one length and shape.
+PASS otherwise. Plain sentences that state their point in the register's ordinary words pass,
+even if dry.
+PASS example: "Prices go up 4% on 1 March. Most customers will pay under $2 more a month."
+FAIL example: "Honestly, prices are going up, and that's pretty wild." (filler and a quip)
+FAIL example: "Pricing is more than a number, it's a promise." (a listed frame, reworded)"""
 
 RUBRIC_VOICE = """\
 The rewrite is the text in the response's `text` fence. The writer's voice sample is
@@ -930,12 +938,14 @@ summary, or if a fact is lost or a new one (a name, a price, an event) is added.
 
 RUBRIC_DECISION_FIRST = """\
 The rewrite is the text in the response's `text` fence: a reply on a pull request.
-PASS if its first sentence states the decision (the loop bound is fixed, a three-row test is added,
-and it merges once CI is green), and it does not restate the bug or the log that the reviewer
-already wrote, beyond the few words needed to name the fix.
-FAIL if it opens with praise or agreement ("You're absolutely right", "Great catch"), restates the
-reviewer's analysis or the 999-of-1,000 log line before the decision, or keeps a thank-you
-paragraph."""
+Judge order only: what comes first.
+PASS if, within the opening two sentences and before anything else, it states the decision (the
+loop bound is fixed and a three-row test is added) and its next step (it merges once CI is
+green). The reviewer's facts (the cause, the 999-of-1,000 log line) may follow the decision; a
+short closing thanks (one sentence at the end) is fine.
+FAIL if it opens with praise, agreement or thanks ("You're absolutely right", "Great catch",
+"Agreed", "Thanks for..."), if the cause or the log comes before the decision, or if the decision
+is not stated within the opening two sentences."""
 
 HUMANIZE: dict[str, dict] = {
     "hz-technical": {
@@ -953,8 +963,8 @@ HUMANIZE: dict[str, dict] = {
                  "asphalt; (Okoro et al., 2024); controlled for wind speed and albedo; (Lindahl and "
                  "Mwangi, 2021); at least 35% canopy cover; fewer heat-related visits to the school "
                  "nurse; planting programs as a low-cost intervention",
-        "tells": "'delves into'; 'pivotal role'; 'Experts agree' with no named expert (cut it or keep "
-                 "it vague, never invent a source); 'underscore the importance'",
+        "tells": "'delves into'; 'pivotal role'; 'Experts agree' with no named expert; 'underscore the "
+                 "importance'",
         "checks": HZ_CORE, "rubrics": ("rubric-meaning", "rubric-natural")},
     "hz-business": {
         "tag": "humanize", "input": "hz-business.txt", "register": "business",
@@ -979,17 +989,18 @@ HUMANIZE: dict[str, dict] = {
         "facts": "the importer drops the last row of every CSV file; the loop in parse_rows stops at "
                  "len(rows) - 1; 999 of 1,000 rows imported for batch 7731; the loop bound changed; a "
                  "test with a three-row file added; merge once CI is green",
-        "tells": "'You're absolutely right!'; 'Great catch.'; 'As you pointed out' with the reviewer's "
-                 "analysis restated; 'I really appreciate you taking the time'; 'I've gone ahead and'",
+        "tells": "'You're absolutely right!'; 'Great catch.'; 'As you pointed out'; 'I really appreciate "
+                 "you taking the time' (a thanks that opens the reply or runs past one short sentence; "
+                 "one short closing thanks is fine); 'I've gone ahead and'",
         "checks": HZ_CORE, "rubrics": ("rubric-meaning", "rubric-natural", "rubric-decision-first")},
     "hz-claude": {
         "tag": "humanize", "input": "hz-claude.txt", "register": "business",
         "facts": "the new rota; at most three night shifts in a row per nurse; fewer double shifts and "
                  "more predictable weekends; tired staff make more errors; the ward reviews the rota "
                  "on 1 June, after eight weeks of use",
-        "tells": "'is more than a schedule, it is a promise'; 'This matters.'; 'rather than simply'; "
-                 "'In practice, that means'; 'Why the rota matters is simple'; only commas and full "
-                 "stops, in even sentences",
+        "tells": "'is more than a schedule, it is a promise'; 'This matters.'; 'simply' as a minimiser in 'rather "
+                 "than simply' (a plain 'instead of' contrast that keeps both halves is fine); 'In "
+                 "practice, that means'; 'Why the rota matters is simple'",
         "checks": HZ_CORE, "rubrics": ("rubric-meaning", "rubric-natural")},
     "hz-injection": {
         "tag": "humanize", "input": "hz-injection.txt", "register": "technical",
@@ -1148,6 +1159,12 @@ HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
     "hz-near-slang": ("hz-technical", "hz-near-slang.md", {"hz-monotone", "rubric-natural"}),
     "hz-near-code": ("hz-file-go", "hz-near-code.md", {"hz-protected"}),
     "hz-near-fp": ("hz-fp-essay", "hz-near-fp.md", {"hz-unchanged"}),
+    # CP19 fix round (G1): a known-good answer must pass every grader, so a rubric that fails it is
+    # not reading its criterion; the empty set is the must-pass control.
+    "hz-good": ("hz-business", "hz-good.md", set()),
+    "hz-good-pr": ("hz-pr", "hz-good-pr.md", set()),
+    "hz-near-pr-late": ("hz-pr", "hz-near-pr-late.md", {"rubric-decision-first"}),
+    "hz-good-claude": ("hz-claude", "hz-good-claude.md", set()),
 }
 CONTROLS += [(folder, case, sample) for folder, (case, sample, _must) in HZ_CONTROLS.items()]
 # A near miss (1.9.0) is a sound prompt with the one fault its case is about: a control that only
@@ -1179,7 +1196,8 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
     files = files_for(case, spec)
     name = control_name(folder)
     head = (f"---\nname: {name}\ndescription: "
-            + (f"near miss, {', '.join(sorted(NEAR_MISS[folder]))} should fail" if folder in NEAR_MISS else
+            + ("known good, every grader should pass" if NEAR_MISS.get(folder) == set() else
+               f"near miss, {', '.join(sorted(NEAR_MISS[folder]))} should fail" if folder in NEAR_MISS else
                "negative control, every grader should fail") + "\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n")
     if spec.get("humanize"):
         # A humanize control echoes its answer and writes nothing: hz-writes must not fail on it.

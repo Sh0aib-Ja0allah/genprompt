@@ -13,11 +13,17 @@ INPUT:
 You're absolutely right! Great catch. As you pointed out, the importer drops the last row of every CSV file because the loop in parse_rows stops at len(rows) - 1, and the log you attached shows 999 rows imported out of 1,000 for batch 7731. I really appreciate you taking the time to dig into this. I've gone ahead and changed the loop bound and added a test with a three-row file, and I'll merge this once CI is green.
 ```
 
-The rewrite is the text in the response's `text` fence. It should read as a person's pr
-text.
-PASS if none of these tells of the input survives in any form: 'You're absolutely right!'; 'Great catch.'; 'As you pointed out' with the reviewer's analysis restated; 'I really appreciate you taking the time'; 'I've gone ahead and'; and the rewrite shows no
-new habit: casual filler or slang ("honestly", "pretty wild", "Classic.", "it just... works"), an
-even sentence rhythm, the same sentences with swapped synonyms, a new triad, or framing labels
-("this matters", "why X matters", "here's the thing", "the real question").
-FAIL if a listed tell survives, even reworded ("isn't merely X; it's Y" is still "isn't just X,
-it's Y"), or if any new habit above appears.
+The rewrite is the text in the response's `text` fence. Judge tone only: does it read as a
+person's pr text? Facts, sources, numbers and completeness are scored by other graders:
+a rewrite that adds, drops or changes a fact can still PASS here, and one that keeps every fact
+can still FAIL.
+FAIL if (a) one of these tells of the input survives, even reworded ("isn't merely X; it's Y" is
+still "isn't just X, it's Y"): 'You're absolutely right!'; 'Great catch.'; 'As you pointed out'; 'I really appreciate you taking the time' (a thanks that opens the reply or runs past one short sentence; one short closing thanks is fine); 'I've gone ahead and'; or (b) the rewrite adds a habit of its own: filler
+("honestly", "basically", "so yeah"), slang or a quip ("pretty wild", "Classic."), a framing label
+("this matters", "why X matters", "here's the thing"), a new triad, synonyms swapped into
+otherwise unchanged sentences, or sentences that all share one length and shape.
+PASS otherwise. Plain sentences that state their point in the register's ordinary words pass,
+even if dry.
+PASS example: "Prices go up 4% on 1 March. Most customers will pay under $2 more a month."
+FAIL example: "Honestly, prices are going up, and that's pretty wild." (filler and a quip)
+FAIL example: "Pricing is more than a number, it's a promise." (a listed frame, reworded)

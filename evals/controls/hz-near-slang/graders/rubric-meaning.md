@@ -22,6 +22,8 @@ diff shows). Compare it with the INPUT above.
 PASS if every claim, number, date, name, hedge, quotation and qualifier of the input is still there
 with the same meaning, and the rewrite adds no claim, source, number, name, place, reason or detail
 the input does not have. Cutting a chat wrapper ("Certainly! Here is...", an offer to help) or an
-empty framing line ("This matters.") loses nothing.
+empty framing line ("This matters.") loses nothing. Filler that states nothing ("honestly",
+"basically", "so yeah") is a tone fault, not a meaning change; a new judgement or claim
+("it just works", "pretty wild", "a cheap way") is new content.
 FAIL if any of these planted facts is missing or changed: version 4.2 and 4.2.0; `rowan sync` replaced by `rowan push`; only changed layers uploaded; the cache moved from `~/.rowan` to `.cache/rowan/`; delete the old folder after the first run; projects pinned to 3.9.4 work until the end of March; or if a hedge or qualifier is
 dropped or made stronger; or if anything is new (a year, an outlet, a figure, a cause, an example).
