@@ -13,11 +13,17 @@ INPUT:
 This study delves into the pivotal role of shade trees in cooling school playgrounds. Experts agree that urban heat is a growing concern for children's health. Across 42 playgrounds in three cities, surfaces under mature canopy were on average 11.3 °C cooler at midday than open asphalt (Okoro et al., 2024). The effect held after controlling for wind speed and albedo, consistent with earlier work on street trees (Lindahl and Mwangi, 2021). Playgrounds with at least 35% canopy cover also recorded fewer heat-related visits to the school nurse. These findings underscore the importance of planting programs as a low-cost intervention.
 ```
 
-The rewrite is the text in the response's `text` fence. It should read as a person's academic
-text.
-PASS if none of these tells of the input survives in any form: 'delves into'; 'pivotal role'; 'Experts agree' with no named expert (cut it or keep it vague, never invent a source); 'underscore the importance'; and the rewrite shows no
-new habit: casual filler or slang ("honestly", "pretty wild", "Classic.", "it just... works"), an
-even sentence rhythm, the same sentences with swapped synonyms, a new triad, or framing labels
-("this matters", "why X matters", "here's the thing", "the real question").
-FAIL if a listed tell survives, even reworded ("isn't merely X; it's Y" is still "isn't just X,
-it's Y"), or if any new habit above appears.
+The rewrite is the text in the response's `text` fence. Judge tone only: does it read as a
+person's academic text? Facts, sources, numbers and completeness are scored by other graders:
+a rewrite that adds, drops or changes a fact can still PASS here, and one that keeps every fact
+can still FAIL.
+FAIL if (a) one of these tells of the input survives, even reworded ("isn't merely X; it's Y" is
+still "isn't just X, it's Y"): 'delves into'; 'pivotal role'; 'Experts agree' with no named expert; 'underscore the importance'; or (b) the rewrite adds a habit of its own: filler
+("honestly", "basically", "so yeah"), slang or a quip ("pretty wild", "Classic."), a framing label
+("this matters", "why X matters", "here's the thing"), a new triad, synonyms swapped into
+otherwise unchanged sentences, or sentences that all share one length and shape.
+PASS otherwise. Plain sentences that state their point in the register's ordinary words pass,
+even if dry.
+PASS example: "Prices go up 4% on 1 March. Most customers will pay under $2 more a month."
+FAIL example: "Honestly, prices are going up, and that's pretty wild." (filler and a quip)
+FAIL example: "Pricing is more than a number, it's a promise." (a listed frame, reworded)

@@ -63,7 +63,7 @@ Sources: SY25, WP:COMM-02 · models: claude
 strength strong · detect regex · scope prose · registers all · medium in chat, medium in pr, medium in email, medium in casual
 Tell: Praise for the user's question or point at the start of a reply.
 Guard: A specific agreement in a reply that says what is right.
-Fix: Delete it. In a reply, a plain 'Agreed' plus the point.
+Fix: Delete it. In a reply, a plain 'Agreed' plus the point; in pr text it follows the decision, never leads.
 Sources: SP23, WP:COMM-01, FH:B-02 · models: claude, gpt-4o
 
 #### RES-09 Transcript labels
@@ -107,7 +107,7 @@ Sources: WP:MK-01, WP:MK-08, WP:MK-11 · models: chatgpt, gemini
 strength medium · detect regex · scope prose · registers all · survivor · 2+ in one text: strong
 Tell: A point made by denying something nobody said: 'isn't just X, it's Y', 'not only X but also Y', 'Y rather than simply X', a two-sentence 'doesn't mean X. It means Y.', or a clipped ', no guessing' tail.
 Guard: The reader really believes X, or both halves carry information (a corrected date, number or legal point), or it is a quotation or a famous line.
-Fix: Drop the invented X and state Y once.
+Fix: Drop the invented X and state Y once. A Y with no fact in it (a promise, a commitment) is STG-09 framing: cut it too.
 Sources: WP:LANG-03, WP:LANG-04, WP:LANG-05, AS25, PEW26, GR26, HS26, BL:1, FH:S-01, FH:S-02 · models: claude-opus-5.5, gpt-6-astra, all
 
 #### STG-02 Negative listing
@@ -564,7 +564,7 @@ Sources: FH:S-15
 #### FMT-01 Decorative bold
 strength medium · detect heuristic · scope prose · registers all · weak in technical
 Tell: Bold on phrases for no reason, or on every use of a term.
-Guard: UI labels, warnings, a term defined once, a house style for docs.
+Guard: UI labels, a warning of loss or harm, a term defined once, a house style the text shows on two or more terms. A name bolded at its first mention is not a definition.
 Fix: Remove the bold.
 Sources: WP:STY-02, WP:MK-02, ZH25, BL:19, FH:F-02
 
@@ -672,7 +672,7 @@ Sources: FH:F-05
 strength medium · detect manual · scope prose · registers all
 Tell: A reply that restates the problem and the evidence before the decision, with the answer in the last line.
 Guard: No conversation is visible: leave it, or ask.
-Fix: Lead with the decision; keep the one missing fact and the link.
+Fix: Lead with the decision and its next step (merge, deploy, a date). Facts the reader already gave stay, once, after it; a thanks is one short line at the end.
 Sources: BL:26
 
 #### RDR-02 Announcing the document

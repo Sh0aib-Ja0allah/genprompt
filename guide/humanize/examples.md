@@ -33,6 +33,12 @@ After: The importer reads the whole file into memory; streaming it in batches of
 Changed: STG-04, STG-06 (the run-up and the answered question became one statement)
 Facts kept: 500, under 80 MB, 2 GB
 
+Register: business
+Before: The new parking policy is more than a rule change, it's a commitment to our visitors. Each visitor now gets two free hours instead of one, and the barrier opens at 6:30.
+After: Each visitor now gets two free hours instead of one, and the barrier opens at 6:30.
+Changed: STG-09, STG-01 (the Y, 'a commitment', holds no fact, so it goes with the X; 'instead of one' is a real contrast and stays)
+Facts kept: two, one, 6:30
+
 ## CLS
 
 Register: business
@@ -83,9 +89,15 @@ Facts kept: 15 minutes, three
 
 Register: pr
 Before: You're absolutely right! I looked into this carefully. The issue is that the cache key ignores the locale, so French users sometimes see English prices. I checked Tuesday's logs and found 14 cases. To fix it, I'll add the locale to the key in `price_cache.py`. Any questions, just let me know!
-After: Agreed. I'll add the locale to the cache key in `price_cache.py`: right now French users can get English prices (14 cases in Tuesday's logs).
-Changed: RES-08, RDR-01, RDR-05, RES-01 (the decision leads)
+After: I'll add the locale to the cache key in `price_cache.py`. Right now French users can get English prices (14 cases in Tuesday's logs).
+Changed: RES-08, RDR-01, RDR-05, RES-01 (the decision leads; no 'Agreed' before it)
 Facts kept: French, English, Tuesday, 14, `price_cache.py`
+
+Register: pr
+Before: Great catch! Thank you so much. As you said, the export skips refunds because the filter in build_report only checks for paid orders, and your screenshot shows 38 of 41 orders in the June file. I really appreciate the detailed report. I've gone ahead and widened the filter to include refunds and added a test with one refund, and I'll deploy it on Thursday.
+After: I widened the filter in build_report to include refunds and added a test with one refund; I'll deploy it on Thursday. The filter only checked for paid orders, so the export skipped refunds, which is why your screenshot shows 38 of 41 orders in the June file. Thanks for the report.
+Changed: RES-08, RDR-01 (the decision and its next step lead; the reviewer's finding stays, once, after it; the thanks is one short line at the end)
+Facts kept: build_report, 38, 41, June, one, Thursday
 
 ## CMT
 

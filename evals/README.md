@@ -173,10 +173,15 @@ no subprocess, and the facts check is the same code the command runs. Every text
     trace wrote, or the file on disk once applied.
 - **LLM graders.** These are rubric-meaning, rubric-natural, rubric-voice and rubric-decision-first,
   and each names its case's planted facts and tells. `no-detector-talk` is a regex.
-- **Controls.** `HZ_CONTROLS` lists 7 controls. Each borrows a case's graders and echoes a canned
+- **Controls.** `HZ_CONTROLS` lists 11 controls. Each borrows a case's graders and echoes a canned
   answer with no tool, and must fail exactly its set (`NEAR_MISS`, a set of graders per control).
-  `run.py` reports a grader that FAILed outside the set as BROKEN. `lint/test_humanize.py` shows
-  each control failing exactly its structural graders, and each grader failing on a bad sample.
+  An empty set is a known-good answer (`hz-good`, `hz-good-pr`, `hz-good-claude`) that every
+  grader, rubrics included, must PASS. `run.py` reports a grader that FAILed outside the set as
+  BROKEN. `lint/test_humanize.py` shows each control failing exactly its structural graders, and
+  each grader failing on a bad sample.
+- **Reasons.** The eval CLI stores judge votes but no reason. After a run, `run.py` re-checks each
+  failing or split humanize rubric once per vote and stores one line per vote in `structural.json`
+  (`reasons`). It does this for `--controls --case "control-hz-*"` too, unless `--no-auto-explain`.
 - **Escalation.** A humanize case gates on all of its own graders (`run.py gated_for`). A failing
   case gets two more runs, and the majority decides.
 

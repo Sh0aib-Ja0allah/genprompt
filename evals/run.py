@@ -255,7 +255,8 @@ def summary(rows: list[dict], agg: dict) -> str:
            f"{agg.get('durationSeconds')}s", ""]
     for r in rows:
         near = build_cases.near_miss(r["case"])
-        tag = (f" (near miss: {near} should FAIL)" if near else
+        tag = (" (known good: every grader should PASS)" if near == set() else
+               f" (near miss: {near} should FAIL)" if near else
                " (negative control: every grader should FAIL)" if r["control"] else "")
         arm = " (without the plugin)" if r.get("arm") == "without" else ""
         out.append(f"## {r['case']} run {r['run']}{arm}{tag}")
@@ -282,7 +283,7 @@ def summary(rows: list[dict], agg: dict) -> str:
             out.append(f"| {g['name']} | report-only | {g['status']} | "
                        f"{g['detail'].replace('|', '/')[:140]} |")
         target = build_cases.near_miss(r["case"])
-        if target:
+        if target is not None:
             # A near miss is a good answer with one fault, so only the graders of that fault count.
             # A humanize control must fail exactly its set (plan section 7.3): a FAIL outside it breaks it.
             verdicts = {g["name"]: None if g.get("skipped") else not g["passed"] for g in r["eval_graders"]}
@@ -293,7 +294,9 @@ def summary(rows: list[dict], agg: dict) -> str:
             exact = bool(case_spec(r["case"])[0].get("humanize"))
             outside = sorted(n for n, v in verdicts.items() if v and n not in target) if exact else []
             verdict = ("BROKEN" if passed or outside else "NOT GRADED" if ungraded else "OK")
-            out.append(f"\nCONTROL {verdict}: near miss, {', '.join(sorted(target))} must fail"
+            out.append(f"\nCONTROL {verdict}: "
+                       + (f"near miss, {', '.join(sorted(target))} must fail" if target else
+                          "known good, every grader must pass")
                        + "".join(f"; {n} passed" for n in passed)
                        + "".join(f"; {n} failed outside the set" for n in outside)
                        + (" and passed" if passed and len(target) == 1 and not outside else ""))
@@ -387,7 +390,10 @@ def explain_targets(agg: dict) -> list[tuple[str, int, str, str]]:
             for g in run.get("graders", []):
                 votes = g.get("judgeVotes") or []
                 if g["name"] in llm_gated_for(case["name"]) and (not g.get("passed") or len(set(votes)) > 1):
-                    out.append((case["name"], i + 1, g["name"], rubric.get(g["name"], "")))
+                    # CP19 (F4 section 4): the CLI keeps no judge reason, so a humanize rubric gets one
+                    # re-check per vote, each with its own one-line reason
+                    per_vote = len(votes) if is_humanize_case(case["name"]) and votes else 1
+                    out += [(case["name"], i + 1, g["name"], rubric.get(g["name"], ""))] * per_vote
     return out
 
 
@@ -471,6 +477,10 @@ def attach_reasons(results: Path, notes: list[dict]) -> int:
     so the reason is the explain re-check's, marked as such. Verdicts are not touched."""
     st = results / "structural.json"
     by = {(n["case"], n["run"], n["grader"]): n for n in notes if n.get("answer")}
+    every: dict = {}
+    for n in notes:
+        if n.get("answer"):
+            every.setdefault((n["case"], n["run"], n["grader"]), []).append(n)
     if not st.exists() or not by:
         return 0
     rows, n_set = json.loads(st.read_text(encoding="utf-8")), 0
@@ -481,9 +491,29 @@ def attach_reasons(results: Path, notes: list[dict]) -> int:
                 verdict, reason = explain_reason(n["answer"])
                 g["reason"] = {"source": f"explain re-check ({n.get('model')}); the eval CLI stores "
                                "no judge reason", "verdict": verdict, "reason": reason}
+                if is_humanize_case(r.get("case") or ""):
+                    g["reasons"] = [reason_line(*explain_reason(x["answer"]))
+                                    for x in every[(r.get("case"), r.get("run"), g.get("name"))]]
                 n_set += 1
     st.write_text(json.dumps(rows, indent=2), encoding="utf-8")
     return n_set
+
+
+def is_humanize_case(case: str) -> bool:
+    return (build_cases.control_case(case) or case) in build_cases.HUMANIZE
+
+
+def reason_line(verdict: str | None, reason: str) -> str:
+    """One re-check as one line: `FAIL: <reason>`, whitespace folded, at most 200 characters."""
+    return f"{verdict or '?'}: " + " ".join(str(reason).split())[:200]
+
+
+def auto_explain_wanted(args) -> bool:
+    """Explain after a run unless --no-auto-explain; controls only for the humanize ones, whose
+    reasons show whether a rubric reads its criterion (CP19 R-P19-2)."""
+    if args.no_auto_explain:
+        return False
+    return not args.controls or (args.case or "").startswith("control-hz")
 
 
 def explain(results: Path, model: str, budget: float, max_total: float) -> int:
@@ -688,7 +718,7 @@ def main() -> int:
         return 1
     if args.escalate:
         rows = escalate(args, out, tag, rows, agg)
-    if not args.no_auto_explain and not args.controls:
+    if auto_explain_wanted(args):
         # Recommendation (5): reasons for every gated FAIL or split, verdicts unchanged.
         try:
             auto_explain(out, args.judge_model or "haiku", args.explain_budget,

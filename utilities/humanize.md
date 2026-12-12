@@ -1,9 +1,9 @@
 # Utility: `/genprompt:humanize`
 
-Emits no worker prompt. Edits prose so a careful reader would take it as written by a person:
-removes machine-writing patterns, keeps every fact and the writer's voice. It edits for readers:
-never report a detector score or promise a "pass". If the stated goal is hiding AI use where
-disclosure is required (coursework, journals, contests), say once this is not for that, and stop.
+Emits no worker prompt. Edits prose so a careful reader takes it as a person's: removes
+machine-writing patterns, keeps every fact and the writer's voice. Never report a detector score or
+promise a "pass". If the goal is hiding AI use where disclosure is required (coursework, journals,
+contests), say once this is not for that, and stop.
 
 `<tool>` below is `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize"`: one call alone, paths
 quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row.
@@ -40,33 +40,29 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - A tell's guard wins: a guarded hit is not a tell.
 
 ## Strongest tells (the scan finds most)
-- RES: chat wrappers ("Certainly!", "Here is the revised…", "I hope this helps", offers to do
-  more), AI self-reference, cutoff notes, prompt echo, tool markup (oaicite, `[cite: 2]`). Remove
-  the wrapper, keep the content. Placeholders (`[Your Name]`, `XX%`) stay, flagged.
+- RES: chat wrappers ("Certainly!", "I hope this helps", offers to do more), AI self-reference,
+  cutoff notes, prompt echo, tool markup. Remove the wrapper, keep the content. Placeholders
+  (`[Your Name]`, `XX%`) stay, flagged.
 - STG-01: not X but Y in every form: "isn't just X, it's Y", "not only X but also Y", "Y rather
-  than (simply) X", "This doesn't mean X. It means Y.", "Not X. Not Y. Z." State Y. Guard:
+  than (simply) X", "This doesn't mean X. It means Y." State Y. Guard:
   the reader really holds X, or both halves carry information.
-- STG: run-ups ("Here's the thing", "Let's dive in"), teasers ("The best part?"), a question
-  answered at once, "what nobody tells you", arguing with no one ("I'm not saying", "To be
-  clear"). Start with the point.
+- STG: run-ups ("Here's the thing"), teasers ("The best part?"), a question answered at once,
+  arguing with no one ("I'm not saying"). Start with the point.
 - STG-09 framing (current models, yours included): "this matters", "why X matters", "is more
-  than a", "what comes next", "looking ahead", "adds another layer", "just as important". Say what
-  follows from the fact, or cut.
+  than a", "looking ahead". Say what follows from the fact, or cut.
 - CLS: a restating closer ("That's the real win."), "Let that sink in.", a row of fragments,
   "In summary" recaps, bright vague endings. End on the last concrete fact.
-- INF: significance ("stands as a testament", "plays a pivotal role", "evolving landscape"),
-  puffery ("nestled", "vibrant", "rich heritage"), evaluative -ing tails (", highlighting/ensuring
-  /fostering…"), deep-sounding sayings ("At its core"). Keep the fact, drop the dressing.
-- ATT: unnamed authority ("experts argue", "studies show"), coverage padding, source disclaimers
-  ("does not establish", "based on available information"), guesses filling a gap. Name the
-  source the text gives, else cut or flag; never invent one.
-- RDR: a reply that restates the problem before the decision; "In this article we will explore";
-  assurances ("carefully reviewed", "improved clarity and flow"). Lead with the decision.
+- INF: significance ("stands as a testament", "plays a pivotal role"), puffery ("nestled",
+  "vibrant"), evaluative -ing tails (", highlighting…"), deep-sounding sayings. Keep the fact,
+  drop the dressing.
+- ATT: unnamed authority ("studies show"), coverage padding, source disclaimers, guesses filling a
+  gap. Name the source the text gives, else cut or flag; never invent one.
+- RDR: a reply that restates the problem before the decision; announcing the text; assurances
+  ("carefully reviewed"). Lead with the decision.
 - FMT: decorative bold, bold-label bullets, headings on a short answer, Title Case, emoji bullets,
-  a first sentence that repeats its heading, Markdown in a plain target, Unicode bold.
-- LEX (weak): "serves as/boasts/features" for is/has, hedge stacks ("could potentially"),
-  "associated with" for a known relation, opener adverbs in a row, AI vocabulary (delve,
-  underscore, pivotal, tapestry, foster).
+  Markdown in a plain target.
+- LEX (weak): "serves as/boasts" for is/has, hedge stacks, "associated with" for a known relation,
+  opener adverbs in a row, AI vocabulary (delve, tapestry).
 - CLS rhythm (weak): triads everywhere, one opener three times running, even 8-20 word sentences
   with only commas and periods, rotating synonyms.
 
@@ -81,8 +77,9 @@ quotation, a title, a name, or a passage that discusses a phrase instead of usin
 technical, academic, wiki: plain; keep terms of art. business, email: direct; greetings and
 sign-offs stay. casual, chat: keep lowercase, fragments and slang. fiction: keep dialogue, rhythm
 and names (flag stock names, never rename); fix stock imagery. pr (replies, reviews, commits): lead
-with the decision. A voice sample wins over every style rule: match its sentence length,
-punctuation and habits; leave a tell it shows at a similar rate.
+with the decision. A voice sample wins over every style rule, never over a fact: names, days,
+months and places keep their capitals. Match its sentence length, punctuation and habits; leave a
+tell it shows at a similar rate.
 
 ## Steps
 1. Parse: flags first, then the text. With `--file`, later words are the user's scope note. No text
@@ -110,22 +107,29 @@ punctuation and habits; leave a tell it shows at a similar rate.
    again (two loops at most). Pasted text is checked against your copy, so a fact lost in the copy
    is invisible to it. Scanner off: the manual facts check.
 7. Survivors: reread for not X but Y, closing one-liners, triads, -ing tails, significance, bold,
-   your own framing phrases and an even new rhythm. Fix them, then check again.
+   your own framing phrases and an even new rhythm. Fix them, then check again. Weak hits per
+   1,000 words must not rise (the check prints both; manual: count): cut the weak hits you added,
+   then any left in a shorter text.
 8. Output, then `<tool> clean <run>`, on every stop path too. In file mode, clean after the apply
    or the no.
 
 ## Output
-- Rewrite: `Register <r> (<flag|inferred>) · voice <file|none> · scanner <on|manual>`; the final
-  text in one `text` fence; `Changes:` at most 8 lines by kind, with ids; `Facts: <n> kept, 0 lost,
-  0 added` (or `manual check`); `Left as is:` guarded hits; `Verify:` flags. Still FAILing after
-  two loops: the best rewrite, each FAIL line under `Changes:`, and `facts check: FAIL (<n>)`.
+The answer's first line, with nothing before it, is `Register <r> (<flag|inferred>) · voice
+<file|none> · scanner <on|manual>`, no colon after `scanner`; a scanner-off reason goes under
+`Verify:`. A fence is longer than any backtick run inside it (````text around a ``` block).
+- Rewrite: the final text in one `text` fence; `Changes:` at most 8 lines by kind, with ids;
+  `Facts: <n> kept, 0 lost, 0 added` (or `manual check`); `Left as is:` guarded hits; `Verify:`
+  flags. Still FAILing after two loops: the best rewrite, each FAIL line under `Changes:`, and
+  `facts check: FAIL (<n>)`.
 - No change: `No change: <s> strong, <m> medium, <w> weak (<d> per 1,000 words); <reason>`, naming
   the top one or two hits. Don't reprint the text.
-- `--check`: the verdict; a table Strength | Id | Tell | Count | Evidence (line: quote ≤ 60
-  chars); `Verify:`; `Left as is:`.
-- `--file`: the check line, the diff, then `Apply to <path>? (yes/no)`. On yes (or `--go`): Edit the
-  file hunk by hunk, run `<tool> verify "<path>" "<new>"`, report `applied, verified` or the
-  mismatch. On no: write nothing. A check that still FAILs offers no apply.
+- `--check`: the verdict; a table Strength | Id (exact: `CLS-05`, never `CLS`) | Tell | Count |
+  Evidence (line: quote ≤ 60 chars); `Verify:`; `Left as is:`.
+- `--file`: the check line, the diff (scanner off: `manual.md`'s form), then `Apply to <path>?
+  (yes/no)`. On yes (or `--go`): Edit the file hunk by hunk, run `<tool> verify "<path>" "<new>"`
+  (scanner off: Read the file back and compare), report `applied, verified` (or
+  `applied, verified (manual)`) or the mismatch. On no: write nothing. A check that still FAILs
+  offers no apply.
 
 ## Stop
 - `--file` missing, unreadable, a folder, binary, not UTF-8, not .md/.markdown/.txt, a symlink,
@@ -134,5 +138,5 @@ punctuation and habits; leave a tell it shows at a similar rate.
   a part.
 - Unreadable `--voice`: go on and say so. Unknown `--register`: list the values, infer.
 - No prose: `Nothing to edit`. Not English: residue, staging, formatting and structure only.
-- Scanner exit 3: quote its line; on `--file`, stop. Other failures, or a refusal: `scanner off:
-  <reason>`, manual path.
+- Scanner exit 3: quote its line; on `--file`, stop. Other failures, or a refusal: manual path,
+  with the reason under `Verify:`.

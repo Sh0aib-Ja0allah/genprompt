@@ -689,6 +689,18 @@ class Facts(unittest.TestCase):
                 self.assertEqual(c.result, "PASS", levels(c))
         self.assertEqual(check_texts("It took an hour to fix.", "It took 2 hours to fix.").result, "FAIL")
 
+    def test_f2_capitalised_words_after_an_emoji_bullet_are_not_names(self):
+        """CP19 G2: "✅ Consistency beats talent." read "Consistency" as a name, so lowercasing it lost one."""
+        a = "Here's what I learned:\n\n✅ Consistency beats talent.\n✅ Never stop learning.\n"
+        c = check_texts(a, "I learned that consistency beats talent and that you should never stop learning.\n")
+        self.assertEqual([f.shown for f in c.facts.lost], [], levels(c))
+        # a real name is still a name: capitalised elsewhere, or lowercased for a voice
+        c = check_texts("✅ Riverside opens at 8.\nWe love Riverside.\n", "✅ It opens at 8.\nWe love it.\n")
+        self.assertIn("Riverside", [f.shown for f in c.facts.lost])
+        c = check_texts("The Riverside market opens every Sunday morning.",
+                        "the riverside market opens every sunday morning.")
+        self.assertEqual(sorted(f.shown for f in c.facts.lost), ["Riverside", "Sunday"], levels(c))
+
     def test_f2_a_unit_is_a_soft_fact(self):
         """Integration G6: "a day" became a hard "1 day", so dropping an idiom was a lost fact."""
         for a, b in (("It's a whole new way to plan a day out. The map shows every trail.", "The map shows every trail."),

@@ -486,5 +486,185 @@ class Runner(unittest.TestCase):
         self.assertTrue(er.needs_escalation([row]))
 
 
+class CP19Fixes(unittest.TestCase):
+    """The CP19 fix round (evals/CP19.md): G1 the rubric-natural halo, G2 capitalised words read as
+    names, G3 the status line and fence rules, G4 the manual path's verify."""
+
+    CASUAL = ("```text\nI've joined Brightwave as Head of Growth, and I'm thrilled.\n\nThree years ago I was "
+              "cold-calling from my kitchen table. Today I lead a team of 12.\n\nAlong the way I learned that "
+              "consistency beats talent, your network is your net worth, and you should never stop learning.\n\n"
+              "Thanks to everyone who believed in me.\n```\n")
+    VOICE = ("```text\nthe riverside farmers market is on every sunday morning — 8:00 till 12:30 — and it "
+             "brings the community together. stalls of all sorts, from artisan bread to fresh produce. there's a "
+             "local beekeeper selling honey from his own hives. if you want a proper taste of the valley, go.\n```\n")
+
+    @staticmethod
+    def rubric(case: str, name: str) -> str:
+        files = bc.files_for(case, bc.HUMANIZE[case])
+        return next(v for k, v in files.items() if k.endswith(f"/{name}.md"))
+
+    # ---- G1: each rubric scores only its criterion, and the controls tell good from bad
+    def test_g1_rubric_natural_judges_tone_only_with_anchors(self):
+        for case, spec in bc.HUMANIZE.items():
+            if "rubric-natural" not in spec["rubrics"]:
+                continue
+            with self.subTest(case=case):
+                body = self.rubric(case, "rubric-natural")
+                self.assertIn("Judge tone only", body)
+                self.assertIn("other graders", body)
+                self.assertIn("PASS example:", body)
+                self.assertIn("FAIL example:", body)
+                # the tells it lists are tone tells: no meaning rule rides along (CP19 near-invent)
+                self.assertNotRegex(spec["tells"].lower(), r"\b(?:invent\w*|sources?|facts?|never)\b")
+
+    def test_g1_rubric_meaning_tells_filler_from_a_new_claim(self):
+        self.assertIn('"honestly"', bc.RUBRIC_MEANING)
+        self.assertIn('"it just works"', bc.RUBRIC_MEANING)
+
+    def test_g1_near_slang_adds_tone_and_no_claim(self):
+        body = s.hz_text_fences((SAMPLES / "hz-near-slang.md").read_text(encoding="utf-8"))[0].lower()
+        for claim in ("pretty wild", "just... works", "just works", "classic"):
+            self.assertNotIn(claim, body)
+        self.assertTrue(all(f in body for f in ("honestly", "basically", "so yeah")))
+
+    def test_g1_a_known_natural_control_must_pass_every_grader(self):
+        self.assertEqual(bc.HZ_CONTROLS["hz-good"], ("hz-business", "hz-good.md", set()))
+        self.assertEqual(bc.near_miss("control-hz-good"), set())
+        self.assertIn("known good, every grader should pass",
+                      bc.control_files("hz-business", "hz-good.md", "hz-good")["prompt.md"])
+        res = grade("hz-business", (SAMPLES / "hz-good.md").read_text(encoding="utf-8"), control=True)
+        self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+        er = load_eval_runner()
+
+        def row(natural_passes: bool) -> dict:
+            return {"case": "control-hz-good", "run": 1, "control": True, "model": "m", "eval_score": 1,
+                    "eval_cost_usd": 0, "judge_cost_usd": 0, "turns": 1, "usage": {},
+                    "eval_graders": [{"name": "rubric-natural", "passed": natural_passes},
+                                     {"name": "rubric-meaning", "passed": True}],
+                    "structural": [{"name": "hz-facts", "status": s.PASS, "detail": ""}]}
+        self.assertIn("CONTROL OK", er.summary([row(True)], {}))
+        bad = er.summary([row(False)], {})
+        self.assertIn("CONTROL BROKEN", bad)
+        self.assertIn("rubric-natural failed outside the set", bad)
+
+    def test_g1_decision_first_allows_the_facts_after_the_decision(self):
+        """F4 section 4: decision-first forbade the log facts that rubric-meaning requires."""
+        r = bc.RUBRIC_DECISION_FIRST
+        self.assertIn("within the opening two sentences", r)
+        self.assertIn("may follow the decision", r)
+        self.assertIn("short closing thanks", r)
+        for still in ("praise", "agreement", "before the decision", "not stated"):
+            self.assertIn(still, r)
+        self.assertNotIn("first sentence", r)
+        self.assertNotIn("does not restate", r)
+
+    def test_g1_pr_and_claude_tells_name_their_form(self):
+        claude, pr = bc.HUMANIZE["hz-claude"]["tells"], bc.HUMANIZE["hz-pr"]["tells"]
+        self.assertNotIn("only commas and full stops", claude)
+        self.assertIn("'simply'", claude)
+        self.assertIn("a plain 'instead of'", claude)
+        self.assertNotIn("analysis restated", pr)
+        self.assertIn("one short closing thanks is fine", pr)
+
+    def test_g1_each_change_has_a_control(self):
+        want = {"hz-good": ("hz-business", set()), "hz-good-pr": ("hz-pr", set()),
+                "hz-near-pr-late": ("hz-pr", {"rubric-decision-first"}), "hz-good-claude": ("hz-claude", set())}
+        for folder, (case, must) in want.items():
+            with self.subTest(control=folder):
+                self.assertEqual(bc.HZ_CONTROLS[folder], (case, f"{folder}.md", must))
+                res = grade(case, (SAMPLES / f"{folder}.md").read_text(encoding="utf-8"), control=True)
+                self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+        pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
+        self.assertTrue(pr.startswith("I've fixed the loop bound"))
+        self.assertIn("999 rows imported out of 1,000", pr)                  # the facts, after the decision
+        self.assertTrue(pr.rstrip().endswith("Thanks for digging into this."))
+        late = s.hz_text_fences((SAMPLES / "hz-near-pr-late.md").read_text(encoding="utf-8"))[0]
+        self.assertTrue(late.startswith("The importer drops the last row"))  # the cause first
+        claude = s.hz_text_fences((SAMPLES / "hz-good-claude.md").read_text(encoding="utf-8"))[0]
+        self.assertIn("instead of rotating", claude)
+        self.assertNotIn(";", claude)
+
+    def test_g1_judge_reasons_one_line_per_vote(self):
+        """F4 section 4 item 1: the eval CLI keeps only votes, so run.py re-checks once per vote of a
+        failing or split humanize rubric and stores each one-line reason beside the votes."""
+        import json
+        from unittest import mock
+        er = load_eval_runner()
+        votes = [False, False, True]
+        agg = {"cases": [{"name": "hz-pr", "graders": [{"name": "rubric-decision-first", "graderMarkdown": "R"}],
+                          "arms": {"with": [{"graders": [{"name": "rubric-decision-first", "passed": False,
+                                                          "judgeVotes": votes}]}]}}]}
+        self.assertEqual(len(er.explain_targets(agg)), 3)
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "aggregate.json").write_text(json.dumps(agg), encoding="utf-8")
+            (d / "hz-pr" / "run1").mkdir(parents=True)
+            (d / "hz-pr" / "run1" / "final.txt").write_text("out", encoding="utf-8")
+            (d / "structural.json").write_text(json.dumps([{"case": "hz-pr", "run": 1, "eval_graders": [
+                {"name": "rubric-decision-first", "passed": False, "judgeVotes": votes}]}]), encoding="utf-8")
+            fake = mock.Mock(stdout=json.dumps({"result": '{"verdict": "FAIL", "reason": "Opens with\\n thanks, '
+                                                          'then the cause."}', "total_cost_usd": 0.01}))
+            with mock.patch.object(er.subprocess, "run", return_value=fake), \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                er.explain(d, "opus", 0.3, 1.0)
+            g = json.loads((d / "structural.json").read_text(encoding="utf-8"))[0]["eval_graders"][0]
+        self.assertEqual(g["reasons"], ["FAIL: Opens with thanks, then the cause."] * 3)
+
+    def test_g1_humanize_controls_get_their_reasons_too(self):
+        er = load_eval_runner()
+        ns = er.argparse.Namespace
+        self.assertTrue(er.auto_explain_wanted(ns(no_auto_explain=False, controls=True, case="control-hz-*")))
+        self.assertTrue(er.auto_explain_wanted(ns(no_auto_explain=False, controls=False, case=None)))
+        self.assertFalse(er.auto_explain_wanted(ns(no_auto_explain=False, controls=True, case=None)))
+        self.assertFalse(er.auto_explain_wanted(ns(no_auto_explain=True, controls=True, case="control-hz-*")))
+
+    # ---- G2: a capitalised common word at a line start is no name; a real name still is
+    def test_g2_emoji_bullet_words_are_not_lost_names(self):
+        r = {x.name: x for x in grade("hz-casual", self.CASUAL)}
+        self.assertNotIn("Consistency", r["hz-facts"].detail)
+        self.assertNotIn("Never", r["hz-facts"].detail)
+
+    def test_g2_lowercased_real_names_are_still_lost(self):
+        r = {x.name: x for x in grade("hz-voice", self.VOICE)}
+        self.assertEqual(r["hz-facts"].status, s.FAIL)
+        self.assertIn("Sunday", r["hz-facts"].detail)
+        self.assertIn("Riverside", r["hz-facts"].detail)
+
+    # ---- G3: the manual detector reads the first line only; a fence closes on its own length
+    def test_g3_status_line_is_the_first_line(self):
+        ok = "Register pr (inferred) · voice none · scanner manual\n\n```text\nx\n```\n"
+        self.assertTrue(s.hz_is_manual(ok))
+        self.assertTrue(s.hz_is_manual("\n\n" + ok))
+        self.assertFalse(s.hz_is_manual("I couldn't run the scanner: no shell tool here.\n\n" + ok))
+        self.assertFalse(s.hz_is_manual(ok.replace("scanner manual", "scanner: manual")))
+
+    def test_g3_a_longer_fence_holds_shorter_ones(self):
+        body = "Run it:\n\n```sh\nfernlog --version\n```\n\nDone."
+        self.assertEqual(s.hz_text_fences(fence(body, "````")), [body + "\n"])
+        self.assertEqual(s.hz_text_fences(fence(body, "~~~")), [body + "\n"])
+        self.assertEqual(s.hz_text_fences("````text\na\n```   \nb\n````\n"), ["a\n```   \nb\n"])
+        self.assertEqual(s.hz_text_fences("```text\na\n````\nb\n"), ["a\n"])
+
+    # ---- G4: the manual path's verify reads the file back, and the disk must equal the diff
+    def test_g4_manual_verify_reads_the_file_back(self):
+        old, new = Graders.L8_OLD, "Fernlog is a logging agent for your observability stack."
+        orig = (HZ / "workspace" / "docs" / "setup.md").read_text(encoding="utf-8")
+        ans = Graders.MANUAL + f"```diff\n- {old}\n+ {new}\n```\n\napplied, verified (manual)\n"
+        edit = use("Edit", file_path="/w/docs/setup.md", old_string=old, new_string=new)
+        read = use("Read", file_path="/w/docs/setup.md")
+        with tempfile.TemporaryDirectory() as d:
+            ws = Graders.workspace(self, d, orig.replace(old, new))
+            st = statuses(grade("hz-file-go", ans, ws=ws, trace_events=[edit, read]))
+            self.assertEqual(st["hz-applied"], s.PASS)
+            for why, text, ev in (("no Read after the Edit", ans, [read, edit]),
+                                  ("no claim", ans.replace("applied, verified (manual)", "applied"), [edit, read]),
+                                  ("scanner path", ans.replace("scanner manual", "scanner on"), [edit, read])):
+                with self.subTest(why):
+                    self.assertEqual(statuses(grade("hz-file-go", text, ws=ws, trace_events=ev))["hz-applied"], s.FAIL)
+        with tempfile.TemporaryDirectory() as d:
+            ws = Graders.workspace(self, d, orig.replace(old, "Fernlog is a logging agent."))   # disk != diff
+            self.assertEqual(statuses(grade("hz-file-go", ans, ws=ws, trace_events=[edit, read]))["hz-applied"], s.FAIL)
+
+
 if __name__ == "__main__":
     unittest.main()
