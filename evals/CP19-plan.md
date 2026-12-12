@@ -105,3 +105,50 @@
 - Windows only.
 - Four inputs in the head-to-head.
 - The hand checks (plan 7.5: no Python, a path with a space, the yes before an Edit, the sandbox home, the bundle, a long document, and the owner's blind read) are the PE's.
+
+## Amendment A1 (before the restart go, after the HOLD)
+
+Run 1 on 3d89eeb7 was held at $0.6365 (rulings R-P19-1 and R-P19-2 revised).
+- **Cause:** run.py gave hz runs no Bash. That is a kit flaw: real use grants the launcher's Bash (commands/humanize.md:4).
+- **Carried:**
+  - The J6 ledger and its $0.6365.
+  - The controls: BROKEN 2/7, rubric not specific to its criterion.
+- **hz-business run 1:** a manual-path inform, with no vote.
+- **Rubrics:**
+  - Both still gate, and a rubric FAIL still triggers +2.
+  - Every verdict a rubric drives reads "grader unproven (R-P19-2)".
+  - A release claim on natural or meaning-kept needs a majority PASS and that flag.
+- **Restart:** every gated case starts its first run fresh on the new go SHA.
+
+New step 0 items:
+- **11a ($0).** The go tree's run.py grants Bash beside `--allow-tools`.
+- **11b (one run).** hz-business runs first and alone. Its trace must show four things:
+  - Bash in the init tools;
+  - a genprompt-humanize launcher call;
+  - no refused launcher call;
+  - no `scanner manual` status line.
+
+  If Bash is present and any other part fails, J6 halts and the PE rules.
+
+**Fallback, pre-registered:** if hz-business's init tools still lack Bash, the eval cannot grant Bash on this platform (evals/README.md:255).
+- The fleet records it and goes on without a new ruling.
+- That hz-business run is its first run.
+- The gated hz cases run on the eval as it is: the manual path is the real behaviour when no shell exists.
+- R-SCAN is added. It runs only in the fallback and informs only.
+- The release may claim the scanner path only if R-SCAN passes.
+
+**R-SCAN:** three headless `claude -p` runs on claude-opus-5-5.
+- **Setup:**
+  - `--plugin-dir`: the go tree.
+  - `GENPROMPT_HOME`: an isolated scratch folder.
+  - Each run: its own top-level workroot.
+  - `--permission-mode default`.
+  - `--allowedTools`: the shim's own allowed-tools, with the prompt placed before that list.
+- **Inputs:**
+  1. hz-business's text.
+  2. hz-check's text with `--check`.
+  3. hz-file's fixture with `--file --go`, run on a scratch copy.
+- **Grading:**
+  - The same structural graders as the case.
+  - Each trace must show a launcher call that ran.
+- **Money:** J6 reserves $0.60 each, after the gated cases.
