@@ -139,9 +139,9 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   is the named target). Read what the repo can show. What it cannot show is `ASSUMED: check
   <command, file or doc> first; if it is false, stop and report`, once, where the prompt first rests
   on it, or `[UNVERIFIED]` when nothing in the prompt rests on it. A count takes the next rule's
-  label instead. What a live or outside system received or did, unless a file, log or output you
-  read shows it, is `ASSUMED` or `may have`, never fact. **Never invent** a path, script, line
-  number, SHA or count.
+  label instead. What a command or test would print, or what a live or outside system received or
+  did, unless a file, log or output you read shows it, is `ASSUMED` or `may have`, never fact.
+  **Never invent** a path, script, line number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number

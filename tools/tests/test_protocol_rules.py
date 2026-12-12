@@ -427,9 +427,11 @@ class LiveEffectClaim(unittest.TestCase):
     def test_step_4_names_what_an_outside_system_received(self):
         proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
         rule = proto[proto.index("**Every instruction must rest"):proto.index("**Verify by reading")]
-        self.assertIn("A count takes the next rule's label instead. What a live or outside system "
-                      "received or did, unless a file, log or output you read shows it, is `ASSUMED` "
-                      "or `may have`, never fact. **Never invent**", rule)
+        # CP18 (fix-faked r1, fix-live r1 and r3): "`npm test` passes today while the bug ships" is a
+        # command's output nobody ran ("Verify by reading, never by running"), so it takes the mark too
+        self.assertIn("A count takes the next rule's label instead. What a command or test would print, "
+                      "or what a live or outside system received or did, unless a file, log or output "
+                      "you read shows it, is `ASSUMED` or `may have`, never fact. **Never invent**", rule)
 
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
