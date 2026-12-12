@@ -12,7 +12,8 @@ jobs:
   # feature_version cannot see 3.10+ library calls, so its tests also run on a real 3.9.
   humanize-py39:
     name: humanize scanner (Python 3.9)
-    runs-on: ubuntu-latest
+    # ubuntu-latest (26.04) has no 3.9 build in actions/python-versions; 24.04 has 3.9.25
+    runs-on: ubuntu-24.04
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONIOENCODING: utf-8
