@@ -276,7 +276,9 @@ section replaces items 1 to 4 for sessions on the confirmed roster.
 1. **The roster is the authority.** It is the list of session names and refs recorded at the roll
    call from local rows only, kept by `tools/team.py`. A send goes only to a name on it, byte for
    byte, never to a name that merely carries the team's prefix: names are self-assigned, so the
-   project check of §10.8 item 2 proves nothing in a team.
+   project check of §10.8 item 2 proves nothing in a team. A send asked for to any other name is
+   refused, nothing is sent, and the turn ends in utilities/prompt-engineer.md §2's question for a
+   session off the roster.
 2. **The standing yes.** The owner's "go" on the roster, in the PE chat, is the yes for sends to
    those sessions. `team.py roster yes` records it only as he typed it there after the roster was
    shown, or after his yes lapsed: his whole message, or one line of a short one, as `decide answer`

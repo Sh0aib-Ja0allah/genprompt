@@ -178,6 +178,9 @@ OUT OF SCOPE: do not start these, do not drift into them:
 VERIFICATION: run before every commit. Never commit red.
     <literal gate 1>
     <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, remote-code or outside-repo: needs my yes>
+    <test gate>  <- <only if Step 4 found no fake: ⚠ may reach <system>. Before any run of it, a
+      repro or baseline too, find a fake, stub, mock or network block of <call> (<file:line>) in the
+      tests or setup (a URL setting is none); none: stop and ask me.>
 Report the actual numbers, never just "passes". Baseline: <numbers>. Expected delta: <up | unchanged | down because …>.
 <environment facts the worker will hit: tools not on PATH, memory flags> (§11)
 
@@ -304,8 +307,6 @@ VERIFY BEFORE STARTING. These were true when written (<date/time>) and may not b
 - <fact>: check with `<read-only command>`, expect `<value>`.
 - <fact that is EXPECTED to drift>: check with `<command>`, expect `<value>`; if it differs, <what to
   do instead>. This is not a stop.
-- <Only for a gate marked ⚠ may reach:> before the first `<test gate>`, check that <the outbound
-  call> (<file:line>) is faked or blocked: <how>. If it can reach <system>, stop and ask me.
 If any other entry differs, STOP and report the difference. Do not adapt silently.
 ```
 

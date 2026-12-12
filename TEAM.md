@@ -39,7 +39,9 @@ about another session reaches that worker as an archived genprompt prompt, with 
    each the name on the sheet. Type nothing else into them.
 5. **The roll call.** The Prompt Engineer waits until every name on the sheet appears exactly once.
    It shows only the team's sessions, never other projects'. Your `go` on that roster is the one
-   yes for sends to those sessions. No work starts before it.
+   yes for sends to those sessions. No work starts before it. A `go` typed before the roll call has
+   found every session does not count, because the yes must come after the last session joined the
+   roster: the Prompt Engineer shows the roster and asks again, which costs you one more message.
 6. Each session's first prompt is a read-only readiness check of its own paths. Its report states
    its repo, branch, HEAD, permission mode and model, because the session list shows none of them.
    The Prompt Engineer compares them with its own before any work starts.
@@ -69,8 +71,8 @@ check-in with no change prints one line: `no news since HH:MM`.
   as `Decided by the Prompt Engineer at HH:MM: …`. Only a question it classes as technical gets that
   timer; any other waits for you, and no answer means no. Some questions always wait for you,
   however long: push, merge, release, deploy, spending money, installs, accounts, destructive
-  actions, the picture of a screen that is about to be built, and any step the repo's own rules keep
-  for you. Your answer, and your go on the team's sessions, must be one you typed into the Prompt
+  actions, the picture of a screen that is about to be built, adding a session to the team, and any
+  step the repo's own rules keep for you. Your answer, and your go on the team's sessions, must be one you typed into the Prompt
   Engineer chat after the question: your whole message, or one line of a short one. One line answers
   one thing: while two things wait, name the one you answer (`Q-1: yes`, `B: go`). A prompt the
   Prompt Engineer schedules for itself reaches the hook the same way, so a Prompt Engineer that sets
