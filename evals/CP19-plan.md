@@ -152,3 +152,33 @@ New step 0 items:
   - The same structural graders as the case.
   - Each trace must show a launcher call that ran.
 - **Money:** J6 reserves $0.60 each, after the gated cases.
+
+## Amendment A2 (R-P19-3 and R-P19-4, before the gated restart)
+
+**What happened on 30423dfe:** item 11b.
+- run.py granted the launcher's Bash.
+- The eval refused every hz run: "Sandbox required but unavailable … the Windows sandbox is not active".
+- hz-business ended INFRA twice (about $0.04 each) and reads NO RESULT.
+- A1's fallback could not run as written, because the eval as it was granted Bash.
+
+**Ruling R-P19-4:**
+- Weakening the sandbox setting is never done for a test.
+- A paid eval on Linux is not set up.
+- R-SCAN runs now on 30423dfe, as A1 pre-registered it:
+  - its product files are what the next go SHA carries, since only evals/run.py changes;
+  - so R-SCAN's results carry, under rule 05c;
+  - if `claude -p` also refuses Bash here, R-SCAN reads NOT MEASURED, and CP19 makes no scanner-path claim.
+- run.py gets an explicit `--hz-no-shell` flag that drops the launcher grant, so the record shows the choice.
+- On the next go SHA:
+  - the kit passes `--hz-no-shell` on every hz lane;
+  - 11b reads fallback A1;
+  - the gated cases run the manual path, which is real behaviour where no shell is allowed;
+  - the controls, J6's spending and R-SCAN carry.
+
+**Ruling R-P19-3, budget order when money is tight:**
+1. R-SCAN.
+2. The ablation, which is never cut.
+3. h2h stop-slop.
+4. h2h blader.
+
+An h2h that can't fit reads "not run (cap)", and the release makes no comparison claim against it. The cap is never raised without the owner.
