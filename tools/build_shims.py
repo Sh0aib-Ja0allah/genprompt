@@ -350,14 +350,17 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
         # U5: the core's utilities still need the absolute home (history reads the archive by
         # path, learn writes local-rules.md). CP18b: `ls -d ~` named the default home, never
         # GENPROMPT_HOME's, so Haiku read the real ~/.genprompt; --where prints the active one.
-        # `ls -d ~` stays as the fallback when --where cannot run (no Python).
+        # `ls -d ~` is the fallback only when --where says `home (unavailable…)` (no Python; it
+        # exits 0). A refused --where is a deny rule, where `ls -d ~` would name the real home
+        # (R-historyhome S1), so that case stops with `home unknown`.
         return (f"{inc}\n\n{paths}"
                 f"Step 0: if any file listed here is missing from context, Read it now: {reads}. "
                 f"This utility does not need `PROTOCOL.md`; do not Read it: `{UTIL_CORE}` holds the "
                 f"rules it uses. Then run {WHERE_CALL} alone: its `home` row is the absolute home "
                 f"for every `{USER_HOME}/` path, to Read or Write; if `local-rules` is `present`, "
-                f"Read it. Use no other row. If it is refused twice, run "
-                f"`ls -d ~ {USER_HOME}/local-rules.md` once instead.\n")
+                f"Read it. Use no other row. If its `home` row says `unavailable` (no Python), run "
+                f"`ls -d ~ {USER_HOME}/local-rules.md` once instead; if it is refused twice, say "
+                f"`home unknown` and stop: never guess `{USER_HOME}`.\n")
     if not protocol:
         # Protocol-free utilities: they emit no prompt, need no TARGET LOCK and write nothing, so
         # Step 0 must not send the model to PROTOCOL.md (that would undo the saving).

@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 Paths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.
 
-Step 0: if any file listed here is missing from context, Read it now: `${CLAUDE_PLUGIN_ROOT}/utilities/core.md`, `${CLAUDE_PLUGIN_ROOT}/utilities/history.md`. This utility does not need `PROTOCOL.md`; do not Read it: `utilities/core.md` holds the rules it uses. Then run `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where` alone: its `home` row is the absolute home for every `~/.genprompt/` path, to Read or Write; if `local-rules` is `present`, Read it. Use no other row. If it is refused twice, run `ls -d ~ ~/.genprompt/local-rules.md` once instead.
+Step 0: if any file listed here is missing from context, Read it now: `${CLAUDE_PLUGIN_ROOT}/utilities/core.md`, `${CLAUDE_PLUGIN_ROOT}/utilities/history.md`. This utility does not need `PROTOCOL.md`; do not Read it: `utilities/core.md` holds the rules it uses. Then run `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where` alone: its `home` row is the absolute home for every `~/.genprompt/` path, to Read or Write; if `local-rules` is `present`, Read it. Use no other row. If its `home` row says `unavailable` (no Python), run `ls -d ~ ~/.genprompt/local-rules.md` once instead; if it is refused twice, say `home unknown` and stop: never guess `~/.genprompt`.
 
 Utility `/genprompt:history`: follow `utilities/history.md`. It emits no worker prompt.
 

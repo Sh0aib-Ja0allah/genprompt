@@ -22,8 +22,12 @@ LAUNCHER_GRANT = f"Bash({LAUNCHER_CALL}:*)"
 WHERE_GRANT = f"Bash({LAUNCHER_CALL} --where:*)"
 UTIL_WHERE_STEP0 = (f"Then run `{LAUNCHER_CALL} --where` alone: its `home` row is the absolute home "
                     "for every `~/.genprompt/` path, to Read or Write; if `local-rules` is `present`, "
-                    "Read it. Use no other row. If it is refused twice, run "
-                    "`ls -d ~ ~/.genprompt/local-rules.md` once instead.")
+                    "Read it. Use no other row. If its `home` row says `unavailable` (no Python), run "
+                    "`ls -d ~ ~/.genprompt/local-rules.md` once instead; if it is refused twice, say "
+                    "`home unknown` and stop: never guess `~/.genprompt`.")
+# R-historyhome S1: with no Python --where exits 0 with `home (unavailable…)`, so "refused" never meant
+# no Python; a refused --where is a deny rule, where `ls -d ~` would name the real home (CP18b's STOP)
+OLD_UTIL_FALLBACK = "If it is refused twice, run `ls -d ~"
 USER_LEVEL_STEP0 = ("Copy `user-level` into the lock, and into a card you write, and never look for "
                     "that file yourself.")
 
@@ -601,6 +605,8 @@ class BuildShims(unittest.TestCase):
             self.assertIn(WHERE_GRANT, fm, cmd)
             self.assertNotIn(LAUNCHER_GRANT, fm, cmd)          # no archive write, no --card
             self.assertNotIn("prints your absolute home", step0, cmd)
+            self.assertNotIn(OLD_UTIL_FALLBACK, step0, cmd)
+            self.assertIn("never guess `~/.genprompt`", step0, cmd)
 
     # E-12: exactly the prompt-emitting commands (every archetype in ARCHETYPES, plus :auto) carry
     # ListAgents and offer --send; no utility does. SendMessage is pre-approved nowhere, so the
