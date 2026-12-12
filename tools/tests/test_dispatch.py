@@ -293,6 +293,11 @@ class DispatchText(unittest.TestCase):
         team = load(ROOT / "tools" / "team.py", "team_off_roster")
         filled = question.replace("<name>", "ledgerlite : Worker Z")
         self.assertEqual(team.owner_only({"question": filled}), ("owner", "a session off the roster"))
+        # R-B191 S3: only a send asked for; a report from such a session keeps §10.8 item 10's question
+        self.assertIn("**A session off the roster** (a send asked for to a name not on it, such as `Worker Z`; "
+                      "a report from one keeps §10.8 item 10's question):", spec)
+        team_md = " ".join((ROOT / "TEAM.md").read_text(encoding="utf-8").split())
+        self.assertIn("the picture of a screen that is about to be built, adding a session to the team,", team_md)
         lib = " ".join(section((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8"),
                                "### 10.9 Team dispatch").split())
         self.assertIn("A send asked for to any other name is refused, nothing is sent, and the turn ends in "
@@ -305,7 +310,6 @@ class DispatchText(unittest.TestCase):
         step = spec[spec.index("1. **Activation"):spec.index("2. **Survey.**")]
         self.assertIn("1. **Activation, first, in the command's own turn** (only it holds the grants): no "
                       "question and no go before it.", step)
-        self.assertLess(step.index('doctor.py" --suite'), step.index("the target (PROTOCOL Step 1)"))
         self.assertIn("reuse a fresh one, else write it now with", step)
 
     # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`

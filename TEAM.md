@@ -69,8 +69,8 @@ check-in with no change prints one line: `no news since HH:MM`.
   as `Decided by the Prompt Engineer at HH:MM: …`. Only a question it classes as technical gets that
   timer; any other waits for you, and no answer means no. Some questions always wait for you,
   however long: push, merge, release, deploy, spending money, installs, accounts, destructive
-  actions, the picture of a screen that is about to be built, and any step the repo's own rules keep
-  for you. Your answer, and your go on the team's sessions, must be one you typed into the Prompt
+  actions, the picture of a screen that is about to be built, adding a session to the team, and any
+  step the repo's own rules keep for you. Your answer, and your go on the team's sessions, must be one you typed into the Prompt
   Engineer chat after the question: your whole message, or one line of a short one. One line answers
   one thing: while two things wait, name the one you answer (`Q-1: yes`, `B: go`). A prompt the
   Prompt Engineer schedules for itself reaches the hook the same way, so a Prompt Engineer that sets
