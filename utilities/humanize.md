@@ -44,7 +44,7 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
   more), AI self-reference, cutoff notes, prompt echo, tool markup (oaicite, `[cite: 2]`). Remove
   the wrapper, keep the content. Placeholders (`[Your Name]`, `XX%`) stay, flagged.
 - STG-01: not X but Y in every form: "isn't just X, it's Y", "not only X but also Y", "Y rather
-  than (simply) X", "This doesn't mean X. It means Y.", "Not a X. Not a Y. A Z." State Y. Guard:
+  than (simply) X", "This doesn't mean X. It means Y.", "Not X. Not Y. Z." State Y. Guard:
   the reader really holds X, or both halves carry information.
 - STG: run-ups ("Here's the thing", "Let's dive in"), teasers ("The best part?"), a question
   answered at once, "what nobody tells you", arguing with no one ("I'm not saying", "To be

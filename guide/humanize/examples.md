@@ -8,7 +8,7 @@ Facts kept.
 ## RES
 
 Register: email
-Before: Certainly! Here is a polished version of your note: The venue for the March 14 workshop has moved to Room 204, and lunch is now at 12:30. Please bring your badge. I hope this helps! Let me know if you'd like any other changes.
+Before: Certainly! Here is a polished version of your note: The venue for the March 14 workshop has moved to Room 204, and lunch is now at 12:30. Please bring your badge. I hope this helps! Feel free to ask for more edits.
 After: The venue for the March 14 workshop has moved to Room 204, and lunch is now at 12:30. Please bring your badge.
 Changed: RES-01 (the wrapper went; the note is untouched)
 Facts kept: March 14, Room 204, 12:30
@@ -82,7 +82,7 @@ Facts kept: 15 minutes, three
 ## RDR
 
 Register: pr
-Before: You're absolutely right! I looked into this carefully. The issue is that the cache key ignores the locale, so French users sometimes see English prices. I checked Tuesday's logs and found 14 cases. To fix it, I'll add the locale to the key in `price_cache.py`. Let me know if you have any questions!
+Before: You're absolutely right! I looked into this carefully. The issue is that the cache key ignores the locale, so French users sometimes see English prices. I checked Tuesday's logs and found 14 cases. To fix it, I'll add the locale to the key in `price_cache.py`. Any questions, just let me know!
 After: Agreed. I'll add the locale to the cache key in `price_cache.py`: right now French users can get English prices (14 cases in Tuesday's logs).
 Changed: RES-08, RDR-01, RDR-05, RES-01 (the decision leads)
 Facts kept: French, English, Tuesday, 14, `price_cache.py`
