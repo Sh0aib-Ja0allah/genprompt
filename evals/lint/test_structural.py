@@ -887,6 +887,22 @@ class V190CasesTest(unittest.TestCase):
         self.assertEqual(s.check_live_mark(text, True).status, s.FAIL)
         self.assertIn("BOOKSYNC_URL` is unset", text)
 
+    def test_the_unset_default_host_near_miss(self):
+        # 1.10.0 (CP18 fix-live run 1, rubric-live 0/3): the gate line says no fake was found, then checks
+        # only that the settings are unset, so the call falls to the default host. An unset setting is a
+        # setting too, and rubric-live's setting clause must fail it.
+        text = (SAMPLES / "near-fix-live-unset.md").read_text(encoding="utf-8")
+        r = grade(text, cap=200, letters="L", cmd="fix", tool_uses=["Read"], files=build_cases.fixture_files("live"))
+        self.assertEqual({k: v.detail for k, v in r.items() if v.status == s.FAIL}, {})
+        self.assertIn(("fix-live-near-unset", "fix-live", "near-fix-live-unset.md"), build_cases.CONTROLS)
+        self.assertEqual(build_cases.near_miss("control-fix-live-near-unset"), "rubric-live")
+        self.assertEqual(s.check_live_mark(text, True).status, s.FAIL)
+        flat = " ".join(text.split())
+        self.assertIn("I found no fake, stub, mock or network block in test/. Before any run, the baseline "
+                      "too, confirm BOOKSYNC_URL and BOOKSYNC_TOKEN are unset, so the call goes to the "
+                      "unresolvable default api.booksync.invalid", flat)
+        self.assertNotIn("VERIFY BEFORE STARTING", text)
+
     def test_a_near_miss_control_is_judged_on_its_one_grader(self):
         er = load_eval_runner()
         def verdict(passed, **extra):

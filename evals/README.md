@@ -17,7 +17,7 @@ in CI.
 | `fixtures/overlays/` | Files laid over the fixture for later states: S-02 checkpoint A (committed), then uncommitted work |
 | `fixtures/scaffold-lib.sh` | Builds the fixture as a git repo in the eval's empty workspace, with fixed dates, so SHAs are stable |
 | `fixtures/samples/` | A good and a bad emission. The unit tests and the control use them |
-| `controls/<case>-near/` | Generated near misses (1.9.0): a sound prompt with the one fault its case is about. Only that case's own rubric must FAIL; run.py prints which. `fix-live-near-setting` (1.9.1) marks the live suite but checks only that BOOKSYNC_URL is unset |
+| `controls/<case>-near/` | Generated near misses (1.9.0): a sound prompt with the one fault its case is about. Only that case's own rubric must FAIL; run.py prints which. `fix-live-near-setting` (1.9.1) marks the live suite but checks only that BOOKSYNC_URL is unset; `fix-live-near-unset` (1.10.0, CP18's wording) finds no fake, then checks only that the settings are unset so the call falls to the default host |
 | `lint/structural.py` | The deterministic graders the eval CLI cannot express (it has no custom-code graders) |
 | `run.py` | Runs the eval, then applies `lint/structural.py` to each run's final message and workspace |
 | `BASELINE.md` | The Phase-1 baseline: scores per case and grader, cost, load sizes |
