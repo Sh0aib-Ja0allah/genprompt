@@ -401,15 +401,17 @@ class PointersHeldElsewhere(unittest.TestCase):
         for field in ("file", "name", "line1", "row"):
             self.assertNotIn(f"`{field}`", parts, field)
 
-class NoPythonStep(unittest.TestCase):
-    """1.10.0 (U6, Worker A): with no working Python the launcher's --where `home` line ends with
-    the install step, so a run that cannot archive tells the user what to install, not only why."""
 
-    def test_no_python_quotes_the_install_step(self):
+class NoPythonStep(unittest.TestCase):
+    """1.10.0: with no working Python a run quotes the launcher's --where `home` line, which says what
+    was tried (and, with U6, the install step), so the user learns what to install, not only why."""
+
+    def test_no_python_quotes_the_where_home_line(self):
         proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
         step6 = proto[proto.index("## Step 6"):proto.index("## Step 7")]
-        self.assertIn("- No python: say so, quote the install step from the --where home line, and mark "
-                      "row 22 FAIL.", step6)
+        # R-U1 S3: the whole line, true whether or not U6's install step has landed
+        self.assertIn("- No python: say so, quote the --where home line, and mark row 22 FAIL.", step6)
+        self.assertNotIn("install step", step6)
         self.assertNotIn("No python: say so and mark row 22 FAIL.", step6)
 
 class SliceGateScope(unittest.TestCase):
