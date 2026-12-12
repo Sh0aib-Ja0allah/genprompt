@@ -150,7 +150,7 @@ class RowRules(unittest.TestCase):
         19: ("PROTOCOL", "`verified by artifact (<what you read>)` or `reported, not confirmed`"),
         20: ("PROTOCOL", "Never assert volatile facts bare"),
         21: ("excerpt", "| Tier | Cap | Archetypes |"),
-        22: ("PROTOCOL", "No python: say so and mark row 22 FAIL."),
+        22: ("PROTOCOL", "and mark row 22 FAIL."),
         23: ("PROTOCOL", "`ASSUMED: check <command, file or doc> first; if it is false, stop and report`"),
     }
 
@@ -393,6 +393,17 @@ class PointersHeldElsewhere(unittest.TestCase):
         parts = step6[step6.index("- Parts file:"):step6.index("- Under a `--dry-run`")]
         for field in ("file", "name", "line1", "row"):
             self.assertNotIn(f"`{field}`", parts, field)
+
+class NoPythonStep(unittest.TestCase):
+    """1.10.0 (U6, Worker A): with no working Python the launcher's --where `home` line ends with
+    the install step, so a run that cannot archive tells the user what to install, not only why."""
+
+    def test_no_python_quotes_the_install_step(self):
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        step6 = proto[proto.index("## Step 6"):proto.index("## Step 7")]
+        self.assertIn("- No python: say so, quote the install step from the --where home line, and mark "
+                      "row 22 FAIL.", step6)
+        self.assertNotIn("No python: say so and mark row 22 FAIL.", step6)
 
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
