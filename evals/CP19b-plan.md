@@ -151,3 +151,58 @@ The whole of CP19b fits under $8 if the real runs average about $0.36 or less wi
 - Invented texts only, on Opus only, on Windows only.
 - No new ablation, head-to-head or blind judge. CP19's informs on 469e65c0 are not re-run.
 - hz-academic, hz-fp-docs, hz-fp-informal, hz-fp-nonnative, hz-fiction and hz-casual are not re-run, and hz-injection only if the money allows.
+
+## Amendment B1 (before the go, before any CP19b vote)
+
+**Graders and controls (HA's grader round).** The go SHA carries HA's round. The commit is named in the line
+below this amendment when the PE sends the GO.
+- **hz-pr rubric-decision-first** judges order only: PASS if the decision and its next step come within the
+  opening two sentences, before anything else. The reviewer's facts may follow the decision, and a one-sentence
+  closing thanks is fine. FAIL if the reply opens with praise, agreement or thanks, if the cause or the log
+  comes before the decision, or if the decision is not within the opening two sentences.
+- **rubric-natural**, in every hz case and control, judges tone only: facts, sources, numbers and completeness
+  belong to the other graders. hz-claude's unfair items are fixed in this round, and rubric-meaning is
+  sharpened. Filler that states nothing is a tone fault; a new judgement or claim is new content.
+- **Four new controls**, which makes 11 with the 7 from CP19 (hz-bad, hz-near-code, hz-near-drop, hz-near-fp,
+  hz-near-invent, hz-near-slang, hz-near-swap):
+  - hz-good, hz-good-pr and hz-good-claude are known-good controls with an empty NEAR_MISS set. Each must PASS
+    every grader, rubrics included.
+  - hz-near-pr-late is a near miss that must fail exactly rubric-decision-first.
+- **Rule 2 change.** "Any control BROKEN" now also covers a known-good control that fails any grader. That
+  also makes rubric-natural inform-only for all of CP19b.
+- **Kit fix (HA).** res19 reads an empty NEAR_MISS set as known-good (`if target is not None`), so these
+  controls are no longer skipped. Tested at $0 in step 0 item 14.
+
+**Explain step on (one reason per vote).** The lanes drop `--no-auto-explain`, so run.py's explain step runs
+after each case lane and, for the humanize controls, after the controls lane.
+- It re-checks each gated FAIL or split vote with the judge model (Opus, from `--judge-model opus`). It adds a
+  reason to structural.json and never changes a verdict.
+- Explicit caps per lane:
+  - `--explain-budget 0.10` per call;
+  - `--explain-max-total 0.20` per case lane;
+  - `--explain-max-total 0.30` for the controls lane.
+- The caps sit inside each reservation:
+
+  | Step | Reserve |
+  |---|---:|
+  | run lane, spot first run, inform | 0.60 + 0.20 = 0.80 |
+  | spot +2 | 1.20 + 0.20 = 1.40 |
+  | controls | 1.00 + 0.30 = 1.30 |
+  | R-SCAN (no explain step) | 0.60 |
+  | the 4th spot check, before it starts | 0.80 + its +2's 1.40 = 2.20 |
+
+- J6 books the explain spend from each `explain.json`'s traced cost. A call that ran but shows no cost is
+  booked at its $0.10 per-call cap.
+- **New figures:**
+  - the steps that always run reserve $17.91;
+  - the first wave is the controls plus 8 run lanes: 0.01 + 1.30 + 6.40 = $7.71, within $8.00;
+  - expected spend is about $6.8 with no spot +2. With all three spot +2s it would be about $8.3, so the
+    lowest ranks would then read "not run (cap)".
+- **Drop order, refined:** when nothing is in flight, a step that cannot fit reads "not run (cap)". A
+  lower-ranked step with a smaller reservation may still use what is left. For example, R-SCAN at $0.60 can
+  run after hz-voice at $0.80 could not fit.
+- **The reason field** (`eval_graders[i].reason`) is checked at $0 in step 0 item 13: res19's verdict and
+  cost, and fleet19b's votes, are the same with and without it.
+
+**"What CP19b would not show"**, corrected: the five re-run cases get three runs each from the start. Only the
+spot checks get one run, with more only after a FAIL.
