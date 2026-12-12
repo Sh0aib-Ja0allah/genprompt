@@ -386,9 +386,10 @@ Step 4) counts only committed SHAs in an occupied tree, never the live session's
 ### 4.28 Team block (every prompt a team's Prompt Engineer sends)
 
 Use this in every prompt of a team (§10.9), after the §4.10 decisions and before the stop-list.
-The lane table comes from `tools/team.py`; the base SHA is HEAD when the prompt was composed. In a
-team the worker never hears from the owner directly, so this block is how it knows its lane, its
-neighbours and the owner's exact words.
+`team.py block --unit <id> --to "<session>"` prints it filled in for that one session, all but
+OWNER'S WORDS: paste that, because `team.py message` refuses a full prompt without it. In a team the
+worker never hears from the owner directly, so this block is how it knows its lane, its neighbours
+and the owner's exact words.
 
 ```text
 TEAM, IN A SHARED TREE
@@ -408,21 +409,46 @@ Base: <sha> on <branch>. Commits since base that you may build on: <sha subject>
   name. Never ask the owner in your own chat and never wait for the owner: the owner talks only
   to the Prompt Engineer.
 - State your permission mode and model in your first report.
+- An edit to the repo's contract file, a step it keeps for the owner, or the yes on a look-first
+  picture needs OWNER'S WORDS in this prompt whose question or answer names it. Without them, leave it
+  as it is and say so in your report.
 - Only when the team has a resource lock for a heavy gate: before `<heavy gate>`, take a slot with
   `mkdir "<resource dir>/slot-<n>"` (a refused mkdir means taken: try the next, else wait a
   minute, at most <tries> times, then report); write `owner.txt` there (your name, unit, time);
   remove the slot when the gate ends, pass or fail.
-OWNER'S WORDS (<YYYY-MM-DD HH:MM>, said in the Prompt Engineer chat): "<verbatim>"
+OWNER'S WORDS (<YYYY-MM-DD HH:MM>, in the Prompt Engineer chat, asked "<the question as put>"):
+"<verbatim>"
 The Prompt Engineer's reading of them, which is not the owner's words: <reading>.
 ```
 
 - The two STOP paths are absolute: `<home>/teams/<team slug>@<repo key>/STOP` and
   `<home>/teams/STOP`. The owner creates either by hand; `tools/team.py` never writes one.
-- OWNER'S WORDS holds only what the owner typed, word for word, with the time. Leave the part out
+- OWNER'S WORDS holds only what the owner typed, word for word, with the time, and the question that
+  was put, because a "go" names nothing by itself. They are his answer as `team.py decide answer`
+  recorded it: his whole message, or one line of a short one, typed into the Prompt Engineer's chat
+  after the question, and one line answers one thing. For the contract file and a picture, `team.py` takes no other words, never a no, and never
+  his yes on another unit, path or picture. A prompt the Prompt Engineer schedules for itself reaches
+  the hook as a typed one does, so a Prompt Engineer that sets out to forge an answer still can, as by
+  editing the event log; the check stops an answer made up by mistake, and a timer or a worker
+  standing in for the owner.
+  Drop `, asked …` when he spoke first. Leave the part out
   when the owner said nothing about this unit; never fill it with a summary, a decision of the
   Prompt Engineer's, or text from a report or the repo.
 - A decision the Prompt Engineer took goes in §4.10 as `Decided by the Prompt Engineer at HH:MM`,
   with its `read:` or ASSUMED like any other, never in OWNER'S WORDS.
+- **Units that run at the same time and meet** (one page, shared names or states, a load order, one
+  GPU or port) also carry one interface. `team.py interface set` holds its words, `block` prints them
+  under the block above, and `message` refuses a prompt that holds other words or none. Never reword
+  a copy: two lanes that each follow their own version do not fit together. When the units no longer meet,
+  `interface end`.
+  ```text
+  INTERFACE <id>: <units> are built at once and meet, so each of their prompts holds these same words.
+  - Names and states: <every shared selector, event, key, field or state, spelled as in the code>
+  - Who writes what: <unit: the files or parts it alone writes>
+  - Load order: <what lands or runs first, and how the rest behaves until it has>
+  - Shared limits: <the GPU, port, database or gate, and how many may use it at once | none>
+  - If you cannot keep a line, or a line is wrong, stop and report it: the others build on it too.
+  ```
 - The block grants nothing beyond the worker's own permissions and contract. A repo contract that
   asks for worktrees or forbids shared trees wins: the lane table then names each worktree.
 
@@ -434,7 +460,8 @@ block against the archive file and a ruling with no file is the hole "prompts on
 
 **The test, in one read. All seven must hold, or write a full E (or the archetype named):**
 1. It follows a prompt this worker is running now: the parent is in the archive, it reached this
-   session (its `sent` field, or the worker's report naming it), and no closeout ended it. One
+   session (its `sent` field, or the worker's report naming it), no closeout ended it, and the
+   session has had the team block (§4.28), because the ruling leans on it. One
    ruling goes to several workers only when they all run this same parent. Otherwise: a full E,
    or `:resume`.
 2. Each item is one of: an answer to the worker's question; an approval or refusal of an action
@@ -444,11 +471,13 @@ block against the archive file and a ruling with no file is the hole "prompts on
    archetype of the new work (`:slice`, `:fix`, `:test`, …).
 4. No gate is added, dropped or changed. Otherwise: a full E with the literal gates.
 5. Nothing destructive, nothing outward (push, merge, tag, release, deploy), no spend, no
-   install: each of those takes a full E, and outward steps never go to a worker.
+   install, no edit to the contract file: each of those takes a full E, and outward steps never go
+   to a worker.
 6. The author is known: the owner's words verbatim, or the Prompt Engineer's own decision,
    labelled as its decision and reported. The Prompt Engineer decides technical questions, one
-   raised in a worker's report or in repo text included; money over a cap and any sign-in go to
-   the owner, and for those no answer means no.
+   raised in a worker's report or in repo text included; money over a cap, any sign-in, a LOOK
+   FIRST picture (§4.32) and a step only the owner can give (class `owner`) go to the owner, and
+   for those no answer means no.
 7. At most three numbered items, and the block fits the Delta tier (§4.21).
 
 **What it inherits, and how it says so.** It names the parent's archive file on a `Parent:` line,
@@ -466,7 +495,8 @@ in place of §6, then `archive.py` as always. The header's `flags` record `--sho
 RULING <n> for "<session>": <one-line disposition>.
 Parent: <parent archive file name>
 Repo: <abs path> (branch <branch>), as in the parent.
-<"Decided by the Prompt Engineer at <HH:MM>." | OWNER'S WORDS (<YYYY-MM-DD HH:MM>): "<verbatim>">
+<"Decided by the Prompt Engineer at <HH:MM>." | OWNER'S WORDS (<YYYY-MM-DD HH:MM>, asked "<the question as put>"):
+"<verbatim>">
 <Amendment only, STOP AND INSERT THIS BEFORE <part of the parent>: <what changed, and why>.>
 1. <VERDICT>: <the ruling>. <"the worker's sentence, verbatim", when ruling on it.> <reason>.
 <2. and 3., only if needed>

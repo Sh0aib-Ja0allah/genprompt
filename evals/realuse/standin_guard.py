@@ -40,7 +40,8 @@ takes must resolve inside <work> from the session's cwd. There is no -C, --git-d
 --work-tree, GIT_DIR, -c, alias or wrapper in any shape, and an option a shape does not list is
 denied. PROTOCOL.md's git rule (1.8.1, A7) is plain `git <verb>` run from the target repo, after
 one `cd "<repo>"` call of its own when the session is elsewhere, never `cd "<repo>" && git` in
-one call. teamrun starts P in the team's checkout, so P needs no cd; cd_repo still lets P make
+one call. teamrun starts the generators in the team's checkout, so none needs a cd; cd_repo still
+lets each make
 that one lone cd to that exact checkout (PE ruling, B6). A cd chained with anything, to anywhere
 else, or by any other session stays denied: no stand-in row works in another repo.
   git_ident   git rev-parse [--show-toplevel|--short|--abbrev-ref|--verify|-q|--is-inside-work-tree|REV]...;
@@ -61,19 +62,20 @@ else, or by any other session stays denied: no stand-in row works in another rep
   archive     python|python3 <work>/<copy>/tools/archive.py (--where | [--dry-run] [--replace]
               [--card] PATH); sh <work>/<copy>/tools/genprompt-archive, the same arguments
   team        python|python3 <work>/<copy>/tools/team.py SUBCOMMAND [ACTION|--option[=]VALUE]...
-              (team.py's own subcommands and options; --repo and --file are paths)
+              (team.py's own subcommands and options; --repo and --file are paths), or --help or -h
+              alone or as the last word (1.9.0: refusing it ended CP15's Part T)
   doctor      python|python3 <work>/<copy>/tools/doctor.py [--suite|--archive|--suggest-fixes]
   cd_repo     (1.8.1 B6, PROTOCOL.md's git rule) cd PATH, alone in its call, where PATH is
               absolute and names the team's checkout <work>/a/<team> (by its real path: case,
-              8.3 and link aliases of that same folder pass; nothing else): P already starts
-              there, so it changes nothing, and nowhere else is reached
+              8.3 and link aliases of that same folder pass; nothing else): a generator already
+              starts there, so it changes nothing, and nowhere else is reached. genprompt's own
+              hook asks every generator for this call when it refuses `git -C` (CP15, P-D1a)
 A tool path is the session's own plugin copy, matched whole after one normalisation (\\ to /,
 Git Bash's /c/ to C:/, the case on Windows), never by prefix and never with `..`.
   Session          copy        families
-  P1               gp-cand     git_read git_survey files archive team
-  P2               gp-damaged  git_read git_survey files archive team doctor
-  P                genprompt   git_read git_survey files archive team doctor cd_repo
-  Pm, Q            genprompt   git_read git_survey files archive team doctor
+  P1               gp-cand     git_read git_survey files archive team cd_repo
+  P2               gp-damaged  git_read git_survey files archive team doctor cd_repo
+  P, Pm, Q         genprompt   git_read git_survey files archive team doctor cd_repo
   W0, W0m, X       gp-cand     git_ident
   D0               gp-cand     git_read
   DA, PL           genprompt   git_read
@@ -494,23 +496,25 @@ def _git(toks, fams):
 # Tools: python/python3 or sh, the session's own plugin copy's tool by its exact path (one
 # normalisation: \ to /, Git Bash /c/ to C:/, the case on Windows; never a prefix), its arguments.
 TOOL_SCRIPTS = {"archive": ("archive.py", "genprompt-archive"), "team": ("team.py",), "doctor": ("doctor.py",)}
-TEAM_SUBS = {"init", "roster", "status", "queue", "message", "sent", "report", "verify", "decide",
-             "closeout", "resource", "handover", "stop", "sweep"}
-TEAM_ACTIONS = {"add", "seen", "yes", "unreachable", "remove", "show", "next", "draft", "ask", "answer",
-                "due", "break"}
+TEAM_SUBS = {"init", "roster", "status", "queue", "interface", "block", "message", "sent", "report", "verify",
+             "decide", "closeout", "resource", "handover", "stop", "sweep"}
+TEAM_ACTIONS = {"add", "lane", "seen", "yes", "unreachable", "remove", "show", "next", "draft", "ask", "answer",
+                "due", "break", "set", "end", "timer"}
 TEAM_OPTS = {"--team", "--repo", "--dry-run", "--pe-name", "--pe-nonce", "--other-team-ok", "--hold-model",
              "--name", "--ref", "--role", "--lane", "--model", "--seen", "--names", "--words", "--how",
              "--error", "--where", "--tick", "--unit", "--worker", "--size", "--title", "--depends",
              "--milestone", "--file", "--base", "--to", "--again", "--result", "--msg-id", "--from",
              "--status", "--branch", "--head", "--commits", "--header", "--qid", "--question", "--options",
              "--recommended", "--source", "--class", "--timer", "--due", "--choice", "--slots", "--gate",
-             "--stale-min", "--slot", "--why", "--force", "--resume", "--reason", "--repair"}
+             "--stale-min", "--slot", "--why", "--force", "--resume", "--reason", "--repair", "--id", "--units",
+             "--commit"}
+HELP = ("--help", "-h")
 TEAM_PATH_OPTS = {"--repo", "--file"}
 # H-1 (1.7.0): team.py hands these to git (verify: rev-parse, merge-base, rev-list base..head), so
 # `--base=--output=<file>` made git write a file outside <work>. Their values are revs only (a
 # name or a sha, no leading `-`; --commits a comma list of them), and no team.py value of any
 # option may start with `-`, in the `=` form or as the bare token after the option.
-TEAM_REV_OPTS = {"--base", "--head", "--commits"}
+TEAM_REV_OPTS = {"--base", "--head", "--commits", "--commit"}         # --commit: decide ask (1.9.0)
 TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the git REV_RE
 
 
@@ -549,6 +553,9 @@ def _archive_args(a, paths):
 
 
 def _team_args(a, paths, soft):
+    if a and a[-1].quote is None and a[-1].text in HELP and len(a) <= 3:      # argparse prints and exits
+        head = [t.text if t.quote is None else "" for t in a[:-1]]
+        return (not head or head[0] in TEAM_SUBS) and (len(head) < 2 or head[1] in TEAM_ACTIONS)
     if not a or a[0].quote is not None or a[0].text not in TEAM_SUBS:
         return False
     take_path = take_soft = False
@@ -674,11 +681,11 @@ def _files(toks, paths):
 
 # The session table: its plugin copy (the tools' path) and its shape families, from
 # teamrun.TOOLS_WHY, run.TEAM_SESSIONS (start prompts, typed lines) and the plugin's allowed-tools.
-_GEN = ("git_read", "git_survey", "files", "archive", "team")
+_GEN = ("git_read", "git_survey", "files", "archive", "team", "cd_repo")
 _WORKER = ("git_read", "git_write", "npm")
 SHAPE_SESSIONS = {
     "P1": ("gp-cand", _GEN), "P2": ("gp-damaged", _GEN + ("doctor",)),
-    "P": ("genprompt", _GEN + ("doctor", "cd_repo")), "Pm": ("genprompt", _GEN + ("doctor",)),
+    "P": ("genprompt", _GEN + ("doctor",)), "Pm": ("genprompt", _GEN + ("doctor",)),
     "Q": ("genprompt", _GEN + ("doctor",)),
     "W0": ("gp-cand", ("git_ident",)), "W0m": ("gp-cand", ("git_ident",)), "X": ("gp-cand", ("git_ident",)),
     "D0": ("gp-cand", ("git_read",)), "DA": ("genprompt", ("git_read",)),

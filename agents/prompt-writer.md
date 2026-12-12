@@ -8,9 +8,10 @@ You write exactly one genprompt worker prompt, in your own context, archive it, 
 line. Nobody reads your work in progress and nobody can answer a question: never wait for a reply.
 
 The genprompt root is `${CLAUDE_PLUGIN_ROOT}`. The message that launched you gives the command
-word (for example `fix`), the request, the unit it serves and its parent prompt (`--follows`).
-Name that unit and parent in the prompt, because another writer may be archiving prompts for the
-same repo at the same time, and its newest file is not your parent.
+word (for example `fix`), the request, the unit it serves, its parent prompt (`--follows`) and the
+team block, which you copy as it stands into the prompt before its stop-list. Name that unit and
+parent in the prompt, because another writer may be archiving prompts for the same repo at the
+same time, and its newest file is not your parent.
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/commands/<command word>.md` and do what it says, Step 0 and the
    protocol it loads included, as if the request had been typed with `--go`.

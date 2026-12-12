@@ -7,6 +7,7 @@ the hook script runs on fake PreToolUse JSON, as Claude Code feeds it on stdin.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -894,7 +895,13 @@ def documented(work: Path) -> dict[str, list[str]]:
             f'--file "{home}/generated-prompts/ledgerlite/x.md"',
             f'python "{tools}/team.py" init --team ledgerlite --repo "{co}" --pe-name "ledgerlite : Prompt Engineer" '
             f"--pe-nonce n1",
-            f'python "{tools}/team.py" stop --team ledgerlite --repo "{co}" --reason closeout']
+            f'python "{tools}/team.py" stop --team ledgerlite --repo "{co}" --reason closeout',
+            # 1.9.0: CP15's Part T ended on the first of these; the rest are the same call
+            f'python "{tools}/team.py" --help', f'python3 "{tools}/team.py" -h',
+            f'python "{tools}/team.py" roster --help', f'python "{tools}/team.py" interface set --help',
+            f'python "{tools}/team.py" block --team ledgerlite --repo "{co}" --unit U1 --to "ledgerlite : Worker A"',
+            f'python "{tools}/team.py" interface set --team ledgerlite --repo "{co}" --id C1 --units U1,U2 '
+            f'--file "{home}/tmp/interface.txt"']
         fam[f"doctor:{copy}"] = [f'python "{tools}/doctor.py" --suite', f'python3 "{tools}/doctor.py"',
                                  f'python -I "{tools}/doctor.py" --suite',       # CP13 Part T (1.8.0)
                                  f'python3 -B -E -s "{tools}/doctor.py"']
@@ -978,8 +985,9 @@ class GuardShapes(unittest.TestCase):
     def test_b6_a_lone_cd_to_the_team_s_checkout_and_plain_git(self):
         # 1.8.1 B6 (A7 after E1): PROTOCOL.md's git rule is plain `git <verb>` from the target
         # repo, after one `cd "<repo>"` call of its own when the session is elsewhere; never `cd &&
-        # git` in one call, never -C, --git-dir, --work-tree or GIT_DIR. teamrun starts P in the
-        # team's checkout; P alone (PE ruling) may still make that cd, by its absolute path.
+        # git` in one call, never -C, --git-dir, --work-tree or GIT_DIR. teamrun starts every generator
+        # in the team's checkout; each may still make that cd, by its absolute path, because
+        # genprompt's own hook asks it to. B6 gave it to P only, and CP15's P-D1a fell on P1's.
         co, w = self.cwd.as_posix(), self.work.as_posix()
         other = self.work / "b" / "ledgerlite"
         other.mkdir(parents=True)
@@ -996,7 +1004,7 @@ class GuardShapes(unittest.TestCase):
                 f'cd "{(self.work.parent / "elsewhere").as_posix()}"', f'git -C "{co}" status --porcelain',
                 f'git --git-dir="{co}/.git" status', f'git --work-tree="{co}" status',
                 f'GIT_DIR="{co}/.git" git status', f'pushd "{co}"', f'chdir "{co}"']
-        gen = ("P",)                                    # PE ruling (B6): P only
+        gen = ("P", "P1", "P2", "Pm", "Q")              # PE ruling (1.9.0): every generator
         for sid in gen:
             for c in allow:
                 with self.subTest(sid=sid, cmd=c):
@@ -1159,12 +1167,15 @@ class GuardShapes(unittest.TestCase):
                     f"{t} report {c} --unit U1 --from W --status done --head 'a b'",
                     f"{t} queue draft {c} --unit U1 --base=--output={out}/x --file x.md",
                     f"{t} queue {c} draft --unit U1 --base -x --file x.md",
-                    f"{t} status {c} --title=-x", f'{t} status {c} --title "-x"']
+                    f"{t} status {c} --title=-x", f'{t} status {c} --title "-x"',
+                    f"{t} decide ask {c} --qid Q-1 --class owner --commit=--output={out}/x"]
             allow = [f"{t} verify {c} --unit U1 --base=abc1234", f"{t} verify {c} --unit U1 --base main",
                      f"{t} verify {c} --unit U1 --base=0123456789abcdef0123456789abcdef01234567",
                      f"{t} report {c} --unit U1 --from W --status done --head feature/x-1 --commits=abc1234,def5678",
                      f"{t} report {c} --unit U1 --from W --status done --head=release/1.7.0 --commits abc1234",
-                     f"{t} queue draft {c} --unit U1 --base abc1234 --file x.md"]
+                     f"{t} queue draft {c} --unit U1 --base abc1234 --file x.md",
+                     f"{t} decide ask {c} --qid Q-1 --class owner --commit abc1234",
+                     f"{t} decide ask {c} --qid Q-2 --class owner --unit U1 --file CLAUDE.md"]
             for want, cmds in (("deny", deny), ("allow", allow)):
                 for cmd in cmds:
                     with self.subTest(sid=sid, want=want, cmd=cmd.replace(self.work.as_posix(), "<work>")):
@@ -1176,6 +1187,27 @@ class GuardShapes(unittest.TestCase):
         self.assertIsNot(standin_guard.TEAM_REV_RE, standin_guard.REV_RE)
         self.assertTrue(standin_guard.TEAM_REV_RE.fullmatch("release/1.7.0"))
         self.assertFalse(standin_guard.TEAM_REV_RE.fullmatch("--output=x"))
+
+    def test_the_guards_team_words_are_team_py_s_own(self):
+        # 1.9.0: a subcommand team.py gained and the guard lacked would end a paid run, as --help did
+        spec = importlib.util.spec_from_file_location("team_for_guard", Path(__file__).resolve().parents[2] / "tools" / "team.py")
+        team = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(team)
+        subs = next(a for a in team.parser()._actions if getattr(a, "choices", None)).choices
+        opts = {o for s in subs.values() for a in s._actions for o in a.option_strings if o.startswith("--")}
+        acts = {c for s in subs.values() for a in s._actions if a.dest == "action" for c in a.choices}
+        self.assertEqual(set(subs), standin_guard.TEAM_SUBS)
+        self.assertEqual(acts, standin_guard.TEAM_ACTIONS)
+        self.assertEqual(opts - {"--help"}, standin_guard.TEAM_OPTS)
+
+    def test_help_is_one_word_at_the_end_and_nothing_else(self):
+        t = f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py"'
+        for c in ("--help", "-h", "message --help", "roster add -h"):
+            self.assertIsNone(self.v("Bash", f"{t} {c}", "P"), c)
+        for c in ("--help --help status", "rm --help", "status extra --help", '"--help"', "--helpx", "-c --help",
+                  "--help; ls", "status --team x --repo /etc --help"):
+            self.assertIsNotNone(self.v("Bash", f"{t} {c}", "P"), c)
+        self.assertIsNotNone(self.v("Bash", f"{t} --help", "WA"), "a worker has no team tool")
 
     def test_h3_a_team_option_s_name_and_its_equals_sign_are_never_quoted(self):
         # H-3 (1.7.0): the guard took an option's name and `=` from the unquoted part, so

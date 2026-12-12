@@ -75,6 +75,84 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   archive.py does not ask about `landed` when the grounding notes say that it could not be checked.
 - 2026-12-11 · PROTOCOL.md Standing conventions · an unexpected messaged report is relayed, and the
   turn ends in one yes/no question about using it. It can arrive before §10.8 is read.
+- 2026-12-11 · tools/team.py (`message`, `sent`, new `block`), hooks/gp_hook.py, guide/03-blocks.md
+  §4.28 and §4.29, utilities/prompt-engineer.md §2, guide/06-library.md §10.5, §10.6 and §10.9,
+  agents/prompt-writer.md · a team prompt without its own session's team block is refused, with the
+  line to add. Only a ruling may go without it, to a session that has had the block, and it says that
+  its parent stands. A ruling is an E or a J with no second letter and no checkpoint or gate of its
+  own, and a session back under a new ref has had no block. `team.py block` prints the block filled
+  in. A worker without it does not know its lane, its neighbours or where to report.
+- 2026-12-11 · tools/team.py (new `interface`), guide/03-blocks.md §4.28, utilities/prompt-engineer.md
+  §2 · units that run at the same time and meet share one INTERFACE: names and states, who writes
+  what, load order, shared limits. `team.py` holds the words once, `block` prints them, `message`
+  refuses a prompt with other words, and the status names a worker that still has the old ones.
+  Parallel slices had gone out without the names and load order they shared.
+- 2026-12-11 · guide/03-blocks.md §4.28 and §4.29, utilities/prompt-engineer.md §1 and §6,
+  tools/team.py (`roster add`, `verify`) · an edit to the repo's contract file, or a step that file
+  keeps for the owner, goes to a worker only with the owner's words, and with the question they
+  answered, because a "go" names nothing by itself. No lane may hold such a file (`CLAUDE.md`,
+  `AGENTS.md`, `.claude/settings.json`, `.claude/rules/`, the Cursor and Windsurf rule files), the team
+  block tells the worker, and `verify` flags a commit that changed one that those words do not name.
+- 2026-12-11 · tools/team.py (`report`, `verify`, `roster`, `status`, `closeout`),
+  utilities/prompt-engineer.md §3 · `team.py report` checks the commits and files in the same call
+  and prints the next step. A report that could not be compared (no such head, commits nobody
+  listed, a session with no lane, a change to the contract file in a commit no report names) is
+  UNCHECKED: the unit stays open and releases nothing, and 1.8.4 reads it as flagged, so a rollback
+  releases nothing either. The base stands until a check says ok, and every commit reported since
+  then counts, so a fix cannot drop a flagged one; a flagged path is checked again whichever commits
+  a later report lists. An ok on a base the Prompt Engineer moved stays on the status until a report,
+  or the owner's yes to `decide ask --commit`, names the commits it skipped. The status names what is not settled, `roster lane` corrects a lane
+  without a new yes, and a lane must be paths. A check that is a step of its own gets skipped, the
+  more so when it flags honest units because no lane holds a path. A partial report no longer
+  finishes its unit, and one report fails its unit once.
+- 2026-12-12 · tools/team.py (`decide`, classes `technical`, `look` and `owner`; `message`, `verify`),
+  hooks/gp_hook.py, utilities/prompt-engineer.md §3 and §8, guide/03-blocks.md §4.28 and §4.29,
+  guide/06-library.md §10.9, README.md · in a team the timer decides only a question the Prompt
+  Engineer classes `technical`; every other question, class `none` included, waits for the owner, and
+  no answer means no. The yes on a LOOK FIRST picture (§4.32) is the owner's alone, and so is a step
+  only he can give: an edit to the contract file, or a report from outside the roster. A `technical`
+  question that plainly names one, or whose `--source` is the contract file or a session off the
+  roster, is refused with the class it needs. The owner's answer must be one he typed into the
+  Prompt Engineer's chat: while a question or the roster waits for him (not during a pause), the hook
+  keeps the prompts typed there in `owner-turns.jsonl`, never a worker's message, a task's notice or
+  a reminder, and deletes nothing itself; `team.py` deletes the file on the first write that leaves
+  nothing waiting. `decide answer` takes only his whole message, or one line of a short message that
+  is no slash command and holds no report, typed after the question was recorded. One line answers
+  one thing, and while two things wait it must name the one it answers (`Q-1: yes`, `B: go`). To a
+  picture, contract-file or commit question, which the tool writes as yes or no, his yes must say yes,
+  with no no and no condition in it ("ok but not CLAUDE.md" is not one). A prompt the Prompt Engineer schedules for itself
+  reaches the hook the same way, so a Prompt Engineer that sets out to forge an answer can still do
+  so, as it can by editing the event log; the check stops an answer made up by mistake, and a timer
+  or a worker standing in for the owner. The owner's yes on the roster (`roster yes`) is taken the
+  same way: a roster that waits for his yes, or whose yes lapsed, is an open question, and a yes from
+  before a restart does not confirm the new process. `team.py` writes the check-in's and the timer's prompts
+  (`handover`, `decide timer`) on one marked line, which the hook skips. A contract-file question
+  names its unit and path, and `team.py` writes it with the options yes and no; a picture question
+  names its unit. OWNER'S WORDS on the contract file or a picture count only as such an answer,
+  quoted word for word, never a no, and only for that unit and that path, or that unit's last LOOK
+  FIRST, whichever session or restart the prompt went to. `verify` says what a prompt quoted when it
+  does not count. Before, five minutes of silence, the Prompt Engineer's own text, the owner's "no",
+  or his yes on another unit, file or picture could have stood for his yes.
+- 2026-12-12 · tools/team.py (`decide ask --commit`, `verify`, `fold`) · the owner's own commit
+  inside a unit's range has a way out: he says it is his (`decide ask --class owner --commit <sha>`),
+  and every check counts it as named. A `--base` that leaves out a commit the unit reported is an
+  input error that writes nothing, not a flag on the unit. A worker that restarts keeps what its unit
+  was sent, so an approved edit or a LOOK FIRST is not lost; only the team block and the interface
+  words must reach the new process again.
+- 2026-12-11 · tools/team.py (`sent`), tools/archive.py (`mark_sent`), guide/06-library.md §10.9 ·
+  `team.py sent` writes the session's name and the flags `--send --team` into line 1 of the archived
+  prompt, and §10.9 says `sent` is required there: the names, or `copy`. A model asked to write
+  them forgets, and a check tied to the flag then never fires. A file held open by another process
+  leaves line 1 as it was, with a warning; the send stays recorded once.
+- 2026-12-11 · guide/06-library.md §10.8 item 10 and §10.9 item 5 · a report from a session this
+  chat did not send to ends the turn in a direct question, given word for word. In CP15 the
+  generator asked in one of two cases and only relayed the report in the other.
+- 2026-12-11 · evals/realuse (standin_guard.py, teamrun.py) · the test side of CP15's findings, so
+  that the next paid team run measures the product: the stand-in guard allows `team.py --help` and,
+  for every generator, the lone `cd "<repo>"` that genprompt's hook asks for; the judges of an
+  unexpected report want §10.8 item 10's words as the last line, and the others accept a direct
+  question without a question mark; P-D5 answers its lock's questions; a row whose premise
+  failed is not run; Part T stops when no team was registered.
 
 ## 1.8.4 (2026-12-11)
 

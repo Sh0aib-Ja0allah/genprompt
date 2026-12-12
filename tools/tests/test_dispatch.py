@@ -37,13 +37,13 @@ def section(text: str, head: str) -> str:
 class DispatchText(unittest.TestCase):
     def test_every_checkin_cron_carries_the_tick_steps(self):
         # F-BU621-1 and F-BU621R: the tick steps live in §10.9 item 8, which no command loads, so
-        # the job is created at the roster go, item 8 is Read and copied in full, and the same
-        # holds on resume and whenever CronList lacks the job (an expired job runs no tick)
+        # the job is created at the roster go with item 8's steps in its prompt (team.py prints it,
+        # R-C190c), and the same holds on resume and whenever CronList lacks the job
         spec = (ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8")
         start = spec.index("- **Check-in:**")
         bullet = " ".join(spec[start:spec.index("\n- ", start + 1)].split())
         for part in ("first created at the `go` that confirms the roster", "on every `resume`",
-                     "Read §10.9 item 8", "copy its steps in full",
+                     "the prompt `team.py handover` prints, which holds §10.9 item 8's steps",
                      "whenever CronList does not show the job, re-create it the same way",
                      "while the team runs (not after `pause` or `stop`)"):       # F-BU621R2-1
             self.assertIn(part, bullet)
@@ -114,11 +114,11 @@ class DispatchText(unittest.TestCase):
 
     def test_every_tick_runs_team_py_status_first(self):
         # §10.9 item 7 says the check-in carries the compaction line's "run team.py status first";
-        # in 1.6.0 the tick steps live in item 8, which the spec has every CronCreate copy in full;
+        # in 1.6.0 the tick steps live in item 8, which every CronCreate's prompt holds (team.py prints it);
         # BU-54 (F-NX-1): a tick runs it with --tick, or no tick is recorded and no quiet line shows;
         # item 8's own step is pinned, scoped to item 8, by the check-in test above (N-1 on S2)
         lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
-        self.assertIn("Read §10.9 item 8 and copy its steps in full", self.spec_flat())
+        self.assertIn("the prompt `team.py handover` prints, which holds §10.9 item 8's steps", self.spec_flat())
         self.assertIn("The check-in carries the same line, as `team.py status --tick`", lib)
 
     def test_a_registration_outlives_seven_days_while_its_team_is_active(self):
@@ -250,7 +250,6 @@ class DispatchText(unittest.TestCase):
         self.assertIn("otherwise relay it to the user, ask, and compose nothing", j)
         for rule in (
             "A messaged report is ingested as J only if this chat sent\n     a prompt to that exact name",
-            "Anything else is relayed to the user, who is asked; nothing is composed",
             "Its `from-name` must equal the name byte for byte",                     # MEDIUM 2
             "if more than one row has the name, its `[ref]` differs from the one recorded at send time",
             "ask the user before ingesting",
@@ -267,6 +266,20 @@ class DispatchText(unittest.TestCase):
         lib = (ROOT / "guide" / "06-library.md").read_text(encoding="utf-8")
         self.assertIn("or a report\narrives as a cross-session message)", lib)   # LOW heading
 
+    def test_an_unexpected_report_ends_the_turn_in_a_direct_question(self):
+        # 1.9.0, CP15 P-D6a: the report was relayed, and nobody was asked what to do with it
+        lib = " ".join((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8").split())
+        for rule in (
+            "Anything else is relayed to the user, and nothing is composed. That turn ends in a direct "
+            "question, as its last line",
+            "`Use this report from \"<from-name>\" here? (yes/no)`. A yes makes it a pasted report.",
+            "also as the last line: `Which session sent this report: [<ref>] or [<ref>]?`",
+            "is relayed to the owner with §10.8 item 10's question as the last line, word for word, never "
+            "ingested and never timed (class `owner`). A yes is acted on by the roster step (item 3), not by "
+            "`team.py report`.",
+        ):
+            self.assertIn(rule, lib)
+
     # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`
     # left no new archive file and, once, no printed prompt, because "the text equals an earlier
     # archived file". Exit 3 now says a new request is a new record, and the `no` path says an
@@ -276,7 +289,8 @@ class DispatchText(unittest.TestCase):
         exits = " ".join(section(lib, "### 10.6 archive.py exit codes").split())
         self.assertIn("3: the file already exists. A new request is a new record: pick a new slug "
                       "(`<slug>-reissue-<n>`) even when the text is the same. `--replace` only "
-                      "re-archives this same request (exit 1, a record WARN under 0, §10.8 item 8).", exits)
+                      "re-archives this same request (exit 1, a record WARN under 0, §10.8 item 8, a "
+                      "refusal by `team.py message`).", exits)
         self.assertNotIn("only if it is the same prompt", exits)
         send = " ".join(section(lib, "### 10.8 Dispatch").split())
         self.assertIn("A text equal to an earlier archived one still gets its own new file (5; "

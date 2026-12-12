@@ -314,8 +314,14 @@ check-in with no change prints one line: `no news since HH:MM`.
 - Asks you what the plan does not answer, as numbered options with the recommended one first. If
   you do not answer within five minutes or a little more, it takes the recommended option and
   reports it as `Decided by the Prompt Engineer at HH:MM: …`. Some questions always wait for you,
-  however long: push, merge, release, deploy, spending money, installs, accounts and destructive
-  actions.
+  however long: push, merge, release, deploy, spending money, installs, accounts, destructive
+  actions, the picture of a screen that is about to be built, and any step the repo's own rules keep
+  for you. Your answer, and your go on the team's sessions, must be one you typed into the Prompt
+  Engineer chat after the question: your whole message, or one line of a short one. One line answers
+  one thing: while two things wait, name the one you answer (`Q-1: yes`, `B: go`). A prompt the Prompt
+  Engineer schedules for itself reaches the hook the same way, so a Prompt Engineer that sets out to
+  forge your answer still can, as it can by editing the team's event log; the check stops an answer
+  made up by mistake, and a timer or a worker standing in for you.
 
 **What it never does**
 - Send plain text to a worker. The send guard refuses it (see "The hooks").
@@ -328,7 +334,10 @@ check-in with no change prints one line: `no news since HH:MM`.
 
 **The hooks.** The plugin ships five hook entries, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
-  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below);
+  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below). While the team
+  waits for your answer or your go (after your yes lapsed too), it also keeps what you type in that chat in
+  `<home>/teams/<team>@<repo>/owner-turns.jsonl`, so your answer can be told from the Prompt
+  Engineer's; the file is deleted once nothing waits, and at pause and stop;
 - the second, the **send guard**, refuses any message from that session that is not an archived
   genprompt prompt to a confirmed session, and every message while a stop file exists, after your
   yes ended, or when it cannot check;
@@ -406,7 +415,9 @@ own rules never name them to the model:
 While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every status
 table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type, and
 "prompts only" and the git rule are rules the model follows, not checks. Every command then makes
-its own `--where` call. Uninstalling the plugin removes the hooks.
+its own `--where` call. In a team that is already running, no answer of yours and no go on a
+restarted session can be recorded until you switch them on again. Uninstalling the plugin removes the
+hooks.
 
 **When a session comes back.** A session that restarts gets a new address. The Prompt Engineer
 marks it "confirm again" and asks you once before it sends to it again, because your yes covered

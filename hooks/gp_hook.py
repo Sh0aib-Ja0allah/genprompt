@@ -11,6 +11,9 @@ Files, under the genprompt home (doctor.genprompt_home()):
   teams/_registry/<session id>.json   this hook's registration: v, session_id, nonce,
                                       registered_at, mode, cwd (written once, temp file + os.replace)
   teams/<slug>@<key>/guard.json       tools/team.py's snapshot; read here, never written
+  teams/<slug>@<key>/owner-turns.jsonl   the owner's typed prompts in the Prompt Engineer's chat while
+                                      guard.json says he is waited for, or its yes lapsed, and the team
+                                      is neither paused nor stopped (team.record_owner_turn; 1.9.0)
   teams/<slug>@<key>/STOP, teams/STOP the owner's stop files; read here, never written
   tmp/<card key>.request.json         a typed where-command's --dry-run word, for archive.py --card
                                       (archive.mark_request; 1.8.0)
@@ -846,7 +849,12 @@ class Hook:
                 return self.register(prompt.strip(), where)
         else:
             reg = self.registration()
-            g = self.guard_file(reg)[1] if reg and not reg.get("broken") else None
+            folder, g, _bad = self.guard_file(reg) if reg and not reg.get("broken") else (None, None, False)
+            until = parse_stamp((g or {}).get("yes_until"))
+            # a lapsed yes waits for his go before team.py has written it (R-C190d S-4)
+            if folder is not None and not (g.get("stopped") or g.get("paused")) \
+                    and (g.get("waiting") or (until and until <= now())):
+                self.witness(folder, g, prompt)
             title = (g or {}).get("pe_name")
             # Only while the session has no title, so a title the owner typed is never overwritten.
             if title and not (g or {}).get("stopped") and self.data.get("session_title") is None:
@@ -854,6 +862,17 @@ class Hook:
         if hso:
             out({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", **hso}})
         return 0
+
+    def witness(self, folder: Path, g: dict, prompt: str) -> None:
+        """R-C190c M-1 (1.9.0): while a question of the team waits, a prompt the owner typed in its Prompt
+        Engineer's chat is kept for `team.py decide answer`, which takes only words he typed after the
+        question. team.typed_by_owner decides what counts as typed (one list, there). A file that cannot be
+        written is said on stderr and never blocks the prompt: his answer then cannot be recorded, which
+        fails safe."""
+        try:
+            self.team.record_owner_turn(folder, g.get("seq"), prompt)
+        except (OSError, ValueError) as e:              # ValueError: text that cannot be encoded (R-C190d N-1)
+            print(f"genprompt hook: the owner's turn was not kept ({type(e).__name__}: {e})", file=sys.stderr)
 
     # --- B12 (1.8.2): the turn marker ----------------------------------------------------------
     def mark_turn(self, prompt: str) -> None:
@@ -1083,6 +1102,9 @@ class Hook:
         # team.py message prints the text with one trailing newline; nothing else may differ.
         if msg.rstrip("\n") != expected:
             return False, f"the message differs from the archived prompt {key}/{file}."
+        if not self.team.carries_form(block):     # 1.9.0: a send that went round `team.py message`
+            return False, (f"{key}/{file} has neither the team block (§4.28) nor a short ruling's words (§4.29). "
+                           "Build the message with `team.py message`, which says what to add.")
         return True, ""
 
     # --- SessionStart[compact]: the rules restored ----------------------------------------------

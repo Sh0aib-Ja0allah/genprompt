@@ -994,22 +994,46 @@ def stage_send(home: Path, p: dict, file: str) -> str:
             "send_to/send_from is not a bare session name): on a yes, Read the archived file and send it")
 
 
-def mark_sent(home: Path, key: str, file: str, name: str) -> bool:
+def mark_sent(home: Path, key: str, file: str, name: str | list[str], team: bool = False) -> bool:
     """sent=copy -> sent=<name> in an archived file's line-1 header, after a real send; nothing
-    else in the file changes. False when the file, its header or a name does not fit."""
-    if not KEY_RE.match(key) or "/" in file or "\\" in file or not doctor.SENT_NAME_RE.match(name):
+    else in the file changes, its time included. False when the file, its header or a name does not
+    fit. With `team` (§10.9 item 4; team.py calls it) `name` is the list of every session the file
+    went to: it replaces the field, and the flags gain `--send --team`."""
+    names = name if isinstance(name, list) else [name]
+    if not KEY_RE.match(key) or "/" in file or "\\" in file or not names \
+            or not all(doctor.SENT_NAME_RE.match(n) for n in names):
         return False
     path = home / "generated-prompts" / key / file
     try:
         first, sep, rest = path.read_text(encoding="utf-8").partition("\n")
     except OSError:
         return False
-    new, n = re.subn(r"(?<= \| )sent=copy(?= \| | -->)", lambda _m: f"sent={name}", first)
-    if n != 1 or not first.startswith("<!-- genprompt v3: "):
-        return False
+    if team:
+        meta, problems = doctor.parse_header(first)
+        if meta is None or problems:
+            return False
+        flags = [f for f in meta.get("flags", "-").split() if f != "-"]
+        meta.update(flags=" ".join(flags + [f for f in ("--send", "--team") if f not in flags]), sent=", ".join(names))
+        order = [*doctor.HEADER_KEYS, *(k for k in doctor.HEADER_OPTIONAL if k in meta)]
+        order += [k for k in meta if k not in order]      # a newer plugin's field stays, last
+        new = "<!-- genprompt v3: " + " | ".join(f"{k}={meta[k]}" for k in order) + " -->"
+        if new == first:
+            return True
+    else:
+        new, n = re.subn(r"(?<= \| )sent=copy(?= \| | -->)", lambda _m: f"sent={names[0]}", first)
+        if n != 1 or not first.startswith("<!-- genprompt v3: "):
+            return False
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(new + sep + rest, encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    # Windows refuses os.replace while a reader (the send guard) holds the file. The send is already in
+    # team.py's log, so a refusal here is a False its caller reports, never a crash (R-C190b N-2).
+    try:
+        was = path.stat()
+        tmp.write_text(new + sep + rest, encoding="utf-8", newline="\n")
+        os.utime(tmp, ns=(was.st_atime_ns, was.st_mtime_ns))
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        return False
     return True
 
 
