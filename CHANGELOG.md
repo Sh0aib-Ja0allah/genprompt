@@ -29,8 +29,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   owner's, so no timer answers it, and TEAM.md lists it among the questions that wait for you.
 - 2026-12-12 · utilities/prompt-engineer.md §1 · team mode (EXPERIMENTAL): the health check
   (`doctor.py --suite`) and the profile card run first, in the turn of the command itself, before
-  any question and with no go; CP16 on Haiku 5.5 put both off until after the setup answers. With
-  the item above, `:prompt-engineer` loads 563 B more.
+  any question and with no go; CP16 on Haiku 5.5 put both off until after the setup answers.
+- 2026-12-12 · utilities/prompt-engineer.md §0, TEAM.md · team mode (EXPERIMENTAL): the Prompt
+  Engineer no longer asks you to confirm bypass mode; `team.py init` reads it from the hook's record
+  and warns when it is another mode. TEAM.md says that a `go` typed before the roll call has found
+  every session does not confirm the roster, so you are asked again. With the two items above,
+  `:prompt-engineer` loads 612 B more.
 
 ## 1.9.0 (2026-12-12)
 
