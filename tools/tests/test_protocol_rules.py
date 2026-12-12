@@ -1,6 +1,7 @@
 """PROTOCOL.md rules pinned by their exact text, outside the shim tests (test_build_shims.py)."""
 from __future__ import annotations
 
+import importlib.util
 import re
 import sys
 import unittest
@@ -119,6 +120,57 @@ class LiveSuite(unittest.TestCase):
             for line in path.read_text(encoding="utf-8").splitlines():
                 if "INSERT §4.22" in line:
                     self.assertNotIn("⚠", line, path.name)
+
+
+class RowRules(unittest.TestCase):
+    """U1 (1.10.0): the shared text lost bytes that a tool or a test already holds. No §6 row may
+    lose its rule with them: each row's key term still stands where every archetype run reads it,
+    in PROTOCOL.md or in the run's excerpt above its compact checklist. `row` marks a row whose
+    rule is the compact row itself (build_shims' CHECK_COMPACT, pinned in test_build_shims)."""
+
+    TERMS = {
+        1: ("PROTOCOL", "Source = `argument`"),
+        2: ("PROTOCOL", "monorepo: apps/x IN, apps/y + services/ OUT"),
+        3: ("row", "One sharp task statement at the top"),
+        4: ("PROTOCOL", "**The repo's contract governs the worker.**"),
+        5: ("PROTOCOL", "<source-of-truth docs, in order>"),
+        6: ("row", "Skepticism with a falsifying artifact from THIS repo"),
+        7: ("PROTOCOL", "Cite the target repo's `file:line` for anything load-bearing"),
+        8: ("PROTOCOL", "is `⚠ may reach <system>`"),
+        9: ("excerpt", "Report the actual numbers, never just \"passes\". Baseline: <numbers>. Expected delta:"),
+        10: ("row", "Scope bounded negatively, out-of-scope by path, each with why"),
+        11: ("PROTOCOL", "autonomy <MODE | approval gate | N/A: read-only | N/A: commit-only>"),
+        12: ("row", "Git posture explicit, matching the contract"),
+        13: ("row", "Stop-list of what must not be faked"),
+        14: ("excerpt", "GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · HEAD: {short sha} ·"),
+        15: ("PROTOCOL", "end on a terminal imperative"),
+        16: ("PROTOCOL", "**One fenced block holds the whole prompt.**"),
+        17: ("PROTOCOL", "New docs <the naming convention"),
+        18: ("PROTOCOL", "Confirm the previous instruction landed before building on it"),
+        19: ("PROTOCOL", "`verified by artifact (<what you read>)` or `reported, not confirmed`"),
+        20: ("PROTOCOL", "Never assert volatile facts bare"),
+        21: ("excerpt", "| Tier | Cap | Archetypes |"),
+        22: ("PROTOCOL", "No python: say so and mark row 22 FAIL."),
+        23: ("PROTOCOL", "`ASSUMED: check <command, file or doc> first; if it is false, stop and report`"),
+    }
+
+    def test_every_row_keeps_its_rule_where_a_run_reads_it(self):
+        spec = importlib.util.spec_from_file_location("build_shims_rows", ROOT / "tools" / "build_shims.py")
+        bs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bs)
+        self.assertEqual(sorted(self.TERMS), bs.checklist_ids())
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        # rows 15, 16, 21 and 22 are the tool's to grade, and the text says so
+        self.assertIn("archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts)", proto)
+        excerpts = [p for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md"))]
+        self.assertEqual(len(excerpts), len(bs.ARCHETYPES))
+        for p in excerpts:
+            text = p.read_text(encoding="utf-8")
+            body, rows = text.split("## §6 Emission checklist", 1)
+            body, rows = " ".join(body.split()), " ".join(rows.split())
+            for n, (where, term) in self.TERMS.items():
+                place = {"PROTOCOL": proto, "excerpt": body, "row": rows}[where]
+                self.assertTrue(term in place, f"row {n}: {term!r} is not in {where} ({p.name})")
 
 
 class SliceGateScope(unittest.TestCase):
