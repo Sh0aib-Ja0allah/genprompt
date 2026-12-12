@@ -154,9 +154,8 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 - Parts are banner-delimited ALL-CAPS (`PART A…F`, `STEP 1…4`, `CHECKPOINT A…C`) under `═` rules.
 - Order: the template's, with verification early when unattended, verify-at-start (§4.22) before any
   work, and the terminal imperative last.
-- Wrap every block line at 100 characters: prose at a word, a list at its separator, the
-  GENPROMPT-REPORT spec at ` · ` (continuations indented two spaces, printed unwrapped). Only a
-  lone unbreakable token (path, URL, command) may run past 100.
+- Wrap block lines at 100 characters (row 21 measures it), the GENPROMPT-REPORT spec at ` · ` with
+  two-space continuations; only a lone path, URL or command may run past.
 - Length: the cap is a sanity limit, not a target: fill every template slot and §6 row (doctor
   `floor`; a short ruling, §4.29, meets it through its parent). A measured-large scope (a review
   of over 3 commits or 50 files, a plan or roadmap of over 20 items) may use +20%, named in row
@@ -166,9 +165,8 @@ whose own REPORT text replaces the rest of this block and deltas (E, J).
 |---|---|---|
 | Program | 350 | F, G, I, N, Q, R, S, T, AA |
 
-- Compression pass before archiving: cut what the worker already holds, restated rules (point
-  instead), praise, closings and repeated DO/DON'T lines; keep every gate, file:line and
-  stop-list item.
+- Before archiving, cut what the worker already holds (point instead), praise, closings and
+  repeated DO/DON'T lines; keep every gate, file:line and stop-list item.
 
 ### 4.22 Verify-at-start (volatile facts)
 

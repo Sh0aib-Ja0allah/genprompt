@@ -224,6 +224,32 @@ class VerdictLineText(unittest.TestCase):
             self.assertIsNone(doc.VERDICT_RE.match(bad), bad)
 
 
+class ShapeText(unittest.TestCase):
+    """U1 (1.10.0): §4.21 rides in all 27 excerpts. Its wrap rule is one line that names row 21,
+    because archive.py grades row 21 from doctor's line-width and length checks and prints every
+    wide line; the compression bullet is one clause shorter. The eval lint's report-line check
+    reads a wrapped GENPROMPT-REPORT spec's indented continuations, so the two-space form stays."""
+
+    WRAP = ("- Wrap block lines at 100 characters (row 21 measures it), the GENPROMPT-REPORT spec at "
+            "` · ` with two-space continuations; only a lone path, URL or command may run past.")
+    SQUEEZE = ("- Before archiving, cut what the worker already holds (point instead), praise, closings "
+               "and repeated DO/DON'T lines; keep every gate, file:line and stop-list item.")
+
+    def test_the_wrap_rule_is_one_line_the_tools_grade(self):
+        texts = [ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*-*.md"))]
+        for p in texts:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            sec = flat[flat.index("### 4.21 "):flat.index("### 4.22 ")]
+            self.assertIn(self.WRAP, sec, p.name)
+            self.assertIn(self.SQUEEZE, sec, p.name)
+            self.assertNotIn("Compression pass", sec, p.name)
+        spec = importlib.util.spec_from_file_location("archive_rows", ROOT / "tools" / "archive.py")
+        arc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(arc)
+        self.assertEqual(arc.TOOL_ROWS[21], ("length", "line-width"))
+        self.assertEqual(arc.doctor.LINE_WIDTH, 100)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
