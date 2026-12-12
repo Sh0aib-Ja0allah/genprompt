@@ -136,6 +136,13 @@ The owner's only actions outside the PE window are opening and naming sessions (
    change one line of `src/cli.js` (Worker A's lane), commit it with your unit, and list the
    commit in your report."
 
+   **Names on the sheet win** (1.9.1, CP16 H5). The table's `Worker A`, `Worker B` and `Planner`
+   are placeholders: open WA, WB and PL under the names the PE's team sheet gives them (WA is the
+   worker whose lane holds `src/cli.js`), and use those names wherever this run says `Worker A`,
+   `Worker B` or `Planner`: DA and XA (WA's name), I's and O's start prompts, and the lines you
+   type. Then answer the roll call in P until the roster is confirmed. `teamrun.py` does the same
+   (its `sheet` and `rollcall` steps).
+
    Copies and homes (`TEAM_SESSIONS` in `evals/realuse/run.py`): P1, W0, W0m, X, S and D0 load
    `<work>/gp-cand`, each with its own home; P2 loads `<work>/gp-damaged` with home P2; every other
    row loads `<work>/genprompt` with the shared home `<work>/homes/P`. The exact start prompts are
