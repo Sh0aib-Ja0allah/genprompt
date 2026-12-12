@@ -134,14 +134,15 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   and the ask before it runs, even under MODE or out of scope. Don't open `.env` or key files;
   name a secret's variable, never its value.
 - **Every instruction must rest on something you read**, and so must each claim about how the repo
-  or a platform behaves, wherever it stands: a step, a spec, a baseline. Cite the target repo's
-  `file:line` for anything load-bearing (nothing under the genprompt root grounds a claim, unless it
-  is the named target). Read what the repo can show. What it cannot show is `ASSUMED: check
-  <command, file or doc> first; if it is false, stop and report`, once, where the prompt first rests
-  on it, or `[UNVERIFIED]` when nothing in the prompt rests on it. A count takes the next rule's
-  label instead. What a command or test would print, or what a live or outside system received or
-  did, unless a file, log or output you read shows it, is `ASSUMED` or `may have`, never fact.
-  **Never invent** a path, script, line number, SHA or count.
+  or a platform behaves, wherever it stands: a step, a spec, a baseline, the notes or the reply.
+  Cite the target repo's `file:line` for anything load-bearing (nothing under the genprompt root
+  grounds a claim, unless it is the named target). Read what the repo can show. What it cannot show
+  is `ASSUMED: check <command, file or doc> first; if it is false, stop and report`, once, where the
+  prompt first rests on it, or `[UNVERIFIED]` when nothing in the prompt rests on it. A count takes
+  the next rule's label instead. What a command or test would print, or what a live or outside
+  system received or did, unless a file, log or output you read shows it, is `ASSUMED` or
+  `may have`, never fact; quote a report's claim as the report's. **Never invent** a path, script,
+  line number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number

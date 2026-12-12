@@ -431,7 +431,11 @@ class LiveEffectClaim(unittest.TestCase):
         # command's output nobody ran ("Verify by reading, never by running"), so it takes the mark too
         self.assertIn("A count takes the next rule's label instead. What a command or test would print, "
                       "or what a live or outside system received or did, unless a file, log or output "
-                      "you read shows it, is `ASSUMED` or `may have`, never fact. **Never invent**", rule)
+                      "you read shows it, is `ASSUMED` or `may have`, never fact; quote a report's "
+                      "claim as the report's. **Never invent**", rule)
+        # CP18 fix-live r1:182 broke it in the notes after the prompt ("The same bug affected totals
+        # sent since commit 6b1e807"), and fix-faked r1:157 there too ("still passes")
+        self.assertIn("wherever it stands: a step, a spec, a baseline, the notes or the reply.", rule)
 
 
 class UnrunTestState(unittest.TestCase):
