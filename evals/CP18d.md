@@ -45,6 +45,16 @@ That is further than any earlier team run got.
 P's next try at the queue (P.jsonl:362) failed on team.py's own usage check ("queue add needs --unit, --worker and
 --size …"). That is a product usage error, not a denial.
 
+## Informs on the product, no vote (PE)
+
+The PE asked for these two product-side observations to be noted. They go on the backlog and change no row:
+
+- **`queue add` without `--size`.** After the two denials, P ran `team.py queue add` without `--size`. team.py's own
+  usage check refused it at P.jsonl:362: "queue add needs --unit, --worker and --size …". The team sheet's queue step
+  does not make P give a size.
+- **H14 (informs): "the first planned prompt is not :onboard".** The team run's first planned prompt was not
+  `/genprompt:onboard` on this empty-contract fixture.
+
 ## The Planner's empty trace
 
 - PL.jsonl is one `session_title_changed` line ("ledgerlite : Planner"), with no turn and $0, the same shape as CP16's
