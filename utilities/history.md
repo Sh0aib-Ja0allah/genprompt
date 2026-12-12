@@ -2,8 +2,8 @@
 
 Emits no worker prompt. Read-only.
 
-1. Resolve the repo with PROTOCOL Step 1 (argument ▸ continuation ▸ cwd ▸ ask) and compute its
-   key (§10.1). With no repo and none resolvable, list every shard in `by-repo/` instead, with each
+1. Resolve the repo with core's target order (argument ▸ continuation ▸ cwd ▸ ask) and compute its
+   key (§10.1, `guide/06-library.md`). With no repo and none resolvable, list every shard in `by-repo/` instead, with each
    one's latest row date and row count.
 2. Read `~/.genprompt/generated-prompts/by-repo/<key>.tsv`. Skip every `#` line, including a legacy shard's
    final `# --- v3 ---` marker. Parse the 5 `|`-separated fields (tolerate missing spaces around
@@ -16,7 +16,7 @@ Emits no worker prompt. Read-only.
    `follows`/`Amends`, and walk back up to 5 links. Say where a link does not resolve.
 5. Show the profile card status: present / stale (the date, or which stamp changed) / missing.
 6. Show this repo's measures, read from the line-1 headers of its prompt files (the same three
-   counts `/genprompt:doctor` prints for the whole archive, PROTOCOL Step 6 item 2 vocabulary):
+   counts `/genprompt:doctor` prints for the whole archive, in the archive's own words):
    - `via`: argument / continuation / cwd / ask
    - `lock`: go / auto / seen / accepted / corrected, with the correction rate (corrected ÷
      (accepted + corrected); go, auto and seen skipped the wait, so they are counted apart)

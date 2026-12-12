@@ -5,12 +5,12 @@ allowed-tools: Read, Glob, Grep, Bash(cd:*), Bash(git status:*), Bash(git log:*)
 disable-model-invocation: true
 ---
 
-@${CLAUDE_PLUGIN_ROOT}/PROTOCOL.md
+@${CLAUDE_PLUGIN_ROOT}/utilities/core.md
 @${CLAUDE_PLUGIN_ROOT}/utilities/history.md
 
 Paths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.
 
-Step 0: the files above are already in context (their text follows the `@` lines; PROTOCOL's third line says `GENPROMPT-PROTOCOL v3 LOADED`). Don't Read them again unless that marker is absent. Then run `ls -d ~ ~/.genprompt/local-rules.md` once: it prints your absolute home (for every Write); if `local-rules.md` exists, Read it.
+Step 0: if any file listed here is missing from context, Read it now: `${CLAUDE_PLUGIN_ROOT}/utilities/core.md`, `${CLAUDE_PLUGIN_ROOT}/utilities/history.md`. This utility does not need `PROTOCOL.md`; do not Read it: `utilities/core.md` holds the rules it uses. Then run `ls -d ~ ~/.genprompt/local-rules.md` once: it prints your absolute home (for every Write); if `local-rules.md` exists, Read it.
 
 Utility `/genprompt:history`: follow `utilities/history.md`. It emits no worker prompt.
 

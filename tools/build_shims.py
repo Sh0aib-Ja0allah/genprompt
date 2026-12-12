@@ -287,7 +287,7 @@ UTILITIES = [
          "Which genprompt command fits my goal? Picker with flags and examples (no prompt)",
          "[goal, e.g. 'I need to upgrade Laravel']",
          "\"I want to X\" → which command, with flags and examples"),
-    Util("history", ["utilities/history.md"],
+    Util("history", ["utilities/core.md", "utilities/history.md"],
          "Show a repo's recent genprompt prompts, the follows chain, profile status (no prompt)",
          "[repo] [n]",
          "the latest n shard rows (default 10) and the follows chain"),
@@ -295,7 +295,7 @@ UTILITIES = [
          "Check the genprompt rules suite and prompt archive for integrity errors (no prompt)",
          "[--suite | --archive | --suggest-fixes]",
          "integrity check of the rules and the archive"),
-    Util("learn", ["utilities/learn.md", "guide/00-index.md"],
+    Util("learn", ["utilities/core.md", "utilities/learn.md", "guide/00-index.md"],
          "Save a lesson as a personal genprompt rule in local-rules.md, diff first (no prompt)",
          "<rule or lesson>",
          "save a lesson as a personal rule in ~/.genprompt/local-rules.md (shows the diff first)"),
@@ -312,9 +312,13 @@ TEAM = [
          "run worker sessions you opened; every message is an archived prompt (bypass mode)"),
 ]
 
-# Utilities that do not load PROTOCOL.md: they emit no prompt, need no TARGET LOCK and write nothing.
-# learn keeps PROTOCOL: it edits local-rules.md under the protocol's write boundary and precedence.
-PROTOCOL_FREE = {"help", "doctor"}
+# Utilities that do not load PROTOCOL.md: they emit no prompt and need no TARGET LOCK.
+# U5 (1.10.0): history and learn used about 1 K of PROTOCOL's 16 K (Step 1's order, the home, the
+# read-only git rules, the write boundary), so they load UTIL_CORE, which holds those rules, in its
+# place. learn's one write exception stays in utilities/learn.md alone. profile keeps PROTOCOL: it
+# derives and writes the card through Steps 1-2.
+UTIL_CORE = "utilities/core.md"
+PROTOCOL_FREE = {"help", "doctor", "history", "learn"}
 
 
 def yaml_str(value: str) -> str:
@@ -337,6 +341,14 @@ def includes(files: list[str], protocol: bool = True, where: bool = False) -> st
     reads = ", ".join(f"`{PLUGIN_ROOT}/{f}`" for f in load)
     # The home is defined once in PROTOCOL ("Where things live") and printed by Step 0 (E-09f).
     paths = f"Paths: the genprompt root (read-only rules) is `{PLUGIN_ROOT}`.\n\n"
+    if not protocol and UTIL_CORE in files:
+        # U5: the core's utilities still need the absolute home (history reads the archive by
+        # path, learn writes local-rules.md), so they keep the `ls -d ~` call.
+        return (f"{inc}\n\n{paths}"
+                f"Step 0: if any file listed here is missing from context, Read it now: {reads}. "
+                f"This utility does not need `PROTOCOL.md`; do not Read it: `{UTIL_CORE}` holds the "
+                f"rules it uses. Then run `ls -d ~ {USER_HOME}/local-rules.md` once: it prints your "
+                f"absolute home (for every Write); if `local-rules.md` exists, Read it.\n")
     if not protocol:
         # Protocol-free utilities: they emit no prompt, need no TARGET LOCK and write nothing, so
         # Step 0 must not send the model to PROTOCOL.md (that would undo the saving).
