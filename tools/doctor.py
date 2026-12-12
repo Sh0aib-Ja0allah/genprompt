@@ -22,6 +22,7 @@ carries the v3 line-1 header. Standard library only; it never writes anything.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import importlib.util
 import json
 import os
@@ -129,6 +130,7 @@ def read(path: Path, area: str) -> str | None:
     return None
 
 
+@functools.cache        # one fixed file; lint_prompt asks for it once per record (doctor --outcomes)
 def load_build_shims():
     spec = importlib.util.spec_from_file_location("build_shims", HOME / "tools" / "build_shims.py")
     if spec is None or spec.loader is None:
@@ -1557,12 +1559,13 @@ def check_archive(letters_by_word: dict[str, str]) -> dict:
 
 
 def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
-    """--archive --outcomes (U4, 1.10.0): read-only repair signals per dominant archetype x plugin
-    version, aggregates only. A follow-up's `landed` word and an `Amends`/`Re-issues` row in its §4.1
-    table count against the prompt it names; the 1.9.0 record WARNs (archive.py's own checks, and the
-    lint's decision-source) only on records that carry `plugin`. Repo names stay out unless --repo
-    names one. A same-target redo proxy was tried and left out: on a labelled archive most of its hits
-    were parallel lanes, not redos."""
+    """--archive --outcomes (U4, 1.10.0): read-only signals per dominant archetype x plugin version,
+    aggregates only. A follow-up's `landed` word, and an `| Amends |` or `| Re-issues |` row in its
+    §4.1 table (or the older `| Follows | Amends …`), count against the prompt they name; the 1.9.0
+    record WARNs (archive.py's own checks, and the lint's decision-source) only on records that carry
+    `plugin`. A row whose file is missing or whose checks fail is skipped and counted. Repo names stay
+    out unless --repo names one. A same-target redo proxy was tried and left out: on a labelled
+    archive most of its hits were parallel lanes, not redos."""
     if not SHARDS.is_dir():
         say(f"Outcomes: no archive yet at {ARCHIVE} (the first archived prompt creates it)")
         return 0
@@ -1571,37 +1574,49 @@ def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
     spec.loader.exec_module(arc)
     cmds = cmd_map()
     letter_of = {c: x for x, c in cmds.items()}
+
+    def outcome_of(text: str, meta: dict, label: str, path: Path) -> dict:
+        first = re.findall(r"[A-Za-z]+", label)[:1]
+        dom = next((t if t in cmds else letter_of.get(t.lower(), "other") for t in first), "other")
+        version = meta.get("plugin") or "-"
+        blocks = fences(text)
+        block = "\n".join(max(blocks, key=lambda b: len(b[3]))[3]) if blocks else ""
+        warns: list[str] = []
+        if meta.get("plugin"):
+            warns = [c for c, s, _d in lint_prompt(text) if c == "decision-source" and s == WARN]
+            p = {k: meta.get(k) for k in ("follows", "landed", "flags")}
+            warns += [c for c, _s, _d in arc.record_checks(text, p, path)]
+        head = "\n".join(text.splitlines()[:blocks[0][1]]) if blocks else text     # §4.1 sits above the block
+        chain = re.search(r"^\|\s*(?:Amends|Re-issues)\s*\|([^|\n]*)"
+                          r"|^\|\s*Follows\s*\|\s*(?:Amends|Re-issues)\b([^|\n]*)", head, re.M)
+        named = re.search(r"[\w.+/\\-]+\.md", chain.group(1) or chain.group(2) or "") if chain else None
+        return {"group": (dom, version if version == "-" or VERSION_RE.fullmatch(version) else "other"),
+                "follows": meta.get("follows", "-"), "landed": meta.get("landed"), "warns": warns,
+                "amends": (named.group(0) if named else meta.get("follows", "-")) if chain else None,
+                "assumed": len(re.findall(r"\bASSUMED:\s*\S", block)), "unverified": block.count("[UNVERIFIED]")}
+
     recs: dict[tuple[str, str], dict] = {}
+    skipped = 0
     for shard in sorted(SHARDS.glob("*.tsv")):
         key = shard.stem
         for _ln, fields, is_v3, _raw in shard_rows(shard):
-            if len(fields) < 4 or not DATE_RE.match(fields[0]) or fields[1] == "none" or fields[0] < (since or ""):
+            if fields[1:2] == ["none"] or (fields[:1] and fields[0] < (since or "")):
                 continue
-            ref = fields[3] if is_v3 else next((f for f in fields if f.endswith(".md")), fields[3])
-            path = resolve_row_file(key, ref, is_v3)
-            text = read(path, "archive") if path is not None and path.is_file() else None
-            if text is None or (key, path.name) in recs:
+            ref = (fields[3] if len(fields) > 3 else "") if is_v3 else next((f for f in fields if f.endswith(".md")), "")
+            path = resolve_row_file(key, ref, is_v3) if DATE_RE.match(fields[0]) else None
+            text = read(path, "archive") if path and path.is_file() else None
+            if text is None:                    # a missing or unreadable file, or a broken row
+                skipped += not repo or repo.lower() == key
+                continue
+            if (key, path.name) in recs:
                 continue
             meta = parse_header(text.split("\n", 1)[0])[0] or {}
             if repo and repo.lower() not in (key, meta.get("repo", "").lower()):
                 continue
-            first = re.findall(r"[A-Za-z]+", fields[1])[:1]
-            dom = next((t if t in cmds else letter_of.get(t.lower(), "other") for t in first), "other")
-            version = meta.get("plugin") or "-"
-            blocks = fences(text)
-            block = "\n".join(max(blocks, key=lambda b: len(b[3]))[3]) if blocks else ""
-            warns: list[str] = []
-            if meta.get("plugin"):
-                warns = [c for c, s, _d in lint_prompt(text) if c == "decision-source" and s == WARN]
-                p = {k: meta.get(k) for k in ("follows", "landed", "flags")}
-                warns += [c for c, _s, _d in arc.record_checks(text, p, path)]
-            chain = re.search(r"^\|\s*Follows\s*\|\s*(?:Amends|Re-issues)\b([^|\n]*)", text, re.M)
-            named = re.search(r"[\w.+/\\-]+\.md", chain.group(1)) if chain else None
-            recs[(key, path.name)] = {
-                "group": (dom, version if version == "-" or VERSION_RE.fullmatch(version) else "other"),
-                "follows": meta.get("follows", "-"), "landed": meta.get("landed"), "warns": warns,
-                "repairs": (named.group(0) if named else meta.get("follows", "-")) if chain else None,
-                "assumed": len(re.findall(r"\bASSUMED\b", block)), "unverified": block.count("[UNVERIFIED]")}
+            try:
+                recs[(key, path.name)] = outcome_of(text, meta, fields[1], path)
+            except Exception:  # noqa: BLE001 - one odd old file is skipped and counted, never the report
+                skipped += 1
     groups: dict[tuple[str, str], Counter] = {}
     for (key, _name), r in recs.items():
         groups.setdefault(r["group"], Counter()).update(
@@ -1615,19 +1630,23 @@ def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
         judged = parent(r["follows"], key) if r["landed"] in ("yes", "partial", "no") else None
         if judged:
             groups[judged["group"]].update(judged=1, bad=r["landed"] != "yes")
-        if r["repairs"] and (fixed := parent(r["repairs"], key)):
-            groups[fixed["group"]].update(repairs=1)
+        if r["amends"] and (named := parent(r["amends"], key)):
+            groups[named["group"]].update(amended=1)
     say(f"Outcomes (read-only; per dominant archetype x plugin version): {len(recs)} prompt(s), "
         + (f"repo {repo}" if repo else "all repos, names left out (--repo <name> shows one)")
-        + (f", since {since}" if since else ""))
-    say("Lower bound: fixes typed into a worker chat never reach the archive, so each >= figure is a floor.")
+        + (f", since {since}" if since else "")
+        + (f"; {skipped} row(s) skipped (file missing or unreadable, or its checks failed)" if skipped else ""))
+    say("Lower bound: fixes typed into a worker chat never reach the archive, so the >= figure is a floor.")
+    say("amended: a later prompt's Amends or Re-issues row names it, mostly a mid-run ruling; a repair sent "
+        "as a new prompt has no such row, so this is not a repair rate.")
+    say("landed no includes a parent still running when it was followed.")
     widths = (16, 7, 7, 17, 11, 15, 11, 16)
     say("  " + "  ".join(h.ljust(w) for h, w in zip(("archetype", "plugin", "prompts", "landed no/partial",
-                                                     "repairs/100", "record WARN/100", "ASSUMED/100",
+                                                     "amended/100", "record WARN/100", "ASSUMED/100",
                                                      "[UNVERIFIED]/100"), widths)).rstrip())
 
     def per100(n: int, of: int) -> str:
-        return f">={100 * n / of:.1f}"
+        return f"{100 * n / of:.1f}"
 
     def order(g: tuple[str, str]) -> tuple:
         return (len(g[0]), g[0], g[1] != "-", [int(x) for x in re.findall(r"\d+", g[1])], g[1])
@@ -1635,7 +1654,7 @@ def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
     for g in sorted(groups, key=order):
         c = groups[g]
         cells = (f"{g[0]} {cmds.get(g[0], '')}".strip(), g[1], str(c["prompts"]),
-                 f">={c['bad']} of {c['judged']}" if c["judged"] else "-", per100(c["repairs"], c["prompts"]),
+                 f"{c['bad']} of {c['judged']}" if c["judged"] else "-", ">=" + per100(c["amended"], c["prompts"]),
                  per100(c["warns"], c["prompts"]) if g[1] != "-" else "-",
                  per100(c["assumed"], c["prompts"]), per100(c["unverified"], c["prompts"]))
         say("  " + "  ".join(v.ljust(w) for v, w in zip(cells, widths)).rstrip())

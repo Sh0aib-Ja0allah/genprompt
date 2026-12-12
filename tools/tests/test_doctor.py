@@ -5,6 +5,7 @@ never read the real ~/.genprompt archive.
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -18,6 +19,7 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import FIXTURES, ROOT, error_lines, run_tool  # noqa: E402
@@ -542,9 +544,9 @@ class TeamKind(unittest.TestCase):
         self.assertIn("tools/genprompt-archive:2: banned string (a user-specific absolute path", errs[0])
 
 
-# U4 (1.10.0): `--archive --outcomes`, repair signals per dominant archetype x plugin version, read
-# from a synthetic archive in a scratch GENPROMPT_HOME. Two repos whose names must never be printed
-# unless --repo asks for one.
+# U4 (1.10.0): `--archive --outcomes`, signals per dominant archetype x plugin version, read from a
+# synthetic archive in a scratch GENPROMPT_HOME. Two repos whose names must never be printed unless
+# --repo asks for one.
 OUT_T0 = 1_793_793_600.0                     # 2026-11-04 12:00 UTC: the mtimes the copy check reads
 CMD = {"A": "redesign", "D": "slice", "E": "approve", "J": "next", "L": "fix"}
 GROUND_1 = ("**Grounded by:** read-only pass over the cart module, its routes file, the cart view and "
@@ -552,14 +554,15 @@ GROUND_1 = ("**Grounded by:** read-only pass over the cart module, its routes fi
 
 
 def outcome_record(key: str, date: str, letters: str, slug: str, *, follows: str = "-",
-                   landed: str | None = None, plugin: str | None = None, follows_row: str | None = None,
+                   landed: str | None = None, plugin: str | None = None, chain: tuple = (),
                    block: tuple = (), ground: str | None = None, reason: str | None = None) -> tuple[str, str]:
-    """(file name, text) of one archived prompt, shaped as archive.py writes it."""
+    """(file name, text) of one archived prompt, shaped as archive.py writes it. `chain` holds
+    (label, value) rows of the §4.1 table, such as ("Amends", "<file>: insert before Part 2")."""
     name = f"{date}-{'+'.join(CMD[x] for x in letters.split('+'))}-{slug}.md"
     head = (f"<!-- genprompt v3: key={key} | repo={key.replace('-', ' ').title()} | path=/srv/{key} | "
             f"date={date} | archetype={letters} | follows={follows} | flags=- | via=cwd | lock=go"
             + (f" | landed={landed}" if landed else "") + (f" | plugin={plugin}" if plugin else "") + " -->")
-    table = "| Field | Value |\n|---|---|\n| Repo | fixture |\n" + (f"| Follows | {follows_row} |\n" if follows_row else "")
+    table = "| Field | Value |\n|---|---|\n| Repo | fixture |\n" + "".join(f"| {k} | {v} |\n" for k, v in chain)
     ground = ground or f"**Grounded by:** the {slug} files read for this prompt alone, nothing reused (fixture)."
     body = ["Repo: /srv/fixture, branch main.", "NOW: the unit.", *block,
             *[f"Step {n}: do part {n} of the unit." for n in range(1, 9)], "Start now."]
@@ -572,28 +575,33 @@ def outcome_record(key: str, date: str, letters: str, slug: str, *, follows: str
 
 def outcome_home(root: Path) -> None:
     """acme-portal: a redesign amended once, a slice re-issued, followed, judged and copied from;
-    beta-shop: a redesign before 2026-11-01 and its redo after."""
+    beta-shop: a redesign before 2026-11-01, its redo after (the older `| Follows | Amends` row), and
+    a shard row whose file is gone."""
     acme = [
         (outcome_record("acme-portal", "2026-11-01", "A", "home-hero", block=(
             "- ASSUMED: check docs/brand.md first; if it is false, stop and report.",
-            "The hero copy is [UNVERIFIED] and the font size is [UNVERIFIED].")), -48),
+            "The grid is ASSUMED stable, and the hero copy is [UNVERIFIED] and the size [UNVERIFIED].")), -48),
         (outcome_record("acme-portal", "2026-11-02", "E", "home-hero-amend",
                         follows="acme-portal/2026-11-01-redesign-home-hero.md", landed="partial",
-                        follows_row="Amends 2026-11-01-redesign-home-hero.md (sent 10:00)"), -24),
+                        chain=(("Amends", "2026-11-01-redesign-home-hero.md: insert before Part 2"),)), -24),
         (outcome_record("acme-portal", "2026-11-03", "D", "cart", plugin="1.9.0", ground=GROUND_1, block=(
+            "| Amends | 2026-11-03-slice-cart.md |",          # inside the block: not the §4.1 table
             "DECISIONS ALREADY MADE:", "- The cart keeps its route.", "")), 0),
         (outcome_record("acme-portal", "2026-11-04", "L", "cart-total", plugin="1.9.0",
                         follows="2026-11-03-slice-cart.md", landed="no",
-                        follows_row="Re-issues 2026-11-03-slice-cart.md"), 0.5),
+                        chain=(("Re-issues", "2026-11-03-slice-cart.md"),)), 0.5),
         (outcome_record("acme-portal", "2026-11-05", "J", "cart-after", plugin="1.9.0",
-                        follows="2026-11-03-slice-cart.md", landed="-", ground=GROUND_1, reason="met"), 3),
+                        follows="2026-11-03-slice-cart.md", landed="-", ground=GROUND_1, reason="met",
+                        chain=(("Reviews", "2026-11-03-slice-cart.md"),)), 3),
         (outcome_record("acme-portal", "2026-11-06", "D", "cart-v2", plugin="1.9.0",
-                        follows="2026-11-03-slice-cart.md", landed="yes", ground=GROUND_1), 5),
+                        follows="2026-11-03-slice-cart.md", landed="yes", ground=GROUND_1,
+                        chain=(("Depends on", "2026-11-03-slice-cart.md"),)), 5),
     ]
     beta = [
-        (outcome_record("beta-shop", "2026-10-20", "A", "login"), -400),
-        (outcome_record("beta-shop", "2026-11-02", "A", "login-center", plugin="1.9.0",
-                        follows="beta-shop/2026-10-20-redesign-login.md", landed="no"), -20),
+        (outcome_record("beta-shop", "2026-10-20", "A", "signin"), -400),
+        (outcome_record("beta-shop", "2026-11-02", "A", "signin-centred", plugin="1.9.0",
+                        follows="beta-shop/2026-10-20-redesign-signin.md", landed="no",
+                        chain=(("Follows", "Amends beta-shop/2026-10-20-redesign-signin.md (sent 09:00)"),)), -20),
     ]
     shards = root / "generated-prompts" / "by-repo"
     shards.mkdir(parents=True)
@@ -608,6 +616,8 @@ def outcome_home(root: Path) -> None:
             letters = text.split("archetype=")[1].split(" ")[0]
             slug = rest.split("-", 1)[1]
             rows.append(f"{date} | {letters} | {slug} | {name} | fixture task for {slug}")
+        if key == "beta-shop":
+            rows.append("2026-11-03 | A | gone | 2026-11-03-redesign-gone.md | fixture task whose file is gone")
         (shards / f"{key}.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
@@ -622,6 +632,18 @@ def outcome_rows(out: str) -> dict[tuple[str, str], list[str]]:
 
 
 LETTER_RE = r"[A-Z]{1,2}"
+
+
+def outcomes_in_process(home: Path, **patches) -> tuple[object, str]:
+    """(the doctor module, what --outcomes printed) for a run in this process, so a test can
+    patch doctor's own functions."""
+    doc = load_doctor()
+    doc.ARCHIVE = home / "generated-prompts"
+    doc.SHARDS = doc.ARCHIVE / "by-repo"
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), mock.patch.multiple(doc, **patches) if patches else contextlib.nullcontext():
+        doc.outcomes_report()
+    return doc, buf.getvalue()
 
 
 class Outcomes(unittest.TestCase):
@@ -647,36 +669,66 @@ class Outcomes(unittest.TestCase):
     def test_landed_no_or_partial_counts_against_the_parent(self):
         # a2 (partial) and b2 (no) judge the two A prompts; a4 (no) and a6 (yes) judge the slice,
         # a5's `landed=-` judges nothing
-        self.assertEqual(self.rows[("A redesign", "-")][1], ">=2 of 2", self.out)
-        self.assertEqual(self.rows[("D slice", "1.9.0")][1], ">=1 of 2", self.out)
+        self.assertEqual(self.rows[("A redesign", "-")][1], "2 of 2", self.out)
+        self.assertEqual(self.rows[("D slice", "1.9.0")][1], "1 of 2", self.out)
         self.assertEqual(self.rows[("A redesign", "1.9.0")][1], "-", self.out)
+        self.assertIn("landed no includes a parent still running when it was followed", self.out)
 
-    def test_chain_repairs_per_100_count_against_the_repaired_prompt(self):
-        self.assertEqual(self.rows[("A redesign", "-")][2], ">=50.0", self.out)        # Amends
-        self.assertEqual(self.rows[("D slice", "1.9.0")][2], ">=50.0", self.out)       # Re-issues
+    def test_amended_per_100_counts_against_the_prompt_named(self):
+        # a2's `| Amends |` row and b2's older `| Follows | Amends` row name the two A prompts;
+        # a4's `| Re-issues |` row names the slice. `| Reviews |`, `| Depends on |` and a chain row
+        # inside a prompt block do not count.
+        self.assertEqual(self.rows[("A redesign", "-")][2], ">=100.0", self.out)
+        self.assertEqual(self.rows[("D slice", "1.9.0")][2], ">=50.0", self.out)
         self.assertEqual(self.rows[("E approve", "-")][2], ">=0.0", self.out)
+        self.assertIn("amended/100", self.out)
+        self.assertIn("so this is not a repair rate", self.out)
 
     def test_record_warnings_per_100_and_by_kind(self):
         # a3: a decision with no source; a5: landed left open, one reason, grounding copied from a3
         # 3 h before; a6: grounding copied from a5 2 h before. Records without `plugin` are not asked.
-        self.assertEqual(self.rows[("D slice", "1.9.0")][3], ">=100.0", self.out)
-        self.assertEqual(self.rows[("J next", "1.9.0")][3], ">=300.0", self.out)
-        self.assertEqual(self.rows[("L fix", "1.9.0")][3], ">=0.0", self.out)
+        self.assertEqual(self.rows[("D slice", "1.9.0")][3], "100.0", self.out)
+        self.assertEqual(self.rows[("J next", "1.9.0")][3], "300.0", self.out)
+        self.assertEqual(self.rows[("L fix", "1.9.0")][3], "0.0", self.out)
         self.assertEqual(self.rows[("A redesign", "-")][3], "-", self.out)
         self.assertIn("decision-source 1, landed 1, one-reason 1, copied 2", self.out)
 
-    def test_assumed_and_unverified_per_100(self):
-        self.assertEqual(self.rows[("A redesign", "-")][4:], [">=50.0", ">=100.0"], self.out)
-        self.assertEqual(self.rows[("D slice", "1.9.0")][4:], [">=0.0", ">=0.0"], self.out)
+    def test_assumed_form_and_unverified_per_100(self):
+        # the `ASSUMED:` form counts, the bare word does not
+        self.assertEqual(self.rows[("A redesign", "-")][4:], ["50.0", "100.0"], self.out)
+        self.assertEqual(self.rows[("D slice", "1.9.0")][4:], ["0.0", "0.0"], self.out)
 
-    def test_every_figure_is_marked_a_lower_bound(self):
+    def test_only_the_amended_column_is_a_floor(self):
         self.assertIn("Lower bound: fixes typed into a worker chat never reach the archive", self.out)
         for key, cells in self.rows.items():
-            for cell in cells[1:]:
-                self.assertTrue(cell == "-" or cell.startswith(">="), (key, cell))
+            self.assertTrue(cells[2].startswith(">="), (key, cells[2]))
+            for cell in cells[:2] + cells[3:]:
+                self.assertFalse(cell.startswith(">="), (key, cell))
+
+    def test_skipped_rows_are_counted(self):
+        self.assertIn("1 row(s) skipped", self.out)
+
+    def test_a_record_check_that_fails_skips_that_record_only(self):
+        _doc, out = outcomes_in_process(self.home, lint_prompt=mock.Mock(side_effect=RecursionError("x")))
+        self.assertIn("3 prompt(s)", out)                 # the 5 records with plugin= could not be read
+        self.assertIn("6 row(s) skipped", out)
+        self.assertNotIn("Traceback", out)
+
+    def test_build_shims_loads_once_per_report(self):
+        real = importlib.util.spec_from_file_location
+        loads = []
+
+        def spy(name, *a, **k):
+            if name == "build_shims":
+                loads.append(name)
+            return real(name, *a, **k)
+        with mock.patch.object(importlib.util, "spec_from_file_location", side_effect=spy):
+            _doc, out = outcomes_in_process(self.home)
+        self.assertIn("8 prompt(s)", out)
+        self.assertEqual(len(loads), 1, out)
 
     def test_no_repo_or_file_name_without_repo(self):
-        for word in ("acme", "beta", "portal", "shop", "cart", "login", "hero"):
+        for word in ("acme", "beta", "portal", "shop", "cart", "signin", "hero", "gone"):
             self.assertNotIn(word, self.out.lower(), word)
         self.assertIn("--repo <name>", self.out)
 
@@ -686,19 +738,20 @@ class Outcomes(unittest.TestCase):
             self.assertEqual(code, 0, out)
             rows = outcome_rows(out)
             self.assertEqual(list(rows), [("A redesign", "-"), ("A redesign", "1.9.0")], out)
-            self.assertEqual(rows[("A redesign", "-")][1], ">=1 of 1", out)
+            self.assertEqual(rows[("A redesign", "-")][1:3], ["1 of 1", ">=100.0"], out)
             self.assertIn(f"repo {name}", out)
             self.assertNotIn("acme", out.lower())
         code, out = run_tool(DOCTOR, "--outcomes", "--repo", "nowhere", home=self.home)
         self.assertEqual(code, 0, out)
         self.assertIn("0 prompt(s)", out)
+        self.assertNotIn("skipped", out)
 
     def test_since_drops_older_prompts(self):
         code, out = run_tool(DOCTOR, "--archive", "--outcomes", "--since", "2026-11-01", home=self.home)
         self.assertEqual(code, 0, out)
         rows = outcome_rows(out)
-        self.assertEqual(rows[("A redesign", "-")][:2], ["1", ">=1 of 1"], out)     # b1 and b2's word on it gone
-        self.assertEqual(rows[("A redesign", "-")][4:], [">=100.0", ">=200.0"], out)
+        self.assertEqual(rows[("A redesign", "-")][:3], ["1", "1 of 1", ">=100.0"], out)   # b1, b2's word on it gone
+        self.assertEqual(rows[("A redesign", "-")][4:], ["100.0", "200.0"], out)
         self.assertIn("7 prompt(s)", out)
         self.assertIn("since 2026-11-01", out)
 

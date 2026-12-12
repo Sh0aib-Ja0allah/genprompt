@@ -727,6 +727,39 @@ class RecordWarnings(unittest.TestCase):
         self.assertEqual([(what, name) for what, name, _h in got],
                          [("grounding notes", old.name), ("self-check reasons", old.name)])
 
+    def test_a_dry_run_keeps_a_batch_partner_whose_clock_runs_ahead(self):
+        # R-U4 S3: a dry run gives no clock, so the cutoff is not applied: on a share whose mtimes
+        # run ahead of the local clock, the batch partner still silences the old copy
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        partner, old = folder / "2026-10-07-slice-partner.md", folder / "2026-10-07-slice-old.md"
+        for f, offset in ((partner, 30), (old, -5 * 3600)):
+            f.write_text(self.body(), encoding="utf-8")
+            os.utime(f, (time.time() + offset,) * 2)
+        self.assertEqual(arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md"), [])
+        # with the record's own clock given, the partner written after it is passed over
+        got = arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md", time.time())
+        self.assertEqual({name for _w, name, _h in got}, {old.name})
+
+    def test_each_earlier_prompt_is_read_once_per_process(self):
+        # R-U4 S2: doctor --outcomes runs the copy check on every record of a folder; each
+        # neighbour's notes are parsed once, not once per record that looks at them
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        for n in range(5):
+            f = folder / f"2026-10-07-slice-n-{n}.md"
+            f.write_text(self.body(f"reason {n} for row {{n}}"), encoding="utf-8")
+            os.utime(f, (time.time() - 9000 - n,) * 2)
+        read = []
+        real = Path.read_text
+        with mock.patch.object(Path, "read_text", autospec=True,
+                               side_effect=lambda s, *a, **k: read.append(s.name) or real(s, *a, **k)):
+            for target in ("2026-10-07-slice-a.md", "2026-10-07-slice-b.md"):
+                self.assertEqual(arc.copied_from(self.body("fresh {n}", ""), folder / target), [])
+        self.assertEqual(sorted(read), sorted(f"2026-10-07-slice-n-{n}.md" for n in range(5)))
+
 
 class ToolRows(unittest.TestCase):
     """IMP-03 (1.6.0): archive.py decides rows 15, 16, 21 and 22 and writes them into the table."""
