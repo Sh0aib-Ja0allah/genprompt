@@ -28,8 +28,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 
 ## 1. Setup, in order
 
-1. **Activation, first, in the command's own turn** (only it holds the grants): no question and
-   no go before it. Read-only on the repo:
+1. **Activation, first, in the command's own turn** (only it holds the grants), even with an empty
+   request or no goal: no question and no go before it. Read-only on the repo:
    - plugin health: `python "<genprompt root>/tools/doctor.py" --suite`, no interpreter flag (the
      grant is exact); any ERROR stops here with the fix, because a damaged plugin writes bad
      prompts for the whole team;
@@ -47,7 +47,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
      tree.
    - End with an activation summary and one TARGET LOCK. Disclose there that the check-in makes
      Claude Code write `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the
-     working folder. Under `--dry-run` no card is written, and steps 2 to 4 print what they would
+     working folder. No goal: ask for it after the lock, with the card shown. Under `--dry-run` no
+     card is written, and steps 2 to 4 print what they would
      do (the survey, the three questions, the name) with no ListAgents and no question dialog.
 2. **Survey.** Work size (open ids in a plan or backlog doc, else the goal), lanes (path sets that
    do not overlap; a shared file such as a lockfile or CHANGELOG belongs to no lane), the
