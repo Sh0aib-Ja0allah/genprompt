@@ -1070,7 +1070,7 @@ class TeamKind(unittest.TestCase):
         self.assertNotIn("plugin health: `tools/doctor.py --suite`", spec)
         # Reviewer N-1 on A3: the only archive grant is the launcher; E1 d-5's P ran `python
         # .../tools/archive.py --card --dry-run` twice and both were refused. The card names it.
-        self.assertIn('write it with `sh "<genprompt root>/tools/genprompt-archive" --card`, with '
+        self.assertIn('write it now with `sh "<genprompt root>/tools/genprompt-archive" --card`, with '
                       "`--dry-run` on a dry run", spec)                 # Reviewer N-3, as R-1
         self.assertNotIn("`tools/archive.py --card`", spec)
 
