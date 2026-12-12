@@ -411,7 +411,8 @@ class ToolsHonourTheOverride(unittest.TestCase):
         code, out = run_tool(TOOLS / "doctor.py", "--suggest-fixes", home=home)
         self.assertEqual(code, 0, out)
         backup = next((ln for ln in out.splitlines() if ln.startswith("BACK UP FIRST")), "")
-        self.assertIn(str(home), backup)
+        # R-U6: shown as ~/... under the user's home, so a pasted report names no user.
+        self.assertIn(DOC.shown_home(home), backup)
         self.assertNotIn("~/.genprompt", backup)
 
 

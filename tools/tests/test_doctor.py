@@ -523,6 +523,36 @@ class Setup(unittest.TestCase):
         self.assertNotIn(user.as_posix(), text)
         self.assertNotIn(user.name + "/", text.replace("~/", ""))
 
+    def test_suggest_fixes_never_prints_the_users_home(self):
+        """R-U6 delta: --suggest-fixes, which utilities/doctor.md runs, names the archive and the
+        backup folder as ~/..., with no archive and with one."""
+        user = self.tmp / "someone"
+        self.home = user / ".genprompt"
+        self.home.mkdir(parents=True)
+        path = self.bin_with("git", "sh")
+        _code, lines = self.doctor("--suggest-fixes", path=path, HOME=str(user), USERPROFILE=str(user))
+        self.assertIn("No archive at ~/.genprompt/generated-prompts: nothing to fix.", lines)
+        shutil.rmtree(self.home)
+        shutil.copytree(BAD, self.home)
+        code, lines = self.doctor("--suggest-fixes", path=path, HOME=str(user), USERPROFILE=str(user))
+        self.assertEqual(code, 0, lines)
+        self.assertIn("Archive: ~/.genprompt/generated-prompts", lines)
+        backup = next((ln for ln in lines if ln.startswith("BACK UP FIRST")), "")
+        self.assertIn("copy the whole ~/.genprompt folder to a dated folder such as ~/.genprompt-backup-", backup)
+        text = "\n".join(lines).replace("\\", "/")
+        self.assertNotIn(user.as_posix(), text)
+        self.assertNotIn(user.name + "/", text.replace("~/", ""))
+
+    def test_an_unreadable_file_is_named_from_the_users_home(self):
+        """R-U6 delta NIT: read()'s ERRORs (a broken install, a bad archive file) name the file as
+        ~/... when it sits under the user's home, so a pasted report names no user."""
+        from unittest import mock
+        doc = load_doctor()
+        doc.findings.clear()
+        with mock.patch.object(doc, "user_home", return_value=self.tmp):
+            self.assertIsNone(doc.read(self.tmp / "plugin" / "gone.md", "suite"))
+        self.assertEqual(doc.findings, [("ERROR", "suite", "missing file: ~/plugin/gone.md")])
+
     def test_hooks_off_shows_why_without_naming_the_switch(self):
         path = self.bin_with("git", "sh")
         _code, lines = self.doctor("--archive", path=path, GENPROMPT_HOOKS="off")

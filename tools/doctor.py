@@ -133,15 +133,16 @@ def add(sev: str, area: str, msg: str) -> None:
 
 
 def read(path: Path, area: str) -> str | None:
-    """Read UTF-8 (a BOM is tolerated). Missing or undecodable files become ERRORs, not crashes."""
+    """Read UTF-8 (a BOM is tolerated). Missing or undecodable files become ERRORs, not crashes. The
+    ERROR names the file as ~/... under the user's home (R-U6): reports get pasted into issues."""
     try:
         return path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
-        add("ERROR", area, f"missing file: {path}")
+        add("ERROR", area, f"missing file: {shown_home(path)}")
     except UnicodeDecodeError as exc:
-        add("ERROR", area, f"not valid UTF-8 ({exc.reason} at byte {exc.start}): {path}")
+        add("ERROR", area, f"not valid UTF-8 ({exc.reason} at byte {exc.start}): {shown_home(path)}")
     except OSError as exc:
-        add("ERROR", area, f"unreadable ({exc.strerror}): {path}")
+        add("ERROR", area, f"unreadable ({exc.strerror}): {shown_home(path)}")
     return None
 
 
@@ -242,10 +243,10 @@ def check_suite() -> None:
     for path, text in exp.items():
         cur = read(path, "suite") if path.exists() else None
         if cur is None:
-            add("ERROR", "suite", f"shim missing: {path} (run tools/build_shims.py)")
+            add("ERROR", "suite", f"shim missing: {shown_home(path)} (run tools/build_shims.py)")
             continue
         if cur != text:
-            add("ERROR", "suite", f"shim differs from generator: {path} (run tools/build_shims.py)")
+            add("ERROR", "suite", f"shim differs from generator: {shown_home(path)} (run tools/build_shims.py)")
         for inc in re.findall(r"^@(.+)$", cur, re.M):
             if not Path(inc.strip().replace("${CLAUDE_PLUGIN_ROOT}", str(HOME))).is_file():
                 add("ERROR", "suite", f"{path.name}: @-include target does not exist: {inc.strip()}")
@@ -1810,7 +1811,7 @@ def suggest_fixes(apply: bool = False, yes: bool = False) -> int:
     stats = check_archive(letters_by_word)
     errors = [msg for sev, _area, msg in findings if sev == "ERROR"]
     if stats.get("empty"):
-        say(f"No archive at {ARCHIVE}: nothing to fix.")
+        say(f"No archive at {shown_home(ARCHIVE)}: nothing to fix.")
         return 0
     rows_by_file: dict[str, list[str]] = {}
     for shard in sorted(SHARDS.glob("*.tsv")):
@@ -1852,9 +1853,9 @@ def suggest_fixes(apply: bool = False, yes: bool = False) -> int:
     say("genprompt doctor --suggest-fixes --apply: the plan first; only the derivable shard fixes are "
         "written, after your yes and a snapshot." if apply else
         "genprompt doctor --suggest-fixes: a PRINT-ONLY plan. Nothing has been or will be written.")
-    say(f"Archive: {ARCHIVE}")
-    say(f"BACK UP FIRST: copy the whole {GENPROMPT_HOME} folder to a dated folder such as "
-        f"{GENPROMPT_HOME}-backup-{dt.date.today().isoformat()} before applying anything.")
+    say(f"Archive: {shown_home(ARCHIVE)}")
+    say(f"BACK UP FIRST: copy the whole {shown_home(GENPROMPT_HOME)} folder to a dated folder such as "
+        f"{shown_home(GENPROMPT_HOME)}-backup-{dt.date.today().isoformat()} before applying anything.")
     say()
     for kind in ("derivable", "manual"):
         group = [x for x in plans if x["kind"] == kind]
