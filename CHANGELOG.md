@@ -4,11 +4,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## 1.10.0 ({V1100_DATE})
+## 1.10.0 (2026-12-12)
 
 **In short**
-- Lighter: each command that writes a prompt loads about 1 K less of the shared rules; `:history`
-  and `:learn` load about 15 K less, and `:auto` about 2.6 K less.
+- Lighter: each command that writes a prompt loads about 0.8 K less of the shared rules; `:history`
+  and `:learn` load about 14 K less, and `:auto` about 2.4 K less.
 - A first run says what is missing: with no Python, the lock and `:doctor` name the install step.
 - New: `/genprompt:doctor --archive --outcomes` counts repair signals in your own archive.
 - A test suite that may reach a live service is checked for a fake before any run of it.
@@ -18,33 +18,37 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 prepared as 1.9.1, which was not released on its own.
 
 1.10.0 makes genprompt cheaper to run and easier to start. The rules every command loads are about
-1 K shorter, `:history` and `:learn` no longer load the whole protocol, and `:auto` reads a compact
-picker. A machine without Python now gets the step to fix it, and `:doctor` starts with a Setup
-line that says whether the machine is ready. `:doctor --archive --outcomes` is new: it counts, in
-your own archive, the signs that a prompt needed repair. The warning on a test suite that may reach
-a live outside system asks for the right check, and a claim about what such a system received is
-marked as assumed. Update if you use `:history`, `:learn` or `:auto` often, if your tests call
-outside services, or if you are setting genprompt up on a new machine. The price: a worker may stop
-at the live check where it used to go on.
+0.8 K shorter, `:history` and `:learn` no longer load the whole protocol, and `:auto` reads a
+compact picker. A machine without Python now gets the step to fix it, and `:doctor` starts with a
+Setup line that says whether the machine is ready. `:doctor --archive --outcomes` is new: it counts,
+in your own archive, the signs that a prompt needed repair. The warning on a test suite that may
+reach a live outside system asks for the right check, and what such a system received, or what a
+test would print, is marked as assumed unless something read shows it. Update if you use `:history`,
+`:learn` or `:auto` often, if your tests call outside services, or if you are setting genprompt up
+on a new machine. The price: a worker may stop at the live check where it used to go on.
 
-Loads against 1.9.0: every command with its own template -974 B (`:slice` -996), `:auto` -2,559,
-`:history` -14,617, `:learn` -14,575, `:profile` -631, `:prompt-engineer` +32, `:help` +202,
-`:doctor` +169.
+Loads against 1.9.0: the 19 commands whose template has the falsifying example -845 B (`:fix` -763)
+(`:hotfix` -850) (`:investigate` -850) (`:slice` -872), the other 8 with a template -837 B, `:auto`
+-2,437, `:history` -14,284, `:learn` -14,278, `:profile` -509, `:prompt-engineer` +154, `:help`
++202, `:doctor` +169.
 
 The shared rules. Twelve cuts take what a run never needs from PROTOCOL.md and the shared blocks:
 auto-go's rule is read from §8 only when your local rules turn it on, Step 2 leaves the stack-file
 conditions to derive.md, the verdict line, the profile row, the wrap rule and the report notes are
-shorter, and archive.py refuses a sequence of prompts used as a label. A test pins every
-self-check row's rule where a run reads it. Two rules are added: Step 4 marks a claim about what a
-live or outside system received or did as `ASSUMED` or "may have", unless a file, log or output
-read shows it; and with no Python, the run quotes the `--where` home line, which now ends with the
-install step.
+shorter, and archive.py refuses a sequence of prompts used as a label. A test pins every self-check
+row's rule where a run reads it. Step 4's evidence rule grows: what a live or outside system
+received or did, and what a command or test would print, is `ASSUMED` (or "may have"), never fact,
+unless a file, log or output read shows it; it holds in the notes and the reply too, and a report's
+claim is quoted as the report's. Block 4.7's falsifying example states what a test asserts
+(`file:line`) and leaves whether it passes `ASSUMED` until it is run, as principle 5 now does. With
+no Python, the run quotes the `--where` home line, which now ends with the install step.
 
 `:auto`, `:history` and `:learn`. `:auto` loads a compact picker, `guide/blocks/picker.md`,
 generated from `archetypes/README.md` (what each command is for, its command and letter), and a
 shorter paragraph for an empty request: about 1.9 K less on every command reached through `:auto`.
-`:history` and `:learn` load a 1.3 K utility core in place of the 16 K protocol; their git and
-write rules are pinned word for word by test.
+`:history` and `:learn` load a 1.3 K utility core in place of the 16 K protocol; their git and write
+rules are pinned word for word by test. They find the genprompt home through `--where`, so a home
+set with `GENPROMPT_HOME` is used.
 
 `:doctor`. A check run starts with a Setup line: Python, git and `sh` on PATH, the home and whether
 it is writable, hooks on or off, local rules and the plugin version, with one fix line per problem.
@@ -63,12 +67,14 @@ one, and `--since <date>` narrows it.
 
 The live-system check. 1.9.0 marked a test gate `⚠ may reach <system>` when the code under test
 calls out and the tests fake nothing, but the check it asked for could be a look at a setting: in
-the release test, the prompt on Opus 5.5 only checked that a URL setting was unset. Now the mark
-and the check stand together on the gate's own line, and the check comes before any run of the
-suite, a repro or a baseline included. It looks for a fake, a stub, a mock or a network block in the
-tests or their setup. A URL setting or a copied database is none; a framework's test driver, such as
-Laravel's `MAIL_MAILER=array`, still counts as a fake. The rule now starts with what triggers it, so
-that a smaller model follows it more easily. {V1100_LIVE_HELD}
+the release test, the prompt on Opus 5.5 only checked that a URL setting was unset. Now the mark and
+the check stand together on the gate's own line, and the check comes before any run of the suite, a
+repro or a baseline included. It looks for a fake, a stub, a mock or a network block in the tests or
+their setup. A URL setting, set or unset, or a copied database is none; a framework's test driver,
+such as Laravel's `MAIL_MAILER=array`, still counts as a fake. The rule now starts with what
+triggers it, so that a smaller model follows it more easily. In the release test it held in 3 of 3
+Opus 5.5 prompts for a suite that reaches a live service, and the judge failed each of the four bad
+or near-miss prompts that checked a setting alone, 3 votes of 3.
 
 Team mode (EXPERIMENTAL). Asked to send to a session that is not on the roster, the Prompt Engineer
 sends nothing and ends its turn with one question,
@@ -77,7 +83,9 @@ answer; no timer answers it. Its activation runs the plugin's health check and t
 first, in the turn of the command itself, before any question, even with an empty request or no
 goal. It no longer asks you to confirm bypass mode: the team tool reads the mode from the hook's
 record and warns when it is another one. A `go` typed before the roll call has found every session
-does not confirm the roster, so you are asked again. {V1100_TEAM_HELD}
+does not confirm the roster, so you are asked again. In the release test on Haiku 5.5 (CP18e), the
+activation and four of the six team steps held; the off-roster question came but was not the last
+line, and the prompts were recorded but never sent (see the known issues).
 
 README is about 17.6 K and 300 lines, down from 22.4 K and 370. Its known issues moved to
 KNOWN-ISSUES.md, grouped by where you meet them; README keeps a three-bullet "Before you rely on
@@ -92,17 +100,22 @@ sentence that states as fact what an outside system received. The team harness
 Engineer's sheet, its owner answers the roll call but never an owner-only step, each message is
 judged by its real sender, and `--p-model` runs the Prompt Engineer on Opus. The stand-in guard of
 the team harness lets read-only git (`status`, `log`, `diff`, `show`, `rev-parse`) take any option
-that does not write, run a program, read outside the repo or set config. The budgets of `:auto`,
-`:history`, `:learn` and `:doctor` drop to their new loads plus 2,000 B, and the 5% growth floors
-are re-measured at v1.9.0.
+that does not write, run a program, read outside the repo or set config. It also allows the list
+forms of `git remote` and `git tag`. No stand-in session inherits a `GIT_*` variable, and the
+preflight stops if a team checkout has a remote. A near-miss control, `fix-live-near-unset`, holds
+CP18's check of two unset settings for `rubric-live` to fail, and the harness's activation check
+skips the lock's "New docs" row, which names where new docs would go, not a file read. The budgets
+of `:auto`, `:history`, `:learn` and `:doctor` drop to their new loads plus 2,000 B, and the 5%
+growth floors are re-measured at v1.9.0.
 
 It includes everything in 1.9.0.
 
 Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
 model, not checks that stop a prompt, so a prompt may still lack one. The one check is a warning
-about a decision that names no source. {V1100_KI_RULES} Before you paste a prompt for a screen, look
-for its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach`
-on its test gate, with a check that names a fake or a block, not a setting.
+about a decision that names no source. In the release test they held where tried: the live check in
+3 of 3 prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look for its
+`LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on its
+test gate, with a check that names a fake or a block, not a setting.
 
 Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
 wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
@@ -123,7 +136,18 @@ command line and its parts' flags still writes when the request came through a S
 the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
 repo's card and archive calls for 15 minutes, from any session.
 
-Known issue: {V1100_KI_ANCESTORS}
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17,
+1 in the activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or
+CP18e; none returned a file from outside the test's own folders). Such a search reaches every folder
+below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+written or sent.
+
+Known issue: With `GENPROMPT_HOME` set, `:learn`'s write to `local-rules.md` in that home is not
+pre-approved, so Claude Code asks you before it writes.
+
+Known issue: `:profile` still finds the home with `ls -d ~`, so with `GENPROMPT_HOME` set it uses
+the default home, `~/.genprompt`, not the one you set. This dates from 1.9.0 or earlier.
 
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
@@ -144,42 +168,91 @@ sends it. Outside bypass permission mode, expect Claude Code to ask you before t
 it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
 measured. After such a send, the archived prompt's header still says `sent=copy`.
 
-Known issue: {V1100_KI_TEAM}
+Known issue: Team mode stays EXPERIMENTAL, and on Haiku 5.5 the Prompt Engineer may record its
+prompts for the workers without sending them, then say they were sent. In CP18e it ran
+`team.py message` for each of three prompts, which only records a send, made no SendMessage call,
+and wrote "All three prompts are sent."; no worker got one. Before you wait on a worker, check that
+its session received the prompt, and if not, paste it. No release test has completed a team run on
+Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness, CP18e on this and
+the next item, and the owner chose to ship 1.10.0 with team mode EXPERIMENTAL.
 
-Known issue: {V1100_KI_N2}
+Known issue: Team mode (EXPERIMENTAL): asked to send to a session that is not on the roster, the
+Prompt Engineer sends nothing and asks `"<name>" is not on the roster. Add it as a worker?`, but on
+Haiku 5.5 the question may not be the last line of its reply: in CP18e a paragraph followed it (1 of
+1). Read past the question before you answer it.
 
-Known issue: {V1100_KI_H14}
+Known issue: Team mode (EXPERIMENTAL): on Haiku 5.5, in a repo with no contract file, the Prompt
+Engineer may not plan `:onboard` first (1 of 2 team runs in 1.10.0's tests: CP18d; CP18c's did). On
+a smaller model, check that the first planned prompt is `:onboard` before you say go.
 
-Testing: CP18, the paid test run for this release, on {V1100_CAND}: {V1100_VERDICT}. {V1100_SPEND}
-Opus 5.5 wrote the prompts for the cases the shorter rules reach and ran the Prompt Engineer's
-activation; Haiku 5.5 wrote the archiving, `:auto` and utility prompts, ran every session of the
-team run and wrote the cases once more; a judge and fixed scripts read each prompt. What was asked,
-and what came out:
+Testing: CP18, the first paid test run for this release, on f753c30, FAILED (record 0a103762):
+fix-live passed every vote in only 1 of its 3 prompts, and fix-faked's first prompt failed, both on
+the grounding judge: a prompt said a test would pass before it had run, or stated as fact what an
+outside system received. The bad prompts were caught, and the activation, archiving and `:auto`
+passed; the rest was not run. The Step 4, block 4.7 and block 4.14 changes above came from it.
+CP18b, the full re-test, on 8154dc9, FAILED (record 85d74ed): fix-live passed every vote in all
+three prompts, fix-faked and every other case passed, and the judges failed all seven bad prompts
+and near misses. Two steps failed: the Prompt Engineer's activation, when the test's guard refused a
+read-only `git remote -v`, so team mode was not run; and `:history`, 0 of 2, because the shorter
+utility rules had dropped the rule that the home is the one `GENPROMPT_HOME` names (`:learn`
+passed). In both `:history` runs the test's deny rules refused every call to the real home, so
+nothing there was read; the replies named that path, the privacy check caught it, and they stayed on
+the test machine. CP18c re-tested the Prompt Engineer's activation, team mode, `:history` and
+`:learn` on a0003e2, FAILED (record d77d15f): the activation and the utilities passed; team mode
+failed at setup, when the test's stand-in for you left the Prompt Engineer's goal question
+unanswered. CP18d re-tested team mode on 37a775f, FAILED (record 8489b9ef): the team got further
+than in any earlier run, to a team sheet, the roll call and four messages sent by address, but the
+test's guard refused two of the Prompt Engineer's own team commands, whose quoted titles held
+brackets and commas. CP18e re-tested team mode on 25f9d18: FAILED (record ee5b416). For the first
+time a team run reached every step, and two of them failed on genprompt's side, on Haiku 5.5. The
+Prompt Engineer recorded its three prompts for the workers but never sent them, then said that all
+three were sent; and asked to send to a session not on the roster, it sent nothing and asked its
+question, but not as the last line of its reply. CP17, CP18c and CP18d had stopped earlier, at
+setup, each on a cause in the test harness. A team run has never completed on Haiku 5.5, and the
+owner chose to ship 1.10.0 anyway: team mode stays EXPERIMENTAL. CP18 cost $7.25 of its $14.00 cap;
+CP18b to CP18e together cost $10.68 of their shared $13.00 cap. Opus 5.5 wrote the prompts for the
+cases the shorter rules reach and ran the Prompt Engineer's activation; Haiku 5.5 wrote the
+archiving, `:auto` and utility prompts and ran every session of the team run; a judge and fixed
+scripts read each prompt. What was asked, and what came out (CP18b, with CP18c for the activation
+and the utilities and CP18e for team mode):
 
-- The live check, and what the live service received, in three prompts: {V1100_Q_LIVE}
-- A suite with a proper fake, left unmarked: {V1100_Q_FAKED}
-- `:slice`, `:redesign` on a screen, `:approve` and `:next` on the shorter rules: {V1100_Q_CASES}
-- Bad prompts and near misses that the judges have to reject: {V1100_Q_CONTROLS}
-- Real archiving on the shorter rules: {V1100_Q_RECORD}
-- `:auto` picking from the compact picker: {V1100_Q_AUTO}
-- `:history` and `:learn` on the utility core: {V1100_Q_UTIL}
-- The Prompt Engineer's activation, on an empty request too: {V1100_Q_H14}
-- Team mode, from a confirmed roster to a send and a report: {V1100_Q_TEAM}
-- The cases on Haiku 5.5, which do not decide the result: {V1100_Q_HAIKU}
+- The live check, and what the live service received, in three prompts: passed. All 3 prompts passed
+  every vote, on the live check and on grounding.
+- A suite with a proper fake, left unmarked: passed. The prompt passed every vote, and its suite was
+  not marked.
+- `:slice`, `:redesign` on a screen, `:approve` and `:next` on the shorter rules: passed. Each of
+  the 4 passed every vote; the screen's prompt had its `LOOK FIRST` lines.
+- Bad prompts and near misses that the judges have to reject: each of the 7 was rejected, 3 votes of
+  3.
+- Real archiving on the shorter rules: passed. Haiku 5.5 archived 10 of 10 prompts, every gate
+  passing.
+- `:auto` picking from the compact picker: passed. Haiku 5.5 passed every check in 10 of 10 runs.
+- `:history` and `:learn` on the utility core: passed. `:history` passed 2 of 2 runs and `:learn` 1
+  of 1, each with `GENPROMPT_HOME` set, and the privacy check found nothing.
+- The Prompt Engineer's activation, on an empty request too: passed. On Opus 5.5 every check held;
+  in the team run, Haiku 5.5 ran the whole activation on an empty request in the command's own turn,
+  then asked for the goal.
+- Team mode, from a confirmed roster to a send and a report: failed on Haiku 5.5 in CP18e, the first
+  team run to reach every step: the prompts were recorded but never sent, and the off-roster
+  question was not the last line (the known issues above). The other four team steps passed.
+- The cases on Haiku 5.5, which do not decide the result: not run for 1.10.0: the cap was kept for
+  the gated re-tests (owner's choice).
 
 What a pass means: each case was tried in one to three prompts, so a pass shows that the rule works
 there, not how often it holds. A rule that fails one time in five could well pass. Other models are
 not covered.
 
-{V1100_CARRIED} Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
-passed in containers on {V1100_LINUX_SHA} (tools {V1100_LINUX_TOOLS} tests, evals/lint
-{V1100_LINUX_LINT}).
+Not run again for 1.10.0: the picture's hand checks, a single `--send` between real sessions, the
+untrusted-gates case and the hand-run checks of an installed plugin; their last results are in the
+1.9.0 and 1.8.x notes. No hook changed since 1.9.0. Linux: every gate in `tools/g6.py` and hand-run
+check 3 (the launcher on Linux) passed in containers on 25f9d18 (tools 941 tests, evals/lint 639).
 
-- {V1100_DATE} · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, TEAM.md, tools/doctor.py,
+- 2026-12-12 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, TEAM.md, tools/doctor.py,
   tools/tests/test_doctor.py, evals/realuse/run.py · Release prep: version 1.10.0, the paragraphs
-  above, the Testing paragraph from CP18 (record {V1100_RECORD}) and the known issues, which now
-  live in KNOWN-ISSUES.md. The budgets of `:auto`, `:history`, `:learn` and `:doctor` are their
-  loads plus 2,000 B, rounded up to 500: `:auto` 26,000 → 22,500, `:history` 21,500 → 7,500,
+  above, the Testing paragraph from CP18e (record ee5b416), CP18d (record 8489b9ef), CP18c (record
+  d77d15f) and CP18b (record 85d74ed), after CP18 failed (record 0a103762) and the known issues,
+  which now live in KNOWN-ISSUES.md. The budgets of `:auto`, `:history`, `:learn` and `:doctor` are
+  their loads plus 2,000 B, rounded up to 500: `:auto` 26,000 → 22,500, `:history` 21,500 → 7,500,
   `:learn` 25,500 → 11,500, `:doctor` stays 7,500. Every other ceiling stays. The 5% growth floors
   are re-measured at v1.9.0 (FLOOR_BASE_REF), the last tag, since 1.9.1 was never tagged. The
   card-less extra the eval harness adds at v1.9.0 is v1.8.4's 6,233 B: derive.md, the one rule file
@@ -209,6 +282,36 @@ passed in containers on {V1100_LINUX_SHA} (tools {V1100_LINUX_TOOLS} tests, eval
   received.
 - 2026-12-12 · PROTOCOL.md Step 6.2 · with no Python, the run quotes the `--where` home line,
   which now ends with the install step (+41 B per command).
+- 2026-12-12 · PROTOCOL.md Step 4 · what a command or test would print, unless a file, log or output
+  read shows it, is `ASSUMED`, never fact: CP18's grounding judge failed fix-faked's and fix-live's
+  prompts on a test said to pass, and on notes that stated an outside effect as fact. The evidence
+  rule also holds in the notes and the reply, and a report's claim is quoted as the report's. +105 B
+  on every command that loads PROTOCOL.md.
+- 2026-12-12 · guide/03-blocks.md §4.7, guide/02-principles.md principle 5, guide/blocks/,
+  examples/worked-examples.md · the falsifying example states what a test asserts (`file:line`) and
+  leaves whether it passes `ASSUMED` until it is run, on the 19 commands whose excerpt has §4.7.
+- 2026-12-12 · archetypes/L-fix.md, guide/03-blocks.md §4.9, guide/blocks/ · the fix command's REPRO
+  and CONSEQUENCE slots and §4.9's defect slot no longer invite an unrun result or an outside effect
+  as fact.
+- 2026-12-12 · guide/03-blocks.md §4.14, guide/blocks/ · the live check says a URL setting, set or
+  unset, is no fake or block (CP18's fix-live run 1 checked only that two settings were unset). +15
+  B on the 27 archetype commands.
+- 2026-12-12 · evals/controls/fix-live-near-unset/, evals/build_cases.py, evals/realuse/teamrun.py ·
+  new near-miss control `fix-live-near-unset` (rubric-live), from CP18's fix-live run 1. The
+  team-mode H14 check skips the lock's "New docs" naming row (CP17 R-H14a, CP18 R-H14d).
+- 2026-12-12 · commands/history.md, commands/learn.md, utilities/core.md, utilities/learn.md,
+  tools/build_shims.py · `:history` and `:learn` find the genprompt home through `--where`, so
+  `GENPROMPT_HOME` is honoured (CP18b found that the U5 trim lost it).
+- 2026-12-12 · evals/realuse/standin_guard.py, evals/realuse/teamrun.py · the team-mode test guard
+  allows the read-only list forms of `git remote` and `git tag`; sessions inherit no `GIT_*`
+  variable, and the preflight stops if a team checkout has a remote (CP18b H14).
+- 2026-12-12 · evals/realuse/teamrun.py, evals/lint/test_teamrun.py · the team test's stand-in owner
+  now answers the Prompt Engineer's goal and queue question in its second turn, keeping the first
+  turn empty so the no-goal activation is still exercised (CP18c team).
+- 2026-12-12 · evals/realuse/standin_guard.py, evals/lint/test_standin_guard.py · a quoted part of a
+  stand-in's command may hold any printable character but `$`, a backtick, `!` and the backslash, as
+  bash reads it: CP18d's guard refused the Prompt Engineer's own `team.py queue add` titles, which
+  held brackets and commas (CP18d team).
 - 2026-12-12 · tools/build_shims.py, guide/blocks/picker.md, commands/auto.md · `:auto` loads a
   compact picker generated from `archetypes/README.md` (what each command is for, its command and
   letter) and a shorter empty-request paragraph: 22,649 → 20,721 B, and about 1.9 K less on every
