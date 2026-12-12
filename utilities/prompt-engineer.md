@@ -27,11 +27,12 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 
 ## 1. Setup, in order
 
-1. **Activation.** Read-only on the repo:
+1. **Activation, first, in the command's own turn** (only it holds the grants): no question and
+   no go before it. Read-only on the repo:
    - plugin health: `python "<genprompt root>/tools/doctor.py" --suite`, no interpreter flag (the
      grant is exact); any ERROR stops here with the fix, because a damaged plugin writes bad
      prompts for the whole team;
-   - the target (PROTOCOL Step 1), and the profile card: reuse a fresh one, else write it with
+   - the target (PROTOCOL Step 1), and the profile card: reuse a fresh one, else write it now with
      `sh "<genprompt root>/tools/genprompt-archive" --card`, with `--dry-run` on a dry run (parts
      with the run's `flags`);
    - the gates, re-derived from the real scripts and the contract, each labelled, the destructive

@@ -298,6 +298,16 @@ class DispatchText(unittest.TestCase):
         self.assertIn("A send asked for to any other name is refused, nothing is sent, and the turn ends in "
                       "utilities/prompt-engineer.md §2's question for a session off the roster", lib)
 
+    def test_activation_runs_doctor_and_the_card_first(self):
+        # 1.9.1, CP16 H14 (Haiku 5.5): P put off `doctor.py --suite` and the card until after the setup
+        # answers ("it needs your go"), against §1 step 1. The step says when, and that no go is needed.
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        step = spec[spec.index("1. **Activation"):spec.index("2. **Survey.**")]
+        self.assertIn("1. **Activation, first, in the command's own turn** (only it holds the grants): no "
+                      "question and no go before it.", step)
+        self.assertLess(step.index('doctor.py" --suite'), step.index("the target (PROTOCOL Step 1)"))
+        self.assertIn("reuse a fresh one, else write it now with", step)
+
     # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`
     # left no new archive file and, once, no printed prompt, because "the text equals an earlier
     # archived file". Exit 3 now says a new request is a new record, and the `no` path says an
