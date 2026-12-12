@@ -689,6 +689,21 @@ class Facts(unittest.TestCase):
                 self.assertEqual(c.result, "PASS", levels(c))
         self.assertEqual(check_texts("It took an hour to fix.", "It took 2 hours to fix.").result, "FAIL")
 
+    def test_f2_a_unit_is_a_soft_fact(self):
+        """Integration G6: "a day" became a hard "1 day", so dropping an idiom was a lost fact."""
+        for a, b in (("It's a whole new way to plan a day out. The map shows every trail.", "The map shows every trail."),
+                     ("Plan a day out with the kids.", "Take the kids out."),
+                     ("We meet once a week to review it.", "We meet to review it."),
+                     ("It took an hour to fix.", "It took 1 hour to fix."),
+                     ("It took 1 hour to fix.", "It took an hour to fix."),
+                     ("Take the kids out.", "Plan a day out with the kids.")):
+            with self.subTest(a=a, b=b):
+                c = check_texts(a, b)
+                self.assertEqual([f.shown for f in c.facts.lost + c.facts.added], [], levels(c))
+        # a digit form that goes is still lost
+        c = check_texts("It took 1 hour to fix.", "It was fixed.")
+        self.assertIn("1 hour", [f.shown for f in c.facts.lost])
+
     def test_f2_verify_names_joined_by_and_are_separate(self):
         """R-humanize-verify 2: "Microsoft and Google" was one name, so a reorder lost and added one."""
         for a, b in (("Microsoft and Google both bid on it.", "Google and Microsoft both bid on it."),

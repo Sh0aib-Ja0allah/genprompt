@@ -1628,6 +1628,7 @@ class Fact:
     shown: str
     start: int
     line: int = 0
+    soft: bool = False      # read from "a"/"an" before a unit: matches "1 <unit>", never lost or added alone
 
 
 MONTHS = ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
@@ -1700,6 +1701,7 @@ class Masker:
         self.s = "".join(out)
         self.base = self.s          # before any mask: where sentences start (a masked date ate its period)
         self.back = back + [len(text)]
+        self.soft: set = set()      # positions of a "1" read from "a"/"an" before a unit
 
     def orig(self, pos: int) -> int:
         return self.back[min(pos, len(self.back) - 1)]
@@ -1744,7 +1746,7 @@ def extract_facts(doc: Doc, seg: Seg | None = None, known_names: set | None = No
 
     def add(cls: str, norm: str, shown: str, pos: int) -> None:
         o = mk.orig(pos)
-        facts.append(Fact(cls, norm, shown, o, line_of(starts, o)))
+        facts.append(Fact(cls, norm, shown, o, line_of(starts, o), pos in mk.soft))
 
     # 1-3: protected spans (their positions are original offsets; the Masker is char-aligned for ASCII)
     fwd = {}
@@ -1952,6 +1954,7 @@ def _number_words(mk: Masker) -> None:
         if RATE_BEFORE_RX.search(mk.s[max(0, m.start() - 30):m.start()]):
             continue
         mk.replace_same(m.start(), m.end(1), "1")
+        mk.soft.add(m.end(1) - 1)       # an idiom ("plan a day out") is no count to lose
     for m in list(_finditer_chunked(NUMWORD_RX, mk.s)):
         head, tail, mult = m.group(1).lower(), (m.group(2) or "").lower(), (m.group(3) or "").lower()
         if head in ("a", "one") and not mult:
@@ -2106,6 +2109,10 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
     for key, lst in A.items():
         nb = len(B.get(key, []))
         if nb == 0:
+            hard = [g for g in lst if not g.soft]
+            if not hard:
+                continue                # only "a day"-style soft facts: they may match, never go missing
+            lst = hard
             f = lst[0]
             if f.cls == "name" and (subsumed(f.norm, names_b) or _word_in(f.norm, tb)):
                 continue                # still there, only no longer read as a name (a moved word)
@@ -2118,7 +2125,10 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
             reduced.append({"class": key[0], "norm": key[1], "from": len(lst), "to": nb})
     for key, lst in B.items():
         if key not in A:
-            f = lst[0]
+            hard = [g for g in lst if not g.soft]
+            if not hard:
+                continue
+            f = hard[0]
             if f.cls == "name" and (subsumed(f.norm, names_a) or _word_in(f.norm, ta)):
                 continue
             added.append(f)
