@@ -1,7 +1,8 @@
 # Team mode (EXPERIMENTAL)
 
 This page is for team mode alone; the rest of genprompt is in the [README](README.md). The hooks
-that team mode relies on run in every session, and [HOOKS.md](HOOKS.md) describes them.
+that team mode relies on run in every session, and [HOOKS.md](HOOKS.md) describes them. What is
+known to go wrong in team mode in this release is in [KNOWN-ISSUES.md](KNOWN-ISSUES.md#team-mode).
 
 Team mode turns one chat into a **Prompt Engineer**: a generator that runs several worker chats for
 you instead of handing you prompts to paste. You talk only to the Prompt Engineer. What you say
@@ -125,7 +126,7 @@ stay (seen on one Windows PC with Claude Code 2.1.318). genprompt writes nothing
   (an estimate).
 - Each check-in is one short turn every 10 minutes while the team runs, also when nothing changed.
 - Each worker's work is that session's own cost.
-- {V191_TEAM_COST} Watch `/cost` in each session.
+- {V1100_TEAM_COST} Watch `/cost` in each session.
 
 **Uninstalling.** Uninstall the plugin from `/plugin`; its hooks go with it. Then, if you want,
 remove:
