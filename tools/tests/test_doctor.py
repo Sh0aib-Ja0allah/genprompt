@@ -603,6 +603,23 @@ class Setup(unittest.TestCase):
         self.assertIn("sh MISSING", on_posix[0])
 
 
+class DoctorDoc(unittest.TestCase):
+    def test_protocol_free_list_names_every_protocol_free_utility(self):
+        """utilities/doctor.md's suite list names the protocol-free utilities, which
+        build_shims.PROTOCOL_FREE holds and the generator comparison enforces. U5 (1.10.0) added
+        history and learn there; the list must name every one, and only real commands."""
+        spec = importlib.util.spec_from_file_location("build_shims_for_doctor_doc", ROOT / "tools" / "build_shims.py")
+        bs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bs)
+        text = " ".join((ROOT / "utilities" / "doctor.md").read_text(encoding="utf-8").split())
+        m = re.search(r"except the protocol-free utilities \(([^)]*)\)", text)
+        self.assertIsNotNone(m, "utilities/doctor.md no longer lists the protocol-free utilities")
+        named = set(re.findall(r"`([a-z-]+)`", m.group(1)))
+        self.assertLessEqual(set(bs.PROTOCOL_FREE), named)
+        for name in sorted(named):
+            self.assertTrue((ROOT / "commands" / f"{name}.md").is_file(), name)
+
+
 class TeamKind(unittest.TestCase):
     """BU-07: doctor's checks for the team kind, on temp copies of commands/ where they edit."""
 

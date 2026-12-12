@@ -45,8 +45,8 @@ What doctor checks (the source of truth is the script itself):
   - the help table lists every command
   - letters are unique
   - stale strings are banned, and no rule file names one user's absolute home path
-  - every command file loads the protocol, except the protocol-free utilities (`help`, `doctor`)
-    listed in `PROTOCOL_FREE` in `tools/build_shims.py` (enforced by the generator comparison)
+  - every command file loads the protocol, except the protocol-free utilities (`help`, `doctor`,
+    `history`, `learn`) listed in `PROTOCOL_FREE` in `tools/build_shims.py` (enforced by the generator comparison)
   - the Agensi bundle that `tools/build_skill_bundle.py` would build is current (in memory)
 - Archive:
   - shard rows point to files that exist
