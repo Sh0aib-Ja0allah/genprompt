@@ -189,8 +189,7 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
    - Under a `--dry-run` request every archive call, retries too, keeps `--dry-run`. Run
      `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --dry-run <parts.json>` first. Quote its
      output line for row 8. A real run then runs it without `--dry-run` to archive.
-   - archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts) and builds the file name,
-     line 1 and the shard row.
+   - archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts).
    - No python: say so and mark row 22 FAIL.
 3. Print in chat, prompt first, in this order:
    1. the lock block, if `--go` skipped the wait

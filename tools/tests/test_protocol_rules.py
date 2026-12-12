@@ -385,6 +385,15 @@ class PointersHeldElsewhere(unittest.TestCase):
             self.assertIn("\nPaths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.",
                           c.read_text(encoding="utf-8"), c.name)
 
+    def test_the_parts_carry_no_name_line_or_row_to_build(self):
+        step6 = self.proto()[self.proto().index("## Step 6"):self.proto().index("## Step 7")]
+        self.assertIn("- archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts). - No python:", step6)
+        self.assertIn("Archive through `archive.py`, never by hand: don't Write or Edit a `.md` in "
+                      "`generated-prompts/` or a `by-repo/*.tsv` row yourself, even when the script fails.", step6)
+        parts = step6[step6.index("- Parts file:"):step6.index("- Under a `--dry-run`")]
+        for field in ("file", "name", "line1", "row"):
+            self.assertNotIn(f"`{field}`", parts, field)
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
