@@ -98,7 +98,7 @@ Stack       <stack + versions read from the manifest/lockfile> · role <role lab
 Contract    <path to CLAUDE.md / AGENTS.md, or "none in-repo"> · hard rules: <branching / deploy / push / logging, quoted short with line numbers>
 Ancestors   <non-governing paths | none found> · user-level: <present | unreadable | none>
 Truth       <source-of-truth docs, in order>
-Gates       <literal commands, in order, each (script|contract|derived); ⚠ destructive; test: NONE if true>
+Gates       <literal commands, in order, each (script|contract|derived); ⚠ destructive; ⚠ may reach <system> (Step 4); test: NONE if true>
 New docs    <the naming convention and the default name a new doc would get here>
 Archetype   <letters: name> (+ hybrids) · autonomy <MODE | approval gate | N/A: read-only | N/A: commit-only>
 Last prompt <latest shard DATA row by date (skip # lines), or "none"> · landed: <yes | partial: <which parts> | no> (<evidence: the commit SHA or file that proves it, or a read-only prompt's report>)
@@ -147,10 +147,10 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
   `verified by artifact (<what you read>)` or `reported, not confirmed`.
-- **A copied database does not make a test gate safe.** Grep the code the suite runs for calls
-  out (HTTP, mail, SMS, payment, an inline queue), then the tests and their setup for a fake or
-  block of each. None found: the gate is `⚠ may reach <system>` in the lock and the prompt, and
-  §4.22 has the worker check before the suite first runs, even under MODE.
+- **A test gate whose code calls out with no fake is `⚠ may reach <system>`.** Grep the code the
+  suite runs for calls out (HTTP, mail, SMS, payment, an inline queue), then its tests and setup
+  for a fake, stub, mock or network block of each; a URL setting or a copied database is none.
+  None found: mark it so in the lock and the prompt, with §4.14's check, even under MODE.
 - Confirm the previous instruction landed before building on it, because an unpasted amendment
   leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or
   `git show HEAD:<path>`). With no prior prompt, omit it.

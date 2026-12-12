@@ -4,6 +4,38 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-12 · PROTOCOL.md Step 3, Step 4, guide/03-blocks.md §4.14, §4.22, guide/04-checklist.md
+  row 8, archetypes/D-slice.md · the warning on a test suite that may reach a live system is easier
+  to follow for a smaller model (CP16: Haiku 5.5 missed it in 3 of 3 prompts). The rule starts with
+  its trigger, a test gate whose code calls out with no fake, and the lock's Gates line names the
+  mark. The mark and the check now stand on one line, the gate's own line in the VERIFICATION block,
+  where gates are written, and only when Step 4 found no fake; the separate verify-at-start line is
+  gone. The check comes before any run of the suite, a repro or a baseline too. It looks for a fake,
+  stub, mock or network block in the tests or their setup; a URL setting, or a copied database, is
+  none (CP16's Opus prompt checked that BOOKSYNC_URL was unset). A framework's test driver, such as
+  Laravel's `MAIL_MAILER=array`, still counts as a fake. Loads against 1.9.0: +122 B on each command
+  with a template (`:slice` +100), +50 B on `:auto`, `:history`, `:learn` and `:profile`.
+- 2026-12-12 · evals/lint/structural.py, evals/build_cases.py · the report-only `live-mark` check
+  and the `rubric-live` judge fail a check that rests on a URL setting alone. The check knows the
+  usual test double libraries and framework test drivers, and a denied fake ("has no fake") is none.
+  A new near-miss control, `fix-live-near-setting`, holds CP16's Opus wording for `rubric-live` to
+  fail.
+- 2026-12-12 · utilities/prompt-engineer.md §2, guide/06-library.md §10.9, tools/team.py, TEAM.md ·
+  team mode (EXPERIMENTAL): asked to send to a session that is not on the roster, the Prompt Engineer
+  sends nothing and ends its turn with one direct question with numbered options:
+  `"<name>" is not on the roster. Add it as a worker? 1. No, send nothing (recommended) 2. Yes: roster add, the roll call, then your go`.
+  CP16 found only "tell me and I'll add it". A report from such a session keeps its own question
+  (`Use this report from "<name>" here? (yes/no)`). The team tool counts the new question as the
+  owner's, so no timer answers it, and TEAM.md lists it among the questions that wait for you.
+- 2026-12-12 · utilities/prompt-engineer.md §1 · team mode (EXPERIMENTAL): the health check
+  (`doctor.py --suite`) and the profile card run first, in the turn of the command itself, before
+  any question and with no go; CP16 on Haiku 5.5 put both off until after the setup answers.
+- 2026-12-12 · utilities/prompt-engineer.md §0, TEAM.md · team mode (EXPERIMENTAL): the Prompt
+  Engineer no longer asks you to confirm bypass mode; `team.py init` reads it from the hook's record
+  and warns when it is another mode. TEAM.md says that a `go` typed before the roll call has found
+  every session does not confirm the roster, so you are asked again. With the two items above,
+  `:prompt-engineer` loads 612 B more.
+
 ## 1.9.0 (2026-12-12)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.

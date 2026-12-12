@@ -280,6 +280,47 @@ class DispatchText(unittest.TestCase):
         ):
             self.assertIn(rule, lib)
 
+    def test_a_session_off_the_roster_ends_in_a_direct_question_with_options(self):
+        # 1.9.1, CP16 N2: P refused a send to "Worker Z" and sent nothing, but ended on "If Worker Z is
+        # meant to be a third worker, tell me and I'll add it to the sheet", which asks nothing.
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        m = re.search(r"\*\*A session off the roster\*\*.*?question as its last line, recorded as class "
+                      r"`owner`: `([^`]+)`", spec)
+        self.assertIsNotNone(m, "utilities/prompt-engineer.md §2 has no question for a session off the roster")
+        question = m.group(1)
+        self.assertEqual(question, '"<name>" is not on the roster. Add it as a worker? 1. No, send nothing '
+                                   '(recommended) 2. Yes: roster add, the roll call, then your go')
+        team = load(ROOT / "tools" / "team.py", "team_off_roster")
+        filled = question.replace("<name>", "ledgerlite : Worker Z")
+        self.assertEqual(team.owner_only({"question": filled}), ("owner", "a session off the roster"))
+        # R-B191 S3: only a send asked for; a report from such a session keeps §10.8 item 10's question
+        self.assertIn("**A session off the roster** (a send asked for to a name not on it, such as `Worker Z`; "
+                      "a report from one keeps §10.8 item 10's question):", spec)
+        team_md = " ".join((ROOT / "TEAM.md").read_text(encoding="utf-8").split())
+        self.assertIn("the picture of a screen that is about to be built, adding a session to the team,", team_md)
+        lib = " ".join(section((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8"),
+                               "### 10.9 Team dispatch").split())
+        self.assertIn("A send asked for to any other name is refused, nothing is sent, and the turn ends in "
+                      "utilities/prompt-engineer.md §2's question for a session off the roster", lib)
+
+    def test_activation_runs_doctor_and_the_card_first(self):
+        # 1.9.1, CP16 H14 (Haiku 5.5): P put off `doctor.py --suite` and the card until after the setup
+        # answers ("it needs your go"), against §1 step 1. The step says when, and that no go is needed.
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        step = spec[spec.index("1. **Activation"):spec.index("2. **Survey.**")]
+        self.assertIn("1. **Activation, first, in the command's own turn** (only it holds the grants): no "
+                      "question and no go before it.", step)
+        self.assertIn("reuse a fresh one, else write it now with", step)
+
+    def test_the_mode_comes_from_the_hook_record_never_from_the_owner(self):
+        # 1.9.1 (CP16 P.jsonl:134): P asked the owner to confirm bypass mode, which the hook's
+        # registration records and `team.py init` warns about when it is another mode.
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn("`team.py init` warns if the hook's record shows another mode (never ask the owner)", spec)
+        team_md = " ".join((ROOT / "TEAM.md").read_text(encoding="utf-8").split())
+        # Worker A: a go typed before the roll call ends cannot confirm the roster (C-190e)
+        self.assertIn("A `go` typed before the roll call has found every session does not count", team_md)
+
     # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`
     # left no new archive file and, once, no printed prompt, because "the text equals an earlier
     # archived file". Exit 3 now says a new request is a new record, and the `no` path says an

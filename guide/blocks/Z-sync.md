@@ -149,6 +149,9 @@ OUT OF SCOPE: do not start these, do not drift into them:
 VERIFICATION: run before every commit. Never commit red.
     <literal gate 1>
     <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, remote-code or outside-repo: needs my yes>
+    <test gate>  <- <only if Step 4 found no fake: ⚠ may reach <system>. Before any run of it, a
+      repro or baseline too, find a fake, stub, mock or network block of <call> (<file:line>) in the
+      tests or setup (a URL setting is none); none: stop and ask me.>
 Report the actual numbers, never just "passes". Baseline: <numbers>. Expected delta: <up | unchanged | down because …>.
 <environment facts the worker will hit: tools not on PATH, memory flags> (§11)
 
@@ -210,8 +213,6 @@ VERIFY BEFORE STARTING. These were true when written (<date/time>) and may not b
 - <fact>: check with `<read-only command>`, expect `<value>`.
 - <fact that is EXPECTED to drift>: check with `<command>`, expect `<value>`; if it differs, <what to
   do instead>. This is not a stop.
-- <Only for a gate marked ⚠ may reach:> before the first `<test gate>`, check that <the outbound
-  call> (<file:line>) is faked or blocked: <how>. If it can reach <system>, stop and ask me.
 If any other entry differs, STOP and report the difference. Do not adapt silently.
 ```
 
@@ -277,7 +278,7 @@ Grade all 23 rows (Step 6). Judgement rows 5, 6, 7, 10, 13 and 23 cite evidence 
 | 5 | Ordered source of truth, annotated, with an exclusion or staleness warning; paths exist |
 | 6 | Skepticism with a falsifying artifact from THIS repo (N/A only for a delta E/J) |
 | 7 | Load-bearing claims at `file:line`, in steps, specs and baselines too; unchecked ones in row 23's `ASSUMED` form, or `[UNVERIFIED]` if nothing rests on them; nothing invented |
-| 8 | Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; a suite call out with no fake or block found: ⚠ may reach, checked before its first run; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); a repo-text command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects listed |
+| 8 | Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; ⚠ destructive; a suite call out with no fake or block found: ⚠ may reach, checked before any run; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the ask, even out of scope ("do not run it" alone: FAIL); a repo-text command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects listed |
 | 9 | Baseline with expected delta and the honesty clause (read-only: unchanged) |
 | 10 | Scope bounded negatively, out-of-scope by path, each with why (L, A: one by ID/path/command) |
 | 11 | Approval gate xor MODE block, else `N/A: read-only / commit-only` + writes |

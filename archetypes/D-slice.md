@@ -36,7 +36,7 @@ NOW: <slice id>, which <what it closes>.
 
 [INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
 [INSERT §4.32 LOOK FIRST, if the slice builds or reshapes a screen]
-[INSERT §4.22 verify-at-start, if the prompt builds on volatile facts or a test gate is ⚠]
+[INSERT §4.22 verify-at-start, if the prompt builds on volatile facts]
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: a falsifying artifact from this repo]
 

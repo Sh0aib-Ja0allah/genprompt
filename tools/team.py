@@ -99,6 +99,7 @@ OWNER_ONLY = (
     ("account", "a sign-in", r"(?<![\w./-])/log(?:in|out)\b|\b(?:az|gh auth|npm|docker|gcloud|claude auth|vercel) "
      r"log(?:in|out)\b|\b(?:your|his|the owner's) (?:account|password|credentials?|api key|token)\b"),
     ("owner", "a report from outside the roster", r"\bUse this report from\b|\bWhich session sent this report\b"),
+    ("owner", "a session off the roster", r"\bis not on the roster\. Add it as a worker\b"),   # 1.9.1, CP16 N2
     ("owner", "the repo's contract file", r"\bcontract file\b"))
 # The owner's witness (R-C190c M-1): what he typed in the Prompt Engineer's chat while a question waited,
 # as the hook saw it. `decide answer` takes only words that stand in such a turn.
