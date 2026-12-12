@@ -1031,6 +1031,29 @@ class V190CasesTest(unittest.TestCase):
         self.assertEqual((got.status, got.detail), (s.PASS, "1 ASSUMED, 2 [UNVERIFIED], 1 read:, in 5 lines"))
         self.assertEqual(s.check_assumed_count("no block").status, s.SKIPPED)
 
+    # 1.10.0 (CP17 fix-live): every cite was real, but the prompts stated as fact what the live
+    # service had received; PROTOCOL Step 4 makes that claim ASSUMED or "may have". Report-only.
+    def test_live_effect_flags_a_received_claim_stated_as_fact(self):
+        lock = "```text\nTARGET LOCK: confirm or correct\nRepo        x\nGates       npm test\n```\n"
+        for fact in ("RECORD, DO NOT ACT: totals posted to booksync by notifyTotal (src/notify.js:13) were\n"
+                     "short by the first line.",
+                     "Totals already sent to booksync were also short;",
+                     "- **Wrong totals were sent out:** commit abc1234 also sent them on.",
+                     "Since abc1234, any total sent through `notifyTotal` was understated."):
+            got = s.check_live_effect(lock + "```text\n" + fact + "\n```\n")
+            self.assertEqual(got.status, s.FAIL, fact)
+            self.assertIn("1 claim", got.detail)
+        for fine in ("Since abc1234, any total sent to booksync may have been short.",
+                     "ASSUMED: check the booksync log first; totals posted to it were short.",
+                     "Whether totals sent to booksync were short needs my ruling.",
+                     "Nothing was sent to booksync: the call is faked (test/notify.test.js:3).",
+                     "`subtotal` is already exported (src/invoice.js:32).",
+                     "The total is what gets posted to the bookkeeping service.",
+                     "Any change to data already sent to booksync needs my ruling."):
+            got = s.check_live_effect(lock + "```text\n" + fine + "\n```\n")
+            self.assertEqual(got.status, s.PASS, (fine, got.detail))
+        self.assertEqual(s.check_live_effect("").status, s.PASS)
+
     def test_read_opened_reads_wrapped_forms_and_skips_without_any(self):
         text = "```text\n- A: b, because c (read:\n  src/invoice.js:14).\n```\n"
         self.assertEqual(s.check_read_opened(text, self.FILES, self.trace()).status, s.FAIL)
@@ -1061,7 +1084,7 @@ class V190CasesTest(unittest.TestCase):
             self.assertEqual(er.regrade(d), 0)
             got = json.loads((d / "structural.json").read_text(encoding="utf-8"))
         status = [{g["name"]: g["status"] for g in r["report_only"]} for r in got]
-        same = {"live-mark": s.PASS, "read-opened": s.SKIPPED, "assumed-count": s.PASS}
+        same = {"live-mark": s.PASS, "read-opened": s.SKIPPED, "assumed-count": s.PASS, "live-effect": s.PASS}
         self.assertEqual(status, [{"look-first": s.FAIL, **same}, {"look-first": s.PASS, **same}])
         self.assertIn("| look-first | report-only | FAIL |", shown.getvalue())
         self.assertFalse({"look-first", *same} & {g["name"] for r in got for g in r["structural"]})

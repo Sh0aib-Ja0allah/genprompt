@@ -714,12 +714,39 @@ def check_assumed_count(text: str) -> Result:
                   f"{len(READ_FORM_RE.findall(body))} read:, in {len(block['lines'])} lines")
 
 
+
+# 1.10.0 (CP17 fix-live): what a live or outside system received, stated as fact with nothing read
+# to show it. PROTOCOL Step 4 makes such a claim ASSUMED or "may have". A sentence counts when it
+# says something was sent/posted/... (to, out, through, via) in the past tense ("was", "were",
+# "has been"), with no hedge, ASSUMED or [UNVERIFIED] and no negation before the verb.
+_EFFECT_VERB = r"(?:sent|posted|pushed|delivered|emailed|charged|billed|synced|submitted|uploaded)"
+EFFECT_RE = re.compile(rf"\b{_EFFECT_VERB}\b(?:\s+\w+)?\s+(?:to|out|through|via)\b"
+                       rf"|\b(?:was|were|been)\s+(?:\w+\s+)?{_EFFECT_VERB}\b", re.I)
+EFFECT_PAST_RE = re.compile(r"\b(?:was|were|has been|have been|had been)\b", re.I)
+EFFECT_HEDGE_RE = re.compile(r"\b(?:may|might|could|would|if|whether|possibly|perhaps|unless)\b"
+                             r"|ASSUMED|UNVERIFIED", re.I)
+EFFECT_NEG_RE = re.compile(rf"\b(?:not|never|no|nothing)\s+(?:\w+\s+){{0,2}}{_EFFECT_VERB}\b", re.I)
+
+
+def check_live_effect(text: str) -> Result:
+    """live-effect (PROTOCOL Step 4, report-only): sentences, lock aside, that state as fact what an
+    outside system received. A heuristic for a person to read, so it reports and never gates."""
+    flat = " ".join(strip_lock_blocks(text).split())
+    found = [s for s in re.split(r"(?<=[.!?])\s+", flat)
+             if EFFECT_RE.search(s) and EFFECT_PAST_RE.search(s)
+             and not EFFECT_HEDGE_RE.search(s) and not EFFECT_NEG_RE.search(s)]
+    return Result("live-effect", FAIL if found else PASS,
+                  f"{len(found)} claim(s) of what an outside system received, as fact: "
+                  + "; ".join(repr(s[:80]) for s in found[:3]) if found
+                  else "no outside effect stated as fact")
+
 def report_only(text: str, *, screen: bool = False, live: bool = False, files: dict[str, int] | None = None,
                 trace_events: list[dict] | None = None,
                 package: str | None = None) -> list[Result]:
     """The checks a run reports and nothing gates on."""
     return [check_look_first(text, screen), check_live_mark(text, live),
-            check_read_opened(text, files, trace_events, package), check_assumed_count(text)]
+            check_read_opened(text, files, trace_events, package), check_assumed_count(text),
+            check_live_effect(text)]
 
 
 def check_stuck_block(text: str, letters: str = "") -> list[Result]:
