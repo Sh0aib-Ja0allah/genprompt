@@ -5,7 +5,7 @@ matter most in the default two-chat loop are also in the README's
 [Before you rely on it](README.md#before-you-rely-on-it) box. Each release replaces this page; the
 issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
-## Known issues in 1.10.0
+## Known issues in 1.11.0
 
 ### Every session
 
@@ -18,7 +18,7 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
-  it. `:history`, `:next` and new prompts work as before. 1.9.0 reads 1.10.0's records.
+  it. `:history`, `:next` and new prompts work as before. 1.9.0 and 1.10.0 read 1.11.0's records.
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
@@ -74,11 +74,19 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   With `--file`, the check compares with the file itself.
 - With `--file` in bypass permission mode, Claude Code does not ask before the edit: your yes to
   `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's rule.
-- Without a working Python, the run marks tells and checks facts by hand (`scanner manual`), and a
-  file edit is not verified after it is applied.
+- Without a working Python, the run marks tells and checks facts by hand (`scanner manual`), and it
+  checks an applied file edit by reading the file back (`applied, verified (manual)`), not with
+  the script.
 - The word and phrase lists are English only, and they date: the catalog prints its date, and a
   term from an older model counts for less. A heading reworded in file mode can break a `#link`
   to it; the check warns.
+- In the release test a known-good pull-request reply failed four graders, among them the facts
+  check that `:humanize` itself runs, so on pull-request text the check may report a fact as lost or
+  added when it is not; those graders are marked unproven. Read the flagged line before you accept
+  or reject a rewrite.
+- With `--voice`, a rewrite may not match the sample's punctuation: in one release-test run it used
+  dashes at 22.2 per 1,000 words against the sample's 54.0, though it kept every fact. Compare the
+  rewrite with your sample.
 
 ### Team mode
 

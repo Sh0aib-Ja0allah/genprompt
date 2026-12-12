@@ -390,7 +390,8 @@ class Budgets(unittest.TestCase):
         # A command added after FLOOR_BASE_REF has no floor until the next tag (BU-07, assumed):
         # only its budget guards it until then. At v1.5.0 every shipped command has one (BU6-10).
         # At v1.9.0 every one has (1.10.0).
-        # 1.11.0: humanize is new since v1.9.0, so it has a budget and no floor until the re-pin.
+        # 1.11.0: humanize is new since v1.10.0, the floor tag, so it has a budget and no floor
+        # until the next re-pin.
         added_after_floor: set[str] = {"humanize"}
         self.assertEqual(set(self.doc.FLOOR_BASE), names - added_after_floor)
 
@@ -429,12 +430,12 @@ class Suite(unittest.TestCase):
 
     def test_suite_has_no_warning_and_the_protocol_check_is_retired(self):
         # 1.4.1: PROTOCOL_MAX_BYTES and its WARN are retired; the R5 budgets and the +5% growth
-        # WARN against the release floors (re-pinned at v1.9.0 for 1.10.0) govern
+        # WARN against the release floors (re-pinned at v1.10.0 for 1.11.0) govern
         # every command's load, PROTOCOL.md included.
         doc = load_doctor()
         self.assertFalse(hasattr(doc, "PROTOCOL_MAX_BYTES"))
         self.assertFalse(hasattr(doc, "check_protocol_size"))
-        self.assertEqual(doc.FLOOR_BASE_REF, "v1.9.0")
+        self.assertEqual(doc.FLOOR_BASE_REF, "v1.10.0")
         _code, out = run_tool(DOCTOR, "--suite")
         self.assertIn("Summary: 0 ERROR, 0 WARN", out)
 

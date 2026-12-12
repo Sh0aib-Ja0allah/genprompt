@@ -480,19 +480,19 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged; the step was
-# missed at v1.8.0 to v1.8.3. 1.10.0: measured at v1.9.0, the tagged commit (fac7eb88; 1.9.1 was
-# never tagged), with static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
+# missed at v1.8.0 to v1.8.3. 1.11.0: measured at v1.10.0, the tagged commit (a49c5f05), with
+# static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
-FLOOR_BASE_REF = "v1.9.0"
+FLOOR_BASE_REF = "v1.10.0"
 FLOOR_BASE = {
-    "approve": 33666, "audit": 34292, "auto": 22599, "cleanup": 34312, "commit": 32259,
-    "design": 34598, "docs": 31992, "doctor": 5289, "feedback": 39098, "fix": 37080,
-    "greenfield": 32932, "help": 19858, "history": 19971, "hotfix": 34211, "investigate": 38250,
-    "kickoff": 32727, "learn": 23939, "next": 34244, "onboard": 34871, "perf": 33994, "plan": 32783,
-    "profile": 53953, "prompt-engineer": 41444, "prototype": 34071, "redesign": 36597,
-    "release": 34504, "resume": 31313, "review": 41684, "roadmap": 35963, "security": 36793,
-    "slice": 37348, "sync": 38887, "test": 34893, "upgrade": 36269,
+    "approve": 32829, "audit": 33447, "auto": 20162, "cleanup": 33467, "commit": 31422,
+    "design": 33753, "docs": 31155, "doctor": 5458, "feedback": 38253, "fix": 36317,
+    "greenfield": 32095, "help": 20060, "history": 5687, "hotfix": 33361, "investigate": 37400,
+    "kickoff": 31882, "learn": 9661, "next": 33407, "onboard": 34026, "perf": 33149, "plan": 31938,
+    "profile": 53444, "prompt-engineer": 41598, "prototype": 33234, "redesign": 35752,
+    "release": 33667, "resume": 30476, "review": 40839, "roadmap": 35118, "security": 35948,
+    "slice": 36476, "sync": 38042, "test": 34048, "upgrade": 35424,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")
