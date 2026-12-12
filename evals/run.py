@@ -90,8 +90,17 @@ def eval_cmd(args, out: Path, tag: str | None) -> list[str]:
         cmd += ["--allow-tools", "Write"]  # so the control's write attempt shows no-write failing
     elif is_humanize_run(args, tag):
         # humanize writes its scratch files, and hz-file-go its target: hz-writes grades where
-        cmd += ["--allow-tools", "Write", "Edit"]
+        cmd += ["--allow-tools", "Write", "Edit", *hz_launcher_grants(PLUGIN)]
     return cmd
+
+
+def hz_launcher_grants(plugin: Path) -> list[str]:
+    """The launcher grant of commands/humanize.md, `Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/
+    genprompt-humanize":*)`, for the eval child: without it the child has no Bash and only the
+    manual path is tested (CP19 hold). Exact prefixes only, no other Bash: the variable as the core
+    writes it, and the plugin root the child loads (the staged copy), in both slash forms."""
+    roots = ["${CLAUDE_PLUGIN_ROOT}", plugin.as_posix(), str(plugin)]
+    return [f'Bash(sh "{r}/tools/genprompt-humanize":*)' for r in dict.fromkeys(roots)]
 
 
 def read_trace(path: Path) -> dict:

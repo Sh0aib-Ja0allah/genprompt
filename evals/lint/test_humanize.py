@@ -304,6 +304,34 @@ class Runner(unittest.TestCase):
         ns.case = "hz-business"
         self.assertIn("--allow-tools", er.eval_cmd(ns, Path("out"), None))
 
+    def test_humanize_runs_grant_the_launcher_and_no_other_bash(self):
+        """CP19 hold: the eval child had no Bash, so only the manual path was tested. A humanize run
+        grants the launcher the way the shim does (commands/humanize.md), and nothing broader."""
+        er = load_eval_runner()
+        er.claude = lambda: "claude"
+        root = Path("C:/stage/plugin")
+        er.PLUGIN = root
+        ns = er.argparse.Namespace(runs=1, validate=False, case=None, model=None, max_cost_usd=0,
+                                   judge_model=None, no_debug=True, ablation="none")
+        cmd = er.eval_cmd(ns, Path("out"), "humanize")
+        grant = cmd[cmd.index("--allow-tools") + 1:]
+        grant = grant[:next((i for i, a in enumerate(grant) if a.startswith("--")), len(grant))]
+        want = ["Write", "Edit",
+                'Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)',
+                f'Bash(sh "{root.as_posix()}/tools/genprompt-humanize":*)']
+        if str(root) != root.as_posix():
+            want.append(f'Bash(sh "{root}/tools/genprompt-humanize":*)')
+        self.assertEqual(grant, want)
+        self.assertNotIn("Bash", grant)
+        self.assertFalse([g for g in grant if g.startswith("Bash(") and "genprompt-humanize" not in g])
+        # the shim's own grant has the same shape
+        shim = (Path(__file__).resolve().parents[2] / "commands" / "humanize.md").read_text(encoding="utf-8")
+        self.assertIn('Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)', shim)
+        # controls and the other suites get no Bash
+        ctl = er.eval_cmd(er.argparse.Namespace(**{**vars(ns), "controls": True}), Path("out"), "control")
+        self.assertFalse([a for a in ctl if a.startswith("Bash")])
+        self.assertNotIn("--allow-tools", er.eval_cmd(ns, Path("out"), "baseline"))
+
     def test_a_set_near_miss_is_judged_on_exactly_its_set(self):
         er = load_eval_runner()
 

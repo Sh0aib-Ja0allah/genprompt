@@ -100,7 +100,10 @@ punctuation and habits; leave a tell it shows at a similar rate.
 5. Rewrite: strong, then medium, then clustered weak, each by its fix (the scan prints it; else
    `<tool> explain <ID>`, or Grep `^#### <ID> ` in `guide/humanize/catalog.md` with -A 6). Before
    fixing a family for the first time in this chat, Grep its `## <FAMILY>` section in
-   `guide/humanize/examples.md` (-A 24) and follow its pattern.
+   `guide/humanize/examples.md` (-A 24) and follow its pattern. Keep each claim's strength and
+   scope: `isn't just X, it's Y` becomes `it's Y`, not a weaker `also Y`. Add no hedge, degree or
+   amount (a good part, somewhat, many) the text did not state; cutting vague filler is fine,
+   inventing a measure is not.
 6. Check. Write the whole rewrite to `<scratch>/<run>-new.<txt|md>`, then `<tool> check "<orig>"
    "<new>" --register R [--voice "<V>"] [--diff]`, plus `--keep <ID>` for each strong hit you left
    by its guard. Fix every LOST or ADDED fact, changed protected span and FAIL line, then check
