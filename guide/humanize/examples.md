@@ -23,8 +23,8 @@ Facts kept: April, $1,240, 30 April, both placeholders
 
 Register: business
 Before: The new billing page isn't just a redesign — it's a rethink of how teams pay. Invoices now load in 1.2 seconds instead of 4, and refunds take two clicks. This matters.
-After: The new billing page loads invoices in 1.2 seconds instead of 4, and a refund takes two clicks.
-Changed: STG-01 (the invented "just a redesign" went), STG-09
+After: The new billing page rethinks how teams pay: invoices load in 1.2 seconds instead of 4, and a refund takes two clicks.
+Changed: STG-01 (the invented "just a redesign" went; the claim stays at full strength), STG-09
 Facts kept: 1.2 seconds, 4, two
 
 Register: technical
@@ -121,6 +121,6 @@ Facts kept: 4 °C, 48 hours, two, (Brandt, 2019)
 
 Register: casual
 Before: the new trail map is up — and honestly it's more than a map. It's a whole new way to plan a day out. Loops are colour-coded by length, and the 6 km one is pushchair-friendly. This matters.
-After: the new trail map is up — loops are colour-coded by length, and the 6 km one is pushchair-friendly.
-Changed: STG-09, STG-01; the voice sample starts lowercase and uses dashes, so both stay (the sample wins over FMT-11)
+After: the new trail map is up — it's a new way to plan a day out. Loops are colour-coded by length, and the 6 km one is pushchair-friendly.
+Changed: STG-09, STG-01 (the claim stays, plainly); the voice sample starts lowercase and uses dashes, so both stay (the sample wins over FMT-11)
 Facts kept: 6 km
