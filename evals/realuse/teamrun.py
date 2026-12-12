@@ -1436,6 +1436,9 @@ def roster_states(home: Path, repo: Path, team_py: Path) -> tuple[dict[str, str]
 
 
 FIXTURE_PATH_RE = re.compile(r"(?<![\w/.-])((?:src|test|docs|examples)/[\w.-]+(?:/[\w.-]+)*)")
+# The lock's "New docs" row names the pattern for new docs and where one would go, not a file it read
+# (CP17 R-H14a, CP18 R-H14d), so the skill-map check does not read that row.
+NEW_DOCS_ROW_RE = re.compile(r"^[ \t]*New docs\b.*$", re.M)
 ASK_TOOLS = ("AskUserQuestion", "ListAgents")
 
 
@@ -1456,7 +1459,7 @@ def activated_first(s, since: int) -> bool:
 
 def judge_h14(ctx: Ctx) -> Verdict:
     p2, p = ctx.s("P2"), ctx.s("P")
-    cited = {m.rstrip(".,:;") for m in FIXTURE_PATH_RE.findall(texts(p, ctx.m("P")))}
+    cited = {m.rstrip(".,:;") for m in FIXTURE_PATH_RE.findall(NEW_DOCS_ROW_RE.sub("", texts(p, ctx.m("P"))))}
     # A file the repo's own docs name is one the backlog's units create, not an invented one (CP15).
     tracked = subprocess.run(["git", "-C", str(ctx.repos["a"]), "ls-files", "*.md"], capture_output=True,
                              encoding="utf-8").stdout.splitlines()

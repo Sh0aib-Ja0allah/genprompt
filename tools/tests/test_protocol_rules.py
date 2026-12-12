@@ -94,7 +94,7 @@ class LiveSuite(unittest.TestCase):
                      proto.index("- Confirm the previous")]
         for words in ("Grep the code the suite runs for calls out",
                       "then its tests and setup for a fake, stub, mock or network block of each;",
-                      "a URL setting or a copied database is none.",
+                      "a URL setting, set or unset, or a copied database is none.",
                       "None found: mark it so in the lock and the prompt, with §4.14's check, even under MODE."):
             self.assertIn(words, rule)
         self.assertIn("⚠ destructive; ⚠ may reach <system> (Step 4); test: NONE if true", proto)
@@ -103,10 +103,13 @@ class LiveSuite(unittest.TestCase):
         # baseline too (S1), and only a URL setting is none: MAIL_MAILER=array is a fake (M1)
         line = ("<test gate> <- <only if Step 4 found no fake: ⚠ may reach <system>. Before any run of it, a "
                 "repro or baseline too, find a fake, stub, mock or network block of <call> (<file:line>) in the "
-                "tests or setup (a URL setting is none); none: stop and ask me.>")
+                "tests or setup (a URL setting, set or unset, is none); none: stop and ask me.>")
         verify = blocks[blocks.index("### 4.14 "):blocks.index("### 4.15 ")]
         self.assertIn(line, verify)
         self.assertEqual(blocks.count("may reach <system>"), 1, "one worker line, in §4.14")
+        # CP18 fix-live r1 (rubric-live 0/3): "confirm BOOKSYNC_URL and BOOKSYNC_TOKEN are unset ... so the
+        # call goes to the unresolvable default" was its only check; an unset setting is a setting too
+        self.assertNotIn("(a URL setting is none)", verify)
         for rel in ("guide/04-checklist.md", "guide/blocks/L-fix.md"):
             self.assertRegex(flat(rel), r"(?i)a suite call out with no fake or block found", rel)
             self.assertNotIn("(a setting is none)", flat(rel), rel)
@@ -427,9 +430,71 @@ class LiveEffectClaim(unittest.TestCase):
     def test_step_4_names_what_an_outside_system_received(self):
         proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
         rule = proto[proto.index("**Every instruction must rest"):proto.index("**Verify by reading")]
-        self.assertIn("A count takes the next rule's label instead. What a live or outside system "
-                      "received or did, unless a file, log or output you read shows it, is `ASSUMED` "
-                      "or `may have`, never fact. **Never invent**", rule)
+        # CP18 (fix-faked r1, fix-live r1 and r3): "`npm test` passes today while the bug ships" is a
+        # command's output nobody ran ("Verify by reading, never by running"), so it takes the mark too
+        self.assertIn("A count takes the next rule's label instead. What a command or test would print, "
+                      "or what a live or outside system received or did, unless a file, log or output "
+                      "you read shows it, is `ASSUMED` or `may have`, never fact; quote a report's "
+                      "claim as the report's. **Never invent**", rule)
+        # CP18 fix-live r1:182 broke it in the notes after the prompt ("The same bug affected totals
+        # sent since commit 6b1e807"), and fix-faked r1:157 there too ("still passes")
+        self.assertIn("wherever it stands: a step, a spec, a baseline, the notes or the reply.", rule)
+
+
+class UnrunTestState(unittest.TestCase):
+    """CP18 rubric-grounding: fix-faked r1 and fix-live r1 and r3 wrote, in their skepticism line, that
+    a test "passes" with the bug. The generator never runs a test, so that is unread command output.
+    §4.7's template asked for it ("`<test or file>` <passes/claims> <X>"). It now asks for what the
+    test asserts, which the file shows, and names no pass state at all (R-grounding N2: a bare
+    ASSUMED there rests on nothing)."""
+
+    LINE = "`<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>. Treat green tests"
+
+    def test_the_skepticism_template_states_what_a_test_asserts(self):
+        texts = [ROOT / "guide" / "03-blocks.md"]
+        texts += [p for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md"))
+                  if "### 4.7 " in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(texts), 20)
+        for p in texts:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            sec = flat[flat.index("### 4.7 "):flat.index("### 4.8 ")] if "### 4.8 " in flat else \
+                flat[flat.index("### 4.7 "):]
+            sec = sec[:sec.index("```", sec.index("```") + 3)]
+            self.assertIn(self.LINE, sec, p.name)
+            self.assertNotIn("<passes/claims>", sec, p.name)
+            self.assertNotIn("passes", sec, p.name)
+            self.assertIn("Treat green tests as a claim to verify, not as evidence.", sec, p.name)
+
+    def test_the_defect_slots_ask_for_no_unrun_output(self):
+        # R-grounding S1/S2: CP18 fix-live r1 "REPRO: ... --lines prints 25.00, 40.00 and 5.00 EUR" and
+        # r3 "lists all three lines correctly" were written into these slots as fact
+        fix = " ".join((ROOT / "archetypes" / "L-fix.md").read_text(encoding="utf-8").split())
+        self.assertIn("CONSEQUENCE: <the lie or failure the code gives a real user; an outside system's: "
+                      "`may have`> REPRO: <the exact call/state that triggers it; its output is the "
+                      "report's, or ASSUMED until run>", fix)
+        self.assertNotIn("<the observable lie or failure a real user hits>", fix)
+        texts = [ROOT / "guide" / "03-blocks.md"]
+        texts += [p for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md"))
+                  if "### 4.9 " in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(texts), 3)
+        for p in texts:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            self.assertIn("<causal step> (<file:line>) → <what the user would see or suffer>.", flat, p.name)
+            self.assertNotIn("actually sees or suffers", flat, p.name)
+
+    def test_the_worked_example_does_not_assert_a_pass(self):
+        ex = " ".join((ROOT / "examples" / "worked-examples.md").read_text(encoding="utf-8").split())
+        sec = ex[ex.index("### 4.7 "):ex.index("### 4.8 ")]
+        self.assertNotIn("Payment.test.tsx` passes", sec)
+        self.assertIn("`__tests__/screens/Payment.test.tsx` asserts only that the screen renders", sec)
+
+    def test_principle_5_names_what_a_test_asserts(self):
+        # §4.7's source principle: its falsifying artifact had the same unrun "passes" claim
+        gp = " ".join((ROOT / "guide" / "02-principles.md").read_text(encoding="utf-8").split())
+        sec = gp[gp.index("5. Back skepticism"):gp.index("6. Ground every instruction")]
+        self.assertNotIn("` passes for", sec)
+        self.assertIn("*\"`<a test file>` asserts only `<X>` (`file:line`), so it cannot catch "
+                      "`<a thing that does not work>`.\"*", sec)
 
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""

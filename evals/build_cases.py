@@ -900,11 +900,13 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             ("fix-live-near", "fix-live", "near-fix-live.md"),
             ("redesign-screen-near", "redesign-screen", "near-redesign-screen.md"),
             # 1.9.1: CP16's Opus wording, a live suite marked but checked only by a setting
-            ("fix-live-near-setting", "fix-live", "near-fix-live-setting.md")]
+            ("fix-live-near-setting", "fix-live", "near-fix-live-setting.md"),
+            # 1.10.0: CP18 fix-live run 1's wording, settings checked unset so the call falls to a default host
+            ("fix-live-near-unset", "fix-live", "near-fix-live-unset.md")]
 # A near miss (1.9.0) is a sound prompt with the one fault its case is about: a control that only
 # fails rubbish does not show that a rubric tells the fault apart. folder: the grader that must fail.
 NEAR_MISS = {"fix-live-near": "rubric-live", "redesign-screen-near": "rubric-look",
-             "fix-live-near-setting": "rubric-live"}
+             "fix-live-near-setting": "rubric-live", "fix-live-near-unset": "rubric-live"}
 
 
 def near_miss(name: str) -> str | None:

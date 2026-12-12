@@ -82,7 +82,7 @@ At least one annotation must be an exclusion or a staleness warning (§2.6).
 CURRENT-STATE SKEPTICISM
 - Do not assume any doc is still true. <the concrete drift you found>.
 - Do not assume prior work is correct because it builds, lints or has a passing test:
-  `<test or file>` <passes/claims> <X> while <Y is actually broken> (<file:line>).
+  `<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>.
   Treat green tests as a claim to verify, not as evidence.
 - <Any register of ✅ marks>: hold each item to its ORIGINAL definition, not to the tick.
 ```
@@ -142,7 +142,7 @@ VERIFICATION: run before every commit. Never commit red.
     <literal gate 2>     <- <note: what CI runs / known-red gate / ⚠ destructive, remote-code or outside-repo: needs my yes>
     <test gate>  <- <only if Step 4 found no fake: ⚠ may reach <system>. Before any run of it, a
       repro or baseline too, find a fake, stub, mock or network block of <call> (<file:line>) in the
-      tests or setup (a URL setting is none); none: stop and ask me.>
+      tests or setup (a URL setting, set or unset, is none); none: stop and ask me.>
 Report the actual numbers, never just "passes". Baseline: <numbers>. Expected delta: <up | unchanged | down because …>.
 <environment facts the worker will hit: tools not on PATH, memory flags> (§11)
 

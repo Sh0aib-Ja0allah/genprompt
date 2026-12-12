@@ -134,22 +134,24 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   and the ask before it runs, even under MODE or out of scope. Don't open `.env` or key files;
   name a secret's variable, never its value.
 - **Every instruction must rest on something you read**, and so must each claim about how the repo
-  or a platform behaves, wherever it stands: a step, a spec, a baseline. Cite the target repo's
-  `file:line` for anything load-bearing (nothing under the genprompt root grounds a claim, unless it
-  is the named target). Read what the repo can show. What it cannot show is `ASSUMED: check
-  <command, file or doc> first; if it is false, stop and report`, once, where the prompt first rests
-  on it, or `[UNVERIFIED]` when nothing in the prompt rests on it. A count takes the next rule's
-  label instead. What a live or outside system received or did, unless a file, log or output you
-  read shows it, is `ASSUMED` or `may have`, never fact. **Never invent** a path, script, line
-  number, SHA or count.
+  or a platform behaves, wherever it stands: a step, a spec, a baseline, the notes or the reply.
+  Cite the target repo's `file:line` for anything load-bearing (nothing under the genprompt root
+  grounds a claim, unless it is the named target). Read what the repo can show. What it cannot show
+  is `ASSUMED: check <command, file or doc> first; if it is false, stop and report`, once, where the
+  prompt first rests on it, or `[UNVERIFIED]` when nothing in the prompt rests on it. A count takes
+  the next rule's label instead. What a command or test would print, or what a live or outside
+  system received or did, unless a file, log or output you read shows it, is `ASSUMED` or
+  `may have`, never fact; quote a report's claim as the report's. **Never invent** a path, script,
+  line number, SHA or count.
 - **Verify by reading, never by running.** Check claims against `git log`,
   `git status --porcelain -uall`, `git diff --stat`, the changed and test files (count
   declarations at a commit with `git grep -c <pattern> <sha> -- <path>`). Label each number
   `verified by artifact (<what you read>)` or `reported, not confirmed`.
 - **A test gate whose code calls out with no fake is `⚠ may reach <system>`.** Grep the code the
   suite runs for calls out (HTTP, mail, SMS, payment, an inline queue), then its tests and setup
-  for a fake, stub, mock or network block of each; a URL setting or a copied database is none.
-  None found: mark it so in the lock and the prompt, with §4.14's check, even under MODE.
+  for a fake, stub, mock or network block of each; a URL setting, set or unset, or a copied
+  database is none. None found: mark it so in the lock and the prompt, with §4.14's check, even
+  under MODE.
 - Confirm the previous instruction landed before building on it, because an unpasted amendment
   leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or
   `git show HEAD:<path>`). With no prior prompt, omit it.

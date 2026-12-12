@@ -7,8 +7,9 @@
    conventions contract. Where this prompt and it disagree, follow it and tell me."*
 4. Give an ordered source of truth, with authority markers and exclusions (§2.6).
 5. Back skepticism with a falsifying artifact. "Don't trust green tests" is a posture, and a
-   posture is ignorable. A finding is not: *"`<a test file>` passes for `<a thing that does not
-   work>`, because `<the reason>`."* The artifact must come from this repo.
+   posture is ignorable. A finding is not: *"`<a test file>` asserts only `<X>` (`file:line`), so
+   it cannot catch `<a thing that does not work>`."* The artifact must come from this repo, and
+   whether the test passes now is `ASSUMED` until run.
 6. Ground every instruction. Cite `file:line` for anything load-bearing, and write
    the rest as ASSUMED with its check (§4.10), or `[UNVERIFIED]` when nothing rests on it. Never
    invent a path, a script name, a line number or a count.

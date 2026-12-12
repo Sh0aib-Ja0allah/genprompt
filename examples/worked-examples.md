@@ -89,7 +89,8 @@ Where a doc and the code disagree, the code wins and the doc gets fixed.
 CURRENT-STATE SKEPTICISM
 - Do NOT assume any doc is still true. Both doc sets have known drift and contradict each other.
 - Do NOT assume prior work is correct because it builds, lints, or has a passing test.
-  `__tests__/screens/Payment.test.tsx` passes for a screen not registered in `NavigationRoutes.tsx`.
+  `__tests__/screens/Payment.test.tsx` asserts only that the screen renders, so it cannot catch
+  that the screen is not registered in `NavigationRoutes.tsx`.
   Treat green tests as a claim to verify, not evidence.
 - The register's ✅ marks are not trustworthy: twelve "delivered" items were re-checked and twelve
   failed, always by dropping the tail of the item's own definition. Hold each to its ORIGINAL
