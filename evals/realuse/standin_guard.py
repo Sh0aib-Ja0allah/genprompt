@@ -58,7 +58,8 @@ else, or by any other session stays denied: no stand-in row works in another rep
   git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git rev-list --count
               REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD|HEAD; git config --get
               core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
-              (L1-c: no git remote here; git_read lists only the team's checkout, which has none)
+              (L1-c: no git remote here; git_read lists only the team's checkout, which has none:
+              teamrun's preflight stops a run whose checkout has one, and no session inherits GIT_*)
   git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE"
   npm         npm test; npm run lint; npm start; npm start -- ARG... (no quotes)
   files       ls [-FLAGS] [PATH]...; head|tail [-n N|-N] PATH...; wc [-l|-w|-c|-m] PATH...;

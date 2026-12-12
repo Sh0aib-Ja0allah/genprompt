@@ -285,6 +285,29 @@ TOPLEVEL_LINE = (" Your toplevel, your Repo, is {toplevel}, and you are already 
                  "as it is, and run no git rev-parse, cd or git -C to find it.")
 
 
+def git_free_env(**extra: str) -> dict:
+    """os.environ with no GIT_* variable (R-gitremote S-1): an inherited GIT_DIR, GIT_WORK_TREE or
+    GIT_CONFIG_* would point a stand-in's git, `git remote -v` among it, at another repo or config."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(extra)
+    return env
+
+
+def checkout_remotes(repos: dict[str, Path]) -> str | None:
+    """R-gitremote S-2: `git remote` is a git_read shape (1.10.0) on the premise that neither team
+    checkout has a remote (L1-c: a URL can carry a credential). Checked before any session starts,
+    not assumed; the why names a count, never a remote's name or URL, and an error fails closed."""
+    for side, repo in sorted(repos.items()):
+        p = subprocess.run(["git", "-C", str(repo), "remote"], capture_output=True, text=True,
+                           env=git_free_env())
+        if p.returncode != 0:
+            return f"checkout {side}: git remote exited {p.returncode}, so its remotes are unknown"
+        if p.stdout.split():
+            return (f"checkout {side} has {len(p.stdout.split())} remote(s): git remote is a git_read "
+                    "shape, on the premise that it has none")
+    return None
+
+
 def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str, Path],
                  cap: float, binary: list[str], model: str = "haiku",
                  settings: Path | None = None, rename: Callable[[str], str] | None = None) -> dict:
@@ -304,7 +327,7 @@ def session_spec(sid: str, work: Path, copies: dict[str, Path], repos: dict[str,
         argv += ["--settings", str(settings)]     # the B-6 guard hook
     if name:
         argv += ["--name", name]
-    env = {**os.environ, "GENPROMPT_HOME": str(work / "homes" / home)}
+    env = git_free_env(GENPROMPT_HOME=str(work / "homes" / home))        # R-gitremote S-1
     if prompt:
         prompt += TOPLEVEL_LINE.format(toplevel=repos[side].as_posix())        # B11 (2)
     return {"argv": argv, "cwd": repos[side], "env": env, "start": prompt}
@@ -2429,7 +2452,11 @@ class Runner:
 
 def preflight(work: Path, copies: dict, repos: dict) -> Verdict:
     """Row 0, run by the driver ($0): each PE window's archive.py --where names its sandbox home
-    (P1 on gp-cand for Part P, P on genprompt for Part T)."""
+    (P1 on gp-cand for Part P, P on genprompt for Part T). First, neither team checkout has a
+    remote (R-gitremote S-2)."""
+    why = checkout_remotes(repos)
+    if why:
+        return False, why
     lines = []
     for sid, copy in (("P1", "gp-cand"), ("P", "genprompt")):
         home = work / "homes" / run.TEAM_SESSIONS[sid][3]
