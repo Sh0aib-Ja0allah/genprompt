@@ -19,10 +19,13 @@ done
 # So it prints a `home` line that names the problem and exits 0; every other call fails clearly.
 # H-F2 (1.7.0): then archive.py's WHERE_NOTE, copied word for word (no Python to import it from;
 # tools/tests/test_launcher.py compares the two), because a run with no home line still uses git.
+# U6 (1.10.0): both lines name the install step, doctor.py's INSTALL_PYTHON word for word, so the
+# lock can say what to install instead of only `home unknown`.
+fix="install Python 3.8+ from python.org, and on Windows turn off the python and python3 App execution aliases"
 if [ "$#" -eq 1 ] && [ "$1" = "--where" ]; then
-  echo "home (unavailable: no working Python 3 found; tried python3, python, py)"
+  echo "home (unavailable: no working Python 3 found; tried python3, python, py; $fix)"
   printf '%s\n' 'note "Permission to use Bash has been denied" refuses only that command, not Bash: never stop or call Bash unavailable; still run archive.py bare, in this turn, never a follow-up: card missing or stale -> read derive.md and run --card first (no git needed); card fresh -> no --card; then the archive; on a dry run both take --dry-run; one git verb per call, never git -C'
   exit 0
 fi
-echo "genprompt: no working Python 3 found (tried python3, python, py)" >&2
+echo "genprompt: no working Python 3 found (tried python3, python, py); $fix" >&2
 exit 127

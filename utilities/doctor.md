@@ -8,8 +8,10 @@ Emits no worker prompt. Writes nothing.
    `python3 <genprompt root>/tools/doctor.py [--suite|--archive|--suggest-fixes]`
    If `python3` is missing or is only a store alias (common on Windows), run the same command with
    `python`. Don't `cd` first or chain it with another command, because only this exact form is
-   pre-approved.
+   pre-approved. If neither runs, say "install Python 3.8+ from python.org, and on Windows turn off
+   the python and python3 App execution aliases" and stop.
 2. Summarise the output:
+   - the Setup line, with each `fix:` line under it
    - the ERROR count, with every ERROR line
    - the WARN count, with the top 10
    - the INFO counts grouped by kind (legacy drift)
@@ -45,9 +47,7 @@ What doctor checks (the source of truth is the script itself):
   - stale strings are banned, and no rule file names one user's absolute home path
   - every command file loads the protocol, except the protocol-free utilities (`help`, `doctor`)
     listed in `PROTOCOL_FREE` in `tools/build_shims.py` (enforced by the generator comparison)
-  - the Agensi bundle that `tools/build_skill_bundle.py` would build is current: its SKILL.md
-    version and counts match plugin.json and the tables, and every runtime file (every routed
-    stack ladder included) ships while CI, evals, tests and assets do not; checked in memory
+  - the Agensi bundle that `tools/build_skill_bundle.py` would build is current (in memory)
 - Archive:
   - shard rows point to files that exist
   - v3 files carry the line-1 header and a full fenced prompt

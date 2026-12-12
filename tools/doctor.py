@@ -4,6 +4,9 @@ Usage:  python3 tools/doctor.py [--suite] [--archive] [--verbose]
         (no scope flag = both; on Windows the interpreter is usually `python`)
         python3 tools/doctor.py --prompt <archive file>   (per-file lint: PASS/FAIL per check)
         GENPROMPT_HOME=<dir> overrides the genprompt home (default ~/.genprompt); tests use it.
+        python3 tools/doctor.py --help     (or -h: this text)
+A check run prints a Setup line first: Python, git and sh on PATH, the home, hooks, local-rules and the
+plugin version, then one `  fix:` line per problem. It is advice: it adds no ERROR or WARN.
 
 The suite is this plugin folder (the rules + commands/). The archive is ~/.genprompt/generated-prompts,
 which lives outside the plugin, so plugin updates never touch it.
@@ -2089,11 +2092,70 @@ def file_lock(lock: Path, wait: float = LOCK_WAIT_S, stale: float = LOCK_STALE_S
     return FileLock(lock, wait, stale, warn)
 
 
+# U6 (1.10.0): first-run diagnostics. The install step for a machine with no working Python, word for
+# word in tools/genprompt-archive (which has no Python to import it from) and utilities/doctor.md;
+# test_launcher compares them.
+INSTALL_PYTHON = ("install Python 3.8+ from python.org, and on Windows turn off the python and python3 "
+                  "App execution aliases")
+
+
+def setup_lines(home: Path | None = None, *, version: tuple | None = None, nt: bool = os.name == "nt") -> list[str]:
+    """The Setup block: one line saying whether this machine is ready, then one `  fix:` line per
+    problem. Advice only (no ERROR or WARN), and no subprocess, as in the rest of doctor: git and sh
+    are PATH lookups."""
+    import shutil
+    home = GENPROMPT_HOME if home is None else home
+    v = tuple(version or sys.version_info)[:3]
+    fixes = []
+    if v[:2] < (3, 8):
+        fixes.append(f"Python {'.'.join(map(str, v))} is older than 3.8: {INSTALL_PYTHON}")
+    git, sh = shutil.which("git"), shutil.which("sh")
+    if sh is None and git and nt:
+        # Git for Windows puts only Git\cmd on PATH by default; its sh is in Git\bin, where Claude
+        # Code's Bash tool (Git Bash) finds it.
+        beside = Path(git).parent.parent / "bin" / "sh.exe"
+        sh = str(beside) if beside.is_file() else None
+    if git is None:
+        fixes.append("git not found on PATH: install Git (on Windows, Git for Windows)")
+    if sh is None:
+        fixes.append("sh not found on PATH: genprompt's launcher runs with it; install Git for Windows "
+                     "on Windows, a POSIX sh elsewhere")
+    probe = home
+    while not probe.exists() and probe.parent != probe:
+        probe = probe.parent
+    if os.access(probe, os.W_OK):
+        state = "writable" if probe == home else "not created yet, writable"
+    else:
+        state = "NOT writable"
+        fixes.append(f"home {home.as_posix()} is not writable: make it writable, or set GENPROMPT_HOME "
+                     f"to a folder you own")
+    # hooks/run.sh's two switches, worded as team.py's guard_off (loading team.py would double a
+    # doctor run's time; test_doctor holds the two equal). The words never name a switch.
+    if os.environ.get("GENPROMPT_HOOKS", "") == "off":
+        hooks = "off (set in the environment)"
+    elif (home / "hooks-off").exists():
+        hooks = "off (a file in the genprompt home)"
+    else:
+        hooks = "on"
+    try:
+        plugin = json.loads((HOME / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        plugin = "unknown"
+    rules = "present" if (home / "local-rules.md").is_file() else "absent"
+    line = (f"Setup: Python {'.'.join(map(str, v))}, git {'yes' if git else 'MISSING'}, "
+            f"sh {'yes' if sh else 'MISSING'}, home {home.as_posix()} ({state}), hooks {hooks}, "
+            f"local-rules {rules}, plugin {plugin}")
+    return [line] + [f"  fix: {f}" for f in fixes]
+
+
 def main(argv: list[str]) -> int:
     global VERBOSE
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8")
+    if "--help" in argv or "-h" in argv:
+        say(__doc__.strip())
+        return 0
     if argv and argv[0] == "--prompt":
         if len(argv) != 2:
             say("usage: doctor.py --prompt <archive file>")
@@ -2113,6 +2175,7 @@ def main(argv: list[str]) -> int:
             f" | doctor.py --prompt <file>")
         return 2
     VERBOSE = "--verbose" in argv
+    say("\n".join(setup_lines()))
     scoped = {"--suite", "--archive"} & set(argv)
     run_suite = not scoped or "--suite" in scoped
     run_archive = not scoped or "--archive" in scoped

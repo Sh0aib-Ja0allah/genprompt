@@ -38,6 +38,17 @@ def _where_note() -> str:
     raise AssertionError("archive.py defines no WHERE_NOTE")
 
 
+def _install_line() -> str:
+    """doctor.py's INSTALL_PYTHON, read from its source (U6, 1.10.0): the launcher's no-Python lines
+    and utilities/doctor.md carry it word for word, and neither can import it."""
+    import ast
+    tree = ast.parse((ROOT / "tools" / "doctor.py").read_text(encoding="utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "INSTALL_PYTHON" for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError("doctor.py defines no INSTALL_PYTHON")
+
+
 def _write_script(folder: Path, name: str, body: str) -> None:
     f = folder / name
     f.write_bytes(("#!/bin/sh\n" + body + "\n").encode("utf-8"))
@@ -53,12 +64,13 @@ class Launcher(unittest.TestCase):
         self.home = self.tmp / "home"           # never created: --where only resolves it
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
-    def stand_in(self, name: str, *, works: bool) -> None:
-        """A `python3`/`python`/`py` on the temp PATH: the real interpreter, or one that exits 49."""
+    def stand_in(self, name: str, *, works: bool, code: int = 49) -> None:
+        """A `python3`/`python`/`py` on the temp PATH: the real interpreter, or one that fails with
+        `code`: 49 is the Windows Store alias, 127 is a shell's "not found" (Linux, no Python)."""
         if works:
             _write_script(self.bin, name, f'exec "{_sh_path(sys.executable)}" "$@"')
         else:
-            _write_script(self.bin, name, "exit 49")
+            _write_script(self.bin, name, f"exit {code}")
 
     def env(self, **extra: str) -> dict:
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
@@ -96,21 +108,38 @@ class Launcher(unittest.TestCase):
         self.assertNotIn(b"\r", data)
 
     def test_no_python_where_exits_0_other_calls_exit_127(self):
-        for name in ("python3", "python", "py"):
-            self.stand_in(name, works=False)
-        where = self.launch("--where")
-        self.assertEqual(where.returncode, 0, where.stderr)
-        # H-F2 (1.7.0): the git note follows line 1, as archive.py's --where ends with it.
-        self.assertEqual(where.stdout.splitlines(),
-                         ["home (unavailable: no working Python 3 found; tried python3, python, py)",
-                          _where_note()])
-        other = self.launch("--dry-run", "parts.json")
-        self.assertEqual(other.returncode, 127)
-        self.assertEqual(other.stdout, "")
-        self.assertEqual(other.stderr.strip().splitlines(),
-                         ["genprompt: no working Python 3 found (tried python3, python, py)"])
-        # `--where` with anything after it is not Step 0's call, so it fails like any other call.
-        self.assertEqual(self.launch("--where", "x").returncode, 127)
+        # U6 (1.10.0): both no-Python lines name the install step, which the lock relays; before,
+        # the user saw only `home unknown`. Run on the Windows Store alias's exit 49 and on a
+        # shell's 127 for a Python that is not there at all.
+        fix = _install_line()
+        for code in (49, 127):
+            with self.subTest(code=code):
+                for name in ("python3", "python", "py"):
+                    self.stand_in(name, works=False, code=code)
+                where = self.launch("--where")
+                self.assertEqual(where.returncode, 0, where.stderr)
+                # H-F2 (1.7.0): the git note follows line 1, as archive.py's --where ends with it.
+                self.assertEqual(where.stdout.splitlines(),
+                                 ["home (unavailable: no working Python 3 found; tried python3, python, "
+                                  f"py; {fix})",
+                                  _where_note()])
+                other = self.launch("--dry-run", "parts.json")
+                self.assertEqual(other.returncode, 127)
+                self.assertEqual(other.stdout, "")
+                self.assertEqual(other.stderr.strip().splitlines(),
+                                 [f"genprompt: no working Python 3 found (tried python3, python, py); {fix}"])
+                # `--where` with anything after it is not Step 0's call, so it fails like any other call.
+                self.assertEqual(self.launch("--where", "x").returncode, 127)
+
+    def test_install_line_is_doctors_word_for_word(self):
+        """U6: one install step, in doctor.py (INSTALL_PYTHON), the launcher and utilities/doctor.md,
+        which says it when neither python3 nor python runs."""
+        fix = _install_line()
+        self.assertIn("python.org", fix)
+        self.assertIn("App execution aliases", fix)
+        self.assertIn(fix.encode("utf-8"), LAUNCHER.read_bytes())
+        doctor_md = (ROOT / "utilities" / "doctor.md").read_text(encoding="utf-8")
+        self.assertIn(fix, " ".join(doctor_md.split()))             # its prose wraps lines
 
     def test_no_python_note_is_archive_py_where_note_byte_for_byte(self):
         """H-F2: the launcher holds its own copy of the note; both --where outputs end with it."""

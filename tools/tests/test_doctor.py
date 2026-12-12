@@ -542,5 +542,168 @@ class TeamKind(unittest.TestCase):
         self.assertIn("tools/genprompt-archive:2: banned string (a user-specific absolute path", errs[0])
 
 
+class Setup(unittest.TestCase):
+    """U6 (1.10.0): first-run diagnostics. doctor prints a Setup block first (Python, git and sh on
+    PATH, the home and whether it is writable, hooks, local-rules, the plugin version), one line
+    when the machine is ready and one `  fix:` line per problem; `--help` and `-h` print the usage.
+    git and sh are found by PATH lookups only (doctor runs no subprocess), so a temp PATH holding
+    stand-ins, or none, simulates a machine without them; the home is always a temp folder."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.version = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+
+    def bin_with(self, *names: str) -> Path:
+        """A PATH folder holding stand-ins for `names` (git.exe/sh.exe on Windows, where PATHEXT
+        decides; executable files elsewhere). Doctor only looks them up, never runs them."""
+        folder = Path(tempfile.mkdtemp(prefix="bin-", dir=self.tmp))
+        for name in names:
+            f = folder / (name + ".exe" if os.name == "nt" else name)
+            f.write_bytes(b"#!/bin/sh\nexit 0\n")
+            f.chmod(0o755)
+        return folder
+
+    def doctor(self, *args: str, path: Path, **extra: str) -> tuple[int, list[str]]:
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8",
+                   GENPROMPT_HOME=str(self.home), PATH=str(path))
+        env.pop("GENPROMPT_HOOKS", None)
+        env.update(extra)
+        proc = subprocess.run([sys.executable, str(DOCTOR), *args], cwd=str(ROOT), env=env,
+                              capture_output=True, encoding="utf-8", errors="replace", check=False)
+        return proc.returncode, (proc.stdout + proc.stderr).splitlines()
+
+    def test_ready_machine_gets_one_setup_line_first(self):
+        code, lines = self.doctor("--archive", path=self.bin_with("git", "sh"))
+        self.assertEqual(code, 0, lines)
+        first = lines[0]
+        self.assertTrue(first.startswith(f"Setup: Python {sys.version_info[0]}.{sys.version_info[1]}."), lines)
+        for part in ("git yes", "sh yes", f"home {self.home.as_posix()} (writable)", "hooks on",
+                     "local-rules absent", f"plugin {self.version}"):
+            self.assertIn(part, first)
+        self.assertEqual([ln for ln in lines if ln.startswith("  fix:")], [], lines)
+        self.assertIn("Summary: 0 ERROR, 0 WARN", "\n".join(lines))
+
+    def test_missing_git_or_sh_names_the_fix_and_changes_no_count(self):
+        cases = {(): ("git MISSING", "sh MISSING"), ("sh",): ("git MISSING", "sh yes"),
+                 ("git",): ("git yes", "sh MISSING")}
+        for present, words in cases.items():
+            with self.subTest(present=present):
+                code, lines = self.doctor("--archive", path=self.bin_with(*present))
+                self.assertEqual(code, 0, lines)            # setup is advice: no ERROR, no WARN
+                self.assertIn("Summary: 0 ERROR, 0 WARN", "\n".join(lines))
+                for w in words:
+                    self.assertIn(w, lines[0])
+                fixes = [ln for ln in lines if ln.startswith("  fix:")]
+                self.assertEqual(len(fixes), sum("MISSING" in w for w in words), lines)
+                self.assertEqual(lines[1:1 + len(fixes)], fixes, "fix lines sit under the Setup line")
+                if "git" not in present:
+                    self.assertTrue(any("git not found on PATH: install Git" in f for f in fixes), fixes)
+                if "sh" not in present:
+                    self.assertTrue(any("sh not found on PATH" in f and "Git for Windows" in f for f in fixes),
+                                    fixes)
+
+    def test_hooks_off_shows_why_without_naming_the_switch(self):
+        path = self.bin_with("git", "sh")
+        _code, lines = self.doctor("--archive", path=path, GENPROMPT_HOOKS="off")
+        self.assertIn("hooks off (set in the environment)", lines[0])
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        (self.home / "local-rules.md").write_text("- a rule\n", encoding="utf-8")
+        _code, lines = self.doctor("--archive", path=path)
+        self.assertIn("hooks off (a file in the genprompt home)", lines[0])
+        self.assertIn("local-rules present", lines[0])
+        self.assertNotIn("GENPROMPT_HOOKS", "\n".join(lines))
+
+    def test_setup_comes_first_in_suite_runs_but_not_in_the_other_modes(self):
+        path = self.bin_with("git", "sh")
+        _code, lines = self.doctor("--suite", path=path)
+        self.assertTrue(lines[0].startswith("Setup: "), lines[:3])
+        _code, lines = self.doctor("--prompt", str(self.tmp / "none.md"), path=path)
+        self.assertFalse(any(ln.startswith("Setup:") for ln in lines), lines)
+
+    def test_help_prints_usage_and_exits_0(self):
+        for flag in ("--help", "-h"):
+            with self.subTest(flag=flag):
+                code, lines = self.doctor(flag, path=self.bin_with("git", "sh"))
+                self.assertEqual(code, 0, lines)
+                text = "\n".join(lines)
+                self.assertIn("Usage:", text)
+                self.assertIn("--help", text)
+                self.assertIn("Setup", text)
+                self.assertNotIn("unknown argument", text)
+
+    # In-process, on a monkeypatched shutil.which and os.access (the plan's U6 test 2).
+
+    def test_hooks_word_is_team_guard_off(self):
+        """doctor words the hooks switch itself (team.py is too heavy to load per run); this keeps it
+        equal to team.guard_off, the reading of hooks/run.sh that every status table uses."""
+        from unittest import mock
+        doc = load_doctor()
+        spec = importlib.util.spec_from_file_location("team_for_setup_test", ROOT / "tools" / "team.py")
+        team = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(team)
+        for env_off, file_off in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(env=env_off, file=file_off):
+                marker = self.home / "hooks-off"
+                if file_off:
+                    marker.write_text("", encoding="utf-8")
+                elif marker.exists():
+                    marker.unlink()
+                env = {"GENPROMPT_HOOKS": "off"} if env_off else {}
+                with mock.patch.dict(os.environ, env, clear=False), mock.patch("shutil.which", return_value="/x"):
+                    if not env_off:
+                        os.environ.pop("GENPROMPT_HOOKS", None)
+                    why = team.guard_off(self.home)
+                    line = doc.setup_lines(self.home)[0]
+                self.assertIn(f"hooks {f'off ({why})' if why else 'on'},", line)
+
+    def test_unwritable_home_names_the_fix(self):
+        from unittest import mock
+        doc = load_doctor()
+        with mock.patch("shutil.which", return_value="/usr/bin/x"), mock.patch("os.access", return_value=False):
+            lines = doc.setup_lines(self.home)
+        self.assertIn(f"home {self.home.as_posix()} (NOT writable)", lines[0])
+        self.assertEqual(lines[1:], [f"  fix: home {self.home.as_posix()} is not writable: make it "
+                                     f"writable, or set GENPROMPT_HOME to a folder you own"])
+
+    def test_a_home_not_made_yet_is_fine_when_its_parent_is_writable(self):
+        from unittest import mock
+        doc = load_doctor()
+        new = self.home / "deeper" / ".genprompt"
+        with mock.patch("shutil.which", return_value="/usr/bin/x"):
+            lines = doc.setup_lines(new)
+        self.assertIn(f"home {new.as_posix()} (not created yet, writable)", lines[0])
+        self.assertEqual(lines[1:], [])
+
+    def test_old_python_gets_the_install_line(self):
+        from unittest import mock
+        doc = load_doctor()
+        with mock.patch("shutil.which", return_value="/usr/bin/x"):
+            lines = doc.setup_lines(self.home, version=(3, 7, 9))
+        self.assertIn("Setup: Python 3.7.9,", lines[0])
+        self.assertEqual(lines[1:], [f"  fix: Python 3.7.9 is older than 3.8: {doc.INSTALL_PYTHON}"])
+
+    def test_windows_finds_sh_beside_git_for_windows(self):
+        # Git for Windows' default install puts only Git\cmd on PATH; sh.exe sits in Git\bin, where
+        # Claude Code's Bash tool (Git Bash) finds it. Not a missing sh, on Windows only.
+        from unittest import mock
+        doc = load_doctor()
+        git = self.tmp / "Git" / "cmd" / "git.exe"
+        sh = self.tmp / "Git" / "bin" / "sh.exe"
+        for f in (git, sh):
+            f.parent.mkdir(parents=True)
+            f.write_bytes(b"")
+        which = {"git": str(git)}.get
+        with mock.patch("shutil.which", side_effect=which):
+            on_nt = doc.setup_lines(self.home, nt=True)
+            on_posix = doc.setup_lines(self.home, nt=False)
+        self.assertIn("sh yes", on_nt[0])
+        self.assertEqual(on_nt[1:], [])
+        self.assertIn("sh MISSING", on_posix[0])
+
+
 if __name__ == "__main__":
     unittest.main()
