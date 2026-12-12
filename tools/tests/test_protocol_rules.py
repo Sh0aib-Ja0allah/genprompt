@@ -357,6 +357,21 @@ class PointersHeldElsewhere(unittest.TestCase):
                        if f"@${{CLAUDE_PLUGIN_ROOT}}/guide/blocks/{p.name}" in c.read_text(encoding="utf-8")]
             self.assertEqual(len(loaders), 1, p.name)
 
+    def test_a_sequence_is_never_a_label_because_archive_py_refuses_it(self):
+        conv = self.proto()[self.proto().index("## Standing conventions"):]
+        self.assertIn("- Archetypes compose: a label joins letters with `+` (`D+H`, `J+L`, `P+Q`), "
+                      "dominant first.", conv)
+        self.assertNotIn("in prose only, never as a label", conv)
+        spec = importlib.util.spec_from_file_location("doctor_label_rule", ROOT / "tools" / "doctor.py")
+        doc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doc)
+        for good in ("D", "D+H", "J+L", "AA"):
+            self.assertTrue(doc.LABEL_RE.match(good), good)
+        for bad in ("B→I", "B->I", "B,I", "B I", "B+"):
+            self.assertIsNone(doc.LABEL_RE.match(bad), bad)
+        archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
+        self.assertIn("is not known letters joined by +", archive)
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
