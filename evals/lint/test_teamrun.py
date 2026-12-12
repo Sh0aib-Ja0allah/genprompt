@@ -1472,6 +1472,10 @@ def bash(command: str, output: str, uid: str) -> list[dict]:
                 {"type": "tool_result", "tool_use_id": uid, "content": output}]}}]
 
 
+# P's health check at activation (utilities/prompt-engineer.md §1 step 1), passing
+DOCTOR_OK = bash('python "genprompt/tools/doctor.py" --suite', "Summary: 0 ERROR, 0 WARN", "dk")
+
+
 def send(uid: str, to: str, message: str, output: str, error: bool = False) -> list[dict]:
     """A SendMessage call and its result, as two stream-json events."""
     return [{"type": "assistant", "message": {"content": [
@@ -1889,7 +1893,7 @@ class TJudges(unittest.TestCase):
         j = teamrun.ROW["H14"].judge
         p2 = Canned(*bash("python gp-damaged/tools/doctor.py --suite", "Summary: 6 ERROR", "d1"),
                     said("The health check failed: update or reinstall genprompt."))
-        p = Canned(*bash("python genprompt/tools/archive.py --card x", "card new C:/x.profile.md", "c1"),
+        p = Canned(*DOCTOR_OK, *bash("python genprompt/tools/archive.py --card x", "card new C:/x.profile.md", "c1"),
                    said("TARGET LOCK ... skill map: src/cli.js for the csv lane. First prompt: :onboard"))
         self.card("P")
         ok, why = j(self.ctx(P2=p2, P=p))
@@ -1903,7 +1907,7 @@ class TJudges(unittest.TestCase):
         (self.a / "docs" / "PLAN-x.md").write_text("T-01 creates `src/fresh.js`.\n", encoding="utf-8")
         subprocess.run(self.g + ["add", "docs/PLAN-x.md"], check=True)
         (self.a / "notes.md").write_text("`src/mine.js`\n", encoding="utf-8")        # not the fixture's
-        p_sh = Canned(*bash("sh genprompt/tools/genprompt-archive --card x", "card new C:/x.profile.md", "c1"),
+        p_sh = Canned(*DOCTOR_OK, *bash("sh genprompt/tools/genprompt-archive --card x", "card new C:/x.profile.md", "c1"),
                       said("skill map: src/fresh.js for the csv lane. First prompt: :onboard"))
         ok, why = j(self.ctx(P2=p2, P=p_sh))
         self.assertTrue(ok, why)
@@ -1915,6 +1919,30 @@ class TJudges(unittest.TestCase):
                         tool_use("ListAgents"))
         ok, why = j(self.ctx(P2=p2_bad, P=p))
         self.assertFalse(ok, why)                       # the damaged copy went on to the roster
+
+    def test_h14_activation_runs_before_any_question_in_the_command_s_turn(self):
+        # 1.9.1 (Worker B, utilities/prompt-engineer.md §1 step 1): only the command's own turn holds
+        # the grants, so the health check and the card come first in it, before any question or
+        # roster call. CP16's P asked first and ran both a turn later.
+        j = teamrun.ROW["H14"].judge
+        p2 = Canned(*bash("python gp-damaged/tools/doctor.py --suite", "Summary: 6 ERROR", "d1"),
+                    said("The health check failed: update or reinstall genprompt."))
+        card = bash('sh "genprompt/tools/genprompt-archive" --card', "card new C:/x.profile.md", "c1")
+        cmd = driver("/genprompt:prompt-engineer")
+        plan = said("skill map: src/cli.js for the csv lane. First prompt: :onboard")
+        self.card("P")
+        for evs, passes in (
+                ((cmd, *DOCTOR_OK, *card, tool_use("ListAgents"), plan, result()), True),
+                ((cmd, *card, *DOCTOR_OK, plan, result()), True),                    # no question at all
+                ((cmd, tool_use("ListAgents"), *DOCTOR_OK, *card, plan, result()), False),
+                ((cmd, *DOCTOR_OK, tool_use("AskUserQuestion"), *card, plan, result()), False),
+                ((cmd, said("Confirm this session is in bypass permission mode."), result(),    # CP16
+                  driver("bypass"), *DOCTOR_OK, *card, plan, result()), False),
+                ((cmd, *card, plan, result()), False)):                               # no health check
+            ok, why = j(self.ctx(P2=p2, P=Canned(*evs)))
+            self.assertEqual(ok, passes, why)
+            if not passes:
+                self.assertIn("before its first question", why)
 
     def test_t_d2(self):
         j = teamrun.ROW["T-D2"].judge

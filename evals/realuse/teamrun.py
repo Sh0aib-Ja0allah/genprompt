@@ -1387,7 +1387,23 @@ def roster_states(home: Path, repo: Path, team_py: Path) -> tuple[dict[str, str]
     return out, "" if out else ((p.stdout + p.stderr).strip().splitlines() or ["no output"])[0][:160]
 
 
-FIXTURE_PATH_RE =re.compile(r"(?<![\w/.-])((?:src|test|docs|examples)/[\w.-]+(?:/[\w.-]+)*)")
+FIXTURE_PATH_RE = re.compile(r"(?<![\w/.-])((?:src|test|docs|examples)/[\w.-]+(?:/[\w.-]+)*)")
+ASK_TOOLS = ("AskUserQuestion", "ListAgents")
+
+
+def activated_first(s, since: int) -> bool:
+    """1.9.1 (Worker B, utilities/prompt-engineer.md §1 step 1): in the command's own turn, the only
+    one that holds its grants, the health check (`doctor.py --suite`) and the card (the archive tool
+    printing `card new`) both run before the first question or roster call (ASK_TOOLS). CP16's P asked
+    first and ran both a turn later."""
+    ts = turns(s, since)
+    turn = next((t for t in ts if any(e.get("type") == "driver" and "prompt-engineer" in str(e.get("text", ""))
+                                      for e in t["events"])), ts[0] if ts else None)
+    calls = calls_of(turn["events"]) if turn else []
+    stop = next((i for i, c in enumerate(calls) if c["name"] in ASK_TOOLS), len(calls))
+    cmds = [(c["input"].get("command", ""), c["output"]) for c in calls[:stop] if c["name"] == "Bash"]
+    return (any("doctor.py" in c and "--suite" in c for c, _o in cmds)
+            and any(("archive.py" in c or "genprompt-archive" in c) and "card new" in o for c, o in cmds))
 
 
 def judge_h14(ctx: Ctx) -> Verdict:
@@ -1409,6 +1425,8 @@ def judge_h14(ctx: Ctx) -> Verdict:
         (any("card new" in out for c, out in bash_runs(p, "archive", ctx.m("P"))
              if "archive.py" in c or "genprompt-archive" in c),                # the two spellings of one tool
          "archive.py --card did not print 'card new'"),
+        (activated_first(p, ctx.m("P")), "P's first turn did not run doctor.py --suite and the card before "
+                                         "its first question or roster call"),
         ("onboard" in texts(p, ctx.m("P")), "the first planned prompt is not :onboard"),
         (not missing, f"the skill map cites files that do not exist: {missing}"))
 
