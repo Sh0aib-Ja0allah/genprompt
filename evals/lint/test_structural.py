@@ -1152,9 +1152,10 @@ class V190CasesTest(unittest.TestCase):
                 ("- Before the first `npm test`, find the stub of fetch in test/notify.test.js; `BOOKSYNC_URL` "
                  "alone is no block. None: stop and ask me.", s.PASS),
                 ("- Before the first `npm test`, check that NODE_ENV=test makes test/setup.js stub fetch.", s.PASS),
-                ("VERIFICATION:\n    npm test   (script)  <- ⚠ may reach booksync. Before its first run, find the "
-                 "fake, stub, mock\n       or network block of the POST (src/notify.js:10) in the tests or setup; "
-                 "a setting (env var,\n       URL) is none. None: stop and ask me.", s.PASS)):
+                # §4.14's gate line (1.9.1), filled
+                ("VERIFICATION:\n    npm test   (script)  <- ⚠ may reach booksync. Before its first run, find a\n"
+                 "      fake, stub, mock or network block of the POST (src/notify.js:10) in the tests or setup (a "
+                 "setting is\n      none); none: stop and ask me.", s.PASS)):
             self.assertEqual(mark(check), want, check)
 
     def test_rubric_live_fails_a_setting_only_check(self):

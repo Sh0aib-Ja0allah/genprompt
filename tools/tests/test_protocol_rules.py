@@ -78,19 +78,36 @@ class DecisionEvidence(unittest.TestCase):
 
 class LiveSuite(unittest.TestCase):
     """1.9.0: a copied database does not make a suite safe. The rule, its worker line and row 8 say
-    the same thing."""
+    the same thing. 1.9.1 (CP16): a setting is no fake either, and for a smaller model (Haiku 5.5
+    missed the mark in 3 of 3 runs) the trigger heads the rule, the lock's Gates line names the mark,
+    and the mark and its check stand on one gate line in §4.14, where gates are written."""
+
+    @staticmethod
+    def flat(rel):
+        return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
 
     def test_rule_block_and_row_agree(self):
-        def flat(rel):
-            return " ".join((ROOT / rel).read_text(encoding="utf-8").split())
-        rule = flat("PROTOCOL.md")
-        rule = rule[rule.index("**A copied database does not make a test gate safe.**"):rule.index("- Confirm the previous")]
-        for words in ("Grep the code the suite runs for calls out", "for a fake or block of each. None found:",
-                      "`⚠ may reach <system>` in the lock and the prompt", "before the suite first runs"):
+        flat = self.flat
+        proto = flat("PROTOCOL.md")
+        rule = proto[proto.index("**A test gate whose code calls out with no fake is `⚠ may reach <system>`.**"):
+                     proto.index("- Confirm the previous")]
+        for words in ("Grep the code the suite runs for calls out",
+                      "then its tests and setup for a fake, stub, mock or network block of each;",
+                      "a setting or a copied database is none.",
+                      "None found: mark it so in the lock and the prompt, with §4.14's check, even under MODE."):
             self.assertIn(words, rule)
-        self.assertIn("gate marked ⚠ may reach:> before the first `<test gate>`", flat("guide/03-blocks.md"))
+        self.assertIn("⚠ destructive; ⚠ may reach <system> (Step 4); test: NONE if true", proto)
+        blocks = flat("guide/03-blocks.md")
+        line = ("<test gate> <- <if Step 4 found no fake:> ⚠ may reach <system>. Before its first run, find a "
+                "fake, stub, mock or network block of <call> (<file:line>) in the tests or setup (a setting is "
+                "none); none: stop and ask me.")
+        verify = blocks[blocks.index("### 4.14 "):blocks.index("### 4.15 ")]
+        self.assertIn(line, verify)
+        self.assertEqual(blocks.count("may reach <system>"), 1, "one worker line, in §4.14")
         for rel in ("guide/04-checklist.md", "guide/blocks/L-fix.md"):
-            self.assertRegex(flat(rel), r"(?i)a suite call out with no fake or block found", rel)
+            self.assertRegex(flat(rel), r"(?i)a suite call out with no fake or block found \(a setting is none\)",
+                             rel)
+            self.assertNotIn("<Only for a gate marked ⚠ may reach:>", flat(rel), rel)
 
 
 class SliceGateScope(unittest.TestCase):
