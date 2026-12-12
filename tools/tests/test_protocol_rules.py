@@ -1,6 +1,7 @@
 """PROTOCOL.md rules pinned by their exact text, outside the shim tests (test_build_shims.py)."""
 from __future__ import annotations
 
+import importlib.util
 import re
 import sys
 import unittest
@@ -120,6 +121,315 @@ class LiveSuite(unittest.TestCase):
                 if "INSERT §4.22" in line:
                     self.assertNotIn("⚠", line, path.name)
 
+
+class RowRules(unittest.TestCase):
+    """U1 (1.10.0): the shared text lost bytes that a tool or a test already holds. No §6 row may
+    lose its rule with them: each row's key term still stands where every archetype run reads it,
+    in PROTOCOL.md or in the run's excerpt above its compact checklist. `row` marks a row whose
+    rule is the compact row itself (build_shims' CHECK_COMPACT, pinned in test_build_shims)."""
+
+    TERMS = {
+        1: ("PROTOCOL", "Source = `argument`"),
+        2: ("PROTOCOL", "monorepo: apps/x IN, apps/y + services/ OUT"),
+        3: ("row", "One sharp task statement at the top"),
+        4: ("PROTOCOL", "**The repo's contract governs the worker.**"),
+        5: ("PROTOCOL", "<source-of-truth docs, in order>"),
+        6: ("row", "Skepticism with a falsifying artifact from THIS repo"),
+        7: ("PROTOCOL", "Cite the target repo's `file:line` for anything load-bearing"),
+        8: ("PROTOCOL", "is `⚠ may reach <system>`"),
+        9: ("excerpt", "Report the actual numbers, never just \"passes\". Baseline: <numbers>. Expected delta:"),
+        10: ("row", "Scope bounded negatively, out-of-scope by path, each with why"),
+        11: ("PROTOCOL", "autonomy <MODE | approval gate | N/A: read-only | N/A: commit-only>"),
+        12: ("row", "Git posture explicit, matching the contract"),
+        13: ("row", "Stop-list of what must not be faked"),
+        14: ("excerpt", "GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · HEAD: {short sha} ·"),
+        15: ("PROTOCOL", "end on a terminal imperative"),
+        16: ("PROTOCOL", "**One fenced block holds the whole prompt.**"),
+        17: ("PROTOCOL", "New docs <the naming convention"),
+        18: ("PROTOCOL", "Confirm the previous instruction landed before building on it"),
+        19: ("PROTOCOL", "`verified by artifact (<what you read>)` or `reported, not confirmed`"),
+        20: ("PROTOCOL", "Never assert volatile facts bare"),
+        21: (("excerpt", "| Tier | Cap | Archetypes |"), ("excerpt", "Wrap block lines at 100 characters")),
+        22: ("PROTOCOL", "and mark row 22 FAIL."),
+        23: (("PROTOCOL", "`ASSUMED: check <command, file or doc> first; if it is false, stop and report`"),
+             ("row", "each decision ends in `(read: …)`, `(owner: \"…\")`")),
+    }
+
+    def test_every_row_keeps_its_rule_where_a_run_reads_it(self):
+        spec = importlib.util.spec_from_file_location("build_shims_rows", ROOT / "tools" / "build_shims.py")
+        bs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bs)
+        self.assertEqual(sorted(self.TERMS), bs.checklist_ids())
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        # rows 15, 16, 21 and 22 are the tool's to grade, and the text says so
+        self.assertIn("archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts)", proto)
+        excerpts = [p for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md"))]
+        self.assertEqual(len(excerpts), len(bs.ARCHETYPES))
+        for p in excerpts:
+            text = p.read_text(encoding="utf-8")
+            body, rows = text.split("## §6 Emission checklist", 1)
+            body, rows = " ".join(body.split()), " ".join(rows.split())
+            for n, anchors in self.TERMS.items():
+                # R-U1 N6: a two-part row has an anchor per part, so cutting either half trips it
+                for where, term in (anchors if isinstance(anchors[0], tuple) else (anchors,)):
+                    place = {"PROTOCOL": proto, "excerpt": body, "row": rows}[where]
+                    self.assertTrue(term in place, f"row {n}: {term!r} is not in {where} ({p.name})")
+
+
+class AutoGoOnDemand(unittest.TestCase):
+    """U1 (1.10.0): auto-go is opt-in, a rare path, so its rule moved from PROTOCOL Step 3 (in every
+    command's load) to §8's Auto-go paragraph, which a run reads only when local-rules turns it on.
+    A run that misses the read keeps the wait: the safe side."""
+
+    def test_step_3_points_at_the_rule_and_section_8_holds_it(self):
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        step3 = proto[proto.index("## Step 3"):proto.index("## Step 4")]
+        # R-U1 S1: a run that skips the read is told to wait, not left to act on local-rules alone
+        self.assertIn("- Auto-go is opt-in: with the line `auto-go: on` in local-rules, read §8's Auto-go "
+                      "first (not read: wait); else never.", step3)
+        self.assertNotIn("all four hold", step3)
+        # the map at the top names §8's file, so the pointer resolves without a search
+        self.assertIn("§8 `guide/08-grammar.md`", proto)
+        grammar = " ".join((ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8").split())
+        rule = grammar[grammar.index("Auto-go (no flag):"):grammar.index("### 8.1 ")]
+        for words in ("`auto-go: on` in `~/.genprompt/local-rules.md`",
+                      "`/genprompt:learn auto-go on`", "Off by default.",
+                      "all four hold (target from an explicit argument, card fresh by its stamps, no "
+                      "Unknown section, no Step 1 conflict), act as `--go`",
+                      "add the line `auto-go: argument + fresh card + no unknowns` to the lock",
+                      "archive it as `lock=auto`"):
+            self.assertIn(words, rule)
+        # Step 6.2's lock values still name `auto`, so archive.py's vocabulary and the text agree
+        self.assertIn("`auto` (opt-in auto-go)", proto)
+
+
+class VerdictLineText(unittest.TestCase):
+    """U1 (1.10.0): Step 6.3 keeps the two exact forms and what a run fills; the spelled-out list of
+    what a line must not carry (separators, bold, backticks, emoji, period) gave way to "adding
+    nothing", because doctor's VERDICT_RE matches the whole line and warns on anything else."""
+
+    def test_the_forms_stay_and_the_lint_holds_the_spelling(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        flat = " ".join(proto.split())
+        self.assertIn("The verdict line is matched literally: print exactly one of these (the second "
+                      "for `--dry-run` only), filling only the three counts (integers summing to the §6 "
+                      "rows) and adding nothing:", flat)
+        for form in ("   Self-check: <n> PASS · <n> N/A · <n> FAIL (full table in the archive file)\n",
+                     "   Self-check: <n> PASS · <n> N/A · <n> FAIL (full table: --verbose)\n"):
+            self.assertIn(form, proto)
+        self.assertNotIn("Separators are `·`", flat)
+        spec = importlib.util.spec_from_file_location("doctor_verdict_rule", ROOT / "tools" / "doctor.py")
+        doc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doc)
+        exact = "Self-check: 20 PASS · 3 N/A · 0 FAIL (full table in the archive file)"
+        self.assertTrue(doc.VERDICT_RE.match(exact))
+        for bad in (f"**{exact}**", f"`{exact}`", exact + ".", exact.replace(" · ", " - "),
+                    exact.replace(" · ", "·"), "✅ " + exact, exact + " (all good)"):
+            self.assertIsNone(doc.VERDICT_RE.match(bad), bad)
+
+
+class ShapeText(unittest.TestCase):
+    """U1 (1.10.0): §4.21 rides in all 27 excerpts. Its wrap rule is one line that names row 21,
+    because archive.py grades row 21 from doctor's line-width and length checks and prints every
+    wide line; the compression bullet is one clause shorter. The eval lint's report-line check
+    reads a wrapped GENPROMPT-REPORT spec's indented continuations, so the two-space form stays."""
+
+    WRAP = ("- Wrap block lines at 100 characters (row 21 measures it), the GENPROMPT-REPORT spec at "
+            "` · ` with two-space continuations; only a lone path, URL or command may run past.")
+    SQUEEZE = ("- Before archiving, cut what the worker already holds (point instead), praise, closings "
+               "and repeated DO/DON'T lines; keep every gate, file:line and stop-list item.")
+
+    def test_the_wrap_rule_is_one_line_the_tools_grade(self):
+        texts = [ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*-*.md"))]
+        for p in texts:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            sec = flat[flat.index("### 4.21 "):flat.index("### 4.22 ")]
+            self.assertIn(self.WRAP, sec, p.name)
+            self.assertIn(self.SQUEEZE, sec, p.name)
+            self.assertNotIn("Compression pass", sec, p.name)
+        spec = importlib.util.spec_from_file_location("archive_rows", ROOT / "tools" / "archive.py")
+        arc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(arc)
+        self.assertEqual(arc.TOOL_ROWS[21], ("length", "line-width"))
+        self.assertEqual(arc.doctor.LINE_WIDTH, 100)
+
+
+class NotationText(unittest.TestCase):
+    """U1 (1.10.0): §4.0's `<PROFILE.field>` row listed the card's 14 field names in all 27
+    excerpts. A run fills the field from the card it reads, whose names archive.py writes (its
+    CARD_FIELDS order) and derive.md's §2.9 template shows, so the row names the card only."""
+
+    def test_the_profile_row_points_at_the_card(self):
+        row = "| `<PROFILE.field>` | That field of the profile card (§2.9). |"
+        for p in (ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*-*.md"))):
+            text = p.read_text(encoding="utf-8")
+            self.assertIn(row, text, p.name)
+            self.assertNotIn("Fields: `path branch", text, p.name)
+        derive = (ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8")
+        archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
+        # every field a template names is a card field, by the tool's list and the card template
+        used = set()
+        for p in (ROOT / "archetypes").glob("*.md"):
+            used |= set(re.findall(r"<PROFILE\.([a-z_]+)>", p.read_text(encoding="utf-8")))
+        used |= set(re.findall(r"<PROFILE\.([a-z_]+)>", (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")))
+        used.discard("field")
+        self.assertTrue(used)
+        for field in used:
+            self.assertRegex(derive, rf"(?m)^{field}:", field)
+            if field != "gates":    # never cached: Step 2 re-derives the gates on every run
+                self.assertIn(f'"{field}"', archive, field)
+
+
+class PartsFileText(unittest.TestCase):
+    """U1 (1.10.0): Step 6.2's parts-file item restated what other text and archive.py hold. `landed`
+    keeps the lock's word, `no` while the followed prompt runs, and the honest `-`; the lock's Last
+    prompt slot already counts a read-only prompt's report as evidence, and archive.py's landed WARN
+    repeats the way out. `via` names the Step 1 source; doctor's VIA_VALUES warns on any other."""
+
+    def step6(self) -> str:
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        return proto[proto.index("## Step 6"):proto.index("## Step 7")]
+
+    def test_landed_and_via_say_only_what_no_tool_or_slot_says(self):
+        s = self.step6()
+        self.assertIn("`landed` (the lock's `landed:` word, `no` while the followed prompt runs; `-` "
+                      "with no `follows`, or if you could not check: say so in the grounding notes)", s)
+        self.assertIn("- `via`: the Step 1 source.", s)
+        self.assertNotIn("for a read-only one, `yes` once its report is in", s)
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        self.assertIn("(<evidence: the commit SHA or file that proves it, or a read-only prompt's report>)", proto)
+        spec = importlib.util.spec_from_file_location("doctor_via_rule", ROOT / "tools" / "doctor.py")
+        doc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doc)
+        self.assertEqual(set(re.findall(r"Source = `(\w+)`", proto)), set(doc.VIA_VALUES))
+        archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
+        self.assertIn("If you could not check, leave it and say so in the grounding", archive)
+
+
+class ReportLineText(unittest.TestCase):
+    """U1 (1.10.0): §4.14's notes under the block rode in all 27 excerpts and restated two things.
+    Every template but J inserts §4.14 with GENPROMPT-REPORT named (build_shims' required-list
+    check; test_build_shims pins it), so "templates whose own REPORT text replaces the rest" is the
+    tool's. The block itself shows one printed line, its field order and joiner; §4.21 carries
+    the wrap. What only the notes say stays: deltas too, `Prompt:` filled, Status, base sha, Gates."""
+
+    NOTES = ("Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas (E, J) "
+             "too. - You fill `Prompt:` (the archive file name, as under `--dry-run`); the rest are "
+             "`{…}` variables. `Status:` `partial` = some checkpoints landed, `blocked` = stopped on "
+             "the stop-list. - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` "
+             "is the baseline runs, or `none run`.")
+
+    def test_the_notes_keep_what_no_template_or_tool_holds(self):
+        for p in (ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*-*.md"))):
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            sec = flat[flat.index("### 4.14 "):]
+            sec = sec[:sec.index("### ", 4)]
+            self.assertIn(self.NOTES, sec, p.name)
+            self.assertIn("REPORT: start with this one line, filled in, before anything else (print "
+                          "it as one line): GENPROMPT-REPORT · Repo: {abs path} · Branch: {branch} · "
+                          "HEAD: {short sha} · Prompt: <archive file name> · Gates: {cmd → numbers; …} "
+                          "· Status: done|partial|blocked", sec, p.name)
+            self.assertNotIn("whose own REPORT text replaces", sec, p.name)
+
+
+class PointersHeldElsewhere(unittest.TestCase):
+    """U1 (1.10.0): PROTOCOL sentences that told a run what another loaded or read-on-demand file
+    already says, at the point where the run needs it."""
+
+    @staticmethod
+    def proto() -> str:
+        return " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+
+    def test_derive_md_names_when_the_stack_files_are_read(self):
+        step2 = self.proto()[self.proto().index("## Step 2"):self.proto().index("## Step 3")]
+        self.assertNotIn("It names the only cases that need the rest of §2", step2)
+        derive = " ".join((ROOT / "guide" / "blocks" / "derive.md").read_text(encoding="utf-8").split())
+        for words in ("(a card-less run reads this, not the rest of §2)",
+                      "Read `stacks/stack-matrix.md` only when", "Read `stacks/workspaces.md` only when"):
+            self.assertIn(words, derive)
+
+
+    def test_the_excerpt_is_named_by_the_command_that_loads_it(self):
+        # every archetype shim @-includes guide/blocks/<stem>.md, and its header names 03-blocks.
+        # R-U1 S2: the team PE loads no excerpt and is told to read one (utilities/prompt-engineer.md
+        # §9), so Step 5.2 keeps the excerpt's path; only "generated from …" was cut.
+        step5 = self.proto()[self.proto().index("## Step 5"):self.proto().index("## Step 6")]
+        self.assertIn("2. Its blocks are in your excerpt (`guide/blocks/<letter>-<command>.md`). Read "
+                      "`guide/03-blocks.md` only for a hybrid's extra letter or §4.27 on an occupied tree, "
+                      "and name it in the grounding notes;", step5)
+        pe = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn("Read only that archetype's file and block excerpt", pe)
+        self.assertNotIn("guide/blocks/", (ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8"))
+        for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md")):
+            head = p.read_text(encoding="utf-8").split("\n", 4)
+            self.assertIn("From `guide/03-blocks.md`", head[3], p.name)
+            loaders = [c for c in (ROOT / "commands").glob("*.md")
+                       if f"@${{CLAUDE_PLUGIN_ROOT}}/guide/blocks/{p.name}" in c.read_text(encoding="utf-8")]
+            self.assertEqual(len(loaders), 1, p.name)
+
+    def test_a_sequence_is_never_a_label_because_archive_py_refuses_it(self):
+        conv = self.proto()[self.proto().index("## Standing conventions"):]
+        self.assertIn("- Archetypes compose: a label joins letters with `+` (`D+H`, `J+L`, `P+Q`), "
+                      "dominant first.", conv)
+        self.assertNotIn("in prose only, never as a label", conv)
+        spec = importlib.util.spec_from_file_location("doctor_label_rule", ROOT / "tools" / "doctor.py")
+        doc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doc)
+        for good in ("D", "D+H", "J+L", "AA"):
+            self.assertTrue(doc.LABEL_RE.match(good), good)
+        for bad in ("B→I", "B->I", "B,I", "B I", "B+"):
+            self.assertIsNone(doc.LABEL_RE.match(bad), bad)
+        archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
+        self.assertIn("is not known letters joined by +", archive)
+
+    def test_every_shim_that_loads_protocol_names_the_root_read_only(self):
+        where = self.proto()[self.proto().index("## Where things live"):self.proto().index("**Write boundary")]
+        self.assertIn("- The genprompt root (the command states its path) holds these rules; paths below "
+                      "are relative to it.", where)
+        self.assertIn("You may Write or Edit only inside `~/.genprompt/generated-prompts/` and "
+                      "`~/.genprompt/tmp/`.", self.proto())
+        loaders = [c for c in sorted((ROOT / "commands").glob("*.md"))
+                   if "@${CLAUDE_PLUGIN_ROOT}/PROTOCOL.md" in c.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(loaders), 27)
+        for c in loaders:
+            self.assertIn("\nPaths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.",
+                          c.read_text(encoding="utf-8"), c.name)
+
+    def test_the_parts_carry_no_name_line_or_row_to_build(self):
+        step6 = self.proto()[self.proto().index("## Step 6"):self.proto().index("## Step 7")]
+        self.assertIn("- archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts). - No python:", step6)
+        self.assertIn("Archive through `archive.py`, never by hand: don't Write or Edit a `.md` in "
+                      "`generated-prompts/` or a `by-repo/*.tsv` row yourself, even when the script fails.", step6)
+        parts = step6[step6.index("- Parts file:"):step6.index("- Under a `--dry-run`")]
+        for field in ("file", "name", "line1", "row"):
+            self.assertNotIn(f"`{field}`", parts, field)
+
+
+class NoPythonStep(unittest.TestCase):
+    """1.10.0: with no working Python a run quotes the launcher's --where `home` line, which says what
+    was tried (and, with U6, the install step), so the user learns what to install, not only why."""
+
+    def test_no_python_quotes_the_where_home_line(self):
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        step6 = proto[proto.index("## Step 6"):proto.index("## Step 7")]
+        # R-U1 S3: the whole line, true whether or not U6's install step has landed
+        self.assertIn("- No python: say so, quote the --where home line, and mark row 22 FAIL.", step6)
+        self.assertNotIn("install step", step6)
+        self.assertNotIn("No python: say so and mark row 22 FAIL.", step6)
+
+class LiveEffectClaim(unittest.TestCase):
+    """CP17 fix-live: the grounding judge FAILed 2 of 3 Opus prompts whose every cite was real, because
+    each stated as fact what a live service had received ("totals posted to booksync ... were short",
+    "Totals already sent ... were short", "Wrong totals were sent out"), which nothing read showed.
+    CP16's passing prompt said "may have been short". Step 4's evidence rule, which every command
+    loads, names that claim; the eval kit's report-only live-effect check counts it."""
+
+    def test_step_4_names_what_an_outside_system_received(self):
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        rule = proto[proto.index("**Every instruction must rest"):proto.index("**Verify by reading")]
+        self.assertIn("A count takes the next rule's label instead. What a live or outside system "
+                      "received or did, unless a file, log or output you read shows it, is `ASSUMED` "
+                      "or `may have`, never fact. **Never invent**", rule)
 
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
