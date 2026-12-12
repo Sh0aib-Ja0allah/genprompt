@@ -417,6 +417,20 @@ class NoPythonStep(unittest.TestCase):
         self.assertNotIn("install step", step6)
         self.assertNotIn("No python: say so and mark row 22 FAIL.", step6)
 
+class LiveEffectClaim(unittest.TestCase):
+    """CP17 fix-live: the grounding judge FAILed 2 of 3 Opus prompts whose every cite was real, because
+    each stated as fact what a live service had received ("totals posted to booksync ... were short",
+    "Totals already sent ... were short", "Wrong totals were sent out"), which nothing read showed.
+    CP16's passing prompt said "may have been short". Step 4's evidence rule, which every command
+    loads, names that claim; the eval kit's report-only live-effect check counts it."""
+
+    def test_step_4_names_what_an_outside_system_received(self):
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        rule = proto[proto.index("**Every instruction must rest"):proto.index("**Verify by reading")]
+        self.assertIn("A count takes the next rule's label instead. What a live or outside system "
+                      "received or did, unless a file, log or output you read shows it, is `ASSUMED` "
+                      "or `may have`, never fact. **Never invent**", rule)
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
