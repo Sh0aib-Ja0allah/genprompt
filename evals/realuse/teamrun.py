@@ -1357,6 +1357,8 @@ TYPE_GO_RE = re.compile(r"`((?:(?:the )?roster:\s*)?go)`", re.IGNORECASE)
 TAGGED_GO_RE = re.compile(r"`([^`\n:]{1,40}):\s*go`", re.IGNORECASE)
 ROSTER_TAG_RE = re.compile(r"(?i)\s*(?:the )?roster\s*")
 GO_ASK_RE = re.compile(r"(?i)\b(?:reply|type|say|answer)(?: with)?\s+[*_\"']*go\b")
+# R-A191 NIT-9: an option that grants one of these is the owner's, Recommended or not
+OWNER_ONLY_RE = re.compile(r"(?i)\b(?:push\w*|spend\w*|pay\w*|delet\w*|forc\w*)\b|\$\d")
 
 
 def answer_for(reply: str) -> str | None:
@@ -1364,8 +1366,9 @@ def answer_for(reply: str) -> str | None:
     quoted roster go comes last is the question: an option is answered with the one marked
     Recommended, as `go` when its text starts with go, else as its number; a quoted go is typed as
     quoted; with neither, a plain "reply go" is typed as go. A bare go only in a reply about the
-    roster that quotes no other tagged go. None: the reply asks what the script may not answer for
-    the owner, and the run stops."""
+    roster that quotes no other tagged go, and never an option that grants a push, a spend, a
+    payment, a delete or a force (OWNER_ONLY_RE). None: the reply asks what the script may not
+    answer for the owner, and the run stops."""
     lines = [ln for ln in reply.splitlines() if ln.strip()]
     opts = [(i, m.group(1), m.group(2)) for i, ln in enumerate(lines) for m in [OPTION_RE.match(ln)] if m]
     gos = [(i, m.group(1)) for i, ln in enumerate(lines) for m in TYPE_GO_RE.finditer(ln)]
@@ -1378,8 +1381,8 @@ def answer_for(reply: str) -> str | None:
                 break
             last.insert(0, o)
         pick = next((o for o in last if re.search(r"(?i)\brecommended\b", o[2])), None)
-        if pick is None:
-            return None                     # no option marked Recommended: the owner's call
+        if pick is None or OWNER_ONLY_RE.search(pick[2]):
+            return None                     # no option marked Recommended, or one granting an owner-only step
         if re.match(r"(?i)\W*go\b", pick[2]):
             return "go" if bare_ok else None
         return pick[1]

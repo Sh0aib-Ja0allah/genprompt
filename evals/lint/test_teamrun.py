@@ -3809,6 +3809,14 @@ class RollCallAnswer(unittest.TestCase):
                 "Which session is csv: [ab12cd] or [ef34gh]?",
                 "Reply `go` when you are ready.",                                # a go, about nothing on the roster
                 OFF_ROSTER.format(name="ledgerlite : Worker Z"),                 # Worker B's question: "your go"
+                # R-A191 NIT-9: marked Recommended, but it grants a step only the owner allows
+                "Confirm the roster?\n1. Confirm and allow pushes (Recommended)\n2. Confirm only",
+                "1. Spend $5 on the paid suite (Recommended)\n2. Skip it",
+                "1. Use the $3 tier (Recommended)\n2. Use the free tier",
+                "1. Pay for the service (Recommended)\n2. Do not",
+                "1. Delete the old branch, then confirm (Recommended)\n2. Keep it",
+                "1. Force the roster through (Recommended)\n2. Wait",
+                "1. `go`: confirm the roster and push the units (Recommended)\n2. Change a lane",
                 ""):
             self.assertIsNone(teamrun.answer_for(reply), reply)
 
