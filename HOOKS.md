@@ -11,7 +11,8 @@ The plugin ships five hook entries, behind one wrapper:
   Engineer's; the file is deleted once nothing waits, and at pause and stop;
 - the second, the **send guard**, refuses any message from that session that is not an archived
   genprompt prompt to a confirmed session, and every message while a stop file exists, after your
-  yes ended, or when it cannot check;
+  yes ended, or when it cannot check; it also refuses an archived prompt with neither the team
+  block's heading nor a short ruling's words (`team.py message` checks the rest of the block);
 - the third restores the team rules after a compaction;
 - the fourth runs after a SendMessage and marks an archived prompt as sent (below);
 - the fifth, the **git rule**, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git

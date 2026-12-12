@@ -11,18 +11,18 @@ path under the plugin root), and writes under `~/.genprompt/`. It sends no data 
   address you confirmed, a session that restarted, a yes that expired, every message while a stop
   file exists, and any message it cannot check. Outward steps (push, merge, release, deploy) are
   never passed to a worker. A worker's report can lead to its verification and the next planned
-  prompt; it cannot approve anything. {V190_TEAM} An edit to the repo's own rules file (`CLAUDE.md`
-  and its like) goes to a worker only with your words quoted in the prompt, and the report check
-  flags a commit that changed the file without them. Such an answer, and your go on the roster,
-  count only when you typed them in the Prompt Engineer chat after the question; while one waits, a
-  hook keeps what you type there in the team's folder (`owner-turns.jsonl`), and the file is deleted
-  once nothing waits. This stops a mistake, a timer or a worker standing in for you; a Prompt
-  Engineer that sets out to forge your answer still can, by a prompt it schedules for itself or by
-  editing the team's event log. Its hooks run in every session and exit at once outside a team,
-  except on a typed command whose Step 0 starts with `--where`: then one Python start attaches
-  `--where`'s lines (paths in your genprompt home and one word about `~/.claude/CLAUDE.md`, nothing
-  from your repos) to that prompt and records the request's --dry-run word (a true/false and a time)
-  in `<home>/tmp/<key>.request.json`; another plugin's command with the same name (such as
+  prompt; it cannot approve anything. An edit to the repo's own rules file (`CLAUDE.md` and its
+  like) goes to a worker only with your words quoted in the prompt, and the report check flags a
+  commit that changed the file without them. Such an answer, and your go on the roster, count only
+  when you typed them in the Prompt Engineer chat after the question; while one waits, a hook keeps
+  what you type there in the team's folder (`owner-turns.jsonl`), and the file is deleted once
+  nothing waits. This stops a mistake, a timer or a worker standing in for you; a Prompt Engineer
+  that sets out to forge your answer still can, by a prompt it schedules for itself or by editing
+  the team's event log. Its hooks run in every session and exit at once outside a team, except on a
+  typed command whose Step 0 starts with `--where`: then one Python start attaches `--where`'s lines
+  (paths in your genprompt home and one word about `~/.claude/CLAUDE.md`, nothing from your repos)
+  to that prompt and records the request's --dry-run word (a true/false and a time) in
+  `<home>/tmp/<key>.request.json`; another plugin's command with the same name (such as
   `/other:fix`) starts Python once and gets nothing attached. A `--repo` value that names an
   existing folder is stat'ed to key that record; a UNC or device path never is, but a mapped network
   drive letter or a junction to a UNC path can be: you have to type such a value, and no prefix rule

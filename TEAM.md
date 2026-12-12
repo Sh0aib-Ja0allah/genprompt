@@ -56,8 +56,8 @@ check-in with no change prints one line: `no news since HH:MM`.
 **What the Prompt Engineer does**
 - Sends every message to a worker as an archived genprompt prompt in full, built with the command
   that fits (a unit, a ruling, the next step, a review), and carrying the team block: who owns which
-  paths, and that a worker commits by path, locally, and asks only the Prompt Engineer. {V190_TEAM}
-  A full prompt without that block is refused before it goes out.
+  paths, and that a worker commits by path, locally, and asks only the Prompt Engineer. A full
+  prompt without that block is refused before it goes out.
 - Verifies every report by git, the way `:next` does, and sends that worker its next prompt in the
   same turn. It flags a commit that touches files outside the worker's paths.
 - Checks in every 10 minutes: an idle worker with a unit in flight and no new commits gets a
@@ -80,8 +80,8 @@ check-in with no change prints one line: `no news since HH:MM`.
 - Push, merge, tag, release, open a pull request, deploy, spend or install, or pass your approval on
   to a worker. Workers commit locally; outward steps run in the Prompt Engineer chat after your yes
   there. An approval relayed by another session is only a claim, so it is never relayed.
-- {V190_TEAM} Tell a worker to edit the repo's own rules file (`CLAUDE.md` and its like), or to take
-  a step that file keeps for you, without your own words for it.
+- Tell a worker to edit the repo's own rules file (`CLAUDE.md` and its like), or to take a step that
+  file keeps for you, without your own words for it.
 - Edit the repo, run its gates, or do a worker's unit.
 - Tell you to type, paste or approve in any session but its own.
 - Show other projects' sessions, or send to a session that is not on the roster you confirmed.

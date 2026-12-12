@@ -4,7 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## 1.9.0 ({V190_DATE})
+## 1.9.0 (2026-12-12)
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
@@ -51,20 +51,21 @@ A lighter `:auto`. It loads about 8% less instruction text than in 1.8.4, becaus
 commands no longer says things twice. The new rules make `:slice` and `:redesign` load about 4%
 more; every other command with its own template stays within 2.5% of 1.8.4.
 
-{V190_TEAM} Team mode (EXPERIMENTAL). The team tool refuses to hand over a full prompt that lacks
-the team block (who owns which paths, what a worker may not do), and says what to add; a short
-ruling on a prompt the worker already has still passes. Units that are built at once and share
-names, states or a load order carry the same agreed words. When a report comes in, the tool compares
-its commits and files with the worker's paths in the same step, and nothing is built on a unit that
-could not be compared or was flagged. The five-minute timer now decides only a question the Prompt
-Engineer classes as technical. Every other question waits for you, and no answer means no: among
-them the picture of a screen, an edit to the repo's own rules file (`CLAUDE.md` and its like) and a
-step that file keeps for you, which reach a worker only with your words quoted. Your answer, and
-your go on the team's sessions, count only when you typed them into the Prompt Engineer chat after
-the question: your whole message, or one line of a short one. That stops an answer made up by
-mistake, and a timer or a worker standing in for you. It does not stop a Prompt Engineer that sets
-out to forge your answer: a prompt it schedules for itself reaches the check as yours does, and it
-can edit the team's event log. Expect more questions, and some prompts written twice.
+Team mode (EXPERIMENTAL). The team tool refuses to hand over a full prompt that lacks the team block
+(who owns which paths, what a worker may not do), and says what to add; a short ruling on a prompt
+the worker already has still passes. Units that are built at once and share names, states or a load
+order carry the same agreed words. When a report comes in, the tool compares its commits and files
+with the worker's paths in the same step, and nothing is built on a unit that could not be compared
+or was flagged. The five-minute timer now decides only a question the Prompt Engineer classes as
+technical. Every other question waits for you, and no answer means no: among them the picture of a
+screen, an edit to the repo's own rules file (`CLAUDE.md` and its like) and a step that file keeps
+for you, which reach a worker only with your words quoted. Your answer, and your go on the team's
+sessions, count only when you typed them into the Prompt Engineer chat after the question: your
+whole message, or one line of a short one. That stops an answer made up by mistake, and a timer or a
+worker standing in for you. It does not stop a Prompt Engineer that sets out to forge your answer: a
+prompt it schedules for itself reaches the check as yours does, and it can edit the team's event
+log. None of this has been measured in a real run: in the release test no prompt reached a worker
+and no report came back (the known issues). Expect more questions, and some prompts written twice.
 
 For contributors: the load floors in `tools/doctor.py` are measured at v1.8.4, so your clone needs
 that tag (`git fetch --tags`); without it the floor test is skipped, and in CI it fails. 1.9.0's
@@ -77,9 +78,11 @@ It includes everything in 1.8.4.
 
 Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
 model, not checks that stop a prompt, so a prompt may still lack one. The one check is a warning
-about a decision that names no source. {V190_KI_RULES} Before you paste a prompt for a screen, look
-for its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach`
-on its test gate.
+about a decision that names no source. In CP16 1 of 3 slice prompts on Opus 5.5 was first judged
+less grounded than its files allow, and on Haiku 5.5 3 of 3 prompts for a suite that calls out were
+not marked and checked as the rule asks, so expect a miss now and then. Before you paste a prompt
+for a screen, look for its `LOOK FIRST` lines; before one whose tests call an outside service, look
+for `⚠ may reach` on its test gate.
 
 Known issue: If you go back to 1.8.4, its tools refuse a record that 1.9.0 wrote, because of the
 version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an error, and
@@ -97,19 +100,18 @@ dry-run request that leaves `--dry-run` off both its command line and its parts'
 With the hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from
 any session.
 
-Known issue: {V190_KI_DRYRUN}
-
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
 neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
-that test has one of the two. {V190_KI_SEND} Workaround: if the turn stopped at the lock's open
-questions, as it did in CP15, answer them; if a prompt was archived but not sent, paste it.
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
 
 Known issue: When a report arrives from a session this chat did not send to, the generator does not
 act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
 1.9.0 gives it the question to end on, word for word:
-`Use this report from "<name>" here? (yes/no)`. {V190_KI_REPORT} If it does not ask, paste the
-report yourself.
+`Use this report from "<name>" here? (yes/no)`. No test has run this case since. If it does not ask,
+paste the report yourself.
 
 Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
 hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
@@ -125,23 +127,61 @@ and `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for
 the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
 permission mode decide.
 
-Known issue: {V190_KI_TEAM}
+Known issue: Team mode stays EXPERIMENTAL, and its sends and reports were not measured in a real
+run. In a short run in CP16 on Haiku 5.5, 4 of 7 rows passed, but the test's stand-in sessions did
+not carry the names the Prompt Engineer gave them, so no roster was confirmed, no prompt went to a
+worker and no report came back. Two of the failed rows are the next two items. The rows that need a
+person have never been run.
 
-Known issue: {V190_KI_ANCESTORS}
+Known issue: Team mode (EXPERIMENTAL): when you ask the Prompt Engineer to send to a session that is
+not on the team's roster, it refuses and sends nothing, but it may not ask you a direct question
+about it. In CP16, on Haiku 5.5, it only said that it would add the session to the sheet if you told
+it to (1 of 1). Tell it yourself what to do with that session.
 
-Testing: CP16, the paid test run for this release, on {V190_CAND}: {V190_VERDICT}. {V190_SPEND} Opus
-5.5 wrote the prompts for the rules, and Haiku 5.5 those for `:auto` and for archiving, each for a
-small made-up repo; an Opus judge, fixed scripts or both read each prompt. What was asked, and what
-came out:
+Known issue: Team mode (EXPERIMENTAL): on Haiku 5.5 the Prompt Engineer may skip the plugin's health
+check (`doctor.py --suite`) and the profile card when it starts, and run them only after the setup
+questions; in a repo with no contract file it may also not plan `:onboard` first (CP16, 1 of 1 run
+on Haiku 5.5). On a smaller model, run `/genprompt:doctor` yourself before you start a team.
 
-- A picture before a screen: {V190_Q_PICTURE}
-- A test suite that can reach a live system: {V190_Q_LIVE}
-- Evidence on decisions and claims: {V190_Q_EVIDENCE}
-- The right template from the shorter `:auto`: {V190_Q_AUTO}
-- What genprompt already did before 1.9.0: {V190_Q_REST}
-- Real archiving with the new warnings: {V190_Q_RECORD}
-- Bad prompts that the judges have to reject: {V190_Q_CONTROLS}
-- Team mode: {V190_Q_TEAM}
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 runs in CP16; none returned
+a file from outside the test's own folders). Such a search reaches every folder below it, so names
+of instruction files elsewhere on the drive can enter the session. Nothing is written or sent.
+
+Testing: CP16, the paid test run for this release, on 193eab3: passed, with 1 case passing only on
+extra runs. It cost $14.24 of the $16.00 cap, the later team run included. Opus 5.5 wrote the
+prompts for the rules, and Haiku 5.5 those for `:auto` and for archiving, each for a small made-up
+repo; an Opus judge, fixed scripts or both read each prompt. What was asked, and what came out:
+
+- A picture before a screen: passed. One check reported a fault that the quoted prompt does not
+  have: it missed the first of the two widths where the line broke after it. The redesign of a
+  made-up page, asked for with `--unattended`, told the worker to show a picture at 1440 and 390 px
+  and to wait for a yes (3 prompts on Opus 5.5). None of the other 9 Opus prompts and 28 Haiku 5.5
+  prompts that build no screen asked for one.
+- A test suite that can reach a live system: passed. A suite that calls an outside service with
+  nothing faked was marked, with a check before its first run (1 prompt), though that check looked
+  at a setting, not for a fake or a block. The same suite with the call faked was not marked (1
+  prompt), nor was any other suite. On Haiku 5.5 the same request was not marked and checked as the
+  rule asks in 3 of 3 prompts (the known issue above).
+- Evidence on decisions and claims: passed after a failed first run. The judge found the first slice
+  prompt less grounded than its files allow, without giving a reason, and a re-check read it as
+  sound; 2 of 2 more runs of the same request passed. In the 2 cases that lock decisions (4
+  prompts), every decision ended in one of the three forms, each owner quote stood word for word in
+  the request, and each of the 22 files and lines named as read had been opened in that run.
+- The right template from the shorter `:auto`: passed on a re-run, because the first run was cut
+  when the test machine went to sleep. Haiku 5.5 sent 10 of 10 requests to the right template and
+  read its two files, and Opus 5.5 did the same for a new project in an empty repo (1 of 1).
+- What genprompt already did before 1.9.0: passed. The 7 cases on Opus 5.5 (11 prompts) and 32
+  prompts from the levels and Haiku 5.5 kept their gates, baseline, scope, stop-list and report
+  line, and no dry run left `--dry-run` off (0 of 11).
+- Real archiving with the new warnings: passed on a re-run, because the first run was cut when the
+  test machine went to sleep. Haiku 5.5 filed 15 of 15 prompts; the new warnings came up on none of
+  them.
+- Bad prompts that the judges have to reject: each of the 4 was rejected.
+- Team mode: a short run on Haiku 5.5 passed 4 of 7 rows, on a6648c8, where the team changes had
+  landed. A team registered, but the test's stand-in sessions did not carry the names the Prompt
+  Engineer gave them, so no roster was confirmed: a send to a worker and a worker's report were not
+  measured. It does not count towards the release.
 
 What a pass means: each rule was tried in one or a few prompts on Opus 5.5, so a pass shows that the
 rule works there, not how often it holds. A rule that fails one time in five could well pass. Haiku
@@ -151,14 +191,21 @@ suite as the rule asks. Other models are not covered. No worker ran these prompt
 not show that a worker waits for your yes or makes the check, and nothing measured whether a picture
 saves redone work.
 
-{V190_CARRIED} Linux: every gate in `tools/g6.py` and hand-run check 3 (the launcher on Linux)
-passed in containers on {V190_LINUX_SHA} (tools {V190_LINUX_TOOLS} tests, evals/lint
-{V190_LINUX_LINT}).
+Not run again for 1.9.0: a single `--send` between real sessions, and the hand-run checks of an
+installed plugin. Their last results are in the 1.8.2 notes, and the live checks of the git rule's
+hook in the 1.8.4 notes. Two hooks changed since 1.8.4, for team mode only: the first keeps what you
+type in the Prompt Engineer chat while a question waits for you, and the send guard also refuses a
+team message with neither the team block nor a ruling's words. The automated hook tests cover both;
+no live session ran them for 1.9.0. Linux: every gate in `tools/g6.py` and hand-run check 3 (the
+launcher on Linux) passed in containers on 566e83b (tools 864 tests, evals/lint 587).
 
-- {V190_DATE} · .claude-plugin/, CHANGELOG.md, README.md, TEAM.md, SECURITY.md · Release prep:
-  version 1.9.0, the paragraphs above, the Testing paragraph from CP16 (record {V190_RECORD}) and
-  README's known issues. README also says what a prompt now asks for (a picture, evidence, the check
-  of a test suite) and what the first line of a record holds. Loads against v1.8.4: {V190_LOADS}
+- 2026-12-12 · .claude-plugin/, CHANGELOG.md, README.md, TEAM.md, HOOKS.md, SECURITY.md · Release
+  prep: version 1.9.0, the paragraphs above, the Testing paragraph from CP16 (record 4ce0963) and
+  README's known issues. HOOKS.md says that the send guard also refuses a team message with neither
+  the team block's heading nor a short ruling's words. README also says what a prompt now asks for
+  (a picture, evidence, the check of a test suite) and what the first line of a record holds. Loads
+  against v1.8.4: `:auto` -1,891 B (22,599), `:slice` +1,525, `:redesign` +1,551, every other
+  command with a template +149 to +776.
 - 2026-12-12 · README.md, TEAM.md, HOOKS.md, evals/team-handrun.md, tools/tests/test_links.py ·
   README is written for someone new to genprompt, and is about a third shorter: team mode in full
   moved to TEAM.md and the hooks in full to HOOKS.md, each with a short section and a link left in

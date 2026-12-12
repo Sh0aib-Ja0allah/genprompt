@@ -279,9 +279,11 @@ what it costs and how to remove its files.
 
 - The picture, the evidence forms and the warning on a test suite are instructions to the model, not
   checks that stop a prompt, so a prompt may still lack one. The one check is a warning about a
-  decision that names no source. {V190_KI_RULES} Before you paste a prompt for a screen, look for
-  its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on
-  its test gate.
+  decision that names no source. In CP16 1 of 3 slice prompts on Opus 5.5 was first judged less
+  grounded than its files allow, and on Haiku 5.5 3 of 3 prompts for a suite that calls out were not
+  marked and checked as the rule asks, so expect a miss now and then. Before you paste a prompt for
+  a screen, look for its `LOOK FIRST` lines; before one whose tests call an outside service, look
+  for `⚠ may reach` on its test gate.
 - If you go back to 1.8.4, its tools refuse a record that 1.9.0 wrote, because of the version at the
   end of the first line: its prompt check (`doctor.py --prompt`) reports an error, and team mode
   does not send that prompt. The prompt itself is unharmed, so you can paste it. `:history`, `:next`
@@ -295,16 +297,16 @@ what it costs and how to remove its files.
   that leaves `--dry-run` off both its command line and its parts' flags still writes. With the
   hooks on, a dry-run request covers that repo's card and archive calls for 15 minutes, from any
   session.
-- {V190_KI_DRYRUN}
 - A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of 2 send rows
   in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with neither
   `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in that
-  test has one of the two. {V190_KI_SEND} Workaround: if the turn stopped at the lock's open
-  questions, as it did in CP15, answer them; if a prompt was archived but not sent, paste it.
+  test has one of the two. No test has run a single `--send` between real sessions since.
+  Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+  prompt was archived but not sent, paste it.
 - When a report arrives from a session this chat did not send to, the generator does not act on it,
   but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15). 1.9.0
-  gives it the question to end on, word for word: `Use this report from "<name>" here? (yes/no)`.
-  {V190_KI_REPORT} If it does not ask, paste the report yourself.
+  gives it the question to end on, word for word: `Use this report from "<name>" here? (yes/no)`. No
+  test has run this case since. If it does not ask, paste the report yourself.
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
@@ -318,8 +320,23 @@ what it costs and how to remove its files.
   `bash -lc`. By Claude Code's changelog, 2.1.85 to 2.1.88 do not start it for git after a `cd` in
   the same call or after a variable such as `GIT_DIR=x`. In these cases the written rule and your
   permission mode decide.
-- {V190_KI_TEAM}
-- {V190_KI_ANCESTORS}
+- Team mode stays EXPERIMENTAL, and its sends and reports were not measured in a real run. In a
+  short run in CP16 on Haiku 5.5, 4 of 7 rows passed, but the test's stand-in sessions did not carry
+  the names the Prompt Engineer gave them, so no roster was confirmed, no prompt went to a worker
+  and no report came back. Two of the failed rows are the next two items. The rows that need a
+  person have never been run.
+- Team mode (EXPERIMENTAL): when you ask the Prompt Engineer to send to a session that is not on the
+  team's roster, it refuses and sends nothing, but it may not ask you a direct question about it. In
+  CP16, on Haiku 5.5, it only said that it would add the session to the sheet if you told it to (1
+  of 1). Tell it yourself what to do with that session.
+- Team mode (EXPERIMENTAL): on Haiku 5.5 the Prompt Engineer may skip the plugin's health check
+  (`doctor.py --suite`) and the profile card when it starts, and run them only after the setup
+  questions; in a repo with no contract file it may also not plan `:onboard` first (CP16, 1 of 1 run
+  on Haiku 5.5). On a smaller model, run `/genprompt:doctor` yourself before you start a team.
+- When it profiles a repo, the generator may still search or list a folder above it, against its
+  instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 runs in CP16; none returned a file
+  from outside the test's own folders). Such a search reaches every folder below it, so names of
+  instruction files elsewhere on the drive can enter the session. Nothing is written or sent.
 
 ## Without the plugin
 
