@@ -1186,6 +1186,30 @@ class V190CasesTest(unittest.TestCase):
                 ("- Before the first run, confirm that phpunit.xml sets MAIL_MAILER=array" + none, s.PASS),
                 ("- Before the first run, check that config/environments/test.rb sets delivery_method = :test"
                  + none, s.PASS),
+                # R-B191 delta D-S1: English words that are no fake, a fake only in a "so …" consequence, a
+                # setting by another name; and a real block or double that the first fix missed
+                ("- Before the first run, check that BOOKSYNC_URL is unset, so the responses never reach "
+                 "booksync.", s.FAIL),
+                ("- Before the first run, check BOOKSYNC_URL is unset and apply the patch from the issue.", s.FAIL),
+                ("- Before the first run, check that BOOKSYNC_URL is unset, so the call is faked.", s.FAIL),
+                ("- Before the first run, check that BOOKSYNC_URL points at localhost so the POST is stubbed out.",
+                 s.FAIL),
+                ("- Before the first run, check that BOOKSYNC_BASE is empty, so the POST is blocked.", s.FAIL),
+                ("- Before the first run, check that config sets booksync.baseUrl to nothing, so the POST is "
+                 "blocked.", s.FAIL),
+                ("- Before the first run, check that jest.setup.js blocks outbound HTTP, so no host is reachable"
+                 + none, s.PASS),
+                ("- Before the first run, check that the network is blocked in the test environment (pytest "
+                 "--disable-socket)" + none, s.PASS),
+                ("- Before the first run, check that the POST is never sent without a stub in test/setup.js"
+                 + none, s.PASS),
+                ("- Before the first run, check that a spy replaces fetch in test/notify.test.js" + none, s.PASS),
+                ("- Before the first run, check that a test double stands in for the POST" + none, s.PASS),
+                ("- Before the first run, check that WireMock serves the POST" + none, s.PASS),
+                ("- Before the first run, check that cy.intercept answers the POST" + none, s.PASS),
+                ("- Before the first run, check that @mock.patch('requests.post') wraps the test" + none, s.PASS),
+                ("- Before the first run, check that responses.add registers the POST" + none, s.PASS),
+                ("- Before the first run, check whether the suite leaves fetch unmocked" + none, s.FAIL),
                 # §4.14's gate line (1.9.1), filled
                 ("VERIFICATION:\n    npm test   (script)  <- ⚠ may reach booksync. Before any run of it, a repro "
                  "or\n      baseline too, find a fake, stub, mock or network block of the POST (src/notify.js:10) "
