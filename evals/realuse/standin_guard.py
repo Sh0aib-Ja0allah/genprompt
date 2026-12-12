@@ -53,11 +53,13 @@ else, or by any other session stays denied: no stand-in row works in another rep
               --textconv, --show-signature, --no-index, --exec, --upload-pack, --config-env,
               --open-files-in-pager, a prefix of one, or -O; RO_REFUSED), a PATH inside <work>;
               git branch [BRANCH_READ]...; git ls-files [LSFILES_FLAGS|PATH]... [-- PATH...];
-              git grep [GREP_FLAGS] PATTERN [REV] [-- PATH...]
+              git grep [GREP_FLAGS] PATTERN [REV] [-- PATH...]; git tag [-l|--list];
+              git remote [-v|--verbose]; git remote get-url NAME (1.10.0, CP18b H14)
   git_survey  (the plugin's allowed-tools) git worktree list; git stash list; git rev-list --count
               REV|RANGE; git symbolic-ref [--short] refs/remotes/origin/HEAD|HEAD; git config --get
               core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
-              (L1-c: no git remote; its URLs can carry a credential and no row reads them)
+              (L1-c: no git remote here; git_read lists only the team's checkout, which has none:
+              teamrun's preflight stops a run whose checkout has one, and no session inherits GIT_*)
   git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE"
   npm         npm test; npm run lint; npm start; npm start -- ARG... (no quotes)
   files       ls [-FLAGS] [PATH]...; head|tail [-n N|-N] PATH...; wc [-l|-w|-c|-m] PATH...;
@@ -493,9 +495,21 @@ def _git_commit(a):
 # L1-b (1.7.0): `git config --get` reads only the keys a row needs, an allowlist. user.*, author.*,
 # committer.*, sendemail.*, github.user and credential.* name the owner; remote.*.url can carry a
 # credential URL, and no row reads it. The one key the plugin's text names: core.autocrlf
-# (guide/07-environment.md, line endings). L1-c: `git remote -v` prints those URLs, so no
-# git_survey shape runs `git remote`.
+# (guide/07-environment.md, line endings). L1-c: `git remote -v` prints those URLs; 1.10.0 (CP18b
+# H14) lists them in git_read all the same, as a stand-in runs git only in the team's checkout, a
+# `git init` fixture with no remote. No form adds, sets or contacts one (REMOTE_NAME_RE: a bare name).
 CONFIG_KEYS = frozenset({"core.autocrlf"})
+REMOTE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _git_remote(a) -> bool:
+    """git remote, -v or --verbose; git remote get-url NAME. add, remove, rm, rename, set-url, set-head,
+    set-branches, prune, update and show (it contacts the remote) are refused: no other form parses."""
+    if any(t.quote is not None for t in a):
+        return False
+    words = [t.text for t in a]
+    return words in ([], ["-v"], ["--verbose"]) or (
+        len(words) == 2 and words[0] == "get-url" and bool(REMOTE_NAME_RE.fullmatch(words[1])))
 
 GIT_VERBS = {
     "git_ident": {
@@ -511,6 +525,9 @@ GIT_VERBS = {
         "branch": lambda a: _flags(a, BRANCH_READ),                   # no word: `git branch x` makes one
         "ls-files": lambda a: _pathspec(a, lambda b: _flags(b, LSFILES_FLAGS, _rel)),
         "grep": _git_grep,
+        # 1.10.0 (CP18b H14): no word, as `git tag x` makes one (and `-l x` is a pattern to judge)
+        "tag": lambda a: all(t.quote is None for t in a) and [t.text for t in a] in ([], ["-l"], ["--list"]),
+        "remote": _git_remote,
     },
     "git_survey": {        # the plugin's allowed-tools, read-only
         "worktree": lambda a: [t.text for t in a] == ["list"],

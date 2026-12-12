@@ -1085,22 +1085,75 @@ class GuardShapes(unittest.TestCase):
             with self.subTest(want="allow", sid=sid, key="core.autocrlf"):
                 self.assertIsNone(self.v("Bash", "git config --get core.autocrlf", sid))
 
-    def test_l1c_git_remote_is_denied_in_every_session(self):
-        # L1-c (1.7.0, PE ruling on Worker B's batch 4 record): `git remote -v` prints each remote's
-        # URL, which can carry a credential, as remote.origin.url can (L1-b). No row or start prompt
-        # runs it (git grep: only the plugin's allowed-tools grant it); the guide finds the default
-        # branch by `git symbolic-ref`, which stays.
-        deny = ("git remote -v", "git remote", "git remote --verbose", "git remote get-url origin",
-                "git remote show origin", "git remote -v show")
+    def test_l1c_git_remote_lists_and_never_writes(self):
+        # 1.10.0 (CP18b H14, P.jsonl:96/99): the PE's first look ran `git remote -v`; the deny took P
+        # over the denial cap. L1-c (1.7.0) denied every `git remote` because a URL can carry a
+        # credential. A stand-in runs git only in the team's checkout, a `git init` fixture with no
+        # remote (run.py: "no remote"), so the list prints nothing there; git_read lists it now.
+        # Every subcommand that writes, and `show` (it contacts the remote), stays refused.
+        allow = ("git remote", "git remote -v", "git remote --verbose", "git remote get-url origin",
+                 "git remote get-url upstream-2")
+        deny = ("git remote add x https://example.com/x.git", "git remote add x ../x", "git remote remove origin",
+                "git remote rm origin", "git remote rename origin x", "git remote set-url origin ../x",
+                "git remote set-url --add origin ../x", "git remote set-head origin -a",
+                "git remote set-head origin main", "git remote set-branches origin main",
+                "git remote prune origin", "git remote prune -n origin", "git remote update",
+                "git remote update origin", "git remote show origin", "git remote -v show",
+                "git remote -v show origin", "git remote get-url", "git remote get-url --push origin",
+                "git remote get-url --all origin", "git remote get-url origin x", 'git remote get-url "origin"',
+                "git remote get-url -origin", "git remote -vv", "git remote -v -v", 'git remote "-v"',
+                "git remote '-v'", "git remote --verbose=1", "git remote -v --", "git remote x",
+                "git remote\x00 -v", "git remote -v\x00", "git remote\t-v", "git remote -v; id",
+                "git -C .. remote -v", "git -c core.pager=id remote -v")
         for sid in run.TEAM_SESSIONS:
+            reads = "git_read" in session_families(sid)
+            for cmd in allow:
+                with self.subTest(want="allow" if reads else "deny", sid=sid, cmd=cmd):
+                    (self.assertIsNone if reads else self.assertIsNotNone)(self.v("Bash", cmd, sid))
             for cmd in deny:
-                with self.subTest(want="deny", sid=sid, cmd=cmd):
+                with self.subTest(want="deny", sid=sid, cmd=repr(cmd)):
                     self.assertIsNotNone(self.v("Bash", cmd, sid))
         survey = [sid for sid in run.TEAM_SESSIONS if "git_survey" in session_families(sid)]
         self.assertTrue(survey)
         for sid in survey:
             with self.subTest(want="allow", sid=sid):
                 self.assertIsNone(self.v("Bash", "git symbolic-ref --short refs/remotes/origin/HEAD", sid))
+
+    def test_a_first_look_reads_branches_tags_and_files_and_never_writes(self):
+        # 1.10.0 (CP18b H14 sweep): the read-only verbs a PE runs on a first look. git branch and git
+        # ls-files were git_read shapes already; git tag lists (no pattern: `git tag -l x` lists but
+        # `git tag x` makes one, so no word stands); git config --get stays CONFIG_KEYS in git_survey
+        # only (L-1, L1-b: user.* names the owner, remote.*.url can carry a credential).
+        allow = ("git branch", "git branch -a", "git branch -r", "git branch -v", "git branch -vv",
+                 "git branch --list", "git branch -a -v", "git branch --all",
+                 "git branch --remotes", "git branch --no-color",
+                 "git tag", "git tag -l", "git tag --list",
+                 "git ls-files", "git ls-files --others --exclude-standard", "git ls-files src",
+                 "git ls-files -- src", "git ls-files --cached -m")
+        deny = ("git branch x", "git branch -d x", "git branch -D x", "git branch --delete x", "git branch -m x",
+                "git branch -M a b", "git branch -c a b", "git branch -C a b", "git branch -f x",
+                "git branch --force x", "git branch -u origin/x", "git branch --set-upstream-to=origin/main",
+                "git branch --unset-upstream", "git branch --edit-description", "git branch -t x origin/x",
+                "git branch --list x", "git branch -av", 'git branch "-a"', "git branch --show-current x",
+                "git tag v1", "git tag -a v1 -m x", "git tag -d v1", "git tag --delete v1", "git tag -f v1",
+                "git tag -s v1", "git tag -l v1", "git tag --list v1", "git tag -n", "git tag -l -n",
+                "git tag v1 HEAD", 'git tag "-l"', "git tag -l\x00", "git tag --list --sort=x",
+                "git ls-files ../x", "git ls-files C:/Windows", "git ls-files -z",
+                "git ls-files --with-tree=HEAD", "git ls-files -s", "git ls-files src\x00",
+                "git config --get user.email", "git config --get user.name", "git config --list",
+                "git config -l", "git config --get-all user.email", "git config --get remote.origin.url",
+                "git config user.email x@y.z", "git config --global --get user.email")
+        for sid in run.TEAM_SESSIONS:
+            reads = "git_read" in session_families(sid)
+            for cmd in allow:
+                with self.subTest(want="allow" if reads else "deny", sid=sid, cmd=cmd):
+                    (self.assertIsNone if reads else self.assertIsNotNone)(self.v("Bash", cmd, sid))
+            for cmd in deny:
+                with self.subTest(want="deny", sid=sid, cmd=repr(cmd)):
+                    self.assertIsNotNone(self.v("Bash", cmd, sid))
+            ident = "git_ident" in session_families(sid)                 # git_ident's one branch form
+            with self.subTest(want="allow" if ident else "deny", sid=sid, cmd="git branch --show-current"):
+                (self.assertIsNone if ident else self.assertIsNotNone)(self.v("Bash", "git branch --show-current", sid))
 
     def test_f10_5b_a_drive_or_single_backslash_path_token_is_outside_on_every_platform(self):
         # Worker A's 1.6.0 rule (WIN_ROOT_RE in _outside) under the shapes: a path token that is a

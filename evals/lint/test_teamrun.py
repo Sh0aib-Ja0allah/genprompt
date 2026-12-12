@@ -703,6 +703,55 @@ class F7Probe(unittest.TestCase):
         self.assertIn(teamrun.F7_MARK, FAKE)
 
 
+class GitPremise(unittest.TestCase):
+    """R-gitremote (1.10.0): `git remote` is a git_read shape on the premise that a stand-in's git
+    reads only a team checkout with no remote (L1-c: a URL can carry a credential)."""
+
+    LEAK = {"GIT_DIR": "x", "GIT_WORK_TREE": "x", "GIT_CONFIG_GLOBAL": "x", "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "remote.o.url", "GIT_CONFIG_VALUE_0": "x", "GIT_CONFIG_PARAMETERS": "x",
+            "GIT_EDITOR": "x", "Git_Dir": "x", "GIT_CEILING_DIRECTORIES": "x"}
+
+    def git(self, *args):
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        subprocess.run(["git", *args], check=True, capture_output=True, env=env)
+
+    def test_s1_a_session_inherits_no_git_variable(self):
+        # S-1: an inherited GIT_DIR or GIT_CONFIG_* would point a stand-in's git at another repo or config
+        work = Path("/w/genprompt team x")
+        copies = {c: work / c for c in run.TEAM_COPIES}
+        repos = {s: work / s / run.TEAM for s in ("a", "b")}
+        with mock.patch.dict(os.environ, {**self.LEAK, "KEEP_ME": "1"}):
+            for sid in run.TEAM_SESSIONS:
+                with self.subTest(sid=sid):
+                    env = teamrun.session_spec(sid, work, copies, repos, 0.05, ["claude"])["env"]
+                    self.assertEqual([k for k in env if k.upper().startswith("GIT_")], [])
+                    self.assertEqual(env["KEEP_ME"], "1")
+                    self.assertEqual(env["GENPROMPT_HOME"], str(work / "homes" / run.TEAM_SESSIONS[sid][3]))
+
+    def test_s2_the_run_stops_when_a_team_checkout_has_a_remote(self):
+        # S-2: the premise is checked at preflight, before any session starts, not assumed
+        with tempfile.TemporaryDirectory() as d:
+            repos = {s: Path(d) / s / run.TEAM for s in ("a", "b")}
+            for r in repos.values():
+                self.git("init", "-q", str(r))
+            self.assertIsNone(teamrun.checkout_remotes(repos))
+            other = Path(d) / "other"
+            self.git("init", "-q", str(other))
+            self.git("-C", str(other), "remote", "add", "origin", "https://example.invalid/x.git")
+            with mock.patch.dict(os.environ, {"GIT_DIR": str(other / ".git")}):   # S-1 holds here too
+                self.assertIsNone(teamrun.checkout_remotes(repos))
+            self.git("-C", str(repos["b"]), "remote", "add", "origin", "https://example.invalid/x.git")
+            why = teamrun.checkout_remotes(repos)
+            self.assertIn("checkout b has 1 remote", why)
+            self.assertNotIn("example.invalid", why)                         # a count, never a URL
+            self.assertNotIn("origin", why)
+            with mock.patch.object(teamrun.subprocess, "run", wraps=subprocess.run) as ran:
+                self.assertEqual(teamrun.preflight(Path(d), {}, repos), (False, why))
+            self.assertTrue(all(c.args[0][0] == "git" for c in ran.call_args_list))   # no archive.py ran
+            self.assertIn("checkout a: git remote exited",
+                          teamrun.checkout_remotes({"a": Path(d) / "missing"}))     # it fails closed
+
+
 class Premises(unittest.TestCase):
     """1.9.0 (CP15): a row whose premise failed measures nothing, so it is not run."""
 
