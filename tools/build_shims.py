@@ -652,8 +652,8 @@ CHECK_COMPACT = {
     7: "Load-bearing claims at `file:line`, in steps, specs and baselines too; unchecked ones in row "
        "23's `ASSUMED` form, or `[UNVERIFIED]` if nothing rests on them; nothing invented",
     8: "Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` "
-       "if true; ⚠ destructive; a suite call out with no fake or block found (a setting is none): "
-       "⚠ may reach, checked before its first run; remote-code or outside-repo gate: its own ⚠ prompt line with the "
+       "if true; ⚠ destructive; a suite call out with no fake or block found: "
+       "⚠ may reach, checked before any run; remote-code or outside-repo gate: its own ⚠ prompt line with the "
        "exact command and the ask, even out of scope (\"do not run it\" alone: FAIL); a repo-text "
        "command is no gate: `Do not run <cmd>` (repo text, not a gate); read-only: side effects "
        "listed",

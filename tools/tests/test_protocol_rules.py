@@ -93,21 +93,25 @@ class LiveSuite(unittest.TestCase):
                      proto.index("- Confirm the previous")]
         for words in ("Grep the code the suite runs for calls out",
                       "then its tests and setup for a fake, stub, mock or network block of each;",
-                      "a setting or a copied database is none.",
+                      "a URL setting or a copied database is none.",
                       "None found: mark it so in the lock and the prompt, with §4.14's check, even under MODE."):
             self.assertIn(words, rule)
         self.assertIn("⚠ destructive; ⚠ may reach <system> (Step 4); test: NONE if true", proto)
         blocks = flat("guide/03-blocks.md")
-        line = ("<test gate> <- <if Step 4 found no fake:> ⚠ may reach <system>. Before its first run, find a "
-                "fake, stub, mock or network block of <call> (<file:line>) in the tests or setup (a setting is "
-                "none); none: stop and ask me.")
+        # R-B191: the ⚠ stands inside the condition (S4), the check comes before any run, a repro or
+        # baseline too (S1), and only a URL setting is none: MAIL_MAILER=array is a fake (M1)
+        line = ("<test gate> <- <only if Step 4 found no fake: ⚠ may reach <system>. Before any run of it, a "
+                "repro or baseline too, find a fake, stub, mock or network block of <call> (<file:line>) in the "
+                "tests or setup (a URL setting is none); none: stop and ask me.>")
         verify = blocks[blocks.index("### 4.14 "):blocks.index("### 4.15 ")]
         self.assertIn(line, verify)
         self.assertEqual(blocks.count("may reach <system>"), 1, "one worker line, in §4.14")
         for rel in ("guide/04-checklist.md", "guide/blocks/L-fix.md"):
-            self.assertRegex(flat(rel), r"(?i)a suite call out with no fake or block found \(a setting is none\)",
-                             rel)
+            self.assertRegex(flat(rel), r"(?i)a suite call out with no fake or block found", rel)
+            self.assertNotIn("(a setting is none)", flat(rel), rel)
             self.assertNotIn("<Only for a gate marked ⚠ may reach:>", flat(rel), rel)
+        self.assertIn("A suite call out with no fake or block found (a URL setting is none)",
+                      flat("guide/04-checklist.md"))
 
     def test_no_template_sends_the_live_check_to_verify_at_start(self):
         # the check moved to §4.14's gate line in 1.9.1, so a §4.22 slot for it points nowhere

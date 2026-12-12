@@ -149,8 +149,8 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   `verified by artifact (<what you read>)` or `reported, not confirmed`.
 - **A test gate whose code calls out with no fake is `⚠ may reach <system>`.** Grep the code the
   suite runs for calls out (HTTP, mail, SMS, payment, an inline queue), then its tests and setup
-  for a fake, stub, mock or network block of each; a setting or a copied database is none. None
-  found: mark it so in the lock and the prompt, with §4.14's check, even under MODE.
+  for a fake, stub, mock or network block of each; a URL setting or a copied database is none.
+  None found: mark it so in the lock and the prompt, with §4.14's check, even under MODE.
 - Confirm the previous instruction landed before building on it, because an unpasted amendment
   leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or
   `git show HEAD:<path>`). With no prior prompt, omit it.
