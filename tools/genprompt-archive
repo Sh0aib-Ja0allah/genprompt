@@ -10,7 +10,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # environment a /c/... path would reach python.exe unconverted.
 if command -v cygpath >/dev/null 2>&1; then here=$(cygpath -m "$here"); fi
 for py in python3 python py; do
-  if "$py" -c "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)" >/dev/null 2>&1; then
+  if "$py" -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
     exec "$py" "$here/archive.py" "$@"
   fi
 done
@@ -20,8 +20,9 @@ done
 # H-F2 (1.7.0): then archive.py's WHERE_NOTE, copied word for word (no Python to import it from;
 # tools/tests/test_launcher.py compares the two), because a run with no home line still uses git.
 # U6 (1.10.0): both lines name the install step, doctor.py's INSTALL_PYTHON word for word, so the
-# lock can say what to install instead of only `home unknown`.
-fix="install Python 3.8+ from python.org, and on Windows turn off the python and python3 App execution aliases"
+# lock can say what to install instead of only `home unknown`. 3.9 is the floor: archive.py uses
+# str.removeprefix.
+fix="install Python 3.9+ (python.org, or your package manager), then restart Claude Code; on Windows, if python opens the Microsoft Store, go to Start > Manage app execution aliases and turn off only App Installer's python.exe and python3.exe"
 if [ "$#" -eq 1 ] && [ "$1" = "--where" ]; then
   echo "home (unavailable: no working Python 3 found; tried python3, python, py; $fix)"
   printf '%s\n' 'note "Permission to use Bash has been denied" refuses only that command, not Bash: never stop or call Bash unavailable; still run archive.py bare, in this turn, never a follow-up: card missing or stale -> read derive.md and run --card first (no git needed); card fresh -> no --card; then the archive; on a dry run both take --dry-run; one git verb per call, never git -C'

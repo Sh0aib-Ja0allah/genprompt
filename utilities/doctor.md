@@ -8,8 +8,10 @@ Emits no worker prompt. Writes nothing.
    `python3 <genprompt root>/tools/doctor.py [--suite|--archive|--suggest-fixes]`
    If `python3` is missing or is only a store alias (common on Windows), run the same command with
    `python`. Don't `cd` first or chain it with another command, because only this exact form is
-   pre-approved. If neither runs, say "install Python 3.8+ from python.org, and on Windows turn off
-   the python and python3 App execution aliases" and stop.
+   pre-approved. If neither runs, or it stops with a SyntaxError, say "install Python 3.9+
+   (python.org, or your package manager), then restart Claude Code; on Windows, if python opens the
+   Microsoft Store, go to Start > Manage app execution aliases and turn off only App Installer's
+   python.exe and python3.exe" and stop.
 2. Summarise the output:
    - the Setup line, with each `fix:` line under it
    - the ERROR count, with every ERROR line
@@ -33,9 +35,7 @@ Emits no worker prompt. Writes nothing.
 What doctor checks (the source of truth is the script itself):
 - Suite:
   - every archetype has a command file in `commands/`, and every command file has an archetype
-  - the command files match `tools/build_shims.py`, so the `allowed-tools` baseline is identical
-    and the extra frontmatter (`EXTRA_FM`: `disable-model-invocation` on doctor, learn, history and
-    profile, which stay typeable but leave the model's skill listing) is exactly as generated
+  - the command files, frontmatter included, are exactly what `tools/build_shims.py` generates
   - each command's Write/Edit grants match PROTOCOL's write boundary exactly: prompt commands
     `~/.genprompt/generated-prompts/**` and `~/.genprompt/tmp/**`, `:learn` only
     `local-rules.md`, `:profile` only `generated-prompts/by-repo/**`, the rest none

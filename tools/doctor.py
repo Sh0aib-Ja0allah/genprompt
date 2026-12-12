@@ -3,7 +3,11 @@
 Usage:  python3 tools/doctor.py [--suite] [--archive] [--verbose]
         (no scope flag = both; on Windows the interpreter is usually `python`)
         python3 tools/doctor.py --prompt <archive file>   (per-file lint: PASS/FAIL per check)
+        python3 tools/doctor.py --archive --outcomes [--since <YYYY-MM-DD>] [--repo <name>]
+                                (repair signals per archetype x plugin version; no repo name without --repo)
         GENPROMPT_HOME=<dir> overrides the genprompt home (default ~/.genprompt); tests use it.
+        python3 tools/doctor.py --suggest-fixes [--verbose] [--apply [--yes]]
+                                (a repair plan for the --archive ERRORs; it prints only, unless --apply)
         python3 tools/doctor.py --help     (or -h: this text)
 A check run prints a Setup line first: Python, git and sh on PATH, the home, hooks, local-rules and the
 plugin version, then one `  fix:` line per problem. It is advice: it adds no ERROR or WARN.
@@ -18,7 +22,7 @@ Severity:
 
 A row or prompt file is held to v3 rules when ANY of these is true: it sits below a shard's
 '# --- v3 ---' marker, its shard is a pure v3 shard, its date is on or after V3_START, or the file
-carries the v3 line-1 header. Standard library only; it never writes anything.
+carries the v3 line-1 header. Standard library only; it writes nothing, except --suggest-fixes --apply.
 """
 from __future__ import annotations
 
@@ -32,6 +36,17 @@ from collections import Counter
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+
+# U6 (1.10.0): the install step for a machine with no usable Python, word for word in
+# tools/genprompt-archive (which has no Python to import it from) and utilities/doctor.md;
+# test_launcher compares them. 3.9 is the floor: archive.py uses str.removeprefix.
+INSTALL_PYTHON = ("install Python 3.9+ (python.org, or your package manager), then restart Claude Code; "
+                  "on Windows, if python opens the Microsoft Store, go to Start > Manage app execution "
+                  "aliases and turn off only App Installer's python.exe and python3.exe")
+# Before any 3.9-only call runs, so 3.8 gets the fix; 3.7 and older stop at a SyntaxError (`:=`).
+if __name__ == "__main__" and sys.version_info < (3, 9):
+    sys.exit(f"genprompt doctor: Python {'.'.join(map(str, sys.version_info[:3]))} is older than 3.9: "
+             f"{INSTALL_PYTHON}")
 
 HOME = Path(__file__).resolve().parent.parent       # the plugin root (the rules suite)
 
@@ -2092,48 +2107,80 @@ def file_lock(lock: Path, wait: float = LOCK_WAIT_S, stale: float = LOCK_STALE_S
     return FileLock(lock, wait, stale, warn)
 
 
-# U6 (1.10.0): first-run diagnostics. The install step for a machine with no working Python, word for
-# word in tools/genprompt-archive (which has no Python to import it from) and utilities/doctor.md;
-# test_launcher compares them.
-INSTALL_PYTHON = ("install Python 3.8+ from python.org, and on Windows turn off the python and python3 "
-                  "App execution aliases")
+def shown_home(p: Path) -> str:
+    """A path as Setup prints it: ~/... under the user's home, so output pasted into an issue names
+    no user. A home outside it (GENPROMPT_HOME set there) is the user's own choice and stays absolute."""
+    up = user_home()
+    try:
+        return "~/" + p.relative_to(up).as_posix() if up else p.as_posix()
+    except ValueError:
+        return p.as_posix()
 
 
-def setup_lines(home: Path | None = None, *, version: tuple | None = None, nt: bool = os.name == "nt") -> list[str]:
+def windows_sh(git: str | None) -> str | None:
+    """sh.exe where Git for Windows keeps it, for a doctor run outside Git Bash (only Git/cmd is on
+    PATH by default): beside Claude Code's CLAUDE_CODE_GIT_BASH_PATH, then in bin or usr/bin up to
+    three levels above git.exe (Git/cmd, Git/mingw64/bin), then Scoop's app folder above its shims."""
+    cands = []
+    bash = os.environ.get("CLAUDE_CODE_GIT_BASH_PATH", "").strip()
+    if bash:
+        cands.append(Path(bash).with_name("sh.exe"))
+    if git:
+        ups = list(Path(git).parents)[:3]
+        cands += [up / sub / "sh.exe" for up in ups for sub in ("bin", "usr/bin")]
+        cands.append(Path(git).parent.parent / "apps" / "git" / "current" / "bin" / "sh.exe")
+    for c in cands:
+        try:
+            if c.is_file():
+                return str(c)
+        except OSError:
+            continue
+    return None
+
+
+def setup_lines(home: Path | None = None, *, nt: bool = os.name == "nt") -> list[str]:
     """The Setup block: one line saying whether this machine is ready, then one `  fix:` line per
     problem. Advice only (no ERROR or WARN), and no subprocess, as in the rest of doctor: git and sh
-    are PATH lookups."""
+    are PATH lookups. The Python floor is checked at the top of this file, before anything else runs.
+    On Windows os.access sees only the read-only flag, not ACLs, so the home is never called writable
+    there, only NOT writable when that flag is set."""
     import shutil
     home = GENPROMPT_HOME if home is None else home
-    v = tuple(version or sys.version_info)[:3]
     fixes = []
-    if v[:2] < (3, 8):
-        fixes.append(f"Python {'.'.join(map(str, v))} is older than 3.8: {INSTALL_PYTHON}")
     git, sh = shutil.which("git"), shutil.which("sh")
-    if sh is None and git and nt:
-        # Git for Windows puts only Git\cmd on PATH by default; its sh is in Git\bin, where Claude
-        # Code's Bash tool (Git Bash) finds it.
-        beside = Path(git).parent.parent / "bin" / "sh.exe"
-        sh = str(beside) if beside.is_file() else None
+    if sh is None and nt:
+        sh = windows_sh(git)
     if git is None:
         fixes.append("git not found on PATH: install Git (on Windows, Git for Windows)")
     if sh is None:
         fixes.append("sh not found on PATH: genprompt's launcher runs with it; install Git for Windows "
                      "on Windows, a POSIX sh elsewhere")
     probe = home
-    while not probe.exists() and probe.parent != probe:
-        probe = probe.parent
-    if os.access(probe, os.W_OK):
-        state = "writable" if probe == home else "not created yet, writable"
-    else:
+    try:
+        while not probe.exists() and probe.parent != probe:
+            probe = probe.parent
+        writable = os.access(probe, os.W_OK)
+    except OSError:                         # a folder on the way that this user cannot search
+        writable = False
+    if not writable:
         state = "NOT writable"
-        fixes.append(f"home {home.as_posix()} is not writable: make it writable, or set GENPROMPT_HOME "
+        fixes.append(f"home {shown_home(home)} is not writable: make it writable, or set GENPROMPT_HOME "
                      f"to a folder you own")
+    elif probe != home:
+        state = "not created yet" + ("" if nt else ", writable")
+    else:
+        state = "exists" if nt else "writable"
+
+    def there(name: str) -> bool:
+        try:
+            return (home / name).exists()
+        except OSError:
+            return False
     # hooks/run.sh's two switches, worded as team.py's guard_off (loading team.py would double a
     # doctor run's time; test_doctor holds the two equal). The words never name a switch.
     if os.environ.get("GENPROMPT_HOOKS", "") == "off":
         hooks = "off (set in the environment)"
-    elif (home / "hooks-off").exists():
+    elif there("hooks-off"):
         hooks = "off (a file in the genprompt home)"
     else:
         hooks = "on"
@@ -2141,9 +2188,9 @@ def setup_lines(home: Path | None = None, *, version: tuple | None = None, nt: b
         plugin = json.loads((HOME / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
     except (OSError, ValueError, KeyError):
         plugin = "unknown"
-    rules = "present" if (home / "local-rules.md").is_file() else "absent"
-    line = (f"Setup: Python {'.'.join(map(str, v))}, git {'yes' if git else 'MISSING'}, "
-            f"sh {'yes' if sh else 'MISSING'}, home {home.as_posix()} ({state}), hooks {hooks}, "
+    rules = "present" if there("local-rules.md") else "absent"
+    line = (f"Setup: Python {'.'.join(map(str, sys.version_info[:3]))}, git {'yes' if git else 'MISSING'}, "
+            f"sh {'yes' if sh else 'MISSING'}, home {shown_home(home)} ({state}), hooks {hooks}, "
             f"local-rules {rules}, plugin {plugin}")
     return [line] + [f"  fix: {f}" for f in fixes]
 
@@ -2154,7 +2201,8 @@ def main(argv: list[str]) -> int:
     if callable(reconfigure):
         reconfigure(encoding="utf-8")
     if "--help" in argv or "-h" in argv:
-        say(__doc__.strip())
+        say((__doc__ or "usage: doctor.py [--suite] [--archive] [--verbose] | --prompt <file> | "
+                         "--suggest-fixes | --help").strip())       # __doc__ is None under -OO
         return 0
     if argv and argv[0] == "--prompt":
         if len(argv) != 2:
@@ -2205,7 +2253,7 @@ def main(argv: list[str]) -> int:
         say(f"  INFO x{n:<4} {kind}")
     if stats and stats.get("empty"):
         say()
-        say(f"Library: no archive yet at {ARCHIVE} (the first archived prompt creates it)")
+        say(f"Library: no archive yet at {shown_home(ARCHIVE)} (the first archived prompt creates it)")
     elif stats:
         say()
         say(f"Library: {stats['files']} prompt files,{sum(stats['rows'].values())} shard rows, "

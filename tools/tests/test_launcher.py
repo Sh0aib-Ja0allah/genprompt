@@ -136,10 +136,24 @@ class Launcher(unittest.TestCase):
         which says it when neither python3 nor python runs."""
         fix = _install_line()
         self.assertIn("python.org", fix)
-        self.assertIn("App execution aliases", fix)
+        # Windows' own name for the setting, and only the Store stubs: the Python install manager's
+        # python/python3 are app execution aliases too, and turning those off breaks it (R-U6 SHOULD-3).
+        self.assertIn("Manage app execution aliases", fix)
+        self.assertIn("only App Installer's python.exe and python3.exe", fix)
         self.assertIn(fix.encode("utf-8"), LAUNCHER.read_bytes())
         doctor_md = (ROOT / "utilities" / "doctor.md").read_text(encoding="utf-8")
         self.assertIn(fix, " ".join(doctor_md.split()))             # its prose wraps lines
+
+    def test_one_python_floor_in_the_probe_the_guard_and_the_install_line(self):
+        """R-U6 NIT-1: 3.9 (archive.py's str.removeprefix). The launcher's probe, doctor.py's guard
+        and the install line name the same floor."""
+        import re
+        probe = re.findall(r"sys\.version_info >= \((\d+), (\d+)\)", LAUNCHER.read_text(encoding="utf-8"))
+        guard = re.findall(r"sys\.version_info < \((\d+), (\d+)\)",
+                           (ROOT / "tools" / "doctor.py").read_text(encoding="utf-8"))
+        self.assertEqual(probe, [("3", "9")])
+        self.assertEqual(guard, [("3", "9")])
+        self.assertIn("install Python 3.9+ ", _install_line())
 
     def test_no_python_note_is_archive_py_where_note_byte_for_byte(self):
         """H-F2: the launcher holds its own copy of the note; both --where outputs end with it."""
