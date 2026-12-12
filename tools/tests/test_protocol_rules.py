@@ -463,6 +463,14 @@ class UnrunTestState(unittest.TestCase):
         self.assertNotIn("Payment.test.tsx` passes", sec)
         self.assertIn("`__tests__/screens/Payment.test.tsx` asserts only that the screen renders", sec)
 
+    def test_principle_5_names_what_a_test_asserts(self):
+        # §4.7's source principle: its falsifying artifact had the same unrun "passes" claim
+        gp = " ".join((ROOT / "guide" / "02-principles.md").read_text(encoding="utf-8").split())
+        sec = gp[gp.index("5. Back skepticism"):gp.index("6. Ground every instruction")]
+        self.assertNotIn("` passes for", sec)
+        self.assertIn("*\"`<a test file>` asserts only `<X>` (`file:line`), so it cannot catch "
+                      "`<a thing that does not work>`.\"*", sec)
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
