@@ -180,13 +180,12 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
      (the absolute home from Step 0): `key`, `repo`, `path`, `date`, `archetype` (letters),
      `follows` (`-` if none; `--follows <file>` sets it, else infer it from the chain), `slug`,
      `task`, `header_table`, `grounding`, `prompt` (the whole fenced block, fences included),
-     `self_check`, `rule` if there is a transferable rule, `landed` (the lock's `landed:` word for
-     the prompt this one follows: `no` while it still runs; for a read-only one, `yes` once its
-     report is in; `-` only when `follows` is `-`, or you could not check: then say so in the
+     `self_check`, `rule` if there is a transferable rule, `landed` (the lock's `landed:` word, `no`
+     while the followed prompt runs; `-` with no `follows`, or if you could not check: say so in the
      grounding notes), and these three, exactly (`archive.py` warns on a missing or unknown value):
      - `flags`: the request's flag names only, space-separated, in order (`--go --dry-run`;
        `--repo` and `--follows` without values), or `-`.
-     - `via`: the Step 1 source: `argument`, `continuation`, `cwd` or `ask`.
+     - `via`: the Step 1 source.
      - `lock`: `go` (`--go` skipped the wait), `auto` (opt-in auto-go), `accepted` (the accept
        command, no line changed), `corrected` (the user changed a lock line) or `seen`.
    - Under a `--dry-run` request every archive call, retries too, keeps `--dry-run`. Run

@@ -276,6 +276,32 @@ class NotationText(unittest.TestCase):
                 self.assertIn(f'"{field}"', archive, field)
 
 
+class PartsFileText(unittest.TestCase):
+    """U1 (1.10.0): Step 6.2's parts-file item restated what other text and archive.py hold. `landed`
+    keeps the lock's word, `no` while the followed prompt runs, and the honest `-`; the lock's Last
+    prompt slot already counts a read-only prompt's report as evidence, and archive.py's landed WARN
+    repeats the way out. `via` names the Step 1 source; doctor's VIA_VALUES warns on any other."""
+
+    def step6(self) -> str:
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        return proto[proto.index("## Step 6"):proto.index("## Step 7")]
+
+    def test_landed_and_via_say_only_what_no_tool_or_slot_says(self):
+        s = self.step6()
+        self.assertIn("`landed` (the lock's `landed:` word, `no` while the followed prompt runs; `-` "
+                      "with no `follows`, or if you could not check: say so in the grounding notes)", s)
+        self.assertIn("- `via`: the Step 1 source.", s)
+        self.assertNotIn("for a read-only one, `yes` once its report is in", s)
+        proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
+        self.assertIn("(<evidence: the commit SHA or file that proves it, or a read-only prompt's report>)", proto)
+        spec = importlib.util.spec_from_file_location("doctor_via_rule", ROOT / "tools" / "doctor.py")
+        doc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doc)
+        self.assertEqual(set(re.findall(r"Source = `(\w+)`", proto)), set(doc.VIA_VALUES))
+        archive = (ROOT / "tools" / "archive.py").read_text(encoding="utf-8")
+        self.assertIn("If you could not check, leave it and say so in the grounding", archive)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 
