@@ -72,7 +72,7 @@ into `bash`, inside `<( )` or inside `function name { … }`, and git behind a l
 `env -`, `exec -a` or `xargs -n 1`. In all these cases the written rule and your permission mode
 decide. The entry is on the Bash tool only: a git call made through Claude Code's PowerShell
 tool (Windows) is not checked. Only a command whose Step 0 starts with `--where` switches it on, so
-not `:profile`, `:history`, `:learn`, `:doctor` or `:help`. Outside such a turn the shell checks for
+not `:profile`, `:history`, `:learn`, `:doctor`, `:humanize` or `:help`. Outside such a turn the shell checks for
 the marker and exits; no interpreter starts. One exception: if `GENPROMPT_HOME` is set to a form the
 shell cannot resolve (such as `~otheruser/...`), every prompt and every git call starts Python,
 because only Python can find the marker there.

@@ -18,6 +18,7 @@ Usage:  python tools/build_shims.py           write any command file that differ
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import sys
@@ -51,9 +52,13 @@ READ_ONLY_GIT = [
 # widening a scope here alone fails the suite. A GENPROMPT_HOME sandbox is outside these grants by
 # design: a probe grants its own scope.
 EMIT_SCOPES = ("generated-prompts/**", "tmp/**")
+# 1.11.0: :humanize writes its run's scratch files only (the text and its rewrite, deleted by the
+# scanner's `clean`). The one file `--file` names is never pre-approved: in default permission mode
+# Claude Code asks again before that Edit, and in bypass mode the user's yes rests on the rule.
 WRITE_SCOPES: dict[str, tuple[str, ...]] = {
     "learn": ("local-rules.md",),
     "profile": ("generated-prompts/by-repo/**",),
+    "humanize": ("tmp/humanize/**",),
 }                                                     # any other utility: none
 
 
@@ -89,6 +94,10 @@ ARCHIVE = f"Bash({LAUNCHER}:*)"
 # CP18b (1.10.0): :history and :learn ask --where for the active home (GENPROMPT_HOME or
 # ~/.genprompt) and may run nothing else of the archive tool: no archive write, no --card.
 WHERE_ONLY = f"Bash({LAUNCHER} --where:*)"
+# 1.11.0: :humanize's scanner runs through its own launcher, called and granted by its full path
+# through `sh` as the archive's is (IMP-05). Only :humanize carries it (doctor --suite checks it).
+HUMANIZE_LAUNCHER = f'sh "{PLUGIN_ROOT}/tools/genprompt-humanize"'
+HUMANIZE = f"Bash({HUMANIZE_LAUNCHER}:*)"
 # Dispatch (E-12, §10.8): `--send <session>` delivers the archived prompt to another Claude session.
 # Only the commands that emit a prompt (the archetype shims, the entry point and the team kind) get
 # ListAgents, appended like ARCHIVE, to resolve the target. SendMessage is deliberately NOT
@@ -105,6 +114,7 @@ EXTRA_TOOLS = {
     "history": f", {WHERE_ONLY}",
     "learn": f", {WHERE_ONLY}",
     "profile": "",
+    "humanize": f", {HUMANIZE}",
 }
 # Extra frontmatter lines per command (cmd -> lines, each "key: value"), emitted after allowed-tools.
 # disable-model-invocation keeps a command typeable as /genprompt:<cmd> but takes it out of the
@@ -307,6 +317,12 @@ UTILITIES = [
          "Derive or refresh a repo's genprompt profile card (no prompt)",
          "[repo] [--dry-run]",
          "derive or refresh the profile card; no prompt"),
+    # 1.11.0: visible to the model (R4), so a plain "make this sound less like AI" reaches it; a run
+    # the model starts itself ignores --file, --go and --voice (utilities/humanize.md, review M3).
+    Util("humanize", ["utilities/humanize.md"],
+         "Edit text so it reads like a person wrote it: removes AI tells, keeps facts (no prompt)",
+         "[--check] [--file <path>] [--voice <file>] [--register <name>] [--go] <text>",
+         "edit prose so it reads like a person wrote it; facts checked by script"),
 ]
 
 TEAM = [
@@ -322,7 +338,14 @@ TEAM = [
 # place. learn's one write exception stays in utilities/learn.md alone. profile keeps PROTOCOL: it
 # derives and writes the card through Steps 1-2.
 UTIL_CORE = "utilities/core.md"
-PROTOCOL_FREE = {"help", "doctor", "history", "learn"}
+# 1.11.0: humanize emits no prompt and reads no repo, so it needs neither PROTOCOL nor the core; its
+# Step 0 asks its own launcher for the scratch folder and the run id (SCRATCH_UTILS).
+PROTOCOL_FREE = {"help", "doctor", "history", "learn", "humanize"}
+SCRATCH_UTILS = {"humanize"}
+HUMANIZE_STEP0 = (f"Then run `{HUMANIZE_LAUNCHER} --where` alone: its `scratch` row is the only folder "
+                  f"you may write in, its `run` row names this run's files, and its `python` row says "
+                  f"whether the scanner runs. If a row says `unavailable`, or the call is refused "
+                  f"twice, the scanner is off: use the manual path, and never guess a folder.")
 
 
 def yaml_str(value: str) -> str:
@@ -337,15 +360,23 @@ def frontmatter(desc: str, hint: str, extra: str = "", cmd: str = "",
             f"allowed-tools: {allowed_tools(scopes)}{extra}\n{fm}---\n")
 
 
-def includes(files: list[str], protocol: bool = True, where: bool = False) -> str:
+def includes(files: list[str], protocol: bool = True, where: bool = False,
+             scratch: bool = False) -> str:
     """where: the shim carries the ARCHIVE grant, so Step 0 asks `archive.py --where` for the
     home (GENPROMPT_HOME or ~/.genprompt, E-09e). The core's utilities (history, learn) run
-    --where too, under a --where-only grant (CP18b); other shims keep `ls -d ~`."""
+    --where too, under a --where-only grant (CP18b); other shims keep `ls -d ~`. scratch: the
+    utility asks its own launcher's --where for its scratch folder (SCRATCH_UTILS)."""
     load = ["PROTOCOL.md", *files] if protocol else list(files)
     inc = "\n".join(f"@{PLUGIN_ROOT}/{f}" for f in load)
     reads = ", ".join(f"`{PLUGIN_ROOT}/{f}`" for f in load)
     # The home is defined once in PROTOCOL ("Where things live") and printed by Step 0 (E-09f).
     paths = f"Paths: the genprompt root (read-only rules) is `{PLUGIN_ROOT}`.\n\n"
+    if scratch:
+        # 1.11.0 (review M8): before the protocol-free branch below, which would Read
+        # local-rules.md; humanize's rules are not prompt rules (R29), so it reads none.
+        return (f"{inc}\n\n{paths}"
+                f"Step 0: if any file listed here is missing from context, Read it now: {reads}. "
+                f"This utility does not need `PROTOCOL.md`; do not Read it. {HUMANIZE_STEP0}\n")
     if not protocol and UTIL_CORE in files:
         # U5: the core's utilities still need the absolute home (history reads the archive by
         # path, learn writes local-rules.md). CP18b: `ls -d ~` named the default home, never
@@ -421,7 +452,7 @@ def archetype_shim(letter, cmd, stem, name, desc, hint, flags: str = FLAGS) -> s
 def utility_shim(cmd, files, desc, hint) -> str:
     extra = EXTRA_TOOLS.get(cmd, "")
     return (frontmatter(desc, hint, extra, cmd=cmd, scopes=WRITE_SCOPES.get(cmd, ())) + "\n" +
-            includes(files, protocol=cmd not in PROTOCOL_FREE) +
+            includes(files, protocol=cmd not in PROTOCOL_FREE, scratch=cmd in SCRATCH_UTILS) +
             f"\nUtility `/genprompt:{cmd}`: follow `utilities/{cmd}.md`. It emits no worker prompt.\n\n"
             f"Request: $ARGUMENTS\n")
 
@@ -440,6 +471,9 @@ def team_shim(cmd, files, desc, hint) -> str:
 ENTRY_DESC = "Any task: picks the archetype from the request, targets the current repo (worker prompt)"
 ENTRY_HINT = "[task, or a pasted worker report, or empty for the picker]"
 ENTRY_TAGLINE = "pick the archetype from the request and emit its prompt, or offer the picker"
+# 1.11.0 (R3): no picker row for :humanize (the picker's rows are archetypes); :auto routes it here.
+HUMANIZE_ROUTE = ("A request to edit given prose so it reads like a person wrote it is "
+                  "`/genprompt:humanize`'s job: give that exact command line and emit no prompt.")
 
 
 def root_shim() -> str:
@@ -452,7 +486,8 @@ def root_shim() -> str:
             "above, then Read that archetype's file and its block excerpt "
             f"`{BLOCKS_DIR}/<letter>-<command>.md` (this entry point loads neither: it picks the "
             "archetype first), and follow PROTOCOL Steps 1–7. "
-            "A pasted worker stop-report with no instruction means archetype J (`:next`). An empty "
+            "A pasted worker stop-report with no instruction means archetype J (`:next`). "
+            f"{HUMANIZE_ROUTE} An empty "
             "request: resolve the target anyway, then, in one message and without asking twice, "
             "show the target and the picker's Core rows, each with its purpose. "
             "End with `/genprompt:help <your goal>` for anything else."
@@ -551,7 +586,50 @@ def expected() -> dict[Path, str]:
         out[ROOT / BLOCKS_DIR / f"{r.stem}.md"] = block_excerpt(r)
     out[ROOT / BLOCKS_DIR / f"{DERIVE}.md"] = derive_excerpt()
     out[ROOT / PICKER] = picker_excerpt()
+    out.update(humanize_docs()[0])
     return out
+
+
+# --- guide/humanize/catalog.md and words.md: generated from tools/humanize_patterns.py (1.11.0) ---
+# The pattern data lives in Python (the scanner reads it); people and the model read these two
+# renders. They are never edited by hand: --check compares them, so the data and the docs cannot
+# drift. The module is loaded by path, lazily, as doctor loads this file; it imports only stdlib.
+HUMANIZE_DATA = ROOT / "tools" / "humanize_patterns.py"
+HUMANIZE_DIR = "guide/humanize"
+HUMANIZE_DOCS = {"catalog.md": "render_catalog", "words.md": "render_words"}
+HUMANIZE_HEAD = "<!-- generated by tools/humanize_patterns.py via build_shims.py: do not edit. -->\n"
+
+
+def load_humanize_patterns():
+    spec = importlib.util.spec_from_file_location("humanize_patterns_for_build", HUMANIZE_DATA)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("cannot load tools/humanize_patterns.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def humanize_docs() -> tuple[dict[Path, str], list[str]]:
+    """({path: text} for the two generated files, errors). A missing or broken data module is an
+    error, never a silent skip: the core names catalog.md, so a run would Grep a stale file."""
+    if not HUMANIZE_DATA.is_file():
+        return {}, [f"tools/humanize_patterns.py is missing, so {HUMANIZE_DIR}/catalog.md and "
+                    f"words.md cannot be generated"]
+    try:
+        mod = load_humanize_patterns()
+        out = {ROOT / HUMANIZE_DIR / name: getattr(mod, fn)() for name, fn in HUMANIZE_DOCS.items()}
+    except Exception as exc:  # noqa: BLE001 - report any data failure as a finding
+        return {}, [f"tools/humanize_patterns.py failed to render: {type(exc).__name__}: {exc}"]
+    errors = []
+    for path, text in out.items():
+        rel = path.relative_to(ROOT).as_posix()
+        if not isinstance(text, str) or not text.startswith(HUMANIZE_HEAD) or not text.endswith("\n"):
+            errors.append(f"{rel}: the render must be text that starts with the generated-file line "
+                          f"and ends with a newline")
+        elif "\u00a7" in text:
+            errors.append(f"{rel}: the render holds a section sign, which doctor reads as a rules "
+                          f"reference")
+    return ({} if errors else out), errors
 
 
 # --- guide/blocks/<stem>.md: per-archetype excerpts of guide/03-blocks.md (E-09a, E-09d) ---------
@@ -949,7 +1027,7 @@ def main(argv: list[str]) -> int:
         say(f"unknown argument(s): {' '.join(unknown)}   usage: build_shims.py [--check]")
         return 2
     check = "--check" in argv
-    errors = table_errors() + excerpt_errors() + derive_errors() + picker_errors()
+    errors = table_errors() + excerpt_errors() + derive_errors() + picker_errors() + humanize_docs()[1]
     for e in errors:
         say(f"ERROR {e}")
     if errors:

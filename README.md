@@ -145,7 +145,7 @@ Common snags:
 | Continue | `:next` (`--from <session>`: EXPERIMENTAL) · `:resume` |
 | Any | `:auto` (picks the archetype from your request) |
 | Team | `:prompt-engineer` (EXPERIMENTAL: one chat runs your worker chats) |
-| Utilities | `:help` · `:history` · `:doctor` · `:profile` · `:learn` |
+| Utilities | `:help` · `:history` · `:doctor` · `:profile` · `:learn` · `:humanize` |
 
 Each command is `/genprompt:<name>`. The "I want to… → use…" picker is in
 [archetypes/README.md](archetypes/README.md), core and occasional as in the Quick start, and the
@@ -161,11 +161,23 @@ table in chat). The flags of one command (`--split`, `--chat-only`, `--verify`, 
 add its folder first: `/add-dir <path>`, `claude --add-dir <path>` or the settings key
 `permissions.additionalDirectories`. genprompt then makes one `cd "<repo>"` call and runs plain git.
 
+## Humanize
+
+`/genprompt:humanize <text>` edits prose so it reads like a person wrote it, and emits no prompt.
+It removes chat leftovers, staged contrasts, inflated significance, unnamed authorities and
+decorative formatting, and keeps the writer's voice; a text with no clear tell comes back unchanged.
+A local script checks the facts: every number, date, name, quotation, link and code span must
+survive, and nothing new may appear. `--check` reports only; `--file <path>` edits one `.md` or
+`.txt` file after showing the diff; `--register <name>` and `--voice <file>` set the style. It
+reports no detector score. Credits: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## Where your files go
 
-genprompt never writes into your repos. (In team mode, Claude Code's own scheduler adds a lock file
-and an ignore block in the working folder; see [TEAM.md](TEAM.md).) Everything genprompt saves goes
-to one folder in your home directory:
+genprompt never writes into your repos. The one exception is `/genprompt:humanize --file <path>`,
+typed by you: it edits that one file's prose only after showing you the diff and getting your yes
+(or your `--go`). (In team mode, Claude Code's own scheduler adds a lock file and an ignore block in
+the working folder; see [TEAM.md](TEAM.md).) Everything genprompt saves goes to one folder in your
+home directory:
 
 ```text
 ~/.genprompt/
@@ -175,6 +187,7 @@ to one folder in your home directory:
     <repo>/<date>-<cmd>-<slug>.md
   local-rules.md              your personal rules (optional, written by /genprompt:learn)
   tmp/                        parts files handed to the archive writer; deleted after 7 days
+    humanize/                 :humanize's copy of a text and its rewrite; deleted when the run ends
   teams/                      team mode: one folder per team and repo, and the session registry
     <team>@<repo>/            the event log, the guard's state, what you type while it waits
     _registry/                the sessions where you typed the team command
@@ -222,12 +235,15 @@ team, what it never does, what it costs and how to remove its files.
 - **Read-only on every repo.** It reads files and runs read-only git (`status`, `log`, `diff`,
   `show`, …). It never runs builds, tests, installs or migrations. It checks a worker's claims by
   reading commits, diffs and files. The Prompt Engineer of team mode is a generator too: it never
-  edits the repo or does a worker's unit.
+  edits the repo or does a worker's unit. The one exception is `/genprompt:humanize --file <path>`,
+  typed by you: it edits that one file's prose only after showing you the diff and getting your
+  yes (or your `--go`). In bypass permission mode Claude Code does not ask again before that edit,
+  so the yes rests on genprompt's rule alone.
 - **What is pre-approved.** Each command pre-approves Read, Glob and Grep for any file on your
   machine, not only the repo, plus read-only git, a few listing commands, genprompt's own
-  `archive.py`, and writes under `~/.genprompt/` only. The team command also pre-approves
-  genprompt's own `team.py` and `doctor.py` and the list of sessions. Anything else asks you
-  first, and sending a message is never pre-approved.
+  `archive.py` (and, for `:humanize`, its own scanner), and writes under `~/.genprompt/` only.
+  The team command also pre-approves genprompt's own `team.py` and `doctor.py` and the list of
+  sessions. Anything else asks you first, and sending a message is never pre-approved.
 - **Prompts only, in team mode.** A Prompt Engineer session sends a worker nothing but an archived
   genprompt prompt, checked against its archive file by the send guard, to a session on the roster
   you confirmed.
@@ -277,14 +293,14 @@ and rename are off, and "prompts only" is a rule the model follows.
 | `TEAM.md`, `HOOKS.md` | Team mode in full; what each hook reads, writes and misses, and how to switch them off |
 | `KNOWN-ISSUES.md` | This release's known issues, by area |
 | `PROTOCOL.md` | The runtime steps, loaded by every command except help and doctor |
-| `guide/` | The rulebook, split by section (§0–§12). Start at `guide/00-index.md` |
+| `guide/` | The rulebook, split by section (§0–§12). Start at `guide/00-index.md`; `guide/humanize/` is `:humanize`'s catalog |
 | `archetypes/` | One template per archetype, A–X, Y, Z and AA, plus the picker |
 | `stacks/stack-matrix.md` | Stack detection and role labels; routes to one gate ladder per ecosystem in `stacks/ladders/` |
-| `utilities/` | Specs for help, history, doctor, learn, profile and the team command (prompt-engineer) |
+| `utilities/` | Specs for help, history, doctor, learn, profile, humanize and the team command (prompt-engineer) |
 | `hooks/` | Five hook entries behind one wrapper: team mode, Step 0's `--where` lines for a typed command, the `--send` turn, and the git rule during a typed command's turn; else they exit at once |
 | `examples/` | Worked examples of strong blocks, for illustration only |
 | `commands/` | The slash commands. Generated: do not edit by hand |
-| `tools/` | `build_shims.py` generates `commands/` from one table; `doctor.py` checks the suite and your archive |
+| `tools/` | `build_shims.py` generates `commands/` from one table; `doctor.py` checks the suite and your archive; `humanize_scan.py` is `:humanize`'s scanner |
 | `.claude-plugin/` | The plugin and marketplace manifests |
 | `assets/` | The logo and the README screenshots |
 
@@ -297,4 +313,4 @@ because archived prompts cite them. Add a [CHANGELOG.md](CHANGELOG.md) line for 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE); third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

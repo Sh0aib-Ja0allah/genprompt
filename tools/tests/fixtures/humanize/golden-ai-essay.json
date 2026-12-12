@@ -1,0 +1,228 @@
+{
+ "tool": "humanize_scan",
+ "version": "1.11.0",
+ "catalog": "2026-12-12",
+ "mode": "scan",
+ "register": {
+  "name": "casual",
+  "source": "inferred",
+  "runner_up": "technical",
+  "confidence": "high"
+ },
+ "words": {
+  "total": 143,
+  "prose": 143
+ },
+ "protected": {
+  "counts": {}
+ },
+ "hits": {
+  "orig": [
+   {
+    "id": "CLS-04",
+    "strength": "medium",
+    "count": 1,
+    "voice": false,
+    "spans": [
+     [
+      698,
+      819,
+      7,
+      "In conclusion, the Fenwick Street bakery is more than a s..."
+     ]
+    ]
+   },
+   {
+    "id": "INF-01",
+    "strength": "strong",
+    "count": 4,
+    "voice": false,
+    "spans": [
+     [
+      108,
+      129,
+      3,
+      "stands as a testament"
+     ],
+     [
+      231,
+      251,
+      3,
+      "plays a pivotal role"
+     ],
+     [
+      524,
+      550,
+      5,
+      "underscores the importance"
+     ],
+     [
+      582,
+      595,
+      5,
+      "ever-evolving"
+     ]
+    ]
+   },
+   {
+    "id": "INF-04",
+    "strength": "medium",
+    "count": 2,
+    "voice": false,
+    "spans": [
+     [
+      181,
+      188,
+      3,
+      "Nestled"
+     ],
+     [
+      189,
+      204,
+      3,
+      "in the heart of"
+     ]
+    ]
+   },
+   {
+    "id": "LEX-01",
+    "strength": "weak",
+    "count": 4,
+    "voice": false,
+    "spans": [
+     [
+      152,
+      160,
+      3,
+      "enduring"
+     ],
+     [
+      255,
+      264,
+      3,
+      "fostering"
+     ],
+     [
+      304,
+      321,
+      3,
+      "nurturing a sense"
+     ],
+     [
+      648,
+      656,
+      5,
+      "garnered"
+     ]
+    ]
+   },
+   {
+    "id": "LEX-03",
+    "strength": "weak",
+    "count": 2,
+    "voice": false,
+    "spans": [
+     [
+      503,
+      512,
+      5,
+      "Moreover,"
+     ],
+     [
+      616,
+      629,
+      5,
+      "Additionally,"
+     ]
+    ]
+   },
+   {
+    "id": "RES-01",
+    "strength": "strong",
+    "count": 3,
+    "voice": false,
+    "spans": [
+     [
+      0,
+      10,
+      1,
+      "Certainly!"
+     ],
+     [
+      11,
+      29,
+      1,
+      "Here is a polished"
+     ],
+     [
+      820,
+      837,
+      7,
+      "I hope this helps"
+     ]
+    ]
+   },
+   {
+    "id": "STG-01",
+    "strength": "medium",
+    "count": 1,
+    "voice": false,
+    "spans": [
+     [
+      414,
+      502,
+      5,
+      "It's not just a bakery. It's a vibrant gathering place wh..."
+     ]
+    ]
+   },
+   {
+    "id": "STG-09",
+    "strength": "medium",
+    "count": 1,
+    "voice": false,
+    "spans": [
+     [
+      739,
+      758,
+      7,
+      "is more than a shop"
+     ]
+    ]
+   }
+  ]
+ },
+ "density": {
+  "orig": {
+   "strong": 7,
+   "medium": 5,
+   "weak_per_1k": 31.5,
+   "flags": 0
+  }
+ },
+ "clusters": [
+  {
+   "from_word": 25,
+   "to_word": 102,
+   "lines": [
+    3,
+    5
+   ],
+   "ids": [
+    "LEX-01",
+    "LEX-03"
+   ]
+  }
+ ],
+ "verdict": {
+  "action": "review",
+  "reasons": [
+   "strong RES-01",
+   "medium tells from 3 families",
+   "weak cluster (LEX-01, LEX-03)"
+  ]
+ },
+ "voice": null,
+ "readability": null,
+ "notes": []
+}

@@ -41,7 +41,9 @@ EXCLUDE_PREFIXES = (".github/", "evals/", "tools/tests/", "assets/", "dist/", "d
 # tools/g6.py runs a contributor's gates; it is not part of the shipped generator (BU-39).
 # IMP-05 (1.6.0): a bundle has no Claude Code Bash host, so it keeps the plain `python` calls and
 # leaves the launcher out (the PE's ruling, PLAN.md 24.5).
-EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md", "tools/g6.py", "tools/genprompt-archive"}
+# 1.11.0: the humanize launcher is left out the same way; the bundle runs its scanner by `python`.
+EXCLUDE_FILES = {".gitignore", ".gitattributes", "SKILL.md", "tools/g6.py", "tools/genprompt-archive",
+                 "tools/genprompt-humanize"}
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)                        # zip timestamps carry no build time
 FILE_MODE = 0o100644 << 16
 
@@ -104,7 +106,9 @@ def skill_md(meta: dict, bs) -> str:
         "The genprompt root is **the folder that contains this SKILL.md**. Wherever the rules say",
         "`${CLAUDE_PLUGIN_ROOT}`, use that folder. Your own writable folder is `~/.genprompt/` (the",
         "prompt archive and your personal rules); every repository, and the genprompt root, stays",
-        "read-only.",
+        "read-only. The one exception is `/genprompt:humanize --file <path>`, typed by you: it edits that one file's prose only after showing you the diff and getting your yes (or your `--go`).",
+        "For `/genprompt:humanize`, wherever its rules say `sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize\"`,",
+        "run `python tools/humanize_scan.py` with the same arguments.",
         "",
         "Team mode's hooks (the send guard, the rename, the rules restored after a compaction)",
         "do not ship in this bundle, so the guard is off here: \"prompts only\" is a rule.",
@@ -140,7 +144,8 @@ def skill_md(meta: dict, bs) -> str:
         "## Integrity",
         "",
         "`python tools/doctor.py --suite` checks this bundle (0 ERROR expected). Prompts are archived",
-        "only through `tools/archive.py`, which writes under `~/.genprompt/` and nowhere else.",
+        "only through `tools/archive.py`, which writes under `~/.genprompt/` and nowhere else;",
+        "`tools/humanize_scan.py` writes only under `~/.genprompt/tmp/humanize/`.",
         "",
         f"Source and issues: {meta.get('homepage', '')} · licence: {meta.get('license', 'MIT')}.",
         "",

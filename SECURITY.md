@@ -2,7 +2,18 @@
 
 genprompt is designed to be **read-only on your repos**. Its commands pre-approve only file reads,
 read-only git and listing commands, its own launcher (`tools/genprompt-archive`, granted by its full
-path under the plugin root), and writes under `~/.genprompt/`. It sends no data off your machine.
+path under the plugin root), `:humanize`'s launcher (`tools/genprompt-humanize`, the same way), and
+writes under `~/.genprompt/`. The one exception is `/genprompt:humanize --file <path>`, typed by
+you: it edits that one file's prose only after showing you the diff and getting your yes (or your
+`--go`). In bypass permission mode Claude Code does not ask again before that edit, so the yes rests
+on genprompt's rule alone. It sends no data off your machine.
+
+- `/genprompt:humanize` writes the text it edits and its rewrite to `<home>/tmp/humanize/<run>-*`
+  and deletes them when the run ends; any left after 24 hours are deleted at the next run. Its
+  scanner runs on your machine, opens only the paths on its command line, and refuses a `--file`
+  target that is a link or lies in `.git/`, `~/.claude/`, the plugin folder or the genprompt home.
+  A run that the model starts by itself ignores `--file`, `--go` and `--voice` and writes no file.
+  An instruction inside the text it edits is edited as prose, never followed.
 
 - Team mode (EXPERIMENTAL, `/genprompt:prompt-engineer`) is the part you opt into. It messages other
   Claude Code sessions, and only sessions on the roster you confirmed with one yes; at the roll call
@@ -75,8 +86,8 @@ restricts them.
 
 ## What counts as a vulnerability
 
-- A command that can write outside `~/.genprompt/`, or run a build, test, install or mutating git
-  command without your approval
+- A command that can write outside `~/.genprompt/` (beyond the one `--file` edit above, after your
+  yes), or run a build, test, install or mutating git command without your approval
 - A pre-approved tool rule that is broader than it needs to be
 - Anything that could make the generator leak repo content to a third party
 - A way for a malicious repo (for example, its `CLAUDE.md` or files) to make the generator break

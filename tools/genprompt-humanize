@@ -1,0 +1,22 @@
+#!/bin/sh
+# genprompt humanize launcher: run tools/humanize_scan.py with the first Python 3 that really runs.
+# Call it by its full path, as `sh "<plugin root>/tools/genprompt-humanize" ...`, like
+# tools/genprompt-archive, whose probe loop this copies (tools/tests/test_humanize_scan.py compares them).
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if command -v cygpath >/dev/null 2>&1; then here=$(cygpath -m "$here"); fi
+for py in python3 python py; do
+  if "$py" -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
+    exec "$py" "$here/humanize_scan.py" "$@"
+  fi
+done
+# No Python 3. `--where` alone never fails, so the command can fall back to a pasted-text review
+# with no scanner and say so; every other call fails clearly. The install step is doctor.py's
+# INSTALL_PYTHON word for word.
+fix="install Python 3.9+ (python.org, or your package manager), then restart Claude Code; on Windows, if python opens the Microsoft Store, go to Start > Manage app execution aliases and turn off only App Installer's python.exe and python3.exe"
+if [ "$#" -eq 1 ] && [ "$1" = "--where" ]; then
+  echo "scratch (unavailable: no working Python 3 found; tried python3, python, py; $fix)"
+  echo "python unavailable"
+  exit 0
+fi
+echo "genprompt: no working Python 3 found (tried python3, python, py); $fix" >&2
+exit 127

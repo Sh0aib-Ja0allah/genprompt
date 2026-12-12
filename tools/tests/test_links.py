@@ -150,8 +150,10 @@ class FrontDoor(unittest.TestCase):
         cls.known = (ROOT / "KNOWN-ISSUES.md").read_text(encoding="utf-8")
 
     def test_readme_stays_short(self):
-        self.assertLessEqual(len(self.readme.encode("utf-8")), 18_000)
-        self.assertLessEqual(self.readme.count("\n"), 300)
+        # 1.11.0 raised both caps once (17,618 B and 300 lines at 1.10.0): `:humanize` adds a short
+        # section and R1 puts its one exception into both read-only promises, word for word
+        self.assertLessEqual(len(self.readme.encode("utf-8")), 19_500)
+        self.assertLessEqual(self.readme.count("\n"), 320)
 
     def test_the_box_has_three_bullets_and_links_the_known_issues(self):
         box = section(self.readme, "## Before you rely on it")

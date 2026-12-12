@@ -22,11 +22,11 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
-  the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`, `:doctor`
-  and `:help`, a Skill-tool call, and any other follow-up prompt. It checks the Bash tool only, not
-  Claude Code's PowerShell tool on Windows. Some shell forms and some Claude Code builds get past
-  it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these cases the written rule and your
-  permission mode decide.
+  the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`, `:doctor`,
+  `:humanize` (it runs no git) and `:help`, a Skill-tool call, and any other follow-up prompt. It
+  checks the Bash tool only, not Claude Code's PowerShell tool on Windows. Some shell forms and some
+  Claude Code builds get past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these cases the
+  written rule and your permission mode decide.
 - A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its command
   line and its parts' flags still writes when the request came through a Skill-tool call (with the
   hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
@@ -63,6 +63,22 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny it
   (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
   measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+### Humanize
+
+- The facts check compares counts of facts a script can find: numbers, dates, amounts, names,
+  quotations, links, citations, code spans and paths. It cannot see a changed opinion, a softened
+  claim, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the diff.
+- With pasted text, the check compares the rewrite with the copy the model saved to
+  `tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen.
+  With `--file`, the check compares with the file itself.
+- With `--file` in bypass permission mode, Claude Code does not ask before the edit: your yes to
+  `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's rule.
+- Without a working Python, the run marks tells and checks facts by hand (`scanner manual`), and a
+  file edit is not verified after it is applied.
+- The word and phrase lists are English only, and they date: the catalog prints its date, and a
+  term from an older model counts for less. A heading reworded in file mode can break a `#link`
+  to it; the check warns.
 
 ### Team mode
 
