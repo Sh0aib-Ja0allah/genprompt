@@ -29,7 +29,8 @@ The §12 fold-back loop. It emits no worker prompt. **This is the only command t
    the suite (the file and the section), and one anonymised example. Leave out repo names,
    paths and code from the user's projects, because the issue is public.
 7. `/genprompt:learn auto-go on` (or `off`) writes or removes the line `auto-go: on` at the top of
-   `local-rules.md`, the opt-in for PROTOCOL Step 3's auto-go, with the same diff-then-yes step.
+   `local-rules.md`, the opt-in for auto-go at the prompt commands' TARGET LOCK, with the same
+   diff-then-yes step.
 8. Don't renumber sections or re-letter archetypes, even in a personal rule, because archived
    prompts cite them. Refer to the
    suite's existing numbers.

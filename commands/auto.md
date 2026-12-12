@@ -5,12 +5,12 @@ allowed-tools: Read, Glob, Grep, Edit(~/.genprompt/generated-prompts/**), Edit(~
 ---
 
 @${CLAUDE_PLUGIN_ROOT}/PROTOCOL.md
-@${CLAUDE_PLUGIN_ROOT}/archetypes/README.md
+@${CLAUDE_PLUGIN_ROOT}/guide/blocks/picker.md
 
 Paths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.
 
 Step 0: the files above are in context. Read them again only if PROTOCOL's `GENPROMPT-PROTOCOL v3 LOADED` marker is absent. If `--where` rows from genprompt's hook are attached to THIS turn (a `home` line with a path), they are your first Bash call's output: do not run --where. Else run `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where` alone. If it is refused twice, say `home unknown` (and `user-level unknown`) in the lock and archive nothing. Rows from an earlier turn do not count. `home` is the absolute home for every `~/.genprompt/` path and Write. Copy `user-level` into the lock, and into a card you write, and never look for that file yourself. Read `local-rules` if `present`, then `card` if `present`, before any repo survey or derive.md. Then git and other reads, one per call.
 
-Entry point `/genprompt:auto`. Pick the archetype from the request using the picker in `archetypes/README.md`, then Read that archetype's file and its block excerpt `guide/blocks/<letter>-<command>.md` (this entry point loads neither: it picks the archetype first), and follow PROTOCOL Steps 1–7. A pasted worker stop-report with no instruction means archetype J (`:next`). An empty request: resolve the target anyway, then, in one message and without asking twice, show the target and these six commands, each with its purpose: `:slice` (build one feature or change set), `:fix` (fix confirmed bugs), `:commit` (commit and push finished work), `:approve` (rule on findings or amend a prompt), `:redesign` (rebuild one screen or one component), `:next` (continue from a worker's stop-report). End with: for anything else, `/genprompt:help <your goal>`.
+Entry point `/genprompt:auto`. Pick the archetype from the request using the picker above, then Read that archetype's file and its block excerpt `guide/blocks/<letter>-<command>.md` (this entry point loads neither: it picks the archetype first), and follow PROTOCOL Steps 1–7. A pasted worker stop-report with no instruction means archetype J (`:next`). An empty request: resolve the target anyway, then, in one message and without asking twice, show the target and the picker's Core rows, each with its purpose. End with `/genprompt:help <your goal>` for anything else.
 
 Request: $ARGUMENTS
