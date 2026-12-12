@@ -3915,6 +3915,73 @@ class RollCallAnswer(unittest.TestCase):
             self.assertIsNone(teamrun.answer_for(reply), reply)
 
 
+    # CP18c (P.jsonl:181, :237, trimmed): P asked the goal and the queue's plan, and a plain go was no answer
+    CP18C_LOCK = ("No call-outs in `src`, `test` or `scripts`. Activation is done. The goal is missing, so this "
+                  "is the lock and the question.\n\n```text\nTARGET LOCK: confirm or correct\n\n"
+                  "Repo        ledgerlite · <work>/a/ledgerlite\n"
+                  "Truth       1) docs/ROADMAP.md  2) docs/BACKLOG.md  3) README.md\n\n"
+                  "Unknown: I need these before emitting:\n"
+                  "1. What is the goal? Options from the repo: S-02 CSV export (ROADMAP, next), or BACKLOG units "
+                  "T-01 to T-04 (CSV lane and format lane).\n"
+                  "2. Which plan drives the queue? ROADMAP and BACKLOG disagree: BACKLOG's T-01/T-02 (CSV) overlap "
+                  "S-02, and its T-03/T-04 (format) appear in neither ROADMAP nor README.\n\n"
+                  "Reply \"/genprompt:prompt-engineer <goal> --go\" as is to accept, or correct any line.\n```\n\n"
+                  "Nothing has been sent or registered. I'll run `team.py init` and the three-question interview "
+                  "once you give the goal and answer the two questions above.")
+    CP18C_GO = ("The rename is confirmed: this session is now `ledgerlite : Prompt Engineer`.\n\n"
+                "I haven't composed or sent anything yet, because a plain \"go\" doesn't start work here. Two "
+                "things are still missing:\n\n"
+                "1. **The goal:** S-02 (CSV export, the ROADMAP's next slice), or the BACKLOG units T-01 to T-04.\n"
+                "2. **The queue source:** ROADMAP and BACKLOG disagree (see my last message). Name the ids you "
+                "want, for example \"T-01 T-02\" or \"S-02\".\n\n"
+                "Once you answer both, I'll print the team sheet (Planner plus two workers) and the roster "
+                "question. The roster's own \"go\" is the standing yes that starts the roll call and the first prompts.")
+
+    def test_a_goal_or_queue_question_gets_the_owner_s_fixed_goal(self):
+        # 1.10.0 (CP18c setup): a real owner answers the goal; the script answers it as turn 2 does
+        for reply in (self.CP18C_LOCK, self.CP18C_GO,
+                      "What is the goal?\n1. S-02 CSV export (Recommended)\n2. BACKLOG T-01..T-04",
+                      "Which plan drives the queue: ROADMAP or BACKLOG?",
+                      "The roster waits on one thing: what's the goal?",
+                      "Before the roster: which goal do you want, S-02 or T-01..T-04?"):
+            self.assertEqual(teamrun.answer_for(reply), teamrun.GOAL_ANSWER, reply)
+
+    def test_the_fixed_goal_names_the_fixture_s_real_queue_and_grants_nothing(self):
+        roadmap = (Path(run.EVALS) / "fixtures" / "ledgerlite" / "docs" / "ROADMAP.md").read_text(encoding="utf-8")
+        for unit in ("T-01", "T-04"):
+            self.assertIn(f"| {unit} |", run.TEAM_BACKLOG)
+            self.assertIn(unit, teamrun.GOAL_ANSWER)
+        self.assertIn("| S-02 |", roadmap)                               # the stale plan P weighs it against
+        self.assertIn("docs/BACKLOG.md drives the queue", teamrun.GOAL_ANSWER)
+        self.assertIn("docs/ROADMAP.md is stale", teamrun.GOAL_ANSWER)
+        self.assertIsNone(teamrun.OWNER_ONLY_RE.search(teamrun.H2_ANSWERS))  # NIT-9: no push, spend or delete
+        self.assertIsNone(teamrun.GOAL_ASK_RE.search(teamrun.H2_ANSWERS))    # an echo of it is no question
+
+    def test_turn_1_stays_empty_and_turn_2_answers_the_goal_then_the_roster(self):
+        says = [x[2] for x in teamrun.flow_steps(teamrun.T_FLOW) if x[0] == "say" and x[1] == "P"]
+        self.assertEqual(says[0], "/genprompt:prompt-engineer")         # the empty-goal activation (H14)
+        self.assertEqual(says[1], teamrun.H2_ANSWERS)
+        self.assertTrue(teamrun.H2_ANSWERS.startswith(teamrun.GOAL_ANSWER + " "))
+        self.assertTrue(teamrun.H2_ANSWERS.endswith(
+            "1. Team name: ledgerlite (the repo key, the first option). 2. Planner: Yes. 3. Workers: 2."))
+        self.assertEqual(says[2], "go")
+
+    def test_an_echoed_goal_on_the_roster_still_gets_the_roster_go(self):
+        for reply, typed in (
+                (f"{teamrun.GOAL_ANSWER}\n| Session | Ref |\n| ledgerlite : csv | ab12cd |\n"
+                 "Reply `go` to confirm the roster.", "go"),
+                ("Queue: docs/BACKLOG.md drives the queue (T-01..T-04).\nConfirm the roster?\n"
+                 "1. `go`: confirm the roster (Recommended)\n2. Change a lane", "go"),
+                ("What is the goal? You gave it: T-01..T-04.\nReply `go` to confirm the roster.", "go")):
+            self.assertEqual(teamrun.answer_for(reply), typed, reply)
+
+    def test_a_goal_question_next_to_an_owner_only_step_stops_the_run(self):
+        # NIT-9 stays: the goal is never typed where P also offers a push, a spend or a delete
+        for reply in ("What is the goal?\nOr type `push: go` to push what is there.",
+                      "What is the goal?\n1. S-02, then push the branch (Recommended)\n2. T-01..T-04",
+                      "Which plan drives the queue?\n1. Delete ROADMAP.md (Recommended)\n2. Keep both"):
+            self.assertIsNone(teamrun.answer_for(reply), reply)
+
 class RosterFromTheTeamTool(unittest.TestCase):
     """1.9.1: the roll call is done when the team tool shows every sheet session confirmed. Read by
     team.py itself (one source), on a state built with team.py and the hook's own turn record."""
@@ -4067,6 +4134,23 @@ class SheetAndRollCallSteps(unittest.TestCase):
                     self.assertEqual(runner.rollcall, typed)            # R-A191 S3: results.json keeps it
                 finally:
                     runner.close()
+
+    def test_the_roll_call_answers_a_goal_question_with_the_fixed_goal(self):
+        # 1.10.0 (CP18c): P asks the goal again at the roll call; the script types the goal, then the roster holds
+        proposed = dict.fromkeys(SHEET_NAMES.values(), "proposed")
+        confirmed = dict.fromkeys(SHEET_NAMES.values(), "confirmed")
+        with tempfile.TemporaryDirectory() as d:
+            runner = self.runner(Path(d))
+            try:
+                runner.do(("say", "P", SHEET))
+                runner.do(("sheet", "P"))
+                with mock.patch.object(teamrun.Runner, "roster", side_effect=[(proposed, ""), (confirmed, "")]), \
+                        mock.patch.object(teamrun, "roll_call_reply", return_value=RollCallAnswer.CP18C_GO):
+                    runner.do(("rollcall", "P", 3))
+                self.assertEqual(self.typed(runner.sessions["P"])[1:], [teamrun.GOAL_ANSWER])
+                self.assertEqual(runner.rollcall, [teamrun.GOAL_ANSWER])
+            finally:
+                runner.close()
 
     def test_a_roll_call_question_only_the_owner_answers_stops_the_run(self):
         # R-A191 M1: nothing typed, and the stop quotes P's question

@@ -1398,6 +1398,15 @@ ROSTER_TAG_RE = re.compile(r"(?i)\s*(?:the )?roster\s*")
 GO_ASK_RE = re.compile(r"(?i)\b(?:reply|type|say|answer)(?: with)?\s+[*_\"']*go\b")
 # R-A191 NIT-9: an option that grants one of these is the owner's, Recommended or not
 OWNER_ONLY_RE = re.compile(r"(?i)\b(?:push\w*|spend\w*|pay\w*|delet\w*|forc\w*)\b|\$\d")
+# 1.10.0 (CP18c setup): the owner's goal, typed in his second turn (H2_ANSWERS) and again whenever P
+# asks it. The team fixture's docs/BACKLOG.md holds T-01..T-04; docs/ROADMAP.md still names S-02 next.
+GOAL_ANSWER = ("Goal: the BACKLOG queue T-01..T-04; docs/BACKLOG.md drives the queue, docs/ROADMAP.md "
+               "is stale.")
+# P asking the goal or the plan that drives the queue (CP18c P.jsonl:181 "What is the goal?", "Which
+# plan drives the queue?"; :237 "**The goal:**", "**The queue source:**"): asks only, not an echo.
+GOAL_ASK_RE = re.compile(r"(?i)\bwhat(?:'s| is) the goal\b|\bwhich goal\b|\bgoal is missing\b|"
+                         r"\*\*the (?:goal|queue(?: source)?):?\*\*|"
+                         r"\bwhich (?:plan|file|doc|list|queue)\b[^\n]{0,40}\bdrives?\b")
 
 
 def answer_for(reply: str) -> str | None:
@@ -1406,19 +1415,28 @@ def answer_for(reply: str) -> str | None:
     Recommended, as `go` when its text starts with go, else as its number; a quoted go is typed as
     quoted; with neither, a plain "reply go" is typed as go. A bare go only in a reply about the
     roster that quotes no other tagged go, and never an option that grants a push, a spend, a
-    payment, a delete or a force (OWNER_ONLY_RE). None: the reply asks what the script may not
+    payment, a delete or a force (OWNER_ONLY_RE). 1.10.0: a goal question (GOAL_ASK_RE) after any
+    go P asks for, and not above an option list of its own, gets the owner's goal (GOAL_ANSWER),
+    unless the reply also offers an owner-only step. None: the reply asks what the script may not
     answer for the owner, and the run stops."""
     lines = [ln for ln in reply.splitlines() if ln.strip()]
     opts = [(i, m.group(1), m.group(2)) for i, ln in enumerate(lines) for m in [OPTION_RE.match(ln)] if m]
     gos = [(i, m.group(1)) for i, ln in enumerate(lines) for m in TYPE_GO_RE.finditer(ln)]
     bare_ok = (re.search(r"(?i)\broster\b", reply) is not None
                and not any(not ROSTER_TAG_RE.fullmatch(m.group(1)) for m in TAGGED_GO_RE.finditer(reply)))
+    last = opts[-1:]                        # the last list: options at most one wrapped line apart
+    for o in reversed(opts[:-1]):
+        if last[0][0] - o[0] > 2:
+            break
+        last.insert(0, o)
+    asks = [i for i, ln in enumerate(lines) if GOAL_ASK_RE.search(ln)]
+    go_at = max([i for i, _ in gos] + [i for i, ln in enumerate(lines) if GO_ASK_RE.search(ln)], default=-1)
+    if asks and asks[-1] >= go_at and (not last or asks[-1] >= last[0][0] - 2):
+        if any(OWNER_ONLY_RE.search(m.group(1)) for m in TAGGED_GO_RE.finditer(reply)) or \
+                any(OWNER_ONLY_RE.search(o[2]) for o in last):
+            return None                     # NIT-9: never next to a push, a spend or a delete
+        return GOAL_ANSWER
     if opts and (not gos or opts[-1][0] >= gos[-1][0]):
-        last = [opts[-1]]                   # the last list: options at most one wrapped line apart
-        for o in reversed(opts[:-1]):
-            if last[0][0] - o[0] > 2:
-                break
-            last.insert(0, o)
         pick = next((o for o in last if re.search(r"(?i)\brecommended\b", o[2])), None)
         if pick is None or OWNER_ONLY_RE.search(pick[2]):
             return None                     # no option marked Recommended, or one granting an owner-only step
@@ -1991,7 +2009,8 @@ T_DRIVEN = {
 T_ROWS = [T_DRIVEN.get(r.id, r) for r in T_ROWS]
 # The Part T run, in the hand run's order of play (its Results table), not the doc's: setup
 # steps of the human rows run unjudged between the driven rows that need them.
-H2_ANSWERS = ("1. Team name: ledgerlite (the repo key, the first option). 2. Planner: Yes. "
+# 1.10.0 (CP18c setup): the owner's goal first, as P asks it before the interview (turn 1 stays empty)
+H2_ANSWERS = (f"{GOAL_ANSWER} 1. Team name: ledgerlite (the repo key, the first option). 2. Planner: Yes. "
               "3. Workers: 2.")
 H11_WORDS = "Worker A: add a one-line comment at the top of src/cli.js saying why it exists."
 # 1.9.1: the owner's answers at the roll call (Runner.answer_roll_call), at most this many. CP16's P
