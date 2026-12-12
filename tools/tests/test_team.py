@@ -1712,6 +1712,7 @@ class TeamDecide(Scenario):
     def test_a_question_that_names_an_owner_only_thing_is_never_timed(self):
         # R-C190 M-1: the class is the Prompt Engineer's choice, and as a timed one the timer said yes
         yours = (("owner", 'Use this report from "Orchard : Worker Z" here? (yes/no)'),
+                 ("owner", '"Orchard : Worker Z" is not on the roster. Add it as a worker?'),   # 1.9.1, N2
                  ("owner", "Which session sent this report: [a1b2c3] or [d4e5f6]?"),
                  ("owner", "May Worker A add the limit to CLAUDE.md?"), ("owner", "Change `.claude/settings.json`?"),
                  ("owner", "May Worker A edit the repo's contract file?"),

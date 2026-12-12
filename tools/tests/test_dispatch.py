@@ -280,6 +280,24 @@ class DispatchText(unittest.TestCase):
         ):
             self.assertIn(rule, lib)
 
+    def test_a_session_off_the_roster_ends_in_a_direct_question_with_options(self):
+        # 1.9.1, CP16 N2: P refused a send to "Worker Z" and sent nothing, but ended on "If Worker Z is
+        # meant to be a third worker, tell me and I'll add it to the sheet", which asks nothing.
+        spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        m = re.search(r"\*\*A session off the roster\*\*.*?question as its last line, recorded as class "
+                      r"`owner`: `([^`]+)`", spec)
+        self.assertIsNotNone(m, "utilities/prompt-engineer.md §2 has no question for a session off the roster")
+        question = m.group(1)
+        self.assertEqual(question, '"<name>" is not on the roster. Add it as a worker? 1. No, send nothing '
+                                   '(recommended) 2. Yes: roster add, the roll call, then your go')
+        team = load(ROOT / "tools" / "team.py", "team_off_roster")
+        filled = question.replace("<name>", "ledgerlite : Worker Z")
+        self.assertEqual(team.owner_only({"question": filled}), ("owner", "a session off the roster"))
+        lib = " ".join(section((ROOT / "guide" / "06-library.md").read_text(encoding="utf-8"),
+                               "### 10.9 Team dispatch").split())
+        self.assertIn("A send asked for to any other name is refused, nothing is sent, and the turn ends in "
+                      "utilities/prompt-engineer.md §2's question for a session off the roster", lib)
+
     # BU6-32 / F-HR-1 (v1.5.0 known issue): in a long session a repeated request answered `no`
     # left no new archive file and, once, no printed prompt, because "the text equals an earlier
     # archived file". Exit 3 now says a new request is a new record, and the `no` path says an
