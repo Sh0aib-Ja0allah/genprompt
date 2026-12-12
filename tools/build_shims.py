@@ -442,7 +442,7 @@ def root_shim() -> str:
             "archetype first), and follow PROTOCOL Steps 1–7. "
             "A pasted worker stop-report with no instruction means archetype J (`:next`). An empty "
             "request: resolve the target anyway, then, in one message and without asking twice, "
-            "show it and the picker's Core rows, each with its purpose. "
+            "show the target and the picker's Core rows, each with its purpose. "
             "End with `/genprompt:help <your goal>` for anything else."
             "\n\nRequest: $ARGUMENTS\n")
 

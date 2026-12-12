@@ -3,12 +3,12 @@
 Emits no worker prompt. Read-only.
 
 1. Resolve the repo with core's target order (argument ▸ continuation ▸ cwd ▸ ask) and compute its
-   key (§10.1, `guide/06-library.md`). With no repo and none resolvable, list every shard in `by-repo/` instead, with each
-   one's latest row date and row count.
-2. Read `~/.genprompt/generated-prompts/by-repo/<key>.tsv`. Skip every `#` line, including a legacy shard's
-   final `# --- v3 ---` marker. Parse the 5 `|`-separated fields (tolerate missing spaces around
-   `|` and a trailing empty task). Legacy rows may be over-long: show them anyway, and mark them
-   `legacy`.
+   key (§10.1, `guide/06-library.md`). With no repo and none resolvable, list every shard in
+   `by-repo/` instead, with each one's latest row date and row count.
+2. Read `~/.genprompt/generated-prompts/by-repo/<key>.tsv`. Skip every `#` line, including a
+   legacy shard's final `# --- v3 ---` marker. Parse the 5 `|`-separated fields (tolerate missing
+   spaces around `|` and a trailing empty task). Legacy rows may be over-long: show them anyway, and
+   mark them `legacy`.
 3. Sort by date, then by file mtime (legacy backfilled rows are not strictly ordered). Show the
    last `n` rows (default 10) as a table: date · archetype · slug · file (or status) · task
    (truncated to 80 characters).
