@@ -149,9 +149,10 @@ class RowRules(unittest.TestCase):
         18: ("PROTOCOL", "Confirm the previous instruction landed before building on it"),
         19: ("PROTOCOL", "`verified by artifact (<what you read>)` or `reported, not confirmed`"),
         20: ("PROTOCOL", "Never assert volatile facts bare"),
-        21: ("excerpt", "| Tier | Cap | Archetypes |"),
+        21: (("excerpt", "| Tier | Cap | Archetypes |"), ("excerpt", "Wrap block lines at 100 characters")),
         22: ("PROTOCOL", "and mark row 22 FAIL."),
-        23: ("PROTOCOL", "`ASSUMED: check <command, file or doc> first; if it is false, stop and report`"),
+        23: (("PROTOCOL", "`ASSUMED: check <command, file or doc> first; if it is false, stop and report`"),
+             ("row", "each decision ends in `(read: …)`, `(owner: \"…\")`")),
     }
 
     def test_every_row_keeps_its_rule_where_a_run_reads_it(self):
@@ -168,9 +169,11 @@ class RowRules(unittest.TestCase):
             text = p.read_text(encoding="utf-8")
             body, rows = text.split("## §6 Emission checklist", 1)
             body, rows = " ".join(body.split()), " ".join(rows.split())
-            for n, (where, term) in self.TERMS.items():
-                place = {"PROTOCOL": proto, "excerpt": body, "row": rows}[where]
-                self.assertTrue(term in place, f"row {n}: {term!r} is not in {where} ({p.name})")
+            for n, anchors in self.TERMS.items():
+                # R-U1 N6: a two-part row has an anchor per part, so cutting either half trips it
+                for where, term in (anchors if isinstance(anchors[0], tuple) else (anchors,)):
+                    place = {"PROTOCOL": proto, "excerpt": body, "row": rows}[where]
+                    self.assertTrue(term in place, f"row {n}: {term!r} is not in {where} ({p.name})")
 
 
 class AutoGoOnDemand(unittest.TestCase):
