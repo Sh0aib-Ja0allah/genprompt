@@ -71,8 +71,7 @@ and do not govern it.` Never name an unscanned file.
 CURRENT-STATE SKEPTICISM
 - Do not assume any doc is still true. <the concrete drift you found>.
 - Do not assume prior work is correct because it builds, lints or has a passing test:
-  `<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>; whether it passes now
-  is `ASSUMED` until run.
+  `<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>.
   Treat green tests as a claim to verify, not as evidence.
 - <Any register of ✅ marks>: hold each item to its ORIGINAL definition, not to the tick.
 ```
@@ -93,7 +92,7 @@ MODE FOR THIS SESSION
 
 ```text
 THE DEFECT: <file:line> <does X>. <causal step> (<file:line>) → <causal step> (<file:line>) →
-<what the user actually sees or suffers>.
+<what the user would see or suffer>.
 ```
 
 ### 4.14 Verification, DO/DON'T, DEFINITION OF DONE, REPORT

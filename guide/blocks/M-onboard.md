@@ -82,8 +82,7 @@ At least one annotation must be an exclusion or a staleness warning (§2.6).
 CURRENT-STATE SKEPTICISM
 - Do not assume any doc is still true. <the concrete drift you found>.
 - Do not assume prior work is correct because it builds, lints or has a passing test:
-  `<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>; whether it passes now
-  is `ASSUMED` until run.
+  `<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>.
   Treat green tests as a claim to verify, not as evidence.
 - <Any register of ✅ marks>: hold each item to its ORIGINAL definition, not to the tick.
 ```

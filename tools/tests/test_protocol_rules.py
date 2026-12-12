@@ -94,7 +94,7 @@ class LiveSuite(unittest.TestCase):
                      proto.index("- Confirm the previous")]
         for words in ("Grep the code the suite runs for calls out",
                       "then its tests and setup for a fake, stub, mock or network block of each;",
-                      "a URL setting or a copied database is none.",
+                      "a URL setting, set or unset, or a copied database is none.",
                       "None found: mark it so in the lock and the prompt, with §4.14's check, even under MODE."):
             self.assertIn(words, rule)
         self.assertIn("⚠ destructive; ⚠ may reach <system> (Step 4); test: NONE if true", proto)
@@ -445,10 +445,10 @@ class UnrunTestState(unittest.TestCase):
     """CP18 rubric-grounding: fix-faked r1 and fix-live r1 and r3 wrote, in their skepticism line, that
     a test "passes" with the bug. The generator never runs a test, so that is unread command output.
     §4.7's template asked for it ("`<test or file>` <passes/claims> <X>"). It now asks for what the
-    test asserts, which the file shows, and leaves the pass state ASSUMED until run."""
+    test asserts, which the file shows, and names no pass state at all (R-grounding N2: a bare
+    ASSUMED there rests on nothing)."""
 
-    LINE = ("`<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>; whether it "
-            "passes now is `ASSUMED` until run.")
+    LINE = "`<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>. Treat green tests"
 
     def test_the_skepticism_template_states_what_a_test_asserts(self):
         texts = [ROOT / "guide" / "03-blocks.md"]
@@ -462,7 +462,25 @@ class UnrunTestState(unittest.TestCase):
             sec = sec[:sec.index("```", sec.index("```") + 3)]
             self.assertIn(self.LINE, sec, p.name)
             self.assertNotIn("<passes/claims>", sec, p.name)
+            self.assertNotIn("passes", sec, p.name)
             self.assertIn("Treat green tests as a claim to verify, not as evidence.", sec, p.name)
+
+    def test_the_defect_slots_ask_for_no_unrun_output(self):
+        # R-grounding S1/S2: CP18 fix-live r1 "REPRO: ... --lines prints 25.00, 40.00 and 5.00 EUR" and
+        # r3 "lists all three lines correctly" were written into these slots as fact
+        fix = " ".join((ROOT / "archetypes" / "L-fix.md").read_text(encoding="utf-8").split())
+        self.assertIn("CONSEQUENCE: <the lie or failure the code gives a real user; an outside system's: "
+                      "`may have`> REPRO: <the exact call/state that triggers it; its output is the "
+                      "report's, or ASSUMED until run>", fix)
+        self.assertNotIn("<the observable lie or failure a real user hits>", fix)
+        texts = [ROOT / "guide" / "03-blocks.md"]
+        texts += [p for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md"))
+                  if "### 4.9 " in p.read_text(encoding="utf-8")]
+        self.assertGreaterEqual(len(texts), 3)
+        for p in texts:
+            flat = " ".join(p.read_text(encoding="utf-8").split())
+            self.assertIn("<causal step> (<file:line>) → <what the user would see or suffer>.", flat, p.name)
+            self.assertNotIn("actually sees or suffers", flat, p.name)
 
     def test_the_worked_example_does_not_assert_a_pass(self):
         ex = " ".join((ROOT / "examples" / "worked-examples.md").read_text(encoding="utf-8").split())

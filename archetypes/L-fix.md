@@ -55,8 +55,8 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 DEFECT 1: <one-line title>   [<severity>]
 ═══════════════════════════════════════════════════════════════════════════════
 MECHANISM: <file:line>: <what the code actually does>
-CONSEQUENCE: <the observable lie or failure a real user hits>
-REPRO: <the exact call/state that triggers it>
+CONSEQUENCE: <the lie or failure the code gives a real user; an outside system's: `may have`>
+REPRO: <the exact call/state that triggers it; its output is the report's, or ASSUMED until run>
 FIX: <what to change, or "your call, but say why" where the design is genuinely open>
 <A fix that rests on something you did not read, such as how a framework or tool behaves:
  "ASSUMED: check <command, file or doc> first; if it is false, stop and report.">
