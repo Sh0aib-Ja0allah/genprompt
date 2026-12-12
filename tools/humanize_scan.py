@@ -88,14 +88,23 @@ class Doc:
     path: str = ""
 
 
-def _under(p: Path, root: Path | None) -> bool:
+def _inside(rp: Path, root: Path | None) -> bool:
+    """rp is root or under it, by file identity (st_dev, st_ino), not by path text: another
+    spelling of the same folder (case, 8.3, a device prefix) still matches (R-humanize-build MUST-1)."""
     if root is None:
         return False
     try:
-        p.relative_to(root)
-        return True
-    except ValueError:
+        st = root.stat()
+    except OSError:
         return False
+    for q in (rp, *rp.parents):
+        try:
+            s = q.stat()
+        except OSError:
+            continue
+        if (s.st_dev, s.st_ino) == (st.st_dev, st.st_ino):
+            return True
+    return False
 
 
 def _real(p: Path | None) -> Path | None:
@@ -105,10 +114,17 @@ def _real(p: Path | None) -> Path | None:
         return None
 
 
+TEXT_EXTS = (".md", ".markdown", ".txt")
+
+
 def refuse_reason(path: Path) -> str | None:
-    """M3: a target the scanner will not read. Symlinks, non-regular files, anything under .git/,
-    ~/.claude/, the plugin root (its own test fixtures excepted) or the genprompt home (its humanize
-    scratch folder excepted). Without this, ~/.claude/CLAUDE.md passes the .md filter."""
+    """M3: a target the scanner will not read. UNC and device paths, symlinks, hard links,
+    non-regular files, a type other than .md/.markdown/.txt, anything under .git/, ~/.claude/, the
+    plugin root (its own test fixtures excepted) or the genprompt home (its humanize scratch folder
+    excepted). Folders are compared by identity, so another spelling of one does not get past."""
+    raw = str(path).replace("/", "\\")
+    if raw.startswith("\\\\"):
+        return "a UNC or device path: use a local drive path"
     if path.is_symlink():
         return "a symlink"
     rp = _real(path)
@@ -118,18 +134,24 @@ def refuse_reason(path: Path) -> str | None:
         return "a folder"
     if not rp.is_file():
         return "not a regular file"
-    if ".git" in rp.parts:
+    if any(part.casefold() == ".git" for part in rp.parts):
         return "under a .git folder"
+    try:
+        if rp.stat().st_nlink > 1:
+            return "a hard link: edit the file it links to"
+    except OSError:
+        return "unreadable"
     home = doctor().user_home()
-    if home is not None and _under(rp, _real(home / ".claude")):
+    if home is not None and _inside(rp, home / ".claude"):
         return "under ~/.claude"
-    gp = _real(doctor().genprompt_home())
-    if _under(rp, gp) and not _under(rp, _real(gp / "tmp" / "humanize")):
+    gp = doctor().genprompt_home()
+    if _inside(rp, gp) and not _inside(rp, gp / "tmp" / "humanize"):
         return "under the genprompt home"
-    root = _real(ROOT)
-    if _under(rp, root) and not any(_under(rp, _real(root / sub)) for sub in
+    if _inside(rp, ROOT) and not any(_inside(rp, ROOT / sub) for sub in
                                      ("tools/tests/fixtures", "evals/fixtures")):
         return "under the genprompt plugin"
+    if rp.suffix.lower() not in TEXT_EXTS:     # last, so a location refusal names the real reason
+        return "unsupported file type: .md, .markdown or .txt only"
     return None
 
 
@@ -1168,6 +1190,8 @@ def detect(ctx: Ctx, ids: set | None = None, gate: bool = True, deadline: float 
                 continue
             if not english and p.family in LEXICAL_FAMILIES and pid not in STRUCTURAL_IDS:
                 continue
+        if pid == "FMT-08" and Path(ctx.doc.name).suffix.lower() in (".md", ".markdown"):
+            continue                    # a .md file renders Markdown: it is no plain target
         if deadline is not None and time.perf_counter() > deadline:
             notes.append("partial scan: the time budget ran out; some patterns were not checked")
             break
@@ -1312,9 +1336,8 @@ def verdict_of(hits: list, register: str, clusters: list, weak_per_1k: float, pr
             fams = sorted({h.id.split('-')[0] for h in medium})
             if len(fams) >= 2:
                 reasons.append(f"medium tells from {len(fams)} families")
-            elif strong or [h for h in counted if h.strength == "weak" and h.id.split('-')[0] not in fams]:
-                if strong:
-                    pass
+            elif [h for h in counted if h.strength == "weak" and h.id.split('-')[0] not in fams]:
+                reasons.append(f"medium {medium[0].id} beside another family's tell")
     if clusters:
         reasons.append(f"weak cluster ({', '.join(clusters[0]['ids'])})")
     th = HP.THRESHOLDS
@@ -1866,7 +1889,8 @@ def _time(h: str, mnt: str, ap: str | None) -> str:
 
 
 def _qual(mk: Masker, pos: int) -> str:
-    m = QUAL_RE.search(mk.s[max(0, pos - 20):pos])
+    # a number word rewritten in place is right-justified ("five" -> "   5"): collapse the gap
+    m = QUAL_RE.search(re.sub(r"\s{1,40}$", " ", mk.s[max(0, pos - 40):pos]))
     return QUAL[m.group(1).lower()] if m else ""
 
 
@@ -1889,7 +1913,15 @@ NUMWORD_RX = re.compile(
     r"five|six|seven|eight|nine))?)(?: (hundred|thousand|dozen))?\b", re.I)
 
 
+# "one" and "half" only: "a"/"an" is a rate as often as a count ("$5 a month" -> "$5 per month")
+UNIT_WORD_RX = re.compile(r"\b(?:(one)|(half)(?: an?)?) (?=(?:" + _UNIT_ALT + r")\b)", re.I)
+
+
 def _number_words(mk: Masker) -> None:
+    # "one year", "half a day": the count before a unit word is a number
+    for m in list(_finditer_chunked(UNIT_WORD_RX, mk.s)):
+        word = m.group(0).rstrip()
+        mk.replace_same(m.start(), m.start() + len(word), "0.5" if m.group(2) else "1")
     for m in list(_finditer_chunked(NUMWORD_RX, mk.s)):
         head, tail, mult = m.group(1).lower(), (m.group(2) or "").lower(), (m.group(3) or "").lower()
         if head in ("a", "one") and not mult:
@@ -1948,8 +1980,9 @@ def _names(doc: Doc, seg: Seg, mk: Masker, known: set) -> list:
             toks = toks[:i] or toks[i + 1:]
         caps = [t for t in toks if t[:1].isupper()]
         # M4: a sentence-initial word starts a name only if the text also capitalizes it elsewhere
-        if ini and caps and toks[0] == caps[0] and (caps[0].lower() in COMMON_CAPS
-                                                   or not _single_ok(caps[0], ok_single, True)):
+        # a multi-word run keeps its first word unless that word is a common capital ("Moreover")
+        if ini and caps and toks[0] == caps[0] and (caps[0].lower() in COMMON_CAPS or (
+                len(caps) < 2 and not _single_ok(caps[0], ok_single, True))):
             toks = toks[1:]
             while toks and not toks[0][:1].isupper():
                 toks = toks[1:]
@@ -2025,7 +2058,12 @@ def _value(norm: str) -> float | None:
 NUMERIC = ("money", "percent", "unit", "number", "date")
 
 
-def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
+def _word_in(word: str, text: str | None) -> bool:
+    return bool(text) and re.search(r"(?<![\w])" + re.escape(word) + r"(?![\w])", text) is not None
+
+
+def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None = None,
+               tb: str | None = None) -> FactsDiff:
     A, B = _ms(fa), _ms(fb)
     lost, added, reduced, warns = [], [], [], []
     names_b = [f.norm for f in fb if f.cls == "name"]
@@ -2039,8 +2077,8 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
         nb = len(B.get(key, []))
         if nb == 0:
             f = lst[0]
-            if f.cls == "name" and subsumed(f.norm, names_b):
-                continue
+            if f.cls == "name" and (subsumed(f.norm, names_b) or _word_in(f.norm, tb)):
+                continue                # still there, only no longer read as a name (a moved word)
             if res_spans and all(any(s <= g.start < e for s, e, _ in res_spans) for g in lst):
                 rid = next(i for s, e, i in res_spans if s <= lst[0].start < e)
                 warns.append(f"dropped with {rid}: {f.cls} \"{f.shown}\"")
@@ -2051,7 +2089,7 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
     for key, lst in B.items():
         if key not in A:
             f = lst[0]
-            if f.cls == "name" and subsumed(f.norm, names_a):
+            if f.cls == "name" and (subsumed(f.norm, names_a) or _word_in(f.norm, ta)):
                 continue
             added.append(f)
     # a numeric fact that moved class (same value) is a WARN, not a LOST plus an ADDED
@@ -2073,20 +2111,46 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None) -> FactsDiff:
     return FactsDiff(kept, lost, added, reduced, [], by_class, warns)
 
 
-def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: str) -> list:
+SIM_MAX_TOKENS = 200
+
+
+def _sim(a: list, b: list, floor: float) -> float:
+    """Token similarity, bounded: difflib is quadratic, so a pair over SIM_MAX_TOKENS gets a set
+    Jaccard score, and quick_ratio() (an upper bound) settles a pair that cannot reach `floor`."""
+    if len(a) > SIM_MAX_TOKENS or len(b) > SIM_MAX_TOKENS:
+        sa, sb = set(a), set(b)
+        return len(sa & sb) / len(sa | sb) if sa | sb else 1.0
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    q = sm.quick_ratio()
+    return q if q < floor else sm.ratio()
+
+
+class _Late(Exception):
+    """check ran past its time budget."""
+
+
+def _on_time(deadline: float | None) -> None:
+    if deadline is not None and time.perf_counter() > deadline:
+        raise _Late
+
+
+def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: str,
+                deadline: float | None = None) -> list:
     """Soft classes: WARN, never FAIL. sa/sb are sentence texts."""
     out = []
     if register == "technical":
         ra, rb = sorted(RFC_WORDS_RE.findall(ta)), sorted(RFC_WORDS_RE.findall(tb))
         if ra != rb:
             out.append(("FAIL", f"RFC 2119 words changed: {', '.join(ra) or 'none'} -> {', '.join(rb) or 'none'}"))
-    sm = difflib.SequenceMatcher(None, [s.lower() for s in sa], [s.lower() for s in sb], autojunk=False)
     neg = re.compile(SOFT["negation"], re.I)
     pairs = []
+    tok_b = [x.lower().split() for x in sb]
     for i, s in enumerate(sa):
+        _on_time(deadline)
         best, bj = 0.0, -1
+        a = s.lower().split()
         for j in range(max(0, i - 3), min(len(sb), i + 4)):
-            r = difflib.SequenceMatcher(None, s.lower().split(), sb[j].lower().split(), autojunk=False).ratio()
+            r = _sim(a, tok_b[j], 0.5)
             if r > best:
                 best, bj = r, j
         if bj >= 0 and best >= 0.5:
@@ -2109,7 +2173,6 @@ def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: 
     lb = {w.lower() for w in rk.findall(tb)}
     if la - lb:
         out.append(("WARN", f"ranking word lost: {', '.join(sorted(la - lb))}"))
-    del sm
     return out
 
 
@@ -2209,17 +2272,18 @@ def _sent_texts(ctx: Ctx) -> list:
 
 
 def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = None, keep: tuple = (),
-          want_read: bool = False) -> CheckResult:
-    ra = scan(orig, register, voice, want_read, limit=True)
+          want_read: bool = False, budget: float | None = None) -> CheckResult:
+    deadline = time.perf_counter() + (HP.THRESHOLDS["time_budget_s"] if budget is None else budget)
+    ra = scan(orig, register, voice, want_read, budget=deadline - time.perf_counter(), limit=True)
     reg = ra.register["name"]
-    rb = scan(new, reg, voice, want_read, limit=True)
+    rb = scan(new, reg, voice, want_read, budget=deadline - time.perf_counter(), limit=True)
     ca, cb = Ctx(orig, ra.seg, reg), Ctx(new, rb.seg, reg)
     findings: list = []
     res_spans = [(h.start, h.end, h.id) for h in ra.hits if h.id.startswith("RES-") and h.strength == "strong"]
     fa = extract_facts(orig, ra.seg)
     known = {t for f in fa if f.cls == "name" for t in f.norm.split()}
     fb = extract_facts(new, rb.seg, known)
-    fd = diff_facts(fa, fb, res_spans)
+    fd = diff_facts(fa, fb, res_spans, orig.text, new.text)
     for f in fd.lost:
         findings.append(("FAIL", f"lost {f.cls} \"{f.shown}\" (L{f.line} orig)"))
     for f in fd.added:
@@ -2237,7 +2301,11 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     stg = {i for i, s in enumerate(ra.seg.sentences)
            if any(h.id in ("STG-01", "STG-02", "STG-03") and s[0] <= h.start < s[1] for h in ra.hits)}
     ta, tb = prose_text(ca), prose_text(cb)
-    findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg)
+    late = False
+    try:
+        findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg, deadline)
+    except _Late:
+        late = True
     # tells
     keep = tuple(k.upper() for k in keep)
     ids_a = {h.id for h in ra.hits}
@@ -2258,7 +2326,12 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     # monotone
     mono = monotone(ca, cb, ra, rb, voice)
     findings += mono
-    swap = swap_only(ca, cb, ra, rb)
+    try:
+        swap = False if late else swap_only(ca, cb, ra, rb, deadline)
+    except _Late:
+        swap, late = False, True
+    if late:
+        findings.append(("WARN", "partial check: the time budget ran out; soft and swap checks were cut short"))
     if swap:
         findings.append(("FAIL", "synonym swap: structure unchanged, tells remain"))
     if keep:
@@ -2317,16 +2390,17 @@ def monotone(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult, voice: Doc | None
     return out
 
 
-def swap_only(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult) -> bool:
+def swap_only(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult, deadline: float | None = None) -> bool:
     sa = [[w.lower() for w in WORD_RE.findall(t)] for t in _sent_texts(ca)]
     sb = [[w.lower() for w in WORD_RE.findall(t)] for t in _sent_texts(cb)]
     if not sa or not sb:
         return False
     aligned, changed = 0, 0
     for i, a in enumerate(sa):
+        _on_time(deadline)
         best, bj = 0.0, None
         for j in range(max(0, i - 2), min(len(sb), i + 3)):
-            r = difflib.SequenceMatcher(None, a, sb[j], autojunk=False).ratio()
+            r = _sim(a, sb[j], 0.55)
             if r > best:
                 best, bj = r, j
         if bj is not None and best >= 0.55 and abs(len(a) - len(sb[bj])) <= 3:

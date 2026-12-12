@@ -364,6 +364,22 @@ class Scan(unittest.TestCase):
             [HS.Hit("LEX-03", pos[30], pos[30] + 2, 1.0, "weak")]
         self.assertFalse(HS.clusters_of(ctx, half), "faded-era terms weigh 0.5")
 
+    def test_s2_informal_medium_beside_another_familys_weak_tell_reviews(self):
+        """R-humanize-build SHOULD-4: the core acts on a medium beside another family's tell in an
+        informal register; verdict_of had an empty branch for it, so the scan said leave."""
+        med = HS.Hit("STG-01", 0, 5, strength="medium")
+        weak = HS.Hit("LEX-01", 10, 15, strength="weak")
+        same = HS.Hit("STG-04", 10, 15, strength="weak")
+        self.assertEqual(HS.verdict_of([med, weak], "casual", [], 0.0, 100)[0], "review")
+        self.assertEqual(HS.verdict_of([med, same], "casual", [], 0.0, 100)[0], "leave")
+        self.assertEqual(HS.verdict_of([med], "casual", [], 0.0, 100)[0], "leave")
+
+    def test_s2_fmt08_never_on_a_markdown_file(self):
+        """R-humanize-build SHOULD-6: a .md file renders Markdown, so it is no plain target."""
+        text = "hey sam,\n\n**please** send the form lol\n\nthanks\n"
+        self.assertIn("FMT-08", ids_in(text, "msg.txt", register="chat"))
+        self.assertNotIn("FMT-08", ids_in(text, "msg.md", register="chat"))
+
     def test_s3_verdicts_on_the_calibration_fixtures(self):
         human = [p for p in fixture_files() if p.name.startswith("human-") or p.parent.name == "register"
                  or p.name in ("voice.txt", "readme.md", "non-english.txt", "emoji.txt")]
@@ -480,6 +496,23 @@ class Scan(unittest.TestCase):
                     t0 = time.process_time()
                     step(d)
                     self.assertLess(time.process_time() - t0, 2.0, step.__name__)
+
+    def test_s9_check_is_fast_on_long_sentences(self):
+        """R-humanize-build MUST-3: check took 28-199 s here (quadratic difflib on long sentences)."""
+        cases = {"50 KB of '- '": "- " * 25_600, "15,000 words, no period": "word " * 15_000,
+                 "it's": "it's " * 10_000, "capitals": " ".join(f"Word{i % 50}x" for i in range(10_000))}
+        for name, text in cases.items():
+            with self.subTest(case=name):
+                d = doc(text, "t.txt")
+                t0 = time.process_time()
+                HS.check(d, d)
+                self.assertLess(time.process_time() - t0, 5.0)
+
+    def test_s9_check_time_budget_gives_a_partial_check_warn(self):
+        d = HS.load_text(str(FIX / "ai-essay.md"))
+        c = HS.check(d, d, budget=-1.0)
+        self.assertTrue(any(lvl == "WARN" and t.startswith("partial check") for lvl, t in c.findings),
+                        c.findings)
 
     def test_s9_time_budget_gives_a_partial_scan_note(self):
         r = HS.scan(HS.load_text(str(FIX / "ai-essay.md")), budget=-1.0)
@@ -609,6 +642,27 @@ class Facts(unittest.TestCase):
     def test_f2_number_word_to_digit_is_not_a_loss(self):
         c = check_texts("Three people came.", "3 people came.")
         self.assertEqual(c.result, "PASS", levels(c))
+
+    def test_f2_build_review_plain_rewrites_pass(self):
+        """R-humanize-build MUST-2: plain, correct rewrites that gave LOST plus ADDED."""
+        for a, b in (("The trial took over five years and cost about twenty dollars.",
+                      "The trial took over 5 years and cost about $20."),
+                     ("About a dozen people came.", "About 12 people came."),
+                     ("The trial took one year.", "The trial took 1 year."),
+                     ("The trial took 1 year.", "The trial took one year."),
+                     ("It took half a day.", "It took 0.5 day."),
+                     ("It costs $5 a month.", "It costs $5 per month."),
+                     ("Acme, Inc. hired Jane Doe.", "Jane Doe joined Acme, Inc.")):
+            with self.subTest(a=a):
+                c = check_texts(a, b)
+                self.assertEqual((c.facts.lost, c.facts.added), ([], []), levels(c))
+
+    def test_f2_a_swapped_first_name_at_a_sentence_start_fails(self):
+        """R-humanize-build SHOULD-7: the initial-word rule dropped "Jane" from "Jane Doe"."""
+        c = check_texts("Jane Doe led it.", "John Doe led it.")
+        self.assertEqual(c.result, "FAIL", levels(c))
+        self.assertIn("Jane Doe", [f.norm for f in c.facts.lost])
+        self.assertEqual(check_texts("Jane Doe led it.", "Jane Doe led the work.").facts.lost, [])
 
     def test_f2_reclassified_numeric_fact_warns(self):
         c = check_texts("It weighs 5 kg.", "It weighs 5.")
@@ -891,6 +945,44 @@ class Cli(TempDir):
             self.assertIn("refused: under the genprompt home", err)
             self.assertEqual(cli("scan", str(scratch))[0], 0)
         self.assertIn("refused: a folder", cli("scan", str(self.tmp))[2])
+
+    def test_c2_m3_unc_device_case_and_hardlink_refused(self):
+        """R-humanize-build MUST-1: the guard compared path text; UNC and \\\\?\\ forms got past it."""
+        for raw in (r"\\localhost\C$\Users\x\.claude\CLAUDE.md", r"\\127.0.0.1\C$\Users\x\notes.md",
+                    r"\\?\C:\Users\x\.claude\CLAUDE.md", r"\\.\C:\Users\x\notes.md", "//server/share/notes.md"):
+            with self.subTest(path=raw):
+                code, _, err = cli("scan", raw)
+                self.assertEqual(code, 3)
+                self.assertIn("refused: a UNC or device path", err)
+        for parts in (("repo", ".GIT", "notes.md"), ("repo", ".Git", "x", "notes.md")):
+            f = self.put("/".join(parts), "Text.\n")
+            self.assertIn("refused: under a .git folder", cli("scan", str(f))[2], parts)
+        # identity, not text: the same ~/.claude file reached through another spelling
+        fake_user = self.tmp / "user2"
+        claude = fake_user / ".claude" / "CLAUDE.md"
+        claude.parent.mkdir(parents=True)
+        claude.write_text("Rules.\n", encoding="utf-8")
+        self.assertTrue(HS._inside(HS._real(claude), fake_user / ".claude"))
+        self.assertTrue(HS._inside(HS._real(claude), Path(str(fake_user / "x" / ".." / ".claude"))))
+        self.assertFalse(HS._inside(HS._real(FIX / "human-essay.md"), fake_user / ".claude"))
+        src = self.put("plain.md", "Text.\n")
+        link = self.tmp / "hard.md"
+        try:
+            os.link(src, link)
+        except (OSError, NotImplementedError, AttributeError):
+            self.skipTest("no hardlinks here")
+        code, _, err = cli("scan", str(link))
+        self.assertEqual(code, 3)
+        self.assertIn("refused: a hard link", err)
+
+    def test_c2_only_md_markdown_and_txt(self):
+        """R-humanize-build SHOULD-1: the extension filter lived only in the core."""
+        for name in ("notes.py", "credentials", "config.json"):
+            code, _, err = cli("scan", str(self.put(name, "Text.\n")))
+            self.assertEqual(code, 3, name)
+            self.assertIn("refused: unsupported file type", err)
+        for name in ("a.md", "b.markdown", "c.txt", "D.MD"):
+            self.assertEqual(cli("scan", str(self.put(name, "Text.\n")))[0], 0, name)
 
     def test_c2_m3_symlink_refused(self):
         target = self.put("real.md", "Text.\n")
