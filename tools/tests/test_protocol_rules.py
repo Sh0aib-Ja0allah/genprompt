@@ -199,6 +199,31 @@ class AutoGoOnDemand(unittest.TestCase):
         self.assertIn("`auto` (opt-in auto-go)", proto)
 
 
+class VerdictLineText(unittest.TestCase):
+    """U1 (1.10.0): Step 6.3 keeps the two exact forms and what a run fills; the spelled-out list of
+    what a line must not carry (separators, bold, backticks, emoji, period) gave way to "adding
+    nothing", because doctor's VERDICT_RE matches the whole line and warns on anything else."""
+
+    def test_the_forms_stay_and_the_lint_holds_the_spelling(self):
+        proto = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        flat = " ".join(proto.split())
+        self.assertIn("The verdict line is matched literally: print exactly one of these (the second "
+                      "for `--dry-run` only), filling only the three counts (integers summing to the §6 "
+                      "rows) and adding nothing:", flat)
+        for form in ("   Self-check: <n> PASS · <n> N/A · <n> FAIL (full table in the archive file)\n",
+                     "   Self-check: <n> PASS · <n> N/A · <n> FAIL (full table: --verbose)\n"):
+            self.assertIn(form, proto)
+        self.assertNotIn("Separators are `·`", flat)
+        spec = importlib.util.spec_from_file_location("doctor_verdict_rule", ROOT / "tools" / "doctor.py")
+        doc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doc)
+        exact = "Self-check: 20 PASS · 3 N/A · 0 FAIL (full table in the archive file)"
+        self.assertTrue(doc.VERDICT_RE.match(exact))
+        for bad in (f"**{exact}**", f"`{exact}`", exact + ".", exact.replace(" · ", " - "),
+                    exact.replace(" · ", "·"), "✅ " + exact, exact + " (all good)"):
+            self.assertIsNone(doc.VERDICT_RE.match(bad), bad)
+
+
 class SliceGateScope(unittest.TestCase):
     """The D-slice template's GATE line, up to the next blank line."""
 

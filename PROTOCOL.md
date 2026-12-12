@@ -206,14 +206,12 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
 
    `--verbose` prints the full table in place of items 4–5; the archive file always holds it.
 
-   The verdict line is an exact string, because tools and evals match it literally. Print exactly
-   one of these, filling only the three counts (the second form for `--dry-run` only):
+   The verdict line is matched literally: print exactly one of these (the second for `--dry-run`
+   only), filling only the three counts (integers summing to the §6 rows) and adding nothing:
    ```text
    Self-check: <n> PASS · <n> N/A · <n> FAIL (full table in the archive file)
    Self-check: <n> PASS · <n> N/A · <n> FAIL (full table: --verbose)
    ```
-   The counts are integers summing to the §6 rows; a zero is printed as `0`. Separators are `·`
-   with one space each side; no bold, backticks, emoji, trailing period or other wording.
 
    archive.py exit 0 → done: mention any WARN lines; if one asks for a `--replace` re-run, do it
    once. Read §10.6 only on a non-zero exit.
