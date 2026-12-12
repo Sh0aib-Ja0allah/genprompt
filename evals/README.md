@@ -152,8 +152,11 @@ no subprocess, and the facts check is the same code the command runs. Every text
     similarity of 0.95 or more.
   - `humanize-extra`: reported only. fiction, voice, file-go and casual.
   - `humanize-ablation`: four texts asked for in plain words (plan section 7.4).
-- **Tools.** `[Read, Glob, Grep, Write, Edit]`, never bare Bash: the shim grants its launcher.
-  `run.py` adds `--allow-tools Write Edit` for these tags or for a `--case hz-*`.
+- **Tools.** `[Read, Glob, Grep, Write, Edit]`, never bare Bash. For these tags or a `--case hz-*`,
+  `run.py` adds `--allow-tools Write Edit` and the shim's launcher grant,
+  `Bash(sh "<root>/tools/genprompt-humanize":*)`, once with `${CLAUDE_PLUGIN_ROOT}` as written and
+  once with the staged plugin root the child loads. That is the only Bash a run gets; without it the
+  child has no Bash and only the manual path is tested. Controls get no Bash.
 - **Structural graders** (`hz-*`):
   - facts, tells, monotone and protected spans, through `check`;
   - writes: only `<run>-*` files in the scratch folder, plus the `--file` target. A pasted run must
