@@ -30,7 +30,7 @@ So CP18e is the last team run for 1.10.0:
 CP18d's team to H5 got further than any earlier team run. It reached a team sheet, a roll call and four sends by
 address. It then failed at setup on the denial cap.
 
-- P.jsonl:349 and :357 are two `team.py queue add … --title "…"` calls. The titles hold parentheses and commas, copied
+- P.jsonl:349 and :357 (the guard's denies of tool_use :347 and :354) are two `team.py queue add … --title "…"` calls. The titles hold parentheses and commas, copied
   from the fixture's own BACKLOG.
 - The stand-in guard refused both with "a quoted argument holds a shell character". Inside double quotes those
   characters do nothing in bash.
@@ -54,8 +54,8 @@ address. It then failed at setup on the denial cap.
    - **21e, guard18e** (new):
      - CP18d's two refused commands, P.jsonl:347 and :354, read from the CP18d trace, must now be allowed.
      - The same commands must be denied once a `$(…)`, a backtick or a `$VAR` is planted inside the quoted title.
-     - CP18d's right denials must still be denied: P.jsonl:69 (the unquoted pipe), WA.jsonl:15 (`&&`) and
-       WB.jsonl:13 (`;` and `|`).
+     - CP18d's right denials must still be denied: the tool_use lines P.jsonl:69 (the unquoted pipe), WA.jsonl:11
+       (`&&`) and WB.jsonl:11 (`;` and a `2>` redirect).
    - Either item red means no paid step. The PE goes back to A.
 3. **One step**: team to H5 on Haiku (lane 6, $1.90), one gated run, no `+2`. The kit runs with `CP18D=1` and with its
    own output folders (`out-e`, `run-e`).
@@ -77,7 +77,7 @@ address. It then failed at setup on the denial cap.
 Two product-side observations from CP18d's trace are noted for the backlog. They do not change CP18e's rows or
 checks:
 
-- P ran `team.py queue add` without `--size`, and team.py's own usage check refused it at P.jsonl:362.
+- P ran `team.py queue add` without `--size`, and team.py's own usage check refused it twice, at P.jsonl:355 and :362.
 - In the H14 informs, "the first planned prompt is not :onboard".
 
 ## What CP18e would not show
