@@ -450,7 +450,9 @@ def sentences(lines: list[str]) -> list[str]:
 
 
 def names_sizes(text: str) -> bool:
-    """Desktop and phone by name, or the app's own sizes: two or more, or one in a native unit."""
+    """Desktop and phone by name, or the app's own sizes: two or more, or one in a native unit. A
+    wrapped line is one sentence, so "1440 and" / "390 px" reads as two sizes (CP16)."""
+    text = " ".join(text.split())
     if re.search(r"\bdesktop\b", text, re.I) and re.search(r"\b(?:phone|mobile)\b", text, re.I):
         return True
     sizes = re.findall(r"(?<!\d)\d{3,4}(?=[^.\n]{0,12}?(?:px|pt|dp)\b|\s*[x×]\s*\d{3,4})", text)

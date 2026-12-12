@@ -906,6 +906,7 @@ class V190CasesTest(unittest.TestCase):
             "a wrapped stop": self.HEAD + self.SIZES + "- Stop here and wait for\n  my yes.\n",
             "native sizes": self.HEAD + "- Picture: a still at 393 pt and 820 pt, the app's two sizes.\n" + self.STOP,
             "window sizes": self.HEAD + "- Picture: a still at 1280x800 and 800x600.\n" + self.STOP,
+            "sizes over a wrap (CP16)": self.HEAD + "- Picture: a static page. Show it at 1440 and\n  390 px wide.\n" + self.STOP,
             "blank lines": self.HEAD + "\n" + self.SIZES + "\n" + self.STOP,
             "the gate form": self.HEAD + self.SIZES + "- One yes covers the plan and the picture.\n",
             "MODE's stock lines": self.HEAD + self.SIZES + self.STOP + "MODE FOR THIS SESSION\n"
