@@ -1,0 +1,101 @@
+# The hooks
+
+genprompt's hooks run in every session, not only in team mode. The [README](README.md#hooks) has
+the short version, and [SECURITY.md](SECURITY.md) their limits.
+
+The plugin ships five hook entries, behind one wrapper:
+- the first registers a session as a Prompt Engineer when you type the command (not with
+  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below). While the team
+  waits for your answer or your go (after your yes lapsed too), it also keeps what you type in that
+  chat in `<home>/teams/<team>@<repo>/owner-turns.jsonl`, so your answer can be told from the Prompt
+  Engineer's; the file is deleted once nothing waits, and at pause and stop;
+- the second, the **send guard**, refuses any message from that session that is not an archived
+  genprompt prompt to a confirmed session, and every message while a stop file exists, after your
+  yes ended, or when it cannot check; it also refuses an archived prompt with neither the team
+  block's heading nor a short ruling's words (`team.py message` checks the rest of the block);
+- the third restores the team rules after a compaction;
+- the fourth runs after a SendMessage and marks an archived prompt as sent (below);
+- the fifth, the **git rule**, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git
+  chained with `cd`, while a typed command's turn runs, for one hour at most (below).
+
+A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
+a check-in) never registers or renames a session.
+
+## Step 0's `--where` lines and the dry-run record
+
+When you type a command whose Step 0 starts with `--where` (an archetype, `:auto` or
+`:prompt-engineer`), the first hook starts Python once and attaches `--where`'s five lines to that
+prompt: your genprompt home, its local rules, the user-level word, the card path and one note,
+nothing from your repo. The command then skips that call. The hook also records the request's
+--dry-run word (a true/false and a time) in `<home>/tmp/<key>.request.json`, so a card or archive
+call that drops `--dry-run` stays a dry run: a dry record under 15 minutes old applies to any
+later card or archive call for that repo (the `--repo` target, else the folder), from any session.
+A `--repo` path keys by its git top folder, as the card does; a `--repo` name that differs from its
+folder name records under a key no card uses, so that target stays unguarded. A Skill-tool call
+writes no record (neither this one nor the send record below). If the hook fails, is off, or
+takes more than 3 seconds, it adds nothing and Step 0 runs `--where` itself; it never blocks a
+prompt.
+Another plugin's command with the same name (such as `/other:fix`) starts Python once too, and
+gets nothing attached.
+
+## The send turn
+
+A typed command with `--send` also starts a send record, `<home>/tmp/send/<session id>.json`, which
+lives 2 hours at most. While it lives, Python starts on every prompt in that session. When the
+command archives the prompt and asks `Send to <name> [ref]? (yes/no)`, a plain `yes` on the next
+prompt gets the exact message attached, so that turn needs no grant: only when the last thing the
+session said was that question (or the project-mismatch form of it), read from the end of its
+transcript. Any other answer, or a yes to another question, sends nothing and drops the record.
+After the send really runs, the fourth hook rewrites the archive header's `sent=copy` to the name; a
+denied or failed send leaves `sent=copy`.
+
+## The git rule
+
+The rulebook runs git as a lone `cd "<repo>"` call, then plain `git <verb>`. While a typed command
+whose Step 0 starts with `--where` runs, the fifth hook holds it: it refuses a Bash call with
+`git -C`, `--git-dir`, `--work-tree` or `GIT_DIR`, or a git and a `cd` in one call. `env -C <dir>`
+and sudo's `-D` and `-R` count as a `cd`. It also reads git in backticks, in `$( )`, quoted or not,
+in a shell's `-c` (`bash -lc` too), in a loop, an `if` or a `{ }` group, and behind `nice`, `sudo`,
+`timeout` or `env -S`. The first hook writes a turn marker, `<home>/tmp/turn/<session id>`, when you
+type the command; your `--go` accept and a `yes` to the send question keep it; any other prompt
+deletes it. A marker older than one hour counts as ended, so a longer turn loses the check; the
+accept and the `yes` restart the hour. Each such command also deletes other sessions' ended markers,
+unless `tmp/turn` is itself a link. Which Bash calls start the entry depends on Claude Code's
+per-hook `if`: before 2.1.85 (no `if`), every Bash call, which is correct but slower; 2.1.85 to
+2.1.88, a lone git only, so a git in a chain or after a variable (`GIT_DIR=x git …`) is not checked;
+2.1.89 or later, a git alone, in a chain or after a variable. On 2.1.332 it did not start for git
+called by its full path, inside `bash -c` or `bash -lc`, or behind `env -C`, `env -S`, `nice -n`,
+`timeout` or `sudo -D`; 2.1.341 started it for all of these but the full path, `bash -c` and
+`bash -lc`. The entry is on the Bash tool only: a git call made through Claude Code's PowerShell
+tool (Windows) is not checked. Only a command whose Step 0 starts with `--where` switches it on, so
+not `:profile`, `:history`, `:learn`, `:doctor` or `:help`. Outside such a turn the shell checks for
+the marker and exits; no interpreter starts. One exception: if `GENPROMPT_HOME` is set to a form the
+shell cannot resolve (such as `~otheruser/...`), every prompt and every git call starts Python,
+because only Python can find the marker there.
+
+## Outside a typed command
+
+On every other prompt the hooks still start, check your genprompt home with the shell and exit. The
+first other prompt after a typed command deletes that session's turn marker; nothing else is written
+to your repos or your genprompt home. No interpreter starts unless you typed such a command or a
+`prompt-engineer` command, or a send record of that session lives, or a session sends a message
+while a team is registered on this machine; then the guard decides, and blocks the send if it cannot
+check. While `GENPROMPT_HOME` is set to a form the shell cannot resolve, every prompt, every message
+a session sends and every git call starts it.
+
+## Switching the hooks off
+
+Two switches, either one enough; they are for you, and genprompt's own rules never name them to the
+model:
+- set the environment variable `GENPROMPT_HOOKS=off` before you start Claude Code; unset it (or
+  start a new terminal without it) to switch the hooks on again;
+- or create a file named `hooks-off` in your genprompt home: `~/.genprompt/`, or the folder
+  `GENPROMPT_HOME` names if you set it (on Windows, `~` is your user profile folder). Delete the
+  file to switch them on again.
+
+While either is on, the hooks exit at once: the Prompt Engineer says the guard is off, every status
+table shows `Guard: OFF` with the reason, the rename becomes the `/rename` line you type, and
+"prompts only" and the git rule are rules the model follows, not checks. Every command then makes
+its own `--where` call. In a team that is already running, no answer of yours and no go on a
+restarted session can be recorded until you switch them on again. Uninstalling the plugin removes
+the hooks.
