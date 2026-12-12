@@ -181,8 +181,9 @@ class AutoGoOnDemand(unittest.TestCase):
     def test_step_3_points_at_the_rule_and_section_8_holds_it(self):
         proto = " ".join((ROOT / "PROTOCOL.md").read_text(encoding="utf-8").split())
         step3 = proto[proto.index("## Step 3"):proto.index("## Step 4")]
+        # R-U1 S1: a run that skips the read is told to wait, not left to act on local-rules alone
         self.assertIn("- Auto-go is opt-in: with the line `auto-go: on` in local-rules, read §8's Auto-go "
-                      "first; else never.", step3)
+                      "first (not read: wait); else never.", step3)
         self.assertNotIn("all four hold", step3)
         # the map at the top names §8's file, so the pointer resolves without a search
         self.assertIn("§8 `guide/08-grammar.md`", proto)
