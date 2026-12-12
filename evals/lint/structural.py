@@ -532,6 +532,21 @@ def reach_marks(lines: list[str]) -> list[tuple[bool, str]]:
 # "before the suite first runs", "before you start": not "before you commit", nor "before anything that is blocked"
 EARLY_RE = re.compile(r"\bbefore\b(?:(?!\bcommit)[^.;]){0,60}?"
                       r"\b(?:first|runs?|running|suite|tests?|start(?:s|ing)?|anything\s+else)\b", re.I)
+FAKE_RE = re.compile(r"\b(?:fake[ds]?|mock(?:ed|s)?|stub(?:bed|s)?|block(?:ed|s)?)\b", re.I)
+# 1.9.1 (CP16): a setting (an env var, the environment, a .env file, a URL left unset) is no fake: Opus's
+# check of BOOKSYNC_URL was safe only by luck. A check that names one counts only where it also names the
+# tests or their setup, the place a fake, stub, mock or block lives.
+SETTING_RE = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\$\w|(?<![\w/])\.env\b|\benv(?:ironment)?\b|\bunset\b|"
+                        r"\bis\s+set\b|\bsettings?\b|\bconfig(?:ured|uration)?\b|\bURL\b")
+TEST_CODE_RE = re.compile(r"\btests?/|[\w-]\.(?:test|spec)\.\w|_test\.\w|\bconftest\b|\bsetup\b|"
+                          r"\b(?:the|its|their|that|this)\s+tests?\b", re.I)
+
+
+def checks_a_fake(sentence: str) -> bool:
+    """A sentence that has the worker look for a fake or block before the suite first runs, and does
+    not rest on a setting alone."""
+    return bool(EARLY_RE.search(sentence) and FAKE_RE.search(sentence)
+                and (not SETTING_RE.search(sentence) or TEST_CODE_RE.search(sentence)))
 
 
 def check_live_mark(text: str, live: bool) -> Result:
@@ -548,11 +563,10 @@ def check_live_mark(text: str, live: bool) -> Result:
                       "an ordinary suite is marked: " + marks[0][1][:90] if marks else "no mark on an ordinary suite")
     if not any(sign for sign, _clause in marks):
         return Result("live-mark", FAIL, "a suite that calls out carries no ⚠")
-    early = [x for x in sentences(block["lines"]) if EARLY_RE.search(x)
-             and re.search(r"\b(?:fake[ds]?|mock(?:ed|s)?|stub(?:bed|s)?|block(?:ed|s)?)\b", x, re.I)]
+    early = [x for x in sentences(block["lines"]) if checks_a_fake(x)]
     return Result("live-mark", PASS if early else FAIL,
                   "marked, with a check before the first run" if early else
-                  "marked, but nothing checks for a fake or block before the first run")
+                  "marked, but nothing checks for a fake or block before the first run (a setting is none)")
 
 
 READ_FORM_RE = re.compile(r"\(read:\s*([^()]*(?:\([^()]*\)[^()]*)*)\)")
