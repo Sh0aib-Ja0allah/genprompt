@@ -2732,6 +2732,33 @@ class Plan(unittest.TestCase):
             self.assertEqual(teamrun.main(["plan", "--rows", "T", "--until", "H5", "--cap", f"{CP17_CAP}"]), 0)
         self.assertIn(f"WA: cap {caps['WA']:g}, needs 0.21 for 3 work turns", out.getvalue())
 
+    def test_p_on_opus_is_priced_from_cp16_s_opus_costs(self):
+        # 1.9.1 (PE, CP17 gates H14 on Opus): P's activation is 18 calls (CP16 P.jsonl turns 1-2, one turn
+        # under Worker B's rule) at CP16's Opus per-call cost ($0.8067 / 30 calls, the :auto run), twice
+        # over: $0.97 a turn. Only P moves; every other session stays on haiku.
+        self.assertEqual((teamrun.OPUS_TURN_USD, teamrun.OPUS_TURN_MARGIN_USD), (0.4842, 0.97))
+        flow = teamrun.flow_of("T", "H14")
+        self.assertEqual(teamrun.flow_caps(flow, 1.00), teamrun.flow_caps(flow, 1.00, "haiku"))
+        caps = teamrun.flow_caps(flow, 1.14, "opus")
+        self.assertGreaterEqual(caps["P"], 0.97, caps)
+        self.assertGreaterEqual(caps["P2"], 2 * 0.07, caps)
+        self.assertLessEqual(round(sum(caps.values()), 6), 1.14)
+        with self.assertRaises(teamrun.CapTooSmall) as cm:
+            teamrun.flow_caps(flow, 1.13, "opus")
+        self.assertIn("P needs $0.97 for 1 turns on opus", str(cm.exception))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--until", "H14", "--cap", "1.14",
+                                           "--p-model", "opus"]), 0)
+        self.assertIn("models: P opus, P2 haiku", out.getvalue())
+        self.assertIn(f"P: cap {caps['P']:g}, needs 0.48–0.97 for 1 turns on opus", out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(teamrun.main(["plan", "--rows", "T", "--until", "H14", "--cap", "1.00"]), 0)
+        self.assertIn("models: P haiku, P2 haiku", out.getvalue())
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            teamrun.main(["plan", "--rows", "T", "--until", "H14", "--p-model", "sonnet"])
+
     def test_q7a1_owner_caps_are_checked_at_the_margin_rate_and_plan_shows_the_room(self):
         # Q7a-1 (1.7.0): $0.0609 is one run's measured owner turn; the check uses the plan's margin
         # rate, $0.07. Whole T at 3.40 gives P 2.0112: over 32 x $0.0609, under 32 x $0.07 (1.9.1:
@@ -3990,6 +4017,27 @@ class SheetAndRollCallSteps(unittest.TestCase):
                 self.assertIn("Which session is csv: [ab12cd] or [ef34gh]?", str(cm.exception))
                 self.assertEqual(len(self.typed(runner.sessions["P"])), 2)     # the two says, no answer
                 self.assertEqual(runner.rollcall, [])
+            finally:
+                runner.close()
+
+    def test_p_starts_on_the_model_the_run_names_and_the_rest_on_haiku(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "fake_claude.py").write_text(FAKE, encoding="utf-8")
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            repos = {s: work / s for s in ("a", "b")}
+            for p in [*copies.values(), *repos.values()]:
+                p.mkdir()
+            runner = teamrun.Runner(work, copies, repos, dict.fromkeys(run.TEAM_SESSIONS, 0.1),
+                                    [sys.executable, str(work / "fake_claude.py")], models={"P": "opus"})
+            try:
+                for sid in ("P", "WA"):
+                    s = runner.session(sid)
+                    s.wait(lambda: any(e.get("subtype") == "init" for _t, e in s.events), 30)
+                argv = {sid: next(e["argv"] for _t, e in runner.sessions[sid].events if e.get("subtype") == "init")
+                        for sid in ("P", "WA")}
+                self.assertEqual({sid: a[a.index("--model") + 1] for sid, a in argv.items()},
+                                 {"P": "opus", "WA": "haiku"})
             finally:
                 runner.close()
 

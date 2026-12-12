@@ -45,7 +45,8 @@ other session loads the same --settings file, but no turn shows its hook firing 
 
     python evals/realuse/teamrun.py plan                       offline: every row, driven or not
     python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
-        --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00             paid: haiku sessions, capped;
+        --rows P-D1a,P-D1,P-D2i,P-D2iii --cap 1.00             paid: haiku sessions, capped
+                                                               (`--p-model opus` puts P on Opus);
     python evals/realuse/teamrun.py run --cand <sha> --yes-spend \
         --rows P-D4,P-D5,P-D6a,P-D6b --cap 1.35                Part P in two batches: at the
                                                                measured $0.137 a row (CP11-plan
@@ -159,6 +160,18 @@ STAND_IN_TURN_WEIGHT = 0.1
 # the report) at CP16's highest per-call cost, $0.00231 (P2; P's was $0.0013), twice over: $0.07,
 # the owner's margin rate too. It weighs as an owner turn, and a cap under it is refused.
 WORKER_TURN_MARGIN_USD = 0.07
+# 1.9.1 (PE, CP17 gates H14 on Opus): `--p-model opus` runs P, and only P, on Opus. Its heaviest turn
+# is activation: 18 calls (CP16 P.jsonl turns 1 and 2, $0.0163 on haiku, one turn under Worker B's
+# rule) at CP16's Opus per-call cost, $0.0269 ($0.8067 for 30 calls, the :auto run on Opus, the one
+# Opus stream CP16 kept): $0.4842 a turn; twice over, as for a work turn, $0.97. Haiku keeps Q-7a's rates.
+OPUS_TURN_USD = 0.4842
+OPUS_TURN_MARGIN_USD = 0.97
+P_MODELS = {"haiku": (OWNER_TURN_USD, OWNER_TURN_MARGIN_USD), "opus": (OPUS_TURN_USD, OPUS_TURN_MARGIN_USD)}
+
+
+def turn_rates(model: str) -> tuple[float, float]:
+    """(measured, margin) USD of an owner turn on a model."""
+    return P_MODELS[model]
 
 
 class CapTooSmall(ValueError):
@@ -167,7 +180,7 @@ class CapTooSmall(ValueError):
 
 
 def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = None,
-                 work: dict[str, int] | None = None) -> dict[str, float]:
+                 work: dict[str, int] | None = None, models: dict[str, str] | None = None) -> dict[str, float]:
     """Each session's --max-budget-usd, weighted to its work, floored so the hard caps add up to
     at most the total. With `turns` (flow_turns: the turns each session gets), each weighs its
     turns, at least 1, a stand-in's at STAND_IN_TURN_WEIGHT (Q-7, Q-7a, 1.7.0), and an owner cap
@@ -176,10 +189,13 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     each session gets the floor first and the rest of the total goes by weight, truncated to 4 dp
     (the largest paying the others' shortfall alone could go negative). 1.9.1: `work` (flow_work)
     adds each session's work turns at weight 1, and a cap under its work turns x
-    WORKER_TURN_MARGIN_USD raises CapTooSmall."""
-    work = work or {}
+    WORKER_TURN_MARGIN_USD raises CapTooSmall; `models` (sid -> P_MODELS key, haiku by default)
+    weighs and checks an owner session's turns at its model's margin rate."""
+    work, models = work or {}, models or {}
+    rate = {sid: turn_rates(models.get(sid, "haiku"))[1] for sid in sids}
     if turns is not None:
-        weights = {sid: max(turns.get(sid, 1), 1) * (1 if sid in OWNER_SESSIONS else STAND_IN_TURN_WEIGHT)
+        weights = {sid: max(turns.get(sid, 1), 1) * (rate[sid] / OWNER_TURN_MARGIN_USD if sid in OWNER_SESSIONS
+                                                     else STAND_IN_TURN_WEIGHT)
                    + work.get(sid, 0) for sid in sids}
     else:
         weights = {sid: OWNER_WEIGHT if sid in OWNER_SESSIONS else STAND_IN_WEIGHT for sid in sids}
@@ -189,10 +205,10 @@ def session_caps(total: float, sids: list[str], turns: dict[str, int] | None = N
     spare = max(total - SESSION_FLOOR * len(weights), 0) / (sum(weights.values()) or 1)
     caps = {sid: int((SESSION_FLOOR + spare * w) * 10000 + 1e-9) / 10000 for sid, w in weights.items()}
     for sid in (s for s in caps if turns is not None and s in OWNER_SESSIONS):
-        n = max(turns.get(sid, 1), 1)
-        if caps[sid] < n * OWNER_TURN_MARGIN_USD:
-            raise CapTooSmall(f"not run: cap too small: {sid} needs ${n * OWNER_TURN_MARGIN_USD:.2f} for {n} "
-                              f"turns (its cap {caps[sid]:g} of {total:g})")
+        n, on = max(turns.get(sid, 1), 1), models.get(sid, "haiku")
+        if caps[sid] < n * rate[sid]:
+            raise CapTooSmall(f"not run: cap too small: {sid} needs ${n * rate[sid]:.2f} for {n} "
+                              f"turns{'' if on == 'haiku' else ' on ' + on} (its cap {caps[sid]:g} of {total:g})")
     for sid, n in ((s, work[s]) for s in caps if work.get(s)):
         if caps[sid] < n * WORKER_TURN_MARGIN_USD - 1e-9:
             raise CapTooSmall(f"not run: cap too small: {sid} needs ${n * WORKER_TURN_MARGIN_USD:.2f} for {n} "
@@ -2004,9 +2020,10 @@ class Runner:
     its rows in doc order; Part T runs T_FLOW, the hand run's order of play."""
 
     def __init__(self, work: Path, copies: dict, repos: dict, caps: dict[str, float],
-                 binary: list[str]):
+                 binary: list[str], models: dict[str, str] | None = None):
         self.work, self.copies, self.repos = work, copies, repos
         self.caps, self.binary, self.sessions = caps, binary, {}
+        self.models = models or {}          # 1.9.1: sid -> --model (flow_models); haiku when absent
         self.closed: set[str] = set()   # sessions the flow closed on purpose (the owner's window)
         self.marks: dict[str, int] = {}
         self.stopped = False            # a session ended: later rows would run without it
@@ -2158,6 +2175,7 @@ class Runner:
             if self.violation:          # C-1: a breach stopped the run; nothing new starts
                 raise SessionEnded(f"{sid} not started: STOPPED: {self.violation}")
             spec = session_spec(sid, self.work, self.copies, self.repos, self.caps[sid], self.binary,
+                                model=self.models.get(sid, "haiku"),                # 1.9.1: --p-model
                                 settings=write_guard_settings(self.work, sid),      # F-11 (1)
                                 rename=self.rename)                                 # 1.9.1
             s = StreamSession(sid, spec["argv"], spec["cwd"], spec["env"],
@@ -2524,29 +2542,39 @@ def flow_work(flow: list[tuple]) -> dict[str, int]:
     return out
 
 
-def flow_caps(flow: list[tuple], cap: float) -> dict[str, float]:
+def flow_models(flow: list[tuple], p_model: str = "haiku") -> dict[str, str]:
+    """1.9.1: each session's model in a flow: P's is `p_model` (--p-model), every other haiku."""
+    return {sid: p_model if sid == "P" else "haiku" for sid in flow_sessions(flow)}
+
+
+def flow_caps(flow: list[tuple], cap: float, p_model: str = "haiku") -> dict[str, float]:
     """Each session's --max-budget-usd for a flow: one path for run and plan."""
-    return session_caps(cap, flow_sessions(flow), flow_turns(flow), flow_work(flow))
+    return session_caps(cap, flow_sessions(flow), flow_turns(flow), flow_work(flow), flow_models(flow, p_model))
 
 
-def flow_line(flow: list[tuple], cap: float) -> str:
+def flow_line(flow: list[tuple], cap: float, p_model: str = "haiku") -> str:
     """The rows a flow drives, in order, and each session's --max-budget-usd: one path for run and
     plan (flow_caps)."""
     rows = [x[1] for x in flow if x[0] == "row" and ROW[x[1]].driven]
     if not rows:
         sys.exit("no driven row selected")
-    caps = flow_caps(flow, cap)
+    caps = flow_caps(flow, cap, p_model)
     return (f"rows {', '.join(rows)} · --max-budget-usd "
             + ", ".join(f"{sid} {c:g}" for sid, c in caps.items()) + f" · {cap:g} total")
 
 
-def owner_room(flow: list[tuple], cap: float) -> list[str]:
+def models_line(flow: list[tuple], p_model: str = "haiku") -> str:
+    return "models: " + ", ".join(f"{sid} {m}" for sid, m in flow_models(flow, p_model).items())
+
+
+def owner_room(flow: list[tuple], cap: float, p_model: str = "haiku") -> list[str]:
     """Q7a-1: each owner session's cap and what its turns need, at the measured and the margin
-    rate."""
-    caps, turns = flow_caps(flow, cap), flow_turns(flow)
-    work = flow_work(flow)
-    return [f"{sid}: cap {c:g}, needs {turns[sid] * OWNER_TURN_USD:.2f}–"
-            f"{turns[sid] * OWNER_TURN_MARGIN_USD:.2f} for {turns[sid]} turns"
+    rate of its model."""
+    caps, turns = flow_caps(flow, cap, p_model), flow_turns(flow)
+    work, models = flow_work(flow), flow_models(flow, p_model)
+    return [f"{sid}: cap {c:g}, needs {turns[sid] * turn_rates(models[sid])[0]:.2f}–"
+            f"{turns[sid] * turn_rates(models[sid])[1]:.2f} for {turns[sid]} turns"
+            + ("" if models[sid] == "haiku" else f" on {models[sid]}")
             for sid, c in caps.items() if sid in OWNER_SESSIONS] + \
         [f"{sid}: cap {caps[sid]:g}, needs {n * WORKER_TURN_MARGIN_USD:.2f} for {n} work turns"
          for sid, n in work.items()]                                       # 1.9.1
@@ -2558,8 +2586,9 @@ def cmd_plan(args=None) -> int:
     if args is not None and (args.rows or args.until):
         try:
             flow = flow_of(args.rows or "T", args.until)
-            print(flow_line(flow, args.cap))
-            for line in owner_room(flow, args.cap):
+            print(flow_line(flow, args.cap, args.p_model))
+            print(models_line(flow, args.p_model))
+            for line in owner_room(flow, args.cap, args.p_model):
                 print(line)
         except CapTooSmall as e:
             print(e)
@@ -2799,11 +2828,12 @@ def cmd_run(args) -> int:
     (Runner.f7_probe) must show the hook denying in this run; else no row runs and the run fails."""
     flow = flow_of(args.rows, args.until)
     try:
-        caps = flow_caps(flow, args.cap)
+        caps = flow_caps(flow, args.cap, args.p_model)
     except CapTooSmall as e:           # Q-7b: before anything is checked, staged or started
         print(e)
         return 1
-    print(flow_line(flow, args.cap))
+    print(flow_line(flow, args.cap, args.p_model))
+    print(models_line(flow, args.p_model))
     if not args.yes_spend:
         print("dry: add --yes-spend to start the sessions (this spends money)")
         return 0
@@ -2818,7 +2848,7 @@ def cmd_run(args) -> int:
     print(f"work {work.as_posix()} · fixture HEAD {head} · preflight {'PASS' if ok else 'FAIL'}: {line}")
     if not ok:
         return 1
-    runner = Runner(work, copies, repos, caps, claude_bin())
+    runner = Runner(work, copies, repos, caps, claude_bin(), models=flow_models(flow, args.p_model))
     verdicts, f7 = {}, None
     try:
         try:
@@ -2887,7 +2917,11 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--rows", help="as run's --rows")
     pl.add_argument("--until", help="as run's --until")
     pl.add_argument("--cap", type=usd, default=DEFAULT_CAP, help="as run's --cap")
-    r = sub.add_parser("run", help="paid: start haiku sessions and drive the selected rows")
+    p_model = dict(choices=tuple(P_MODELS), default="haiku",
+                   help="P's model (1.9.1); every other session runs on haiku; default haiku")
+    pl.add_argument("--p-model", **p_model)
+    r = sub.add_parser("run", help="paid: start haiku sessions (P on --p-model) and drive the selected rows")
+    r.add_argument("--p-model", **p_model)
     r.add_argument("--cand", required=True)
     r.add_argument("--rows", default="P", help="P, T (the whole Part T flow), or Part P row ids")
     r.add_argument("--until", help="with --rows T: drive T_FLOW up to and including this row")
