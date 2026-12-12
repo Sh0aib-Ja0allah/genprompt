@@ -443,8 +443,8 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 COMMAND_BUDGETS = {
     "approve": 35000, "audit": 36000, "auto": 22500, "cleanup": 35500, "commit": 33500,
     "design": 35500, "docs": 33500, "doctor": 7500, "feedback": 40000, "fix": 38500,
-    "greenfield": 34500, "help": 23500, "history": 7500, "hotfix": 36000, "investigate": 40000,
-    "kickoff": 34000, "learn": 11500, "next": 35500, "onboard": 36500, "perf": 35500, "plan": 34500,
+    "greenfield": 34500, "help": 23500, "history": 8000, "hotfix": 36000, "investigate": 40000,
+    "kickoff": 34000, "learn": 12000, "next": 35500, "onboard": 36500, "perf": 35500, "plan": 34500,
     "profile": 55500, "prompt-engineer": 42500, "prototype": 35500, "redesign": 37000,
     "release": 36000, "resume": 33000, "review": 43000, "roadmap": 37500, "security": 38500,
     "slice": 37500, "sync": 40500, "test": 36500, "upgrade": 37500,

@@ -11,9 +11,10 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
 - The picture, the evidence forms and the warning on a test suite are instructions to the model, not
   checks that stop a prompt, so a prompt may still lack one. The one check is a warning about a
-  decision that names no source. {V1100_KI_RULES} Before you paste a prompt for a screen, look for
-  its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on
-  its test gate, with a check that names a fake or a block, not a setting.
+  decision that names no source. In the release test they held where tried: the live check in 3 of 3
+  prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look for its `LOOK FIRST`
+  lines; before one whose tests call an outside service, look for `⚠ may reach` on its test gate,
+  with a check that names a fake or a block, not a setting.
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
@@ -30,7 +31,16 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   line and its parts' flags still writes when the request came through a Skill-tool call (with the
   hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
   repo's card and archive calls for 15 minutes, from any session.
-- {V1100_KI_ANCESTORS}
+- When it profiles a repo, the generator may still search or list a folder above it, against its
+  instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17, 1 in the
+  activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or CP18e; none
+  returned a file from outside the test's own folders). Such a search reaches every folder below it,
+  so names of instruction files elsewhere on the drive can enter the session. Nothing is written or
+  sent.
+- With `GENPROMPT_HOME` set, `:learn`'s write to `local-rules.md` in that home is not pre-approved,
+  so Claude Code asks you before it writes.
+- `:profile` still finds the home with `ls -d ~`, so with `GENPROMPT_HOME` set it uses the default
+  home, `~/.genprompt`, not the one you set. This dates from 1.9.0 or earlier.
 
 ### Sending to another session
 
@@ -56,6 +66,17 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
 ### Team mode
 
-- {V1100_KI_TEAM}
-- {V1100_KI_N2}
-- {V1100_KI_H14}
+- Team mode stays EXPERIMENTAL, and on Haiku 5.5 the Prompt Engineer may record its prompts for the
+  workers without sending them, then say they were sent. In CP18e it ran `team.py message` for each
+  of three prompts, which only records a send, made no SendMessage call, and wrote "All three
+  prompts are sent."; no worker got one. Before you wait on a worker, check that its session
+  received the prompt, and if not, paste it. No release test has completed a team run on Haiku 5.5:
+  CP17, CP18c and CP18d stopped at setup on causes in the test harness, CP18e on this and the next
+  item, and the owner chose to ship 1.10.0 with team mode EXPERIMENTAL.
+- Team mode (EXPERIMENTAL): asked to send to a session that is not on the roster, the Prompt
+  Engineer sends nothing and asks `"<name>" is not on the roster. Add it as a worker?`, but on Haiku
+  5.5 the question may not be the last line of its reply: in CP18e a paragraph followed it (1 of 1).
+  Read past the question before you answer it.
+- Team mode (EXPERIMENTAL): on Haiku 5.5, in a repo with no contract file, the Prompt Engineer may
+  not plan `:onboard` first (1 of 2 team runs in 1.10.0's tests: CP18d; CP18c's did). On a smaller
+  model, check that the first planned prompt is `:onboard` before you say go.
