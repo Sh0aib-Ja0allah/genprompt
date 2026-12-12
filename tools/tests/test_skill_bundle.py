@@ -193,6 +193,43 @@ class BundleCurrency(unittest.TestCase):
         self.assertNotIn("tools/genprompt-archive", BUNDLE.bundle_files(ROOT))
         self.assertIn("tools/archive.py", self.names)
 
+    def test_bundle_leaves_out_the_humanize_launcher_and_says_how_to_scan(self):
+        # 1.11.0: no Bash host, so the bundle runs the scanner by `python`, as it does archive.py
+        self.assertNotIn("genprompt/tools/genprompt-humanize", self.names)
+        self.assertNotIn("tools/genprompt-humanize", BUNDLE.bundle_files(ROOT))
+        self.assertIn("tools/genprompt-humanize", BUNDLE.EXCLUDE_FILES)
+        flat = " ".join(self.skill.split())
+        self.assertIn("run `python tools/humanize_scan.py` with the same arguments", flat)
+        self.assertEqual(len(SHIMS.UTILITIES), 6)
+        self.assertIn("| `/genprompt:humanize` |", self.skill)
+
+
+class ReadOnlyException(unittest.TestCase):
+    """1.11.0 (R1): every place that promises read-only repos states the one exception, in the same
+    words, so no copy drifts into a wider or narrower promise."""
+
+    SHORT = "Read-only on your repos (`:humanize --file` edits one named file, after your yes)."
+    SENTENCE = "The one exception is `/genprompt:humanize --file <path>`, typed by you: it edits that one file's prose only after showing you the diff and getting your yes (or your `--go`)."
+
+    def test_every_guarantee_carries_the_one_exception_word_for_word(self):
+        texts = {name: (ROOT / name).read_text(encoding="utf-8")
+                 for name in ("README.md", "SECURITY.md", "CONTRIBUTING.md", "BOOTSTRAP.md")}
+        texts["SKILL.md (bundle)"] = BUNDLE.skill_md(META, SHIMS)
+        # README: "Where your files go" and Guarantees; SKILL.md: its Setup line
+        want = {"README.md": 2}
+        for name, text in texts.items():
+            self.assertEqual(" ".join(text.split()).count(self.SENTENCE), want.get(name, 1), name)
+
+    def test_the_manifests_carry_the_short_form_in_the_same_words(self):
+        # PE ruling 12-12: a manifest description stays short, so it states the exception briefly
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        skill = " ".join(BUNDLE.skill_md(META, SHIMS).split())
+        for name, desc in (("plugin.json", META["description"]),
+                           ("marketplace.json", market["plugins"][0]["description"])):
+            self.assertTrue(desc.endswith(self.SHORT), name)
+            self.assertEqual(desc.count("Read-only"), 1, name)       # never a bare "Read-only." too
+        self.assertEqual(skill.count(self.SHORT), 2)                 # the frontmatter and the body
+
 
 if __name__ == "__main__":
     unittest.main()

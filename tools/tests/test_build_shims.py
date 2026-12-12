@@ -63,6 +63,8 @@ class BuildShims(unittest.TestCase):
         shutil.copytree(ROOT / "guide", self.copy / "guide")     # --check also covers 08-grammar.md
         shutil.copytree(ROOT / "archetypes", self.copy / "archetypes")  # excerpts derive from them
         shutil.copytree(ROOT / "hooks", self.copy / "hooks")     # and run.sh's prefilter (HC-p)
+        # 1.11.0: guide/humanize/catalog.md and words.md are rendered from this data module
+        shutil.copy2(ROOT / "tools" / "humanize_patterns.py", self.copy / "tools" / "humanize_patterns.py")
         self.script = self.copy / "tools" / "build_shims.py"
 
     def tearDown(self):
@@ -94,6 +96,19 @@ class BuildShims(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("EXTRA commands/handmade.md", out)
         self.assertNotIn("ERROR", out)
+
+    def test_humanize_docs_are_generated_and_checked(self):
+        # 1.11.0: the catalog and the word list are renders of tools/humanize_patterns.py; a hand
+        # edit is a DIFF, and a missing data module is an ERROR, never a silent skip.
+        cat = self.copy / "guide" / "humanize" / "catalog.md"
+        cat.write_text(cat.read_text(encoding="utf-8") + "hand edit\n", encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("DIFF  guide/humanize/catalog.md", out)
+        (self.copy / "tools" / "humanize_patterns.py").unlink()
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("ERROR tools/humanize_patterns.py is missing", out)
 
     def test_only_the_four_utilities_hide_from_model_invocation(self):
         # E-02b: doctor, learn, history and profile stay typeable but leave the model's listing;
@@ -1251,6 +1266,7 @@ class CompactPicker(unittest.TestCase):
             copy = Path(tmp) / "plugin"
             (copy / "tools").mkdir(parents=True)
             shutil.copy2(BUILD, copy / "tools" / "build_shims.py")
+            shutil.copy2(ROOT / "tools" / "humanize_patterns.py", copy / "tools" / "humanize_patterns.py")
             for d in ("commands", "guide", "archetypes", "hooks"):
                 shutil.copytree(ROOT / d, copy / d)
             readme = copy / "archetypes" / "README.md"
@@ -1318,7 +1334,7 @@ class UtilityCore(unittest.TestCase):
             " " + " ".join(text.split())
 
     def test_history_and_learn_load_the_core_not_the_protocol(self):
-        self.assertEqual(self.bs.PROTOCOL_FREE, {"help", "doctor", "history", "learn"})
+        self.assertEqual(self.bs.PROTOCOL_FREE, {"help", "doctor", "history", "learn", "humanize"})
         for cmd in ("history", "learn"):
             text = self.shim(cmd)
             self.assertIn(f"\n@${{CLAUDE_PLUGIN_ROOT}}/{self.CORE}\n", text, cmd)
@@ -1413,6 +1429,82 @@ class FeedbackAndSyncReads(unittest.TestCase):
         g = self.generator("Y-feedback")
         self.assertIn("`gh api repos/{owner}/{repo}/pulls/<n>/comments`", g)
         self.assertIn("`gh pr view <n> --comments`", g)
+
+
+class Humanize(unittest.TestCase):
+    """1.11.0: /genprompt:humanize, a protocol-free utility with its own scanner launcher."""
+
+    GRANT = 'Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)'
+    STEP0 = ("Step 0: if any file listed here is missing from context, Read it now: "
+             "`${CLAUDE_PLUGIN_ROOT}/utilities/humanize.md`. This utility does not need `PROTOCOL.md`; "
+             "do not Read it. Then run `sh \"${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize\" --where` "
+             "alone: its `scratch` row is the only folder you may write in, its `run` row names this "
+             "run's files, and its `python` row says whether the scanner runs. If a row says "
+             "`unavailable`, or the call is refused twice, the scanner is off: use the manual path, "
+             "and never guess a folder.")
+    ROUTE = ("A request to edit given prose so it reads like a person wrote it is "
+             "`/genprompt:humanize`'s job: give that exact command line and emit no prompt.")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bs = load_build_shims()
+        cls.shim = (ROOT / "commands" / "humanize.md").read_text(encoding="utf-8")
+        cls.fm = cls.shim.split("\n---\n", 1)[0]
+
+    def test_the_row_and_its_description(self):
+        row = next(u for u in self.bs.UTILITIES if u.cmd == "humanize")
+        self.assertEqual(row.files, ["utilities/humanize.md"])
+        self.assertLessEqual(len(row.desc), 90)
+        self.assertTrue(row.desc.startswith("Edit text so it reads like a person wrote it"))
+        self.assertEqual(row.hint, "[--check] [--file <path>] [--voice <file>] [--register <name>] [--go] <text>")
+
+    def test_loads_only_its_core_and_no_protocol_or_local_rules(self):
+        # review M8: the scratch branch comes before the protocol-free one, which reads local-rules
+        incs = re.findall(r"^@(.+)$", self.shim, re.M)
+        self.assertEqual(incs, ["${CLAUDE_PLUGIN_ROOT}/utilities/humanize.md"])
+        self.assertIn("humanize", self.bs.PROTOCOL_FREE)
+        self.assertNotIn("local-rules", self.shim)
+        self.assertNotIn("GENPROMPT-PROTOCOL", self.shim)
+        step0 = re.search(r"^Step 0:.*$", self.shim, re.M).group(0)
+        self.assertEqual(step0, self.STEP0)
+        for op in ("&&", "||", ";", "|"):                     # the --where call chains nothing
+            self.assertNotIn(op, re.findall(r"`([^`]*genprompt-humanize[^`]*)`", step0)[0], op)
+        self.assertIn("Utility `/genprompt:humanize`: follow `utilities/humanize.md`. It emits no worker "
+                      "prompt.", self.shim)
+
+    def test_grants_are_exact(self):
+        self.assertEqual(self.fm.count("genprompt-humanize"), 1)
+        self.assertIn(self.GRANT, self.fm)
+        self.assertNotIn("genprompt-archive", self.fm)
+        self.assertNotIn("ListAgents", self.fm)
+        self.assertIn("Edit(~/.genprompt/tmp/humanize/**)", self.fm)
+        self.assertNotIn("disable-model-invocation", self.fm)         # R4: the model may offer it
+        for p in (ROOT / "commands").glob("*.md"):
+            if p.stem != "humanize":
+                self.assertNotIn("genprompt-humanize", p.read_text(encoding="utf-8"), p.name)
+
+    def test_auto_routes_prose_editing_to_humanize(self):
+        # R3: no picker row (its rows are archetypes); :auto and :help route instead
+        auto = " ".join((ROOT / "commands" / "auto.md").read_text(encoding="utf-8").split())
+        self.assertIn(self.ROUTE, auto)
+        self.assertNotIn("humanize", (ROOT / "archetypes" / "README.md").read_text(encoding="utf-8"))
+        helpt = " ".join((ROOT / "utilities" / "help.md").read_text(encoding="utf-8").split())
+        self.assertIn("`/genprompt:humanize <text>`", helpt)
+
+    def test_grammar_lists_the_command_and_its_flags(self):
+        grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
+        self.assertIn("/genprompt:humanize   [--check] [--file <path>]", grammar)
+        rows = grammar[grammar.index("### Per-command modifiers"):grammar.index("Auto-go (no flag)")]
+        row = next(r for r in rows.splitlines() if "| `:humanize` |" in r)   # one row (plan §2)
+        for flag in ("--check", "--file <path>", "--voice <file>", "--register <name>", "--go"):
+            self.assertIn(f"`{flag}`", row.split("| `:humanize` |")[0], flag)
+
+    def test_the_generated_docs_are_in_expected(self):
+        exp = self.bs.expected()
+        for name in ("catalog.md", "words.md"):
+            text = exp[ROOT / "guide" / "humanize" / name]
+            self.assertTrue(text.startswith(self.bs.HUMANIZE_HEAD), name)
+            self.assertNotIn("\u00a7", text, name)
 
 
 if __name__ == "__main__":

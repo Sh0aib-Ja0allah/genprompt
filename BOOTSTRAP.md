@@ -12,7 +12,9 @@ block with the absolute path of that clone.
 - **Inside a repo:** that repo is detected and proposed as the target (the fast path).
 - **Anywhere else:** it asks which repo.
 
-Either way, it stays read-only on every repo and writes only into `~/.genprompt/`.
+Either way, it stays read-only on every repo and writes only into `~/.genprompt/`. The one exception
+is `/genprompt:humanize --file <path>`, typed by you: it edits that one file's prose only after
+showing you the diff and getting your yes (or your `--go`).
 
 ---
 
@@ -68,7 +70,7 @@ Confirm which files you read, then resolve the target and ask me what prompt I w
   | Build | `:slice :roadmap :fix :redesign :greenfield :prototype :kickoff :test :perf :upgrade :cleanup :hotfix :docs` |
   | Ship | `:commit :release :feedback :sync` |
   | Continue | `:next :resume` |
-  | Utilities | `:help :history :doctor :profile :learn` |
+  | Utilities | `:help :history :doctor :profile :learn :humanize` |
 
   Modifiers: `--repo <name|path>`, `--go`, `--attended` / `--unattended`, `--dry-run`,
   `--follows <file>`.

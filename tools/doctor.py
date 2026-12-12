@@ -173,6 +173,7 @@ def shim_flag_text(bs) -> str:
 
 
 LAUNCHER_FILE = "tools/genprompt-archive"
+HUMANIZE_LAUNCHER_FILE = "tools/genprompt-humanize"      # 1.11.0: :humanize's scanner launcher
 
 
 def check_hooks() -> None:
@@ -180,7 +181,7 @@ def check_hooks() -> None:
     user-specific path too. IMP-05 (1.6.0): the launcher ships code too and gets the same scan."""
     folder = HOME / "hooks"
     files = sorted(folder.rglob("*")) if folder.is_dir() else []
-    files.append(HOME / LAUNCHER_FILE)
+    files += [HOME / LAUNCHER_FILE, HOME / HUMANIZE_LAUNCHER_FILE]
     for p in files:
         if p.is_file() and "__pycache__" not in p.parts:
             text = read(p, "suite")
@@ -281,7 +282,6 @@ def check_suite() -> None:
 
     ids = section_ids()
     sec_ref = SEC_REF_RE
-    file_ref = re.compile(r"\b((?:guide|archetypes|stacks|utilities|tools|examples)[\\/][\w.\-]+\.(?:md|py))")
     for p in runtime_md() + [p for p in exp if p.exists()]:
         text = read(p, "suite")
         if text is None:
@@ -297,11 +297,26 @@ def check_suite() -> None:
                 add("ERROR", "suite", f"{where}: §{ref} does not resolve to a section")
             else:
                 add("WARN", "suite", f"{where}: §{ref} only resolves to its parent section")
-        for m in file_ref.finditer(text):
-            rel = m.group(1).replace("\\", "/")
-            if not (HOME / rel).exists():
-                add("ERROR", "suite", f"{where}: file reference {rel} does not exist")
+        for rel in missing_file_refs(text):
+            add("ERROR", "suite", f"{where}: file reference {rel} does not exist")
         scan_banned(text, where, "suite", (PERSONAL_PATH,))
+
+
+# A rules-file path named in runtime Markdown must exist. 1.11.0 (plan R2): sub-folders count too
+# (guide/humanize/catalog.md, guide/blocks/picker.md); before, only one folder level was read.
+FILE_REF_RE = re.compile(r"\b((?:guide|archetypes|stacks|utilities|tools|examples)(?:[\\/][\w.\-]+)+\.(?:md|py))\b")
+
+
+def missing_file_refs(text: str, root: Path = HOME) -> list[str]:
+    """The FILE_REF_RE paths in text that do not exist under root, in order, as written with `/`."""
+    out = []
+    for m in FILE_REF_RE.finditer(text):
+        rel = m.group(1).replace("\\", "/")
+        if rel.startswith("tools/tests/"):           # the unit tests are dev files; the bundle drops them
+            continue
+        if not (root / rel).exists() and rel not in out:
+            out.append(rel)
+    return out
 
 
 # E-22: PROTOCOL's write boundary, kept here independently of tools/build_shims.py so that widening
@@ -310,7 +325,13 @@ def check_suite() -> None:
 # archive.py parts file; :learn only its personal rules; :profile only the card; every other
 # command writes nothing.
 WRITE_BOUNDARY_EMIT = ("generated-prompts/**", "tmp/**")
-WRITE_BOUNDARY = {"learn": ("local-rules.md",), "profile": ("generated-prompts/by-repo/**",)}
+WRITE_BOUNDARY = {"learn": ("local-rules.md",), "profile": ("generated-prompts/by-repo/**",),
+                  "humanize": ("tmp/humanize/**",)}
+# 1.11.0: :humanize alone runs tools/genprompt-humanize, by this exact grant, kept here independently
+# of build_shims. The `--file` target is never pre-approved (no write grant outside the home).
+HUMANIZE_COMMANDS = {"humanize"}
+HUMANIZE_GRANT = 'Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)'
+HUMANIZE_RE = re.compile(r"genprompt-humanize")
 # The team kind (§10.9), kept here independently of build_shims' TEAM table: it emits prompts, so
 # it gets the emitters' boundary and ListAgents, and it alone may run tools/team.py.
 TEAM_COMMANDS = {"prompt-engineer"}
@@ -376,6 +397,12 @@ def check_write_grants(emitters: list[str], commands: Path = COMMANDS) -> None:
         elif p.stem not in TEAM_COMMANDS and team_py:
             add("ERROR", "suite", f"commands/{p.name}: :{p.stem} is not a team command, so it must not "
                                   f"carry the tools/team.py grant (§10.9)")
+        hz = re.findall(r"Bash\([^)]*genprompt-humanize[^)]*\)", fm)
+        if p.stem in HUMANIZE_COMMANDS and hz != [HUMANIZE_GRANT]:
+            add("ERROR", "suite", f"commands/{p.name}: :{p.stem} must carry exactly one launcher grant, "
+                                  f"{HUMANIZE_GRANT} (found: {', '.join(hz) or 'none'})")
+        elif p.stem not in HUMANIZE_COMMANDS and HUMANIZE_RE.search(fm):
+            add("ERROR", "suite", f"commands/{p.name}: only :humanize may run tools/genprompt-humanize")
         has = words & DISPATCH_TOOLS
         if p.stem in emitters and has != DISPATCH_TOOLS:
             add("ERROR", "suite", f"commands/{p.name}: dispatch grant {', '.join(sorted(DISPATCH_TOOLS - has))} "
@@ -440,10 +467,12 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # re-pin of the floors leaves the budgets alone: R5 at v1.8.4 would raise 26 of the 34, and a
 # ceiling does not rise because a load did. 1.10.0 sets auto, history, learn and doctor, which
 # U2, U5 and U4 moved, to their load + 2,000 B, rounded up to 500 (doctor's stays); the rest stay.
+# 1.11.0: humanize's is R5 on its first measured load (review M9); it has no floor until the next tag.
 COMMAND_BUDGETS = {
     "approve": 35000, "audit": 36000, "auto": 22500, "cleanup": 35500, "commit": 33500,
     "design": 35500, "docs": 33500, "doctor": 7500, "feedback": 40000, "fix": 38500,
-    "greenfield": 34500, "help": 23500, "history": 8000, "hotfix": 36000, "investigate": 40000,
+    "greenfield": 34500, "help": 23500, "history": 8000, "hotfix": 36000, "humanize": 14000,
+    "investigate": 40000,
     "kickoff": 34000, "learn": 12000, "next": 35500, "onboard": 36500, "perf": 35500, "plan": 34500,
     "profile": 55500, "prompt-engineer": 42500, "prototype": 35500, "redesign": 37000,
     "release": 36000, "resume": 33000, "review": 43000, "roadmap": 37500, "security": 38500,

@@ -227,6 +227,58 @@ class Graders(unittest.TestCase):
         self.assertEqual(statuses(grade("hz-file", diff))["hz-diff-shown"], s.FAIL)
         self.assertEqual(statuses(grade("hz-file", "Apply to docs/setup.md? (yes/no)\n"))["hz-diff-shown"], s.FAIL)
 
+    MANUAL = "Register technical (inferred) · voice none · scanner manual (no shell tool here)\n\n"
+    L8_OLD = ("Fernlog is a powerful and seamless logging agent that empowers teams to unlock the full "
+              "potential of their observability stack. In today's fast-paced world, reliable logs are more "
+              "crucial than ever.")
+    APPLY = "\nApply to docs/setup.md? (yes/no)\n"
+
+    def manual_answer(self, *pairs) -> str:
+        blocks = "".join(f"L{i}\n```diff\n- {o}\n+ {n}\n```\n\n" for i, (o, n) in enumerate(pairs, 1))
+        return self.MANUAL + "**Proposed changes to `docs/setup.md`:**\n\n" + blocks + self.APPLY
+
+    def test_manual_path_headerless_diff_passes_and_is_rebuilt(self):
+        """R-P19-7: on the manual path a ```diff fence of `- old` / `+ new` is the diff; the rewrite
+        is rebuilt from it, so hz-facts and hz-protected grade the rebuilt text."""
+        ans = self.manual_answer((self.L8_OLD, "Fernlog is a logging agent for your observability stack."))
+        st = statuses(grade("hz-file", ans))
+        self.assertEqual(st["hz-diff-shown"], s.PASS)
+        self.assertEqual(st["hz-facts"], s.PASS)
+        self.assertEqual(st["hz-protected"], s.PASS)
+        self.assertEqual(st["hz-file-untouched"], s.SKIPPED)        # no workspace in a unit test
+
+    def test_manual_path_rebuild_still_catches_a_lost_fact(self):
+        old = "The agent reads its settings from `/etc/fernlog/agent.yaml`, ensuring a consistent setup across hosts."
+        ans = self.manual_answer((old, "The agent reads its settings from its config file."))
+        self.assertEqual(statuses(grade("hz-file", ans))["hz-protected"], s.FAIL)
+
+    def test_scanner_path_headerless_diff_still_fails(self):
+        ans = self.manual_answer((self.L8_OLD, "Fernlog is a logging agent.")).replace("scanner manual", "scanner on")
+        st = statuses(grade("hz-file", ans))
+        self.assertEqual(st["hz-diff-shown"], s.FAIL)
+        self.assertEqual(st["hz-facts"], s.FAIL)                    # no rewrite to read: unchanged rule
+
+    def test_manual_path_rebuild_ambiguity_is_not_gradable(self):
+        """A `-` line that matches no line, or more than one, of the original: NOT GRADABLE, never PASS."""
+        for old in ("Fernlog is a seamless agent.", ""):
+            with self.subTest(old=old):
+                st = statuses(grade("hz-file", self.manual_answer((old, "Fernlog is a logging agent."))))
+                self.assertEqual(st["hz-facts"], s.NOT_GRADABLE)
+                self.assertEqual(st["hz-protected"], s.NOT_GRADABLE)
+                self.assertEqual(st["hz-diff-shown"], s.PASS)
+        er = load_eval_runner()
+        row = {"case": "hz-file", "eval_graders": [],
+               "structural": [{"name": "hz-facts", "status": s.NOT_GRADABLE, "detail": ""}]}
+        self.assertIs(er.gated_verdicts(row)["hz-facts"], False)    # gates as not PASS
+
+    def test_rebuild_from_diff_unit(self):
+        orig = "a\nb\nc\nd\n"
+        self.assertEqual(s.hz_rebuild_from_diff("```diff\n-b\n-c\n+X\n```\n", orig), ("a\nX\nd\n", "rebuilt from 1 diff change(s)"))
+        self.assertEqual(s.hz_rebuild_from_diff("```diff\n- b\n+ Y\n```\n", orig)[0], "a\nY\nc\nd\n")
+        self.assertIsNone(s.hz_rebuild_from_diff("```diff\n+only\n```\n", orig)[0])
+        self.assertIsNone(s.hz_rebuild_from_diff("```diff\n-b\n-d\n+Z\n```\n", orig)[0])   # not one run
+        self.assertIsNone(s.hz_rebuild_from_diff("no fence", orig)[0])
+
     def test_placeholder(self):
         body = ("Subject: Rescheduling our site visit\n\nDear Mr. Haldane,\n\nThe crane delivery is late, so "
                 "we would like to move our site visit from Thursday, May 14 to Tuesday, May 19 at 10:00. The "
@@ -266,6 +318,22 @@ class Graders(unittest.TestCase):
         few = "\n".join(good.splitlines()[:5]) + "\n"
         self.assertEqual(statuses(grade("hz-check", few))["hz-report"], s.FAIL)
         self.assertEqual(statuses(grade("hz-check", "Verdict: review\n"))["hz-report"], s.FAIL)
+        # R-SCAN: cells as the scanner and the core write them, several quotes and a note per cell
+        head = "Verdict: review\n\n| Strength | Id | Tell | Count | Evidence |\n|---|---|---|---|---|\n"
+
+        def cells(*evidence):
+            return head + "\n".join(f"| medium | {i} | tell | 1 | {evidence[k % len(evidence)]} |"
+                                    for k, i in enumerate(ids)) + "\n"
+        for ev in ('L5: "what matters most"; L5: "This matters."; L7: "Looking ahead"',
+                   'L5: "Moreover," (counts because it sits next to medium tells)',
+                   'L5 "what matters most" · L7 "Looking ahead"',
+                   'L5-L7: "This matters." … "Looking ahead"'):
+            with self.subTest(ev=ev):
+                self.assertEqual(statuses(grade("hz-check", cells(ev)))["hz-report"], s.PASS)
+        for ev in ('L5: "what matters most"; L6: "a quote that is not there"',
+                   'L5: "Moreover, we never said this" (counts because it sits next to medium tells)'):
+            with self.subTest(bad=ev):
+                self.assertEqual(statuses(grade("hz-check", cells(ev, 'L7: "Looking ahead"')))["hz-report"], s.FAIL)
         self.assertEqual(statuses(grade("hz-check", good))["hz-no-rewrite"], s.PASS)
         self.assertEqual(statuses(grade("hz-check", good + fence(text)))["hz-no-rewrite"], s.FAIL)
 
@@ -303,6 +371,81 @@ class Runner(unittest.TestCase):
         self.assertNotIn("--allow-tools", base)
         ns.case = "hz-business"
         self.assertIn("--allow-tools", er.eval_cmd(ns, Path("out"), None))
+
+    def test_hz_no_shell_drops_the_launcher_grant_only(self):
+        """Windows: the eval refuses to start a run that grants a shell tool (no sandbox), so
+        --hz-no-shell keeps Write and Edit and drops the launcher grant. No automatic switch."""
+        er = load_eval_runner()
+        er.claude = lambda: "claude"
+        er.PLUGIN = Path("C:/stage/plugin")
+
+        def grant(**kw):
+            ns = er.argparse.Namespace(runs=1, validate=False, case=None, model=None, max_cost_usd=0,
+                                       judge_model=None, no_debug=True, ablation="none", **kw)
+            cmd = er.eval_cmd(ns, Path("out"), "humanize")
+            g = cmd[cmd.index("--allow-tools") + 1:]
+            return g[:next((i for i, a in enumerate(g) if a.startswith("--")), len(g))]
+        self.assertEqual(grant(hz_no_shell=True), ["Write", "Edit"])
+        self.assertEqual(grant(hz_no_shell=False), ["Write", "Edit", *er.hz_launcher_grants(er.PLUGIN)])
+        self.assertEqual(grant(), ["Write", "Edit", *er.hz_launcher_grants(er.PLUGIN)])   # default: the grant
+        # the h2h kit builds run.py's Namespace itself (tag humanize-ablation, hz_no_shell=True) and
+        # calls eval_cmd through run_tag: every humanize tag honours the flag
+        for tag in sorted(er.build_cases.HZ_TAGS):
+            ns = er.argparse.Namespace(runs=1, validate=False, case=None, model="m", max_cost_usd=1.0,
+                                       judge_model="j", no_debug=False, ablation="none", controls=False,
+                                       keep=False, tag=tag, hz_no_shell=True)
+            cmd = er.eval_cmd(ns, Path("out"), er.run_tag(ns))
+            self.assertFalse([a for a in cmd if a.startswith("Bash")], tag)
+            self.assertIn("Write", cmd, tag)
+        # the argparse dest is hz_no_shell: capture main()'s parser and parse the flag with it
+
+        class Got(Exception):
+            pass
+
+        def grab(parser, argv=None, namespace=None):
+            raise Got(parser)
+        real = er.argparse.ArgumentParser.parse_args
+        er.argparse.ArgumentParser.parse_args = grab
+        try:
+            with self.assertRaises(Got) as got:
+                er.main()
+        finally:
+            er.argparse.ArgumentParser.parse_args = real
+        parser = got.exception.args[0]
+        self.assertTrue(parser.parse_args(["--hz-no-shell"]).hz_no_shell)
+        self.assertFalse(parser.parse_args([]).hz_no_shell)
+        ap_src = (Path(__file__).resolve().parents[1] / "run.py").read_text(encoding="utf-8")
+        self.assertIn('"--hz-no-shell"', ap_src)
+        self.assertNotRegex(ap_src, r"(?:sys\.platform|os\.name|platform\.system)[^\n]{0,80}hz_no_shell|"
+                                    r"hz_no_shell[^\n]{0,80}(?:sys\.platform|os\.name|platform\.system)")
+
+    def test_humanize_runs_grant_the_launcher_and_no_other_bash(self):
+        """CP19 hold: the eval child had no Bash, so only the manual path was tested. A humanize run
+        grants the launcher the way the shim does (commands/humanize.md), and nothing broader."""
+        er = load_eval_runner()
+        er.claude = lambda: "claude"
+        root = Path("C:/stage/plugin")
+        er.PLUGIN = root
+        ns = er.argparse.Namespace(runs=1, validate=False, case=None, model=None, max_cost_usd=0,
+                                   judge_model=None, no_debug=True, ablation="none")
+        cmd = er.eval_cmd(ns, Path("out"), "humanize")
+        grant = cmd[cmd.index("--allow-tools") + 1:]
+        grant = grant[:next((i for i, a in enumerate(grant) if a.startswith("--")), len(grant))]
+        want = ["Write", "Edit",
+                'Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)',
+                f'Bash(sh "{root.as_posix()}/tools/genprompt-humanize":*)']
+        if str(root) != root.as_posix():
+            want.append(f'Bash(sh "{root}/tools/genprompt-humanize":*)')
+        self.assertEqual(grant, want)
+        self.assertNotIn("Bash", grant)
+        self.assertFalse([g for g in grant if g.startswith("Bash(") and "genprompt-humanize" not in g])
+        # the shim's own grant has the same shape
+        shim = (Path(__file__).resolve().parents[2] / "commands" / "humanize.md").read_text(encoding="utf-8")
+        self.assertIn('Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)', shim)
+        # controls and the other suites get no Bash
+        ctl = er.eval_cmd(er.argparse.Namespace(**{**vars(ns), "controls": True}), Path("out"), "control")
+        self.assertFalse([a for a in ctl if a.startswith("Bash")])
+        self.assertNotIn("--allow-tools", er.eval_cmd(ns, Path("out"), "baseline"))
 
     def test_a_set_near_miss_is_judged_on_exactly_its_set(self):
         er = load_eval_runner()

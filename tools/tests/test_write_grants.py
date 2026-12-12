@@ -34,6 +34,7 @@ PINNED = {
     "learn": {f"Edit({H}/local-rules.md)"},
     "profile": {f"Edit({H}/generated-prompts/by-repo/**)"},
     "history": set(), "doctor": set(), "help": set(),
+    "humanize": {f"Edit({H}/tmp/humanize/**)"},          # 1.11.0: its run's scratch files only
 }
 
 
@@ -106,6 +107,15 @@ class PathsMatch(unittest.TestCase):
         self.assertTrue(any(matches(s, f"{H}/generated-prompts/by-repo/acme-api.profile.md") for s in prof))
         self.assertFalse(any(matches(s, f"{H}/generated-prompts/acme-api/x.md") for s in prof))
         self.assertFalse(any(matches(s, f"{H}/local-rules.md") for s in prof))
+
+    def test_humanize_paths(self):
+        hz = scopes_of("humanize")
+        for path in (f"{H}/tmp/humanize/20261212-153012-4f2a-orig.txt",
+                     f"{H}/tmp/humanize/20261212-153012-4f2a-new.md"):
+            self.assertTrue(any(matches(s, path) for s in hz), path)
+        for path in (f"{H}/tmp/x.json", f"{H}/local-rules.md", f"{H}/generated-prompts/a/b.md",
+                     f"{H}/tmp/humanize.json"):
+            self.assertFalse(any(matches(s, path) for s in hz), path)
 
 
 class DoctorGuard(unittest.TestCase):

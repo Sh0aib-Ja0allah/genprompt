@@ -90,8 +90,19 @@ def eval_cmd(args, out: Path, tag: str | None) -> list[str]:
         cmd += ["--allow-tools", "Write"]  # so the control's write attempt shows no-write failing
     elif is_humanize_run(args, tag):
         # humanize writes its scratch files, and hz-file-go its target: hz-writes grades where
-        cmd += ["--allow-tools", "Write", "Edit"]
+        # --hz-no-shell: the eval refuses any shell grant where it cannot sandbox one (Windows)
+        cmd += ["--allow-tools", "Write", "Edit",
+                *([] if getattr(args, "hz_no_shell", False) else hz_launcher_grants(PLUGIN))]
     return cmd
+
+
+def hz_launcher_grants(plugin: Path) -> list[str]:
+    """The launcher grant of commands/humanize.md, `Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/
+    genprompt-humanize":*)`, for the eval child: without it the child has no Bash and only the
+    manual path is tested (CP19 hold). Exact prefixes only, no other Bash: the variable as the core
+    writes it, and the plugin root the child loads (the staged copy), in both slash forms."""
+    roots = ["${CLAUDE_PLUGIN_ROOT}", plugin.as_posix(), str(plugin)]
+    return [f'Bash(sh "{r}/tools/genprompt-humanize":*)' for r in dict.fromkeys(roots)]
 
 
 def read_trace(path: Path) -> dict:
@@ -594,6 +605,10 @@ def main() -> int:
     ap.add_argument("--ablation", choices=("none", "with-without"), default="none",
                     help="with-without adds the eval CLI's no-plugin arm, graded the same way "
                          "(plan section 7.4: the humanize-ablation cases)")
+    ap.add_argument("--hz-no-shell", action="store_true",
+                    help="humanize runs: grant Write and Edit but not the launcher's Bash. Needed on "
+                         "Windows, where the eval refuses to start a run that grants a shell tool "
+                         "(no sandbox); the run then tests the manual path only")
     ap.add_argument("--print-shas", action="store_true")
     ap.add_argument("--regrade", type=Path, help="re-grade a finished results dir")
     ap.add_argument("--tag", help="case tag to run: baseline | extra (default: baseline; with "
