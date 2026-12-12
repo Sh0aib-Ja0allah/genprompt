@@ -33,6 +33,7 @@ import math
 import os
 import re
 import secrets
+import stat
 import sys
 import time
 import unicodedata
@@ -117,6 +118,20 @@ def _real(p: Path | None) -> Path | None:
 TEXT_EXTS = (".md", ".markdown", ".txt")
 
 
+def _plain_dir(p: Path) -> bool:
+    """p and its parent are real folders: no symlink, junction or other reparse point."""
+    for q in (p, p.parent):
+        try:
+            st = os.lstat(q)
+        except OSError:
+            return False
+        if stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & 0x400:
+            return False
+        if not stat.S_ISDIR(st.st_mode):
+            return False
+    return True
+
+
 def refuse_reason(path: Path) -> str | None:
     """M3: a target the scanner will not read. UNC and device paths, symlinks, hard links,
     non-regular files, a type other than .md/.markdown/.txt, anything under .git/, ~/.claude/, the
@@ -144,8 +159,13 @@ def refuse_reason(path: Path) -> str | None:
     home = doctor().user_home()
     if home is not None and _inside(rp, home / ".claude"):
         return "under ~/.claude"
+    # a repo's .claude/ holds agent and command files: instructions, not prose. rp is the resolved
+    # path, so a junction or another spelling into one is caught too
+    if any(part.casefold() == ".claude" for part in rp.parts[:-1]):
+        return "under a .claude folder: agent and command files are instructions, not prose"
     gp = doctor().genprompt_home()
-    if _inside(rp, gp) and not _inside(rp, gp / "tmp" / "humanize"):
+    scratch = gp / "tmp" / "humanize"
+    if _inside(rp, gp) and not (_plain_dir(scratch) and _inside(rp, scratch)):
         return "under the genprompt home"
     if _inside(rp, ROOT) and not any(_inside(rp, ROOT / sub) for sub in
                                      ("tools/tests/fixtures", "evals/fixtures")):
@@ -1913,8 +1933,14 @@ NUMWORD_RX = re.compile(
     r"five|six|seven|eight|nine))?)(?: (hundred|thousand|dozen))?\b", re.I)
 
 
-# "one" and "half" only: "a"/"an" is a rate as often as a count ("$5 a month" -> "$5 per month")
 UNIT_WORD_RX = re.compile(r"\b(?:(one)|(half)(?: an?)?) (?=(?:" + _UNIT_ALT + r")\b)", re.I)
+# "a"/"an" counts as 1 only before a plain time or distance unit ("an hour", "a year"; not "a second
+# opinion"), and not after a quantity: "$5 a month" and "twice a week" are rates (R-humanize-verify 1)
+A_UNIT_RX = re.compile(r"\b(an?) (?=(?:hours?|days?|weeks?|months?|years?|minutes?|miles?)\b)", re.I)
+RATE_BEFORE_RX = re.compile(
+    r"(?:\d[\d,.]{0,20}\s{0,2}%?|[$\u20ac\u00a3\u00a5]\S{0,20}|\b(?:once|twice|thrice|times|per|each|every|"
+    r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|"
+    r"thousand|million|billion|dozen))\s{1,4}$", re.I)
 
 
 def _number_words(mk: Masker) -> None:
@@ -1922,6 +1948,10 @@ def _number_words(mk: Masker) -> None:
     for m in list(_finditer_chunked(UNIT_WORD_RX, mk.s)):
         word = m.group(0).rstrip()
         mk.replace_same(m.start(), m.start() + len(word), "0.5" if m.group(2) else "1")
+    for m in list(_finditer_chunked(A_UNIT_RX, mk.s)):
+        if RATE_BEFORE_RX.search(mk.s[max(0, m.start() - 30):m.start()]):
+            continue
+        mk.replace_same(m.start(), m.end(1), "1")
     for m in list(_finditer_chunked(NUMWORD_RX, mk.s)):
         head, tail, mult = m.group(1).lower(), (m.group(2) or "").lower(), (m.group(3) or "").lower()
         if head in ("a", "one") and not mult:
@@ -1935,7 +1965,7 @@ def _number_words(mk: Masker) -> None:
         mk.replace_same(m.start(), m.end(), str(v))
 
 
-NAME_RX = re.compile(r"(?<![\w'-])[A-Z][\w'-]{0,40}(?:(?: {1,2}(?:of|de|von|van|der|la|the|and|&|du|da|di|le|del))?(?: {1,2}[A-Z][\w'-]{0,40})){0,6}")
+NAME_RX = re.compile(r"(?<![\w'-])[A-Z][\w'-]{0,40}(?:(?: {1,2}(?:of|de|von|van|der|la|the|du|da|di|le|del))?(?: {1,2}[A-Z][\w'-]{0,40})){0,6}")
 
 
 def _initial(s: str, pos: int) -> bool:
@@ -2176,6 +2206,47 @@ def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: 
     return out
 
 
+def _lead_in_end(text: str, end: int) -> int:
+    """A residue hit covers the wrapper words ("Certainly! Here is"); when the rest of its line is a
+    lead-in to the answer (the line ends with a colon), the line is residue too (R-humanize-build
+    SHOULD-8). A line that states something keeps its facts."""
+    nl = text.find("\n", end)
+    stop = len(text) if nl < 0 else nl
+    return stop if text[end:stop].rstrip().endswith(":") else end
+
+
+CLAUSE_RX = re.compile(r"[,;:]\s{1,4}|\s{1,4}(?:and|but|while|whereas|then)\s{1,4}|\s{1,4}[-–—]\s{1,4}|[()]")
+
+
+def _date_pairs(facts: list, text: str, sents: list) -> set:
+    """(date, class, value) for each number in a clause that holds exactly one date."""
+    out = set()
+    for s, e in sents:
+        cuts = [s] + [m.end() for m in CLAUSE_RX.finditer(text, s, e)] + [e]
+        for a, b in zip(cuts, cuts[1:]):
+            inside = [f for f in facts if a <= f.start < b]
+            dates = [f for f in inside if f.cls == "date"]
+            if len(dates) != 1:
+                continue
+            for f in inside:
+                if f.cls in ("percent", "money", "number", "unit"):
+                    out.add((dates[0].norm, f.cls, f.norm))
+    return out
+
+
+def date_pairing_changes(fa: list, fb: list, ta: str, tb: str, ta_sents: list, tb_sents: list) -> list:
+    """R-humanize-build SHOULD-9: a value that moved to another date that is still there
+    ("10% in 2023 and 5% in 2024" -> "5% in 2023 and 10% in 2024")."""
+    pa, pb = _date_pairs(fa, ta, ta_sents), _date_pairs(fb, tb, tb_sents)
+    dates_b = {f.norm for f in fb if f.cls == "date"}
+    out = []
+    for d, c, v in sorted(pa - pb):
+        moved = sorted(x[0] for x in pb if x[1] == c and x[2] == v and x[0] != d)
+        if d in dates_b and moved:
+            out.append(f"pairing changed: {c} \"{v}\" went with \"{d}\", now with \"{moved[0]}\"")
+    return out[:3]
+
+
 def pairing_changes(fa: list, fb: list, ta_sents: list, tb_sents: list) -> list:
     """SHOULD 2: a fact paired with a different name in its sentence (swapped years or percentages)."""
     def pairs(facts: list, sents: list) -> set:
@@ -2279,7 +2350,8 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     rb = scan(new, reg, voice, want_read, budget=deadline - time.perf_counter(), limit=True)
     ca, cb = Ctx(orig, ra.seg, reg), Ctx(new, rb.seg, reg)
     findings: list = []
-    res_spans = [(h.start, h.end, h.id) for h in ra.hits if h.id.startswith("RES-") and h.strength == "strong"]
+    res_spans = [(h.start, _lead_in_end(orig.text, h.end), h.id) for h in ra.hits
+                 if h.id.startswith("RES-") and h.strength == "strong"]
     fa = extract_facts(orig, ra.seg)
     known = {t for f in fa if f.cls == "name" for t in f.norm.split()}
     fb = extract_facts(new, rb.seg, known)
@@ -2296,6 +2368,8 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     findings += protected_diff(ra.seg, rb.seg)
     sents_a = [(s[0], s[1]) for s in ra.seg.sentences]
     sents_b = [(s[0], s[1]) for s in rb.seg.sentences]
+    for w in date_pairing_changes(fa, fb, orig.text, new.text, sents_a, sents_b):
+        findings.append(("FAIL", w))
     for w in pairing_changes(fa, fb, sents_a, sents_b):
         findings.append(("WARN", w))
     stg = {i for i, s in enumerate(ra.seg.sentences)

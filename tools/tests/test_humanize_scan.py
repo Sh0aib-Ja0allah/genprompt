@@ -675,6 +675,57 @@ class Facts(unittest.TestCase):
         self.assertEqual(c.facts.lost, [])
         self.assertTrue(any("dropped with RES-05" in t for t in levels(c)), levels(c))
 
+    def test_f2_verify_a_or_an_before_a_unit_is_one(self):
+        """R-humanize-verify 1: "an hour" -> "1 hour" gave "added unit"; a rate stays a rate."""
+        for a, b in (("It took an hour to fix.", "It took 1 hour to fix."),
+                     ("It took a year.", "It took 1 year."),
+                     ("It took 1 year.", "It took a year."),
+                     ("It costs $5 a month.", "It costs $5 per month."),
+                     ("It costs $5 per month.", "It costs $5 a month."),
+                     ("We meet twice a week.", "We meet twice weekly."),
+                     ("Get a second opinion.", "Ask someone else too.")):
+            with self.subTest(a=a, b=b):
+                c = check_texts(a, b)
+                self.assertEqual(c.result, "PASS", levels(c))
+        self.assertEqual(check_texts("It took an hour to fix.", "It took 2 hours to fix.").result, "FAIL")
+
+    def test_f2_verify_names_joined_by_and_are_separate(self):
+        """R-humanize-verify 2: "Microsoft and Google" was one name, so a reorder lost and added one."""
+        for a, b in (("Microsoft and Google both bid on it.", "Google and Microsoft both bid on it."),
+                     ("They hired Acme & Birch for the job.", "They hired Birch & Acme for the job.")):
+            with self.subTest(a=a):
+                c = check_texts(a, b)
+                self.assertEqual(c.result, "PASS", levels(c))
+        c = check_texts("We met Jane Doe and Sam Lee on Friday.", "We met Jane Doe and Sam Park on Friday.")
+        self.assertEqual(c.result, "FAIL", levels(c))
+
+    def test_f2_a_fact_in_a_wrapper_lead_in_line_goes_with_it(self):
+        """R-humanize-build SHOULD-8: the RES-01 hit covers the wrapper words, not its lead-in line."""
+        c = check_texts("Certainly! Here is the revised plan for Q3:\n\nWe ship in May.", "We ship in May.")
+        self.assertEqual(c.result, "PASS", levels(c))
+        self.assertTrue(any("dropped with RES-01" in t for t in levels(c)), levels(c))
+        # only a lead-in line (it ends with a colon): a fact in a wrapper sentence that says something is kept
+        c = check_texts("Certainly! The plan is to ship in Q3.\n\nWe hire in May.", "We hire in May.")
+        self.assertEqual(c.result, "FAIL", levels(c))
+
+    def test_f2_numbers_swapped_across_years_fail(self):
+        """R-humanize-build SHOULD-9: each number is paired with the one date in its clause."""
+        for a, b in (("Sales rose 10% in 2023 and 5% in 2024.", "Sales rose 5% in 2023 and 10% in 2024."),
+                     ("In 2023 we spent $40, and in 2024 we spent $55.", "In 2023 we spent $55, and in 2024 we spent $40."),
+                     ("Revenue was 3 million in 2022; it was 4 million in 2023.",
+                      "Revenue was 4 million in 2022; it was 3 million in 2023.")):
+            with self.subTest(a=a):
+                c = check_texts(a, b)
+                self.assertEqual(c.result, "FAIL", levels(c))
+                self.assertTrue(any(t.startswith("FAIL pairing changed") for t in levels(c)), levels(c))
+        # the same pairs in another order, or one clause turned around, is no change
+        for a, b in (("Sales rose 10% in 2023 and 5% in 2024.", "In 2023 sales rose 10%, and in 2024 they rose 5%."),
+                     ("Sales rose 10% in 2023 and 5% in 2024.", "Sales rose 5% in 2024 and 10% in 2023.")):
+            with self.subTest(b=b):
+                c = check_texts(a, b)
+                self.assertFalse([t for t in levels(c) if "pairing changed" in t], levels(c))
+                self.assertEqual(c.result, "PASS", levels(c))
+
     def test_f3_soft_classes_warn(self):
         def warns(a, b, reg="business"):
             return [t for t in levels(check_texts(a, b, register=reg)) if t.startswith("WARN")]
@@ -975,6 +1026,41 @@ class Cli(TempDir):
         code, _, err = cli("scan", str(link))
         self.assertEqual(code, 3)
         self.assertIn("refused: a hard link", err)
+
+    def test_c2_verify_scratch_exception_needs_a_real_folder(self):
+        """R-humanize-verify 3: <home>/tmp/humanize linked back to the home let the whole home through."""
+        home = self.tmp / "gphome2"
+        inside = home / "generated-prompts" / "p.md"
+        inside.parent.mkdir(parents=True)
+        inside.write_text("Text.\n", encoding="utf-8")
+        (home / "tmp").mkdir()
+        link = home / "tmp" / "humanize"
+        try:
+            os.symlink(home, link, target_is_directory=True)
+        except (OSError, NotImplementedError, AttributeError):
+            try:
+                import _winapi
+                _winapi.CreateJunction(str(home), str(link))
+            except (ImportError, OSError, AttributeError):
+                self.skipTest("no symlink or junction here")
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(home)}):
+            code, _, err = cli("scan", str(inside))
+            self.assertEqual(code, 3, err)
+            self.assertIn("refused: under the genprompt home", err)
+            code, _, err = cli("scan", str(link / "generated-prompts" / "p.md"))
+            self.assertEqual(code, 3, err)
+
+    def test_c2_repo_level_claude_folder_refused(self):
+        """R-humanize-build SHOULD-2: agent and command files are instructions, not prose."""
+        for parts in (("repo", ".claude", "agents", "helper.md"), ("repo", ".Claude", "commands", "go.md"),
+                      ("repo", ".CLAUDE", "CLAUDE.md")):
+            f = self.put("/".join(parts), "Text.\n")
+            code, _, err = cli("scan", str(f))
+            self.assertEqual(code, 3, parts)
+            self.assertIn("refused: under a .claude folder", err, parts)
+        # the repo's own CLAUDE.md, outside any .claude folder, is a normal target
+        self.assertEqual(cli("scan", str(self.put("repo/CLAUDE.md", "Text.\n")))[0], 0)
+        self.assertEqual(cli("scan", str(self.put("repo/notes.claude.md", "Text.\n")))[0], 0)
 
     def test_c2_only_md_markdown_and_txt(self):
         """R-humanize-build SHOULD-1: the extension filter lived only in the core."""
