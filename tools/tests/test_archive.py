@@ -713,6 +713,81 @@ class RecordWarnings(unittest.TestCase):
             with mock.patch.object(arc.os, "scandir", return_value=entries):
                 self.assertEqual([h[1] for h in arc.copied_from(self.body(), target)], hits)
 
+    def test_a_prompt_written_later_is_never_the_source(self):
+        # U4 (1.10.0): doctor --outcomes runs this check on old records, whose folder also holds the
+        # prompts written after them. Only an earlier prompt can be the one copied from.
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        old, mine, later = (folder / f"2026-10-07-slice-{n}.md" for n in ("old", "mine", "later"))
+        for f, hours in ((old, 5), (mine, 3), (later, 1)):
+            f.write_text(self.body(), encoding="utf-8")
+            os.utime(f, (time.time() - hours * 3600,) * 2)
+        got = arc.copied_from(self.body(), mine, mine.stat().st_mtime)
+        self.assertEqual([(what, name) for what, name, _h in got],
+                         [("grounding notes", old.name), ("self-check reasons", old.name)])
+
+    def test_a_dry_run_keeps_a_batch_partner_whose_clock_runs_ahead(self):
+        # R-U4 S3: a dry run gives no clock, so the cutoff is not applied: on a share whose mtimes
+        # run ahead of the local clock, the batch partner still silences the old copy
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        partner, old = folder / "2026-10-07-slice-partner.md", folder / "2026-10-07-slice-old.md"
+        for f, offset in ((partner, 30), (old, -5 * 3600)):
+            f.write_text(self.body(), encoding="utf-8")
+            os.utime(f, (time.time() + offset,) * 2)
+        self.assertEqual(arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md"), [])
+        # with the record's own clock given, the partner written after it is passed over
+        got = arc.copied_from(self.body(), folder / "2026-10-07-slice-new.md", time.time())
+        self.assertEqual({name for _w, name, _h in got}, {old.name})
+
+    def test_a_prompt_rewritten_within_the_same_float_mtime_is_read_again(self):
+        # R-U4 delta: the notes cache is keyed on st_mtime_ns, so a rewrite whose mtime differs by
+        # less than a float can hold (same size) is not served from the cache
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        f = folder / "2026-10-07-slice-old.md"
+        f.write_text(self.body("reason a{n}"), encoding="utf-8")
+
+        def stamp(ns: int) -> os.stat_result:
+            os.utime(f, ns=(ns, ns))
+            return f.stat()
+        # two stamps 100 ns apart (NTFS keeps 100 ns) that read back as one float mtime
+        base = int((time.time() - 5 * 3600) * 1e7) * 100
+        for ns in range(base, base + 100_000, 1000):
+            a, b = stamp(ns), stamp(ns + 100)
+            if a.st_mtime == b.st_mtime and a.st_mtime_ns != b.st_mtime_ns:
+                break
+        else:
+            self.fail("found no two stamps 100 ns apart with one float mtime")
+        stamp(ns)
+        target = folder / "2026-10-07-slice-new.md"
+        self.assertEqual(arc.copied_from(self.body("reason b{n}", ""), target), [])
+        f.write_text(self.body("reason b{n}"), encoding="utf-8")
+        stamp(ns + 100)
+        got = arc.copied_from(self.body("reason b{n}", ""), target)
+        self.assertEqual([(what, name) for what, name, _h in got], [("self-check reasons", f.name)])
+
+    def test_each_earlier_prompt_is_read_once_per_process(self):
+        # R-U4 S2: doctor --outcomes runs the copy check on every record of a folder; each
+        # neighbour's notes are parsed once, not once per record that looks at them
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        for n in range(5):
+            f = folder / f"2026-10-07-slice-n-{n}.md"
+            f.write_text(self.body(f"reason {n} for row {{n}}"), encoding="utf-8")
+            os.utime(f, (time.time() - 9000 - n,) * 2)
+        read = []
+        real = Path.read_text
+        with mock.patch.object(Path, "read_text", autospec=True,
+                               side_effect=lambda s, *a, **k: read.append(s.name) or real(s, *a, **k)):
+            for target in ("2026-10-07-slice-a.md", "2026-10-07-slice-b.md"):
+                self.assertEqual(arc.copied_from(self.body("fresh {n}", ""), folder / target), [])
+        self.assertEqual(sorted(read), sorted(f"2026-10-07-slice-n-{n}.md" for n in range(5)))
+
 
 class ToolRows(unittest.TestCase):
     """IMP-03 (1.6.0): archive.py decides rows 15, 16, 21 and 22 and writes them into the table."""
