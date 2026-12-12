@@ -33,12 +33,14 @@ a newline; double quotes: no $ ` or backslash); in a quoted token a shape judges
 a Windows backslash may stand and the path is judged whole by _outside (PE ruling R3); and (R2)
 in a single-quoted --options or --question value of `team.py decide ask`, which may hold | ( )
 (an owner question's "a|b" and "(Recommended)"); and (B-L3) a `|` in a single-quoted part of a git
-log/show --format/--pretty token (FMT_PIPE_RE, _fmt). No token but a git range (abc..HEAD, no slash) holds `..`;
+log/show --format/--pretty token (FMT_PIPE_RE, _fmt), or (1.9.1) a double-quoted one. A double-quoted
+part never ends in a backslash nor holds `\\` (R-A191g M-1: bash would read `\"` as text and run
+the part on, and `\\` as one `\`). No token but a git range (abc..HEAD, no slash) holds `..`;
 none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
 anywhere. Every path a shape
 takes must resolve inside <work> from the session's cwd. There is no -C, --git-dir,
 --work-tree, GIT_DIR, -c, alias or wrapper in any shape, and an option a shape does not list is
-denied. PROTOCOL.md's git rule (1.8.1, A7) is plain `git <verb>` run from the target repo, after
+denied (1.9.1: git status, log, diff, show and rev-parse take any option but RO_REFUSED). PROTOCOL.md's git rule (1.8.1, A7) is plain `git <verb>` run from the target repo, after
 one `cd "<repo>"` call of its own when the session is elsewhere, never `cd "<repo>" && git` in
 one call. teamrun starts the generators in the team's checkout, so none needs a cd; cd_repo still
 lets each make
@@ -294,7 +296,9 @@ def _outside(path: str, work: str, cwd: str | None) -> str | None:
 # the commit message (git commit -m "..."), and a quoted token a shape judges as a path (a tool's
 # path, its --repo/--file, an archive card, a file for ls/head/tail/wc), where a Windows backslash
 # is literal in quotes and the path is then judged whole by _outside; B-L3 adds a `|` in a
-# single-quoted part of a git log/show --format/--pretty token (FMT_PIPE_RE, _fmt). No token but a
+# single-quoted part of a git log/show --format/--pretty token (FMT_PIPE_RE, _fmt), and 1.9.1 a
+# double-quoted one; a double-quoted part never ends in a backslash nor holds `\\` (R-A191g M-1:
+# bash would read `\"` as text and run the part on, and `\\` as one `\`). No token but a
 # git range (abc..HEAD, no slash) may hold `..`; none may hold `://` or `user@host:`; `~` and home
 # variables are refused anywhere, as before.
 
@@ -342,6 +346,11 @@ def _tokens(cmd: str) -> list[_Tok] | None:
         if not UNQUOTED_RE.fullmatch(prefix):
             return None
         if m.group(2) is not None:
+            # R-A191g M-1: bash reads `\"` as text, so a part ending in `\` runs on past the guard's
+            # closing quote; and it reads `\\` as one `\`, so the guard would judge another text.
+            # `\$`, `` \` `` and `\<newline>` cannot stand: $, ` and a newline are refused anyway.
+            if m.group(2).endswith("\\") or "\\\\" in m.group(2):
+                return None
             toks.append(_Tok(prefix, '"', m.group(2)))
         elif m.group(3) is not None:
             toks.append(_Tok(prefix, "'", m.group(3)))
@@ -403,6 +412,10 @@ GREP_FLAGS = {"-n", "-i", "-l", "-c", "-w", "-I", "-F", "--count"}
 # (--output), run a program (--ext-diff, --textconv, --show-signature's gpg, --exec, --upload-pack,
 # --open-files-in-pager), read outside the repo (--no-index, -O's order file) or set config
 # (--config-env); git takes a long option's unique prefix, so a prefix of one of them is refused too.
+# R-A191g N-2: refusing --ext-diff and --textconv is not what stops a diff driver: `git diff` runs an
+# external diff driver and textconv by default, and `log -p` and `show` run textconv. The real
+# defence is G-7: no stand-in can write .gitattributes, .git/ or git's config. Never relax G-7
+# because these flags are refused.
 # A word that is no option is a rev, a range, an option's value or a path; a path (a `/`, a `\` or a
 # drive) must resolve inside <work> (_ro_paths, judged in _shell), and a REV:PATH's path is relative.
 # The shell characters, `..`, URLs, %NAME% and the home stay refused as for every token.
@@ -414,7 +427,10 @@ DRIVE_RE = re.compile(r"[A-Za-z]:")
 
 
 def _ro_opt(t: _Tok) -> bool:
-    """A read-only git option: none of RO_REFUSED, nor a prefix of one, nor a short -O."""
+    """A read-only git option: none of RO_REFUSED, nor a prefix of one, nor a short -O, nor a
+    format with a %G placeholder (R-A191g N-1: it runs gpg.program, as --show-signature does)."""
+    if "%G" in t.text:
+        return False
     if t.text.startswith("--"):
         name = t.text.split("=", 1)[0]
         return len(name) > 2 and not any(r.startswith(name) for r in RO_REFUSED)
@@ -426,7 +442,10 @@ def _is_path(t: _Tok) -> bool:
 
 
 def _ro_word(t: _Tok) -> bool:
-    """A word that is no option: a REV:PATH with a relative path, or no `:` but a drive's."""
+    """A word that is no option: a REV:PATH with a relative path, or no `:` but a drive's; never a
+    %G placeholder (an option's value, `--format "%GG"`: R-A191g N-1)."""
+    if "%G" in t.text:
+        return False
     return ":" not in t.text or bool(DRIVE_RE.match(t.text)) or bool(REV_PATH_RE.fullmatch(t.text))
 
 

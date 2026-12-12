@@ -1637,6 +1637,57 @@ class ReadOnlyGitArgs(unittest.TestCase):
             with self.subTest(sid=sid):
                 self.assertIsNotNone(self.v("git log -8 --format=%h %ad %s --date=short", sid))
 
+    def test_a_double_quoted_part_ending_in_a_backslash_is_refused(self):
+        # R-A191g M-1: bash reads `\"` as a literal quote, so the part runs on to the next `"`, and
+        # the guard's next quoted part (a format's `|`) is unquoted to bash: a real pipeline.
+        for cmd in ('git log "x\\" "--format=a | sort -o f | c" "y\\"',
+                    'git show "x\\" "--format=a | cat" "y\\"', 'git diff "x\\" "ok" "y\\"',
+                    'ls "x\\" "ok C:/Windows/win.ini" "y\\"', 'head "x\\" "ok other" "y\\"',
+                    'git log "x\\"'):
+            for sid in ("P", "P1", "DA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+    def test_every_desync_probe_of_r_a191g_is_refused(self):
+        # R-A191g M-1's six probes, with the run's real paths, and the older ls/head forms
+        co = self.co.as_posix()
+        for cmd in ('git log "x\\" "--format=a | sort -o proof.txt | c" "y\\"',
+                    'git show "x\\" "--format=a | cat" "y\\"',
+                    'git diff "x\\" "ok" "y\\"',
+                    f'git log "x\\" "{co}/ok --output=out.txt" "y\\"',
+                    f'ls "x\\" "{self.work.as_posix()}/ok C:/Windows/win.ini" "y\\"',
+                    'git log "x\\"',
+                    f'head "x\\" "{co}/ok C:/Windows/win.ini" "y\\"',
+                    f'head -n 5 "x\\" "{co}/a C:/Windows/win.ini" "y\\"',
+                    'ls -la "x\\" "src C:/Users/someone" "y\\"',
+                    'wc -l "x\\" "src C:/Windows/win.ini" "y\\"'):
+            for sid in ("P", "P1", "P2", "Pm", "DA", "PL", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+    def test_the_guard_judges_the_text_bash_runs_in_double_quotes(self):
+        # R-A191g (the brief's sweep): in double quotes bash turns `\\` into `\`, so the guard would
+        # judge another text than bash runs; such a part is refused. A single backslash before any
+        # other character stays as it is in bash, so a quoted Windows path still runs; single quotes
+        # have no escapes.
+        co = self.co
+        for cmd in ('git log "--format=%h\\\\|x"', f'ls "{co}\\\\src"', 'git log -- "src\\\\cli.js"',
+                    'git log "x\\\\" "--format=a | cat" "y"'):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self.v(cmd, "P"))
+        win = str(co).replace("/", "\\")
+        for cmd in (f'ls "{win}"', f"ls '{win}'", f"ls '{win}\\'"):       # single quotes: `\` is text
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.v(cmd, "P"))
+
+    def test_a_signature_placeholder_is_refused_as_show_signature_is(self):
+        # R-A191g N-1: %G placeholders run gpg.program on a signed commit
+        for cmd in ("git log --format=%GG -1", 'git log "--format=%G?" -1', "git log --format='%h|%GS' -1",
+                    "git show -s --format=%GK HEAD", 'git log --format "%GG" -1', "git log --pretty=format:%GF"):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self.v(cmd, "P"))
+        self.assertIsNone(self.v("git log --format=%h%x09%s -1", "P"))
+
     def test_a_send_to_the_owner_s_live_sessions_is_refused(self):
         # CP17 H14: P's ListAgents listed the owner's live Prompt Engineer and another session as peers
         # (P.jsonl:238). The guard's SendMessage rule (only `<team> : ...` or the PE's `<team>-<2 hex>`)
