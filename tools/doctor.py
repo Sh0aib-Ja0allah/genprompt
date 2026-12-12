@@ -3,6 +3,8 @@
 Usage:  python3 tools/doctor.py [--suite] [--archive] [--verbose]
         (no scope flag = both; on Windows the interpreter is usually `python`)
         python3 tools/doctor.py --prompt <archive file>   (per-file lint: PASS/FAIL per check)
+        python3 tools/doctor.py --archive --outcomes [--since <YYYY-MM-DD>] [--repo <name>]
+                                (repair signals per archetype x plugin version; no repo name without --repo)
         GENPROMPT_HOME=<dir> overrides the genprompt home (default ~/.genprompt); tests use it.
 
 The suite is this plugin folder (the rules + commands/). The archive is ~/.genprompt/generated-prompts,
@@ -1554,6 +1556,97 @@ def check_archive(letters_by_word: dict[str, str]) -> dict:
     return stats
 
 
+def outcomes_report(since: str | None = None, repo: str | None = None) -> int:
+    """--archive --outcomes (U4, 1.10.0): read-only repair signals per dominant archetype x plugin
+    version, aggregates only. A follow-up's `landed` word and an `Amends`/`Re-issues` row in its §4.1
+    table count against the prompt it names; the 1.9.0 record WARNs (archive.py's own checks, and the
+    lint's decision-source) only on records that carry `plugin`. Repo names stay out unless --repo
+    names one. A same-target redo proxy was tried and left out: on a labelled archive most of its hits
+    were parallel lanes, not redos."""
+    if not SHARDS.is_dir():
+        say(f"Outcomes: no archive yet at {ARCHIVE} (the first archived prompt creates it)")
+        return 0
+    spec = importlib.util.spec_from_file_location("genprompt_archive", HOME / "tools" / "archive.py")
+    arc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(arc)
+    cmds = cmd_map()
+    letter_of = {c: x for x, c in cmds.items()}
+    recs: dict[tuple[str, str], dict] = {}
+    for shard in sorted(SHARDS.glob("*.tsv")):
+        key = shard.stem
+        for _ln, fields, is_v3, _raw in shard_rows(shard):
+            if len(fields) < 4 or not DATE_RE.match(fields[0]) or fields[1] == "none" or fields[0] < (since or ""):
+                continue
+            ref = fields[3] if is_v3 else next((f for f in fields if f.endswith(".md")), fields[3])
+            path = resolve_row_file(key, ref, is_v3)
+            text = read(path, "archive") if path is not None and path.is_file() else None
+            if text is None or (key, path.name) in recs:
+                continue
+            meta = parse_header(text.split("\n", 1)[0])[0] or {}
+            if repo and repo.lower() not in (key, meta.get("repo", "").lower()):
+                continue
+            first = re.findall(r"[A-Za-z]+", fields[1])[:1]
+            dom = next((t if t in cmds else letter_of.get(t.lower(), "other") for t in first), "other")
+            version = meta.get("plugin") or "-"
+            blocks = fences(text)
+            block = "\n".join(max(blocks, key=lambda b: len(b[3]))[3]) if blocks else ""
+            warns: list[str] = []
+            if meta.get("plugin"):
+                warns = [c for c, s, _d in lint_prompt(text) if c == "decision-source" and s == WARN]
+                p = {k: meta.get(k) for k in ("follows", "landed", "flags")}
+                warns += [c for c, _s, _d in arc.record_checks(text, p, path)]
+            chain = re.search(r"^\|\s*Follows\s*\|\s*(?:Amends|Re-issues)\b([^|\n]*)", text, re.M)
+            named = re.search(r"[\w.+/\\-]+\.md", chain.group(1)) if chain else None
+            recs[(key, path.name)] = {
+                "group": (dom, version if version == "-" or VERSION_RE.fullmatch(version) else "other"),
+                "follows": meta.get("follows", "-"), "landed": meta.get("landed"), "warns": warns,
+                "repairs": (named.group(0) if named else meta.get("follows", "-")) if chain else None,
+                "assumed": len(re.findall(r"\bASSUMED\b", block)), "unverified": block.count("[UNVERIFIED]")}
+    groups: dict[tuple[str, str], Counter] = {}
+    for (key, _name), r in recs.items():
+        groups.setdefault(r["group"], Counter()).update(
+            prompts=1, assumed=r["assumed"], unverified=r["unverified"], warns=len(r["warns"]))
+
+    def parent(ref: str | None, key: str) -> dict | None:
+        parts = (ref or "-").replace("\\", "/").split("/")
+        return recs.get((parts[-2] if len(parts) > 1 else key, parts[-1]))
+
+    for (key, _name), r in recs.items():
+        judged = parent(r["follows"], key) if r["landed"] in ("yes", "partial", "no") else None
+        if judged:
+            groups[judged["group"]].update(judged=1, bad=r["landed"] != "yes")
+        if r["repairs"] and (fixed := parent(r["repairs"], key)):
+            groups[fixed["group"]].update(repairs=1)
+    say(f"Outcomes (read-only; per dominant archetype x plugin version): {len(recs)} prompt(s), "
+        + (f"repo {repo}" if repo else "all repos, names left out (--repo <name> shows one)")
+        + (f", since {since}" if since else ""))
+    say("Lower bound: fixes typed into a worker chat never reach the archive, so each >= figure is a floor.")
+    widths = (16, 7, 7, 17, 11, 15, 11, 16)
+    say("  " + "  ".join(h.ljust(w) for h, w in zip(("archetype", "plugin", "prompts", "landed no/partial",
+                                                     "repairs/100", "record WARN/100", "ASSUMED/100",
+                                                     "[UNVERIFIED]/100"), widths)).rstrip())
+
+    def per100(n: int, of: int) -> str:
+        return f">={100 * n / of:.1f}"
+
+    def order(g: tuple[str, str]) -> tuple:
+        return (len(g[0]), g[0], g[1] != "-", [int(x) for x in re.findall(r"\d+", g[1])], g[1])
+
+    for g in sorted(groups, key=order):
+        c = groups[g]
+        cells = (f"{g[0]} {cmds.get(g[0], '')}".strip(), g[1], str(c["prompts"]),
+                 f">={c['bad']} of {c['judged']}" if c["judged"] else "-", per100(c["repairs"], c["prompts"]),
+                 per100(c["warns"], c["prompts"]) if g[1] != "-" else "-",
+                 per100(c["assumed"], c["prompts"]), per100(c["unverified"], c["prompts"]))
+        say("  " + "  ".join(v.ljust(w) for v, w in zip(cells, widths)).rstrip())
+    kinds = Counter(w for r in recs.values() for w in r["warns"])
+    if any(r["group"][1] != "-" for r in recs.values()):
+        say("  record WARN by kind (records with plugin= only): "
+            + ", ".join(f"{k} {kinds[k]}" for k in ("decision-source", "landed", "one-reason", "copied", "record")
+                        if kinds[k] or k != "record"))
+    return 0
+
+
 # ---------------------------------------------------------------------------------------------
 # --suggest-fixes: a PRINT-ONLY repair plan for the --archive ERRORs (and legacy label drift).
 # It reads exactly what --archive reads and writes nothing, ever. A fix is "derivable" only when
@@ -2106,6 +2199,13 @@ def main(argv: list[str]) -> int:
             return 2
         VERBOSE = "--verbose" in argv
         return suggest_fixes(apply="--apply" in argv, yes="--yes" in argv)
+    if "--outcomes" in argv:
+        rest = [a for a in argv if a not in ("--outcomes", "--archive")]
+        opts = dict(zip(rest[::2], rest[1::2]))
+        if len(rest) % 2 or set(opts) - {"--since", "--repo"} or not DATE_RE.match(opts.get("--since", "2000-01-01")):
+            say("usage: doctor.py --archive --outcomes [--since <YYYY-MM-DD>] [--repo <name>]")
+            return 2
+        return outcomes_report(opts.get("--since"), opts.get("--repo"))
     allowed = {"--suite", "--archive", "--verbose"}
     unknown = [a for a in argv if a not in allowed]
     if unknown:

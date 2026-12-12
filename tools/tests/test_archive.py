@@ -713,6 +713,20 @@ class RecordWarnings(unittest.TestCase):
             with mock.patch.object(arc.os, "scandir", return_value=entries):
                 self.assertEqual([h[1] for h in arc.copied_from(self.body(), target)], hits)
 
+    def test_a_prompt_written_later_is_never_the_source(self):
+        # U4 (1.10.0): doctor --outcomes runs this check on old records, whose folder also holds the
+        # prompts written after them. Only an earlier prompt can be the one copied from.
+        arc = _load_archive()
+        folder = self.arch / "lint-demo"
+        folder.mkdir(parents=True)
+        old, mine, later = (folder / f"2026-10-07-slice-{n}.md" for n in ("old", "mine", "later"))
+        for f, hours in ((old, 5), (mine, 3), (later, 1)):
+            f.write_text(self.body(), encoding="utf-8")
+            os.utime(f, (time.time() - hours * 3600,) * 2)
+        got = arc.copied_from(self.body(), mine, mine.stat().st_mtime)
+        self.assertEqual([(what, name) for what, name, _h in got],
+                         [("grounding notes", old.name), ("self-check reasons", old.name)])
+
 
 class ToolRows(unittest.TestCase):
     """IMP-03 (1.6.0): archive.py decides rows 15, 16, 21 and 22 and writes them into the table."""

@@ -27,6 +27,7 @@ Emits no worker prompt. Writes nothing.
    (`--verbose` lists it). It writes nothing and always exits 0. Relay its summary and the backup
    line; the user applies the plan, never you. `--suggest-fixes --apply` writes the derivable
    fixes after a snapshot; it is the user's own terminal step: never run it.
+6. `--outcomes [--since <date>] [--repo <name>]`: run step 1 with `--archive`; relay what it prints.
 
 What doctor checks (the source of truth is the script itself):
 - Suite:

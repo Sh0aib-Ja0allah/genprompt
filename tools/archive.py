@@ -373,17 +373,18 @@ def copied_from(text: str, target: Path, now: float | None = None) -> list[tuple
     def unit(name: str) -> str:
         return re.sub(r"-reissue-\d+$", "", name[:-len(".md")])
 
+    now = time.time() if now is None else now
     files = []
     try:
         for e in os.scandir(target.parent) if wanted else ():
             try:
-                if e.name.endswith(".md") and unit(e.name) != unit(target.name):
+                # a prompt written after this one is never its source (doctor --outcomes reads old records)
+                if e.name.endswith(".md") and unit(e.name) != unit(target.name) and e.stat().st_mtime <= now:
                     files.append((e.stat().st_mtime, e.name, e.stat().st_size))
             except OSError:                          # a dangling link, or a file gone meanwhile
                 continue
     except OSError:                                  # the first prompt of a key has no folder yet
         return []
-    now = time.time() if now is None else now
     out = []
     for mtime, name, size in sorted(files, reverse=True)[:COPY_FILES]:
         if not wanted:

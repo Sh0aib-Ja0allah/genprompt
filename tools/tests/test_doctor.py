@@ -542,5 +542,186 @@ class TeamKind(unittest.TestCase):
         self.assertIn("tools/genprompt-archive:2: banned string (a user-specific absolute path", errs[0])
 
 
+# U4 (1.10.0): `--archive --outcomes`, repair signals per dominant archetype x plugin version, read
+# from a synthetic archive in a scratch GENPROMPT_HOME. Two repos whose names must never be printed
+# unless --repo asks for one.
+OUT_T0 = 1_793_793_600.0                     # 2026-11-04 12:00 UTC: the mtimes the copy check reads
+CMD = {"A": "redesign", "D": "slice", "E": "approve", "J": "next", "L": "fix"}
+GROUND_1 = ("**Grounded by:** read-only pass over the cart module, its routes file, the cart view and "
+            "the git log of the last week (fixture).")
+
+
+def outcome_record(key: str, date: str, letters: str, slug: str, *, follows: str = "-",
+                   landed: str | None = None, plugin: str | None = None, follows_row: str | None = None,
+                   block: tuple = (), ground: str | None = None, reason: str | None = None) -> tuple[str, str]:
+    """(file name, text) of one archived prompt, shaped as archive.py writes it."""
+    name = f"{date}-{'+'.join(CMD[x] for x in letters.split('+'))}-{slug}.md"
+    head = (f"<!-- genprompt v3: key={key} | repo={key.replace('-', ' ').title()} | path=/srv/{key} | "
+            f"date={date} | archetype={letters} | follows={follows} | flags=- | via=cwd | lock=go"
+            + (f" | landed={landed}" if landed else "") + (f" | plugin={plugin}" if plugin else "") + " -->")
+    table = "| Field | Value |\n|---|---|\n| Repo | fixture |\n" + (f"| Follows | {follows_row} |\n" if follows_row else "")
+    ground = ground or f"**Grounded by:** the {slug} files read for this prompt alone, nothing reused (fixture)."
+    body = ["Repo: /srv/fixture, branch main.", "NOW: the unit.", *block,
+            *[f"Step {n}: do part {n} of the unit." for n in range(1, 9)], "Start now."]
+    rows = "".join(f"| {n} | Item {n} | PASS | {(reason or f'row {{n}} is met at {slug} line {{n}}').format(n=n)} |\n"
+                   for n in range(1, 24))
+    text = (f"{head}\n\n{table}\n{ground}\n\n````text\n" + "\n".join(body) + "\n````\n\n"
+            "| # | Item | Verdict | Reason |\n|---|---|---|---|\n" + rows)
+    return name, text
+
+
+def outcome_home(root: Path) -> None:
+    """acme-portal: a redesign amended once, a slice re-issued, followed, judged and copied from;
+    beta-shop: a redesign before 2026-11-01 and its redo after."""
+    acme = [
+        (outcome_record("acme-portal", "2026-11-01", "A", "home-hero", block=(
+            "- ASSUMED: check docs/brand.md first; if it is false, stop and report.",
+            "The hero copy is [UNVERIFIED] and the font size is [UNVERIFIED].")), -48),
+        (outcome_record("acme-portal", "2026-11-02", "E", "home-hero-amend",
+                        follows="acme-portal/2026-11-01-redesign-home-hero.md", landed="partial",
+                        follows_row="Amends 2026-11-01-redesign-home-hero.md (sent 10:00)"), -24),
+        (outcome_record("acme-portal", "2026-11-03", "D", "cart", plugin="1.9.0", ground=GROUND_1, block=(
+            "DECISIONS ALREADY MADE:", "- The cart keeps its route.", "")), 0),
+        (outcome_record("acme-portal", "2026-11-04", "L", "cart-total", plugin="1.9.0",
+                        follows="2026-11-03-slice-cart.md", landed="no",
+                        follows_row="Re-issues 2026-11-03-slice-cart.md"), 0.5),
+        (outcome_record("acme-portal", "2026-11-05", "J", "cart-after", plugin="1.9.0",
+                        follows="2026-11-03-slice-cart.md", landed="-", ground=GROUND_1, reason="met"), 3),
+        (outcome_record("acme-portal", "2026-11-06", "D", "cart-v2", plugin="1.9.0",
+                        follows="2026-11-03-slice-cart.md", landed="yes", ground=GROUND_1), 5),
+    ]
+    beta = [
+        (outcome_record("beta-shop", "2026-10-20", "A", "login"), -400),
+        (outcome_record("beta-shop", "2026-11-02", "A", "login-center", plugin="1.9.0",
+                        follows="beta-shop/2026-10-20-redesign-login.md", landed="no"), -20),
+    ]
+    shards = root / "generated-prompts" / "by-repo"
+    shards.mkdir(parents=True)
+    for key, recs in (("acme-portal", acme), ("beta-shop", beta)):
+        folder = root / "generated-prompts" / key
+        folder.mkdir()
+        rows = ["# schema: v3"]
+        for (name, text), hours in recs:
+            (folder / name).write_text(text, encoding="utf-8")
+            os.utime(folder / name, (OUT_T0 + hours * 3600, OUT_T0 + hours * 3600))
+            date, rest = name[:10], name[11:-3]
+            letters = text.split("archetype=")[1].split(" ")[0]
+            slug = rest.split("-", 1)[1]
+            rows.append(f"{date} | {letters} | {slug} | {name} | fixture task for {slug}")
+        (shards / f"{key}.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+
+def outcome_rows(out: str) -> dict[tuple[str, str], list[str]]:
+    """{(archetype cell, plugin cell): [the other cells]} of the report's table."""
+    rows = {}
+    for ln in out.splitlines():
+        cells = re.split(r"\s{2,}", ln.strip())
+        if re.match(rf"^{LETTER_RE} [a-z]+$", cells[0]) and len(cells) == 8:
+            rows[(cells[0], cells[1])] = cells[2:]
+    return rows
+
+
+LETTER_RE = r"[A-Z]{1,2}"
+
+
+class Outcomes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.home = Path(cls._tmp.name)
+        outcome_home(cls.home)
+        cls.code, cls.out = run_tool(DOCTOR, "--archive", "--outcomes", home=cls.home)
+        cls.rows = outcome_rows(cls.out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def test_one_row_per_dominant_archetype_and_version(self):
+        self.assertEqual(self.code, 0, self.out)
+        self.assertEqual(list(self.rows), [("A redesign", "-"), ("A redesign", "1.9.0"), ("D slice", "1.9.0"),
+                                           ("E approve", "-"), ("J next", "1.9.0"), ("L fix", "1.9.0")], self.out)
+        self.assertEqual([r[0] for r in self.rows.values()], ["2", "1", "2", "1", "1", "1"])
+        self.assertIn("8 prompt(s)", self.out)
+
+    def test_landed_no_or_partial_counts_against_the_parent(self):
+        # a2 (partial) and b2 (no) judge the two A prompts; a4 (no) and a6 (yes) judge the slice,
+        # a5's `landed=-` judges nothing
+        self.assertEqual(self.rows[("A redesign", "-")][1], ">=2 of 2", self.out)
+        self.assertEqual(self.rows[("D slice", "1.9.0")][1], ">=1 of 2", self.out)
+        self.assertEqual(self.rows[("A redesign", "1.9.0")][1], "-", self.out)
+
+    def test_chain_repairs_per_100_count_against_the_repaired_prompt(self):
+        self.assertEqual(self.rows[("A redesign", "-")][2], ">=50.0", self.out)        # Amends
+        self.assertEqual(self.rows[("D slice", "1.9.0")][2], ">=50.0", self.out)       # Re-issues
+        self.assertEqual(self.rows[("E approve", "-")][2], ">=0.0", self.out)
+
+    def test_record_warnings_per_100_and_by_kind(self):
+        # a3: a decision with no source; a5: landed left open, one reason, grounding copied from a3
+        # 3 h before; a6: grounding copied from a5 2 h before. Records without `plugin` are not asked.
+        self.assertEqual(self.rows[("D slice", "1.9.0")][3], ">=100.0", self.out)
+        self.assertEqual(self.rows[("J next", "1.9.0")][3], ">=300.0", self.out)
+        self.assertEqual(self.rows[("L fix", "1.9.0")][3], ">=0.0", self.out)
+        self.assertEqual(self.rows[("A redesign", "-")][3], "-", self.out)
+        self.assertIn("decision-source 1, landed 1, one-reason 1, copied 2", self.out)
+
+    def test_assumed_and_unverified_per_100(self):
+        self.assertEqual(self.rows[("A redesign", "-")][4:], [">=50.0", ">=100.0"], self.out)
+        self.assertEqual(self.rows[("D slice", "1.9.0")][4:], [">=0.0", ">=0.0"], self.out)
+
+    def test_every_figure_is_marked_a_lower_bound(self):
+        self.assertIn("Lower bound: fixes typed into a worker chat never reach the archive", self.out)
+        for key, cells in self.rows.items():
+            for cell in cells[1:]:
+                self.assertTrue(cell == "-" or cell.startswith(">="), (key, cell))
+
+    def test_no_repo_or_file_name_without_repo(self):
+        for word in ("acme", "beta", "portal", "shop", "cart", "login", "hero"):
+            self.assertNotIn(word, self.out.lower(), word)
+        self.assertIn("--repo <name>", self.out)
+
+    def test_repo_shows_that_repo_only(self):
+        for name in ("beta-shop", "Beta Shop"):
+            code, out = run_tool(DOCTOR, "--archive", "--outcomes", "--repo", name, home=self.home)
+            self.assertEqual(code, 0, out)
+            rows = outcome_rows(out)
+            self.assertEqual(list(rows), [("A redesign", "-"), ("A redesign", "1.9.0")], out)
+            self.assertEqual(rows[("A redesign", "-")][1], ">=1 of 1", out)
+            self.assertIn(f"repo {name}", out)
+            self.assertNotIn("acme", out.lower())
+        code, out = run_tool(DOCTOR, "--outcomes", "--repo", "nowhere", home=self.home)
+        self.assertEqual(code, 0, out)
+        self.assertIn("0 prompt(s)", out)
+
+    def test_since_drops_older_prompts(self):
+        code, out = run_tool(DOCTOR, "--archive", "--outcomes", "--since", "2026-11-01", home=self.home)
+        self.assertEqual(code, 0, out)
+        rows = outcome_rows(out)
+        self.assertEqual(rows[("A redesign", "-")][:2], ["1", ">=1 of 1"], out)     # b1 and b2's word on it gone
+        self.assertEqual(rows[("A redesign", "-")][4:], [">=100.0", ">=200.0"], out)
+        self.assertIn("7 prompt(s)", out)
+        self.assertIn("since 2026-11-01", out)
+
+    def test_bad_arguments_are_a_usage_error(self):
+        for args in (("--since", "yesterday"), ("--since",), ("--repo",), ("--since", "2026-11-01", "--suite"),
+                     ("--prompt", "x")):
+            code, out = run_tool(DOCTOR, "--outcomes", *args, home=self.home)
+            self.assertEqual(code, 2, (args, out))
+            self.assertIn("--outcomes [--since <YYYY-MM-DD>] [--repo <name>]", out)
+
+    def test_writes_nothing(self):
+        def snapshot():
+            return {p: (p.stat().st_mtime, p.read_bytes()) for p in self.home.rglob("*") if p.is_file()}
+        before = snapshot()
+        run_tool(DOCTOR, "--outcomes", home=self.home)
+        self.assertEqual(snapshot(), before)
+
+    def test_no_archive_yet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out = run_tool(DOCTOR, "--archive", "--outcomes", home=Path(tmp))
+        self.assertEqual(code, 0, out)
+        self.assertIn("no archive yet", out)
+
+
 if __name__ == "__main__":
     unittest.main()
