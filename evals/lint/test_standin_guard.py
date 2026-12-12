@@ -1678,7 +1678,9 @@ class ReadOnlyGitArgs(unittest.TestCase):
         win = str(co).replace("/", "\\")
         for cmd in (f'ls "{win}"', f"ls '{win}'", f"ls '{win}\\'"):       # single quotes: `\` is text
             with self.subTest(cmd=cmd):
-                self.assertIsNone(self.v(cmd, "P"))
+                # on POSIX a path that starts with one backslash is outside (WIN_ROOT_RE, 1.6.0)
+                check = self.assertIsNone if sys.platform == "win32" else self.assertIsNotNone
+                check(self.v(cmd, "P"))
 
     def test_a_signature_placeholder_is_refused_as_show_signature_is(self):
         # R-A191g N-1: %G placeholders run gpg.program on a signed commit
