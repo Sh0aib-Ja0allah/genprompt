@@ -33,7 +33,10 @@ Rules for a pull request:
 - **Keep it generic.** No project names, personal paths or machine-specific facts. Doctor rejects
   user-specific absolute paths.
 - **Keep the generator read-only** on repos. A change that lets it write outside `~/.genprompt/`,
-  or run builds, tests or mutating git, will not be merged.
+  or run builds, tests or mutating git, will not be merged. The one exception is
+  `/genprompt:humanize --file <path>`, typed by you: it edits that one file's prose only after
+  showing you the diff and getting your yes (or your `--go`). A change that widens it to any other
+  file, or lets it write without the diff and the yes, will not be merged either.
 - **Hooks** (`hooks/`) run for every user of the plugin, so they exit before starting any
   interpreter unless the session typed the team command or a command whose Step 0 takes `--where`'s
   rows (the list build_shims writes into `hooks/run.sh`), is a registered Prompt Engineer, has a

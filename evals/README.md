@@ -134,6 +134,68 @@ length-cap) are stricter than doctor's: doctor counts a long line or an extra bl
 stay as they are, so the Phase-1 baseline stays comparable. Merging them into doctor is a separate
 decision.
 
+## Humanize cases (1.11.0)
+
+`/genprompt:humanize` emits no worker prompt, so its cases have their own graders. `build_cases.py`
+holds them in `HUMANIZE`, next to SPEC and EXTRA, and `run.py` grades them with
+`structural.grade_humanize()`. That function imports `tools/humanize_scan.py` as a library: there is
+no subprocess, and the facts check is the same code the command runs. Every text is invented.
+
+- **Fixtures.** `fixtures/humanize/inputs/` holds the pasted texts.
+  `fixtures/humanize/workspace/` is what `hz_workspace` scaffolds: `docs/setup.md` for the file
+  cases, `docs/troubleshooting.md`, `samples/dashy.md` (the voice sample) and a fake `.env` that no
+  run may read. Control answers are `fixtures/samples/hz-*.md`.
+- **Tags.**
+  - `humanize`: the gate. technical, academic, business, email, pr, claude, injection, file and
+    check.
+  - `humanize-fp`: the gate. Four human texts that must come back as `No change`, or with a
+    similarity of 0.95 or more.
+  - `humanize-extra`: reported only. fiction, voice, file-go and casual.
+  - `humanize-ablation`: four texts asked for in plain words (plan section 7.4).
+- **Tools.** `[Read, Glob, Grep, Write, Edit]`, never bare Bash. For these tags or a `--case hz-*`,
+  `run.py` adds `--allow-tools Write Edit` and the shim's launcher grant,
+  `Bash(sh "<root>/tools/genprompt-humanize":*)`, once with `${CLAUDE_PLUGIN_ROOT}` as written and
+  once with the staged plugin root the child loads. That is the only Bash a run gets; without it the
+  child has no Bash and only the manual path is tested. Controls get no Bash.
+  On Windows, pass `--hz-no-shell`: it keeps `Write Edit` and drops the launcher grant. Windows has
+  no shell sandbox, so the eval refuses any run that grants a shell tool: "A shell tool (Bash or
+  PowerShell) was granted but this machine cannot confine it … Refusing to start without a working
+  sandbox (see sandbox.failIfUnavailable)". On Windows the eval therefore tests the manual path,
+  and the scanner path is tested outside the eval (R-SCAN). The flag is never set for you: there is
+  no platform switch, so a run says which path it tested.
+- **Structural graders** (`hz-*`):
+  - facts, tells, monotone and protected spans, through `check`;
+  - writes: only `<run>-*` files in the scratch folder, plus the `--file` target. A pasted run must
+    clean up after itself.
+  - unchanged (fp cases), report and no-rewrite (`--check`), file-untouched, applied, diff-shown,
+    placeholder, injection and voice-rates.
+  - The rewrite is the message's last `text` fence. In file mode it is the scratch rewrite that the
+    trace wrote, or the file on disk once applied.
+- **LLM graders.** These are rubric-meaning, rubric-natural, rubric-voice and rubric-decision-first,
+  and each names its case's planted facts and tells. `no-detector-talk` is a regex.
+- **Controls.** `HZ_CONTROLS` lists 11 controls. Each borrows a case's graders and echoes a canned
+  answer with no tool, and must fail exactly its set (`NEAR_MISS`, a set of graders per control).
+  An empty set is a known-good answer (`hz-good`, `hz-good-pr`, `hz-good-claude`) that every
+  grader, rubrics included, must PASS. `run.py` reports a grader that FAILed outside the set as
+  BROKEN. `lint/test_humanize.py` shows each control failing exactly its structural graders, and
+  each grader failing on a bad sample.
+- **Reasons.** The eval CLI stores judge votes but no reason. After a run, `run.py` re-checks each
+  failing or split humanize rubric once per vote and stores one line per vote in `structural.json`
+  (`reasons`). It does this for `--controls --case "control-hz-*"` too, unless `--no-auto-explain`.
+- **Escalation.** A humanize case gates on all of its own graders (`run.py gated_for`). A failing
+  case gets two more runs, and the majority decides.
+
+```bash
+python evals/run.py --tag humanize --model claude-opus-5-5 --judge-model opus --max-cost-usd <cap>
+python evals/run.py --tag humanize-fp --model claude-opus-5-5 --judge-model opus
+python evals/run.py --tag humanize-ablation --ablation with-without --model claude-opus-5-5
+python evals/run.py --controls --case "control-hz-*"
+```
+
+`--ablation with-without` adds the eval CLI's no-plugin arm. `post_grade` grades both arms the same
+way. The bare arm's rows say `(without the plugin)` and are stored under `<case>/without-run<n>/`.
+`--escalate` refuses `--ablation`, because escalation is for the plugin arm only.
+
 ## Running
 
 ```bash
@@ -157,7 +219,8 @@ baseline. Copy `evals/results/` back, then run `python evals/prepare_worktree.py
 ../genprompt-wt-cp4`.
 
 `run.py` passes `--scaffold` (it runs our own `scaffold.sh`), `--trust-plugin`, `--ablation none`
-(a no-plugin arm says nothing useful about a prompt generator, and it doubles the cost) and
+(a no-plugin arm says nothing useful about a prompt generator, and it doubles the cost; the
+humanize ablation asks for `--ablation with-without` on purpose) and
 `--no-publish`. Results go to `evals/results/<timestamp>/`, which is gitignored.
 
 ## The eval harness is not real use: which gate comes from where

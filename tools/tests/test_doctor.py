@@ -390,7 +390,9 @@ class Budgets(unittest.TestCase):
         # A command added after FLOOR_BASE_REF has no floor until the next tag (BU-07, assumed):
         # only its budget guards it until then. At v1.5.0 every shipped command has one (BU6-10).
         # At v1.9.0 every one has (1.10.0).
-        added_after_floor: set[str] = set()
+        # 1.11.0: humanize is new since v1.10.0, the floor tag, so it has a budget and no floor
+        # until the next re-pin.
+        added_after_floor: set[str] = {"humanize"}
         self.assertEqual(set(self.doc.FLOOR_BASE), names - added_after_floor)
 
     def test_the_floors_are_the_loads_at_the_floor_tag(self):
@@ -428,12 +430,12 @@ class Suite(unittest.TestCase):
 
     def test_suite_has_no_warning_and_the_protocol_check_is_retired(self):
         # 1.4.1: PROTOCOL_MAX_BYTES and its WARN are retired; the R5 budgets and the +5% growth
-        # WARN against the release floors (re-pinned at v1.9.0 for 1.10.0) govern
+        # WARN against the release floors (re-pinned at v1.10.0 for 1.11.0) govern
         # every command's load, PROTOCOL.md included.
         doc = load_doctor()
         self.assertFalse(hasattr(doc, "PROTOCOL_MAX_BYTES"))
         self.assertFalse(hasattr(doc, "check_protocol_size"))
-        self.assertEqual(doc.FLOOR_BASE_REF, "v1.9.0")
+        self.assertEqual(doc.FLOOR_BASE_REF, "v1.10.0")
         _code, out = run_tool(DOCTOR, "--suite")
         self.assertIn("Summary: 0 ERROR, 0 WARN", out)
 
@@ -781,6 +783,22 @@ class TeamKind(unittest.TestCase):
                             for e in errs), errs)
         self.assertTrue(any("dispatch grant ListAgents is missing for :prompt-engineer" in e for e in errs), errs)
 
+    def test_humanize_launcher_grant_only_on_humanize_in_its_exact_form(self):
+        grant = 'Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)'
+        self.assertEqual([e for e in self.errors() if "humanize" in e], [])
+        self.edit("slice", ", ListAgents", ", " + grant + ", ListAgents")
+        self.assertTrue(any("commands/slice.md: only :humanize may run tools/genprompt-humanize" in e
+                            for e in self.errors()))
+        self.edit("humanize", grant, grant.replace('sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize"',
+                                                   "sh ${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize"))
+        self.assertTrue(any("humanize.md: :humanize must carry exactly one launcher grant" in e
+                            for e in self.errors()))
+
+    def test_humanize_grant_missing_is_an_error(self):
+        self.edit("humanize", ", " + 'Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize":*)', "")
+        self.assertTrue(any("humanize.md: :humanize must carry exactly one launcher grant" in e
+                            and "(found: none)" in e for e in self.errors()))
+
     def test_team_py_grant_only_on_team_command(self):
         grant = "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/tools/team.py:*), "
         self.edit("prompt-engineer", grant, "")
@@ -1071,6 +1089,29 @@ class Outcomes(unittest.TestCase):
             code, out = run_tool(DOCTOR, "--archive", "--outcomes", home=Path(tmp))
         self.assertEqual(code, 0, out)
         self.assertIn("no archive yet", out)
+
+
+class FileRefs(unittest.TestCase):
+    """1.11.0 (plan R2): a rules-file path in runtime Markdown must exist, sub-folders included."""
+
+    def test_a_missing_sub_folder_path_is_found(self):
+        doc = load_doctor()
+        text = ("Grep `guide/humanize/examples.md`, then guide/humanize/x.md and guide\\blocks\\nope.md; "
+                "guide/08-grammar.md and guide/blocks/picker.md exist.")
+        self.assertEqual(doc.missing_file_refs(text), ["guide/humanize/x.md", "guide/blocks/nope.md"])
+
+    def test_a_unit_test_path_is_not_a_rules_file(self):
+        # PE ruling 12-12: the Agensi bundle leaves out tools/tests/, so CONTRIBUTING.md's mention
+        # of a test file must not fail the extracted bundle's doctor run
+        doc = load_doctor()
+        self.assertEqual(doc.missing_file_refs("see tools/tests/test_nope.py and tools/nope.py"),
+                         ["tools/nope.py"])
+
+    def test_the_repo_names_no_missing_file(self):
+        doc = load_doctor()
+        doc.findings.clear()
+        doc.check_suite()
+        self.assertEqual([m for _s, _a, m in doc.findings if "file reference" in m], [])
 
 
 if __name__ == "__main__":

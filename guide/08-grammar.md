@@ -61,6 +61,7 @@ it in the TARGET LOCK.
 /genprompt:doctor     [--suite | --archive | --suggest-fixes | --outcomes]  integrity check of the rules and the archive
 /genprompt:learn      <rule or lesson>       save a lesson as a personal rule in ~/.genprompt/local-rules.md (shows the diff first)
 /genprompt:profile    [repo] [--dry-run]     derive or refresh the profile card; no prompt
+/genprompt:humanize   [--check] [--file <path>] [--voice <file>] [--register <name>] [--go] <text>  edit prose so it reads like a person wrote it; facts checked by script
 ```
 
 ### Team
@@ -98,6 +99,7 @@ Each is offered only by the commands named (their argument-hint lists it).
 | `--readonly-phase` | `:security`, `:perf` | Emit only the read-only first phase: security's Phase 1 (threat model and findings), perf's measurement and plan. The prompt stops there and changes no code |
 | `--short` | `:approve` | A short ruling (§4.29) when the ruling passes that block's seven-point test; else the full E, with the failed point named in the lock |
 | `--from <session>` | `:next` | Take the stop-report from the latest cross-session message that session sent here (the worker pushes it, §10.8); none yet → paste it |
+| `--check`, `--file <path>`, `--voice <file>`, `--register <name>`, `--go` | `:humanize` | Report only; edit one text file's prose after the diff and your yes; a sample of your voice; the register (else inferred); `--go`, typed by you with `--file`, skips the yes |
 
 Auto-go (no flag): opt-in, with the line `auto-go: on` in `~/.genprompt/local-rules.md` (set it
 with `/genprompt:learn auto-go on`). Off by default. PROTOCOL Step 3 sends a run here. When it is on

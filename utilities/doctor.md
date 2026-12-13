@@ -40,7 +40,8 @@ What doctor checks (the source of truth is the script itself):
   - the command files, frontmatter included, are exactly what `tools/build_shims.py` generates
   - each command's Write/Edit grants match PROTOCOL's write boundary exactly: prompt commands
     `~/.genprompt/generated-prompts/**` and `~/.genprompt/tmp/**`, `:learn` only
-    `local-rules.md`, `:profile` only `generated-prompts/by-repo/**`, the rest none
+    `local-rules.md`, `:profile` only `generated-prompts/by-repo/**`, `:humanize` only
+    `tmp/humanize/**`, the rest none
   - the dispatch tools (ListAgents, SendMessage, for `--send`, §10.8) sit on the prompt commands
     only, never on a utility
   - § references resolve
@@ -48,7 +49,7 @@ What doctor checks (the source of truth is the script itself):
   - letters are unique
   - stale strings are banned, and no rule file names one user's absolute home path
   - every command file loads the protocol, except the protocol-free utilities (`help`, `doctor`,
-    `history`, `learn`) listed in `PROTOCOL_FREE` in `tools/build_shims.py` (enforced by the generator comparison)
+    `history`, `learn`, `humanize`) listed in `PROTOCOL_FREE` in `tools/build_shims.py` (enforced by the generator comparison)
   - the Agensi bundle that `tools/build_skill_bundle.py` would build is current (in memory)
 - Archive:
   - shard rows point to files that exist

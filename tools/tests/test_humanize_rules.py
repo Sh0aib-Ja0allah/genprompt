@@ -1,0 +1,97 @@
+"""CP19 fix round (1.11.0): the humanize rules that the CP19 failures traced to. Each test pins one
+rule in utilities/humanize.md or guide/humanize/manual.md, so a later trim cannot drop it."""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CORE = ROOT / "utilities" / "humanize.md"
+MANUAL = ROOT / "guide" / "humanize" / "manual.md"
+CATALOG = ROOT / "guide" / "humanize" / "catalog.md"
+
+STATUS = "`Register <r> (<flag|inferred>) · voice <file|none> · scanner <on|manual>`"
+
+
+def flat(path: Path) -> str:
+    return " ".join(path.read_text(encoding="utf-8").split())
+
+
+class OutputFormat(unittest.TestCase):
+    """F1: the status line is the answer's first line, exactly; a fence cannot close early; the
+    manual path's file mode shows a diff the graders can rebuild."""
+
+    def test_the_status_line_comes_first_in_its_exact_form(self):
+        core = flat(CORE)
+        self.assertIn(STATUS, core)
+        self.assertIn("answer's first line", core)
+        self.assertIn("no colon after `scanner`", core)
+
+    def test_a_fence_is_longer_than_any_backtick_run_inside(self):
+        core = flat(CORE)
+        self.assertIn("````text", core)
+
+    def test_manual_file_mode_names_the_diff_form(self):
+        manual = flat(MANUAL)
+        self.assertIn("one `diff` fence", manual)
+        self.assertIn("a `- ` line that copies one whole line of the file exactly", manual)
+        self.assertIn("`+ ` replacement", manual)
+        self.assertIn("diff (scanner off: `manual.md`'s form)", flat(CORE))
+
+
+class ExactIds(unittest.TestCase):
+    """F2: the manual path reports exact catalog ids (CLS-05), never a family (CLS)."""
+
+    def test_every_manual_list_names_exact_ids_that_exist(self):
+        text = MANUAL.read_text(encoding="utf-8")
+        lists = text.split("## Lists", 1)[1].split("Not tells on their own", 1)[0]
+        catalog = CATALOG.read_text(encoding="utf-8")
+        ids = set(re.findall(r"\b([A-Z]{3}-\d{2})\b", lists))
+        self.assertGreaterEqual(len(ids), 30)
+        for pid in ids:
+            self.assertIn(f"\n#### {pid} ", catalog, pid)
+        # a list headed by a family alone ("(RES, residue)", "(CLS, INF, ATT, RDR)") is the CP19 cause
+        self.assertEqual(re.findall(r"\((?:RES|STG|CLS|INF|ATT|RDR|LEX|FMT)[,)]", lists), [])
+        for para in lists.strip().split("\n\n"):
+            self.assertRegex(para, r"[A-Z]{3}-\d{2}", para[:60])
+
+    def test_the_check_table_takes_exact_ids(self):
+        self.assertIn("`CLS-05`, never `CLS`", flat(CORE))
+        self.assertIn("Grep `^#### ` in `guide/humanize/catalog.md`", flat(MANUAL))
+
+
+class WeakDensity(unittest.TestCase):
+    """F3: a rewrite never raises weak density, on either path."""
+
+    def test_step_7_keeps_weak_density_from_rising(self):
+        core = flat(CORE)
+        self.assertIn("weak hits per 1,000 words must not rise", core.lower())
+        self.assertIn("must not rise", flat(MANUAL))
+
+
+class ManualVerify(unittest.TestCase):
+    """F5: with the scanner off, an applied file is read back and compared."""
+
+    def test_apply_reads_the_file_back(self):
+        manual = flat(MANUAL)
+        self.assertIn("Read it back and compare it with the rewrite", manual)
+        self.assertIn("`applied, verified (manual)`", manual)
+        self.assertNotIn("not verified", manual)
+        self.assertIn("`applied, verified (manual)`", flat(CORE))
+
+
+class KeptFacts(unittest.TestCase):
+    """F6: proper nouns, days, dates and places are facts, capitals included, even under a
+    lowercase voice sample."""
+
+    def test_the_manual_facts_check_names_them(self):
+        manual = flat(MANUAL)
+        for word in ("proper nouns", "weekdays and months", "places", "capitalised as in the original"):
+            self.assertIn(word, manual, word)
+
+    def test_a_voice_sample_never_lowercases_a_name(self):
+        self.assertIn("never over a fact: names, days, months and places keep their capitals",
+                      flat(CORE))
+
+
+if __name__ == "__main__":
+    unittest.main()

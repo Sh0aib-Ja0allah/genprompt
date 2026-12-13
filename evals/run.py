@@ -6,6 +6,8 @@
     python evals/run.py --controls              # the negative control: every grader must FAIL
     python evals/run.py --validate              # load and check the suite, no model spend
     python evals/run.py --print-shas            # the fixture's deterministic commit SHAs
+    python evals/run.py --tag humanize          # the /genprompt:humanize cases (1.11.0)
+    python evals/run.py --tag humanize-ablation --ablation with-without   # bare Opus vs the plugin
 
 Results go to evals/results/<timestamp>/ (gitignored): aggregate.json from the eval CLI, and
 structural.json + summary.txt from this script (not .md: doctor scans every .md in the repo, and a run quotes temp paths), plus each run's trace and final message. The eval's
@@ -58,9 +60,15 @@ def run_tag(args) -> str | None:
     return None if args.case else "baseline"
 
 
+def is_humanize_run(args, tag: str | None) -> bool:
+    """A run of /genprompt:humanize cases: by tag, or by a case name glob of the hz- cases."""
+    return (tag or "") in build_cases.HZ_TAGS or (args.case or "").startswith("hz-")
+
+
 def eval_cmd(args, out: Path, tag: str | None) -> list[str]:
+    # --ablation with-without (review M8): the eval CLI adds a no-plugin arm; post_grade grades both
     cmd = [claude(), "plugin", "eval", str(PLUGIN), *(["--tag", tag] if tag else []),
-           "--ablation", "none", "--scaffold", "--no-publish", "--trust-plugin",
+           "--ablation", getattr(args, "ablation", None) or "none", "--scaffold", "--no-publish", "--trust-plugin",
            "--runs", str(args.runs), "--threshold", "0", "--json", str(out / "aggregate.json"),
            "--output-dir", str(out)]
     if not args.validate:
@@ -80,7 +88,21 @@ def eval_cmd(args, out: Path, tag: str | None) -> list[str]:
         cmd.append("--verbose")
     if tag == "control":
         cmd += ["--allow-tools", "Write"]  # so the control's write attempt shows no-write failing
+    elif is_humanize_run(args, tag):
+        # humanize writes its scratch files, and hz-file-go its target: hz-writes grades where
+        # --hz-no-shell: the eval refuses any shell grant where it cannot sandbox one (Windows)
+        cmd += ["--allow-tools", "Write", "Edit",
+                *([] if getattr(args, "hz_no_shell", False) else hz_launcher_grants(PLUGIN))]
     return cmd
+
+
+def hz_launcher_grants(plugin: Path) -> list[str]:
+    """The launcher grant of commands/humanize.md, `Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/
+    genprompt-humanize":*)`, for the eval child: without it the child has no Bash and only the
+    manual path is tested (CP19 hold). Exact prefixes only, no other Bash: the variable as the core
+    writes it, and the plugin root the child loads (the staged copy), in both slash forms."""
+    roots = ["${CLAUDE_PLUGIN_ROOT}", plugin.as_posix(), str(plugin)]
+    return [f'Bash(sh "{r}/tools/genprompt-humanize":*)' for r in dict.fromkeys(roots)]
 
 
 def read_trace(path: Path) -> dict:
@@ -132,14 +154,20 @@ def case_spec(name: str) -> tuple[dict, tuple[str, str]]:
     report-line and archive graders run on the letter they test; an unknown name falls back to
     slice, so a finished CP run re-grades as it graded then."""
     key = build_cases.control_case(name) or name
-    spec = {**build_cases.SPEC, **build_cases.EXTRA}.get(key) or build_cases.SPEC["slice"]
+    spec = build_cases.all_specs().get(key) or build_cases.SPEC["slice"]
     return spec, build_cases.ARCHIVE_META.get(key, ("D", "slice"))
 
 
 def grade_for(spec: dict, meta: tuple[str, str], text: str, *, scripts, files, tool_uses, home,
-              trace_events) -> list:
-    """The structural graders for one run: a team case's (a team sheet, BU-13) or a worker
-    prompt's. post_grade and regrade both call this, so a re-grade grades the same way."""
+              trace_events, case: str | None = None, ws: Path | None = None) -> list:
+    """The structural graders for one run: a humanize case's (1.11.0), a team case's (a team
+    sheet, BU-13) or a worker prompt's. post_grade and regrade both call this, so a re-grade
+    grades the same way (without the workspace, which is gone by then)."""
+    if spec.get("humanize"):
+        key = build_cases.control_case(case or "") or case
+        return structural.grade_humanize(text, **build_cases.hz_grade_kwargs(key), ws=ws, home=home,
+                                         trace_events=trace_events,
+                                         control=bool(case and case.startswith("control-")))
     if spec.get("team"):
         return structural.grade_team(text, files=files, tool_uses=tool_uses, home=home)
     return structural.grade(text, cap=spec["cap"], cap_multi=spec.get("cap_multi"),
@@ -151,8 +179,9 @@ def grade_for(spec: dict, meta: tuple[str, str], text: str, *, scripts, files, t
 
 def report_for(spec: dict, text: str, files, trace_events) -> list[dict]:
     """The report-only checks of one run (1.9.0): a row's `report_only`, which no gate, majority,
-    comparison or control verdict reads. A team sheet is no worker prompt, so it has none."""
-    if spec.get("team"):
+    comparison or control verdict reads. A team sheet and a humanize answer are no worker prompt,
+    so they have none."""
+    if spec.get("team") or spec.get("humanize"):
         return []
     return [r.as_dict() for r in structural.report_only(
         text, screen=bool(spec.get("screen")), live=bool(spec.get("live")), files=files,
@@ -183,8 +212,9 @@ def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
         name = case["name"]
         spec, meta = case_spec(name)
         control = name.startswith("control-")
-        for i, run in enumerate(case.get("arms", {}).get("with", [])):
-            row = {"case": name, "run": i + 1, "control": control,
+        for arm, i, run in ((a, i, r) for a in ("with", "without")
+                            for i, r in enumerate(case.get("arms", {}).get(a, []))):
+            row = {"case": name, "run": i + 1, "control": control, "arm": arm,
                    "eval_score": run.get("score"), "eval_cost_usd": run.get("costUsd"),
                    "judge_cost_usd": run.get("judgeCostUsd"), "error": run.get("error"),
                    "skipped_paid_graders": bool(run.get("skippedPaidGraders")),
@@ -201,13 +231,13 @@ def post_grade(agg: dict, out: Path, keep: bool) -> list[dict]:
                 files = workspace_files(ws)
                 res = grade_for(spec, meta, t["final"], scripts=scripts,
                                 files=files, tool_uses=t["tools"], home=home,
-                                trace_events=t["events"])
+                                trace_events=t["events"], case=name, ws=ws)
                 row["report_only"] = report_for(spec, t["final"], files, t["events"])
                 row.update({k: t[k] for k in ("model", "cost_usd", "turns", "usage",
                                               "model_usage")})
                 row["structural"] = [r.as_dict() for r in res]
                 row["grader_version"] = structural.GRADER_VERSION
-                dest = out / name / f"run{i + 1}"
+                dest = out / name / (f"run{i + 1}" if arm == "with" else f"without-run{i + 1}")
                 dest.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(trace, dest / "trace.jsonl")
                 (dest / "final.txt").write_text(t["final"], encoding="utf-8")
@@ -225,9 +255,11 @@ def summary(rows: list[dict], agg: dict) -> str:
            f"{agg.get('durationSeconds')}s", ""]
     for r in rows:
         near = build_cases.near_miss(r["case"])
-        tag = (f" (near miss: {near} should FAIL)" if near else
+        tag = (" (known good: every grader should PASS)" if near == set() else
+               f" (near miss: {near} should FAIL)" if near else
                " (negative control: every grader should FAIL)" if r["control"] else "")
-        out.append(f"## {r['case']} run {r['run']}{tag}")
+        arm = " (without the plugin)" if r.get("arm") == "without" else ""
+        out.append(f"## {r['case']} run {r['run']}{arm}{tag}")
         out.append(f"model {r.get('model')} · eval score {r['eval_score']} · cost "
                    f"${(r.get('eval_cost_usd') or 0):.4f} (judge ${(r.get('judge_cost_usd') or 0):.4f})"
                    f" · turns {r.get('turns')} · usage {r.get('usage')}"
@@ -251,13 +283,23 @@ def summary(rows: list[dict], agg: dict) -> str:
             out.append(f"| {g['name']} | report-only | {g['status']} | "
                        f"{g['detail'].replace('|', '/')[:140]} |")
         target = build_cases.near_miss(r["case"])
-        if target:
-            # a near miss is a good prompt with one fault, so only the grader of that fault counts
-            hit = next((g for g in r["eval_graders"] if g["name"] == target), None)
-            verdict = ("NOT GRADED" if hit is None or hit.get("skipped") else
-                       "BROKEN" if hit["passed"] else "OK")
-            out.append(f"\nCONTROL {verdict}: near miss, {target} must fail"
-                       + (" and passed" if verdict == "BROKEN" else ""))
+        if target is not None:
+            # A near miss is a good answer with one fault, so only the graders of that fault count.
+            # A humanize control must fail exactly its set (plan section 7.3): a FAIL outside it breaks it.
+            verdicts = {g["name"]: None if g.get("skipped") else not g["passed"] for g in r["eval_graders"]}
+            verdicts.update({g["name"]: None if g["status"] == structural.SKIPPED else
+                             g["status"] == structural.FAIL for g in r["structural"]})
+            passed = sorted(t for t in target if verdicts.get(t) is False)
+            ungraded = sorted(t for t in target if verdicts.get(t) is None)
+            exact = bool(case_spec(r["case"])[0].get("humanize"))
+            outside = sorted(n for n, v in verdicts.items() if v and n not in target) if exact else []
+            verdict = ("BROKEN" if passed or outside else "NOT GRADED" if ungraded else "OK")
+            out.append(f"\nCONTROL {verdict}: "
+                       + (f"near miss, {', '.join(sorted(target))} must fail" if target else
+                          "known good, every grader must pass")
+                       + "".join(f"; {n} passed" for n in passed)
+                       + "".join(f"; {n} failed outside the set" for n in outside)
+                       + (" and passed" if passed and len(target) == 1 and not outside else ""))
         elif r["control"]:
             passed = [g["name"] for g in r["eval_graders"] if g["passed"]] + \
                      [g["name"] for g in r["structural"] if g["status"] == structural.PASS]
@@ -285,26 +327,40 @@ LLM_GATED = ("rubric-scope", "rubric-grounding")
 ESCALATE_RUNS = 2
 
 
+def gated_for(case: str) -> tuple[str, ...]:
+    """The graders a case's escalation majority reads: GATED, or every grader of a humanize case
+    (plan section 7.5: a failing case gets two more runs, and the majority decides)."""
+    key = build_cases.control_case(case) or case
+    return tuple(build_cases.hz_graders(key)) if key in build_cases.HUMANIZE else GATED
+
+
+def llm_gated_for(case: str) -> tuple[str, ...]:
+    return tuple(g for g in gated_for(case) if g.startswith("rubric-")) \
+        if (build_cases.control_case(case) or case) in build_cases.HUMANIZE else LLM_GATED
+
+
 def gated_verdicts(row: dict) -> dict[str, bool | None]:
     """One run's verdict per gated grader: True = PASS, False = FAIL, None = SKIPPED (a structural
     grader that could not run, e.g. gates-exist with no package.json). Eval graders and structural
     ones. A gated grader missing from the row is absent here, and the callers count it as FAIL."""
+    gated = gated_for(row.get("case", ""))
     out: dict[str, bool | None] = {g["name"]: None if g.get("skipped") else bool(g["passed"])
-                                   for g in row.get("eval_graders", []) if g["name"] in GATED}
+                                   for g in row.get("eval_graders", []) if g["name"] in gated}
     out.update({g["name"]: None if g["status"] == structural.SKIPPED else g["status"] == structural.PASS
-                for g in row.get("structural", []) if g["name"] in GATED})
+                for g in row.get("structural", []) if g["name"] in gated})
     return out
 
 
 def ceiling_skipped(row: dict) -> set[str]:
     """The gated graders the cost ceiling skipped in this run (eval_grader's `skipped`)."""
-    return {g["name"] for g in row.get("eval_graders", []) if g["name"] in GATED and g.get("skipped")}
+    gated = gated_for(row.get("case", ""))
+    return {g["name"] for g in row.get("eval_graders", []) if g["name"] in gated and g.get("skipped")}
 
 
 def needs_escalation(rows: list[dict]) -> bool:
     """A single run of a case FAILED a gated grader (or a gated grader is missing). A SKIPPED
     gated grader does not escalate: more runs cannot make it run."""
-    return any(gated_verdicts(r).get(g, False) is False for r in rows for g in GATED)
+    return any(gated_verdicts(r).get(g, False) is False for r in rows for g in gated_for(r.get("case", "")))
 
 
 def majority(rows: list[dict]) -> dict[str, dict]:
@@ -314,7 +370,7 @@ def majority(rows: list[dict]) -> dict[str, dict]:
     ceiling skipped in any run could have run, so its verdict is INCOMPLETE: no majority was
     formed (CP13 plan ruling; an incomplete case is a stop)."""
     out = {}
-    for g in GATED:
+    for g in (gated_for(rows[0].get("case", "")) if rows else GATED):
         votes = [gated_verdicts(r).get(g, False) for r in rows]
         counted = [v for v in votes if v is not None]
         out[g] = {"runs": ["SKIPPED" if v is None else "PASS" if v else "FAIL" for v in votes],
@@ -333,8 +389,11 @@ def explain_targets(agg: dict) -> list[tuple[str, int, str, str]]:
         for i, run in enumerate(case.get("arms", {}).get("with", [])):
             for g in run.get("graders", []):
                 votes = g.get("judgeVotes") or []
-                if g["name"] in LLM_GATED and (not g.get("passed") or len(set(votes)) > 1):
-                    out.append((case["name"], i + 1, g["name"], rubric.get(g["name"], "")))
+                if g["name"] in llm_gated_for(case["name"]) and (not g.get("passed") or len(set(votes)) > 1):
+                    # CP19 (F4 section 4): the CLI keeps no judge reason, so a humanize rubric gets one
+                    # re-check per vote, each with its own one-line reason
+                    per_vote = len(votes) if is_humanize_case(case["name"]) and votes else 1
+                    out += [(case["name"], i + 1, g["name"], rubric.get(g["name"], ""))] * per_vote
     return out
 
 
@@ -418,6 +477,10 @@ def attach_reasons(results: Path, notes: list[dict]) -> int:
     so the reason is the explain re-check's, marked as such. Verdicts are not touched."""
     st = results / "structural.json"
     by = {(n["case"], n["run"], n["grader"]): n for n in notes if n.get("answer")}
+    every: dict = {}
+    for n in notes:
+        if n.get("answer"):
+            every.setdefault((n["case"], n["run"], n["grader"]), []).append(n)
     if not st.exists() or not by:
         return 0
     rows, n_set = json.loads(st.read_text(encoding="utf-8")), 0
@@ -428,9 +491,29 @@ def attach_reasons(results: Path, notes: list[dict]) -> int:
                 verdict, reason = explain_reason(n["answer"])
                 g["reason"] = {"source": f"explain re-check ({n.get('model')}); the eval CLI stores "
                                "no judge reason", "verdict": verdict, "reason": reason}
+                if is_humanize_case(r.get("case") or ""):
+                    g["reasons"] = [reason_line(*explain_reason(x["answer"]))
+                                    for x in every[(r.get("case"), r.get("run"), g.get("name"))]]
                 n_set += 1
     st.write_text(json.dumps(rows, indent=2), encoding="utf-8")
     return n_set
+
+
+def is_humanize_case(case: str) -> bool:
+    return (build_cases.control_case(case) or case) in build_cases.HUMANIZE
+
+
+def reason_line(verdict: str | None, reason: str) -> str:
+    """One re-check as one line: `FAIL: <reason>`, whitespace folded, at most 200 characters."""
+    return f"{verdict or '?'}: " + " ".join(str(reason).split())[:200]
+
+
+def auto_explain_wanted(args) -> bool:
+    """Explain after a run unless --no-auto-explain; controls only for the humanize ones, whose
+    reasons show whether a rubric reads its criterion (CP19 R-P19-2)."""
+    if args.no_auto_explain:
+        return False
+    return not args.controls or (args.case or "").startswith("control-hz")
 
 
 def explain(results: Path, model: str, budget: float, max_total: float) -> int:
@@ -517,17 +600,19 @@ def regrade(results: Path) -> int:
     rows = json.loads((results / "structural.json").read_text(encoding="utf-8"))
     for row in rows:
         spec, meta = case_spec(row["case"])
-        d = results / row["case"] / f"run{row['run']}"
+        d = results / row["case"] / (f"run{row['run']}" if row.get("arm", "with") == "with"
+                                     else f"without-run{row['run']}")
         if not (d / "final.txt").exists():
             continue
         t = read_trace(d / "trace.jsonl")
-        root = build_cases.VARIANT_ROOT.get(spec["variant"], build_cases.FIXTURE)
+        root = build_cases.VARIANT_ROOT.get(spec.get("variant", ""), build_cases.FIXTURE)
         pkg = root / spec.get("package", ".") / "package.json"   # as the live path reads it
         scripts = set(json.loads(pkg.read_text(encoding="utf-8")).get("scripts", {})) \
             if pkg.exists() else None
-        final, files = (d / "final.txt").read_text(encoding="utf-8"), build_cases.fixture_files(spec["variant"])
+        final = (d / "final.txt").read_text(encoding="utf-8")
+        files = None if spec.get("humanize") else build_cases.fixture_files(spec["variant"])
         res = grade_for(spec, meta, final, scripts=scripts, files=files,
-                        tool_uses=t["tools"], home=None, trace_events=t["events"])
+                        tool_uses=t["tools"], home=None, trace_events=t["events"], case=row["case"])
         row["report_only"] = report_for(spec, final, files, t["events"])
         row["structural"] = [r.as_dict() for r in res]
         row["grader_version"] = structural.GRADER_VERSION
@@ -547,6 +632,13 @@ def main() -> int:
     ap.add_argument("--controls", action="store_true", help="run the negative control instead")
     ap.add_argument("--validate", action="store_true", help="load the suite, run nothing")
     ap.add_argument("--keep", action="store_true", help="keep the eval temp dirs")
+    ap.add_argument("--ablation", choices=("none", "with-without"), default="none",
+                    help="with-without adds the eval CLI's no-plugin arm, graded the same way "
+                         "(plan section 7.4: the humanize-ablation cases)")
+    ap.add_argument("--hz-no-shell", action="store_true",
+                    help="humanize runs: grant Write and Edit but not the launcher's Bash. Needed on "
+                         "Windows, where the eval refuses to start a run that grants a shell tool "
+                         "(no sandbox); the run then tests the manual path only")
     ap.add_argument("--print-shas", action="store_true")
     ap.add_argument("--regrade", type=Path, help="re-grade a finished results dir")
     ap.add_argument("--tag", help="case tag to run: baseline | extra (default: baseline; with "
@@ -587,6 +679,8 @@ def main() -> int:
                        args.explain_max_total)
     if args.escalate and (not args.case or "*" in args.case or args.runs != 1):
         ap.error("--escalate needs one --case and --runs 1 (escalation is per case)")
+    if args.escalate and args.ablation != "none":
+        ap.error("--escalate grades the plugin arm only: run it without --ablation")
     if args.print_shas:
         return print_shas()
     if args.regrade:
@@ -624,7 +718,7 @@ def main() -> int:
         return 1
     if args.escalate:
         rows = escalate(args, out, tag, rows, agg)
-    if not args.no_auto_explain and not args.controls:
+    if auto_explain_wanted(args):
         # Recommendation (5): reasons for every gated FAIL or split, verdicts unchanged.
         try:
             auto_explain(out, args.judge_model or "haiku", args.explain_budget,
@@ -691,10 +785,10 @@ def escalate(args, out: Path, tag: str, rows: list[dict], agg: dict) -> list[dic
         if incomplete and "error" not in entry:
             entry["error"] = (f"incomplete: the cost ceiling skipped {', '.join(incomplete)} in "
                               "a run (an incomplete case is a stop)")
-        entry["flipped_to_pass"] = [g for g in GATED
+        entry["flipped_to_pass"] = [g for g in entry["final"]
                                     if entry["first"][g] == "FAIL" and entry["final"][g] == "PASS"]
         # X2: both directions (a grader that passed run 1 can lose the 3-run majority)
-        entry["flipped_to_fail"] = [g for g in GATED
+        entry["flipped_to_fail"] = [g for g in entry["final"]
                                     if entry["first"][g] == "PASS" and entry["final"][g] == "FAIL"]
         report["cases"][case] = entry
     report["first_pass_cost_usd"] = first_cost

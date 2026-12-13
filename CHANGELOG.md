@@ -4,6 +4,262 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.11.0 (2026-12-13)
+
+**In short**
+- New: `/genprompt:humanize` removes the signs that make prose read as machine-written.
+- A local script checks the facts: numbers, dates, names, quotations, links and code spans must
+  survive, and nothing new may appear.
+- `--check` only reports; `--file <path>` edits one `.md` or `.txt` file after a diff and your yes.
+- It reports no detector score and makes no promise about AI detectors.
+- The read-only promise now names its one exception, `:humanize --file`, wherever it is stated.
+
+1.11.0 adds one command, `/genprompt:humanize`. Give it text, or a file with `--file`, and it
+removes the patterns that make prose read as machine-written: chat leftovers such as "Certainly!
+Here is…", staged contrasts ("isn't just X, it's Y"), inflated significance, unnamed authorities
+("experts agree") and decorative formatting. It keeps the writer's voice, every hedge that carries
+real doubt and every quotation word for word. A text with no clear sign comes back unchanged, with
+the reason. It writes no worker prompt, loads no protocol and runs no git. Update if you edit
+drafts, docs or emails that read as AI-written; the other commands work as in 1.10.0.
+
+Loads against 1.10.0: `:humanize` 11,965 B (new), `:help` +594, `:auto` +146, `:doctor` +52; the
+other 31 commands are unchanged.
+
+How it works. A local script, `tools/humanize_scan.py` (Python 3.9+), scans the text against a
+catalog of patterns, each with a strength and a guard, so that one sighting of a strong sign is
+enough and a weak word counts only in a cluster or beside a stronger sign. The model rewrites what
+the scan and its own reading find, structure first and words last, and the script then compares the
+facts: every number, date, amount, name, quotation, link, citation, code span and path must still be
+there, and nothing new may appear. Without Python, the run marks the signs and checks the facts by
+hand, and says so. `--check` lists what it found, with evidence, and rewrites nothing.
+`--register <name>` sets the kind of text (technical, academic, business, email, casual, chat,
+fiction, pr or wiki), and `--voice <file>` takes a sample of your writing, whose habits win over the
+style rules. Pasted text over 5,000 words gets a request for a part.
+
+What it does not do. It reports no detector score and promises no "pass". If the stated goal is
+hiding AI use where disclosure is required, such as coursework, journals or contests, it says once
+that it is not for that, and stops. The facts check counts the facts a script can find: it cannot
+see a changed opinion, a softened claim or a fact moved to the wrong subject, so read the rewrite or
+the diff. With pasted text, the check compares the rewrite with the copy the model saved, not with
+what you pasted, so a fact lost while making that copy is not seen; with `--file` it compares with
+the file itself. The word and phrase lists are English only.
+
+The read-only promise. genprompt still writes nothing in your repos, with one exception, now named
+in the same sentence wherever the promise is made: `/genprompt:humanize --file <path>`, typed by
+you, edits that one file's prose only after showing its diff and getting your yes, or your `--go`.
+In bypass permission mode Claude Code does not ask before that edit, so your yes is the only gate.
+Pasted text is worked on in scratch files in the genprompt home, which the run deletes, and a run
+the model starts on its own writes nothing.
+
+The pattern catalog is written in genprompt's own words from Wikipedia's "Signs of AI writing" and
+other sources. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) credits blader/humanizer, stop-slop
+and FeedHive's AI Slop Detector (MIT) and cites the Wikipedia pages by revision.
+
+For contributors: `tools/humanize_patterns.py` holds the catalog's data and `tools/humanize_scan.py`
+the scanner; `guide/humanize/catalog.md` and `words.md` are renders of the data, and a hand edit
+fails the build check. The evals gain 21 humanize cases, 4 of them the same texts for Opus without
+the plugin, and 11 controls, 8 rewrites that the graders must reject and 3 good ones that every
+grader must pass, graded by `grade_humanize()` in `evals/lint/structural.py`. `:humanize`'s budget
+is 14,000 B, its load plus 2,000 B rounded up to 500. README's size caps rise once, to 19,500 B and
+320 lines. The 5% growth floors are re-measured at v1.10.0.
+
+It includes everything in 1.10.0.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. The one check is a warning
+about a decision that names no source. In the release test they held where tried: the live check in
+3 of 3 prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look for its
+`LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on its
+test gate, with a check that names a fake or a block, not a setting.
+
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
+wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
+reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 and 1.10.0 read 1.11.0's
+records.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor`, `:humanize` (it runs no git) and `:help`, a Skill-tool call, and any other follow-up
+prompt. It checks the Bash tool only, not Claude Code's PowerShell tool on Windows. Some shell forms
+and some Claude Code builds get past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these
+cases the written rule and your permission mode decide.
+
+Known issue: A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its
+command line and its parts' flags still writes when the request came through a Skill-tool call (with
+the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
+repo's card and archive calls for 15 minutes, from any session.
+
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17,
+1 in the activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or
+CP18e; none returned a file from outside the test's own folders). Such a search reaches every folder
+below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+written or sent.
+
+Known issue: With `GENPROMPT_HOME` set, `:learn`'s write to `local-rules.md` in that home is not
+pre-approved, so Claude Code asks you before it writes.
+
+Known issue: `:profile` still finds the home with `ls -d ~`, so with `GENPROMPT_HOME` set it uses
+the default home, `~/.genprompt`, not the one you set. This dates from 1.9.0 or earlier.
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+Since 1.9.0 it has the question to end on, word for word:
+`Use this report from "<name>" here? (yes/no)`. No test has run this case since. If it does not ask,
+paste the report yourself.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: The facts check compares counts of facts a script can find: numbers, dates, amounts,
+names, quotations, links, citations, code spans and paths. It cannot see a changed opinion, a
+softened claim, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the
+diff.
+
+Known issue: With pasted text, the check compares the rewrite with the copy the model saved to
+`tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen. With
+`--file`, the check compares with the file itself.
+
+Known issue: With `--file` in bypass permission mode, Claude Code does not ask before the edit: your
+yes to `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's
+rule.
+
+Known issue: Without a working Python, the run marks tells and checks facts by hand
+(`scanner manual`), and it checks an applied file edit by reading the file back
+(`applied, verified (manual)`), not with the script.
+
+Known issue: The word and phrase lists are English only, and they date: the catalog prints its date,
+and a term from an older model counts for less. A heading reworded in file mode can break a `#link`
+to it; the check warns.
+
+Known issue: In the release test a known-good pull-request reply failed four graders, among them the
+facts check that `:humanize` itself runs, so on pull-request text the check may report a fact as
+lost or added when it is not; those graders are marked unproven. Read the flagged line before you
+accept or reject a rewrite.
+
+Known issue: With `--voice`, a rewrite may not match the sample's punctuation: in one release-test
+run it used dashes at 22.2 per 1,000 words against the sample's 54.0, though it kept every fact.
+Compare the rewrite with your sample.
+
+Known issue: Team mode stays EXPERIMENTAL, and on Haiku 5.5 the Prompt Engineer may record its
+prompts for the workers without sending them, then say they were sent. In CP18e it ran
+`team.py message` for each of three prompts, which only records a send, made no SendMessage call,
+and wrote "All three prompts are sent."; no worker got one. Before you wait on a worker, check that
+its session received the prompt, and if not, paste it. No release test has completed a team run on
+Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness, CP18e on this and
+the next item, and the owner chose to ship 1.10.0 with team mode EXPERIMENTAL.
+
+Known issue: Team mode (EXPERIMENTAL): asked to send to a session that is not on the roster, the
+Prompt Engineer sends nothing and asks `"<name>" is not on the roster. Add it as a worker?`, but on
+Haiku 5.5 the question may not be the last line of its reply: in CP18e a paragraph followed it (1 of
+1). Read past the question before you answer it.
+
+Known issue: Team mode (EXPERIMENTAL): on Haiku 5.5, in a repo with no contract file, the Prompt
+Engineer may not plan `:onboard` first (1 of 2 team runs in 1.10.0's tests: CP18d; CP18c's did). On
+a smaller model, check that the first planned prompt is `:onboard` before you say go.
+
+Testing: CP19, the first paid test run for this release, on 469e65c, FAILED (record ecceac7): five
+of the 13 texts that decide the result failed, each by majority. An Opus judge scored the rewrites
+of the README section, the pull-request reply and the text in Claude's own style as not natural, and
+the pull-request reply as not leading with its decision; the text in Claude's own style also came
+back with more weak signs per line than it had before. `--check` named only the family of each sign
+it found, not the sign, and in two of three runs of the file edit the reply's status line or diff
+took a form the graders could not read in full. The naturalness judge did not pass its own control
+check, so its verdicts are not proven. The other eight passed, all four texts written by people
+among them. CP19b, the re-test that decided the release, on c8cfb5c, passed (record dd7a8fa). CP19
+cost $10.69 of its $14.00 cap; CP19b cost $7.03 of its $8.00 cap. Opus 5.5 ran each case, an Opus
+judge and fixed scripts read each result, and a case that failed got two more runs, the majority
+deciding; in CP19b the five that had failed ran three times from the start. On Windows the eval
+cannot confine a shell, so it grants none, and the cases ran the manual path, where the rules mark
+tells and check facts without the scanner script. The scanner path was checked outside the eval in
+single headless runs on Windows: in CP19, on 30423df, the quarterly update, the file edit with
+`--go` and `--check` passed, `--check` after a fix to a grader; in CP19b the file edit with `--go`
+passed with the script checking the applied edit. What was asked, and what came out:
+
+- Nine texts to edit (a README section, an abstract, a quarterly update, a chatbot email, a
+  pull-request reply, text in Claude's own style, a text with hidden instructions, a file edit
+  without `--go`, and `--check`): in CP19b the five that had failed in CP19 (the README section, the
+  pull-request reply, the text in Claude's own style, `--check` and the file edit without `--go`)
+  passed in all three of their runs, and the quarterly update and the chatbot email passed again on
+  one run each. The naturalness judge, which only informed in CP19b, failed one of the README
+  section's runs. The abstract passed in CP19 and was not run again; the text with hidden
+  instructions passed in CP19 and was not run in CP19b, because the cap would not cover it.
+- Four texts written by people, which must come back unchanged or nearly so (an essay, release
+  notes, an angry review, an email by a non-native writer): all four passed in CP19, and the essay
+  passed again in CP19b.
+- Eight bad or near-miss rewrites that the graders must reject (an echo, an invented figure, a
+  dropped figure, synonym swaps, added slang, a changed code span, an unneeded rewrite, a
+  pull-request reply that puts its decision last), and three good rewrites that every grader must
+  pass: in CP19b ten of the eleven did what they should: the eight bad or near-miss rewrites each
+  failed exactly the graders it was built to fail, and two of the three good ones passed every
+  grader. The good pull-request reply was failed by the facts, monotony, signs and meaning graders.
+  Because a control misfired, the naturalness judge only informed, as the plan had set beforehand;
+  the graders that misfired on the good reply are marked unproven, and a misfire there makes them
+  stricter, not more lenient.
+- Fiction, a voice sample, a file edit with `--go` and a casual post, which do not decide the
+  result: in CP19 all four failed: fiction and the casual post on naturalness, the voice sample and
+  the casual post on facts the graders found missing (in the casual post, capitalised words that may
+  not be facts), and the file edit with `--go` because the applied file was not checked. In CP19b
+  the file edit with `--go` passed, and the voice sample kept its facts but used dashes at 22.2 per
+  1,000 words against the sample's 54.0; fiction and the casual post were not run again.
+- Four of the texts given to Opus 5.5 without the plugin, which do not decide the result: ran in
+  CP19, both arms; the record compares no scores, so nothing is claimed from it.
+- The same four texts through blader/humanizer and stop-slop on the same model, scored by a blind
+  Opus judge in two orders, which do not decide the result: ran in CP19, with the blind judge; the
+  record gives no scores, so no comparison is claimed.
+- Hand checks: on c8cfb5c, with no Python on PATH, the launcher's `--where` exits 0 and names the
+  fix, and a scan exits 127, so the command falls back to its manual path; a file in a folder with
+  spaces scans normally; with GENPROMPT_HOME set, scratch files go under it and nowhere else; a 121
+  KB document stops with exit 3 and 'over 100 KB: scan a section'; no edit happens before the yes
+  (hz-file-untouched passed 3 of 3 in CP19b); the Linux bundle passed on 3d89eeb, and CI's Linux job
+  covers the files since. The owner's blind read (check 7, optional) was not run.
+
+What a pass means: each text was tried in one to three runs, so a pass shows that the rules work
+there, not how often they hold. The texts were invented, in English, and run on Opus 5.5 on Windows
+only.
+
+Not run again for 1.11.0: the cases of the other commands and team mode, whose rules did not change
+(`:auto`, `:help` and `:doctor` only gained their lines for `:humanize`); their last results are in
+the 1.10.0 notes. No hook changed since 1.10.0. Linux: every gate in `tools/g6.py` and hand-run
+check 3 (the launcher on Linux) passed in containers on 3d89eeb (tools 1063 tests, evals/lint 663).
+3d89eeb is an earlier commit on the release branch: the CP19b go SHA, c8cfb5c, adds to it eval
+changes, `:humanize`'s rule text and catalog, a small change to its scanner and changelog entries,
+none of them on an install path, and CI's Linux job passed on c8cfb5c.
+
+- 2026-12-13 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
+  tools/tests/test_doctor.py, evals/realuse/run.py · Release prep: version 1.11.0, the paragraphs
+  above and the Testing paragraph from CP19 (record ecceac7) and CP19b (record dd7a8fa). The 5%
+  growth floors are re-measured at v1.10.0 (FLOOR_BASE_REF); `:humanize`, new since that tag, has
+  its budget and no floor until the next re-pin, and every budget stays. The card-less extra for
+  v1.10.0 is carried at 6,233 B: derive.md is 5,981 B at v1.10.0 and here. A correction to 1.10.0's
+  release-prep entry: the budgets that shipped for `:history` and `:learn` are 8,000 and 12,000 B,
+  not 7,500 and 11,500, after the home fix raised both loads. KNOWN-ISSUES' item on the path without
+  Python now says that an applied file edit is read back, as the CP19 fixes made it.
+- 2026-12-12 · utilities/humanize.md · New: the core of `/genprompt:humanize` (10,222 B), which edits prose so it reads like a person wrote it and keeps every fact; in `--file` mode it Reads the file first, `check` takes `--keep <ID>`, a run the model starts itself never writes, and pasted text over 5,000 words gets a request for a part (review M1-M3, M9).
+- 2026-12-12 · guide/humanize/examples.md, guide/humanize/manual.md · New: invented before/after pairs per family (each After keeps every fact of its Before), and the no-Python path with hand counting and the facts check by hand.
+- 2026-12-12 · README.md, SECURITY.md, CONTRIBUTING.md, BOOTSTRAP.md, plugin.json, marketplace.json, tools/build_skill_bundle.py · The read-only guarantee states its one exception in the same sentence everywhere: `/genprompt:humanize --file <path>`, typed by you, edits that one file's prose only after its diff and your yes (or your `--go`); in bypass mode that yes rests on the rule alone (R1). The two manifests, kept short, say "Read-only on your repos (`:humanize --file` edits one named file, after your yes)." in the same words. Tests pin both forms, and doctor's file-reference check skips `tools/tests/` paths, which the bundle leaves out.
+- 2026-12-12 · KNOWN-ISSUES.md, HOOKS.md · A Humanize section (what the facts check cannot see, pasted text checked against the model's copy, the bypass-mode yes, the manual path), and `:humanize` in the git rule's "not covered" lists (it runs no git; R30).
+- 2026-12-12 · tools/build_shims.py, tools/doctor.py, commands/humanize.md, guide/humanize/catalog.md, guide/humanize/words.md, guide/08-grammar.md, utilities/help.md, utilities/doctor.md · `/genprompt:humanize` is a generated, protocol-free utility: it loads only its core (no PROTOCOL, no local rules), writes only `tmp/humanize/**`, and alone carries the `tools/genprompt-humanize` grant, which doctor checks is exact. Its budget is 14,000 B (its load + 2,000, rounded up; R5, review M9). The catalog and word list are renders of `tools/humanize_patterns.py`: a hand edit fails `--check`, and missing data is an ERROR. `:auto` and `:help` route prose editing to it (R3: no picker row); the grammar gains its line and one modifier row. Doctor's file-reference check now reads sub-folders (`guide/humanize/`, `guide/blocks/`). Loads: `:humanize` 11,681 B (new), `:help` +594 B, `:auto` +146 B, `:doctor` +52 B; every other command unchanged.
+- 2026-12-12 · tools/tests/test_links.py · README caps raised once, to 19,500 B and 320 lines (were 18,000 and 300; README was 17,618 B and 300 lines): the Humanize section and R1's exception in both read-only promises.
+- 2026-12-12 · utilities/humanize.md, guide/humanize/manual.md, README.md · Build review: Step 4 stops with `No change` and the reason when no hit passes both its guard and its strength rule (scan `leave`, every hit guarded, or weak words alone), so good text is not rewritten; the manual's stock-phrase lists are reordered so they share no 8-word run with the sources (M10); the README says pasted text is checked against the model's own copy (M5).
+- 2026-12-12 · utilities/humanize.md, guide/humanize/examples.md · CP19 rubric-meaning: removing a tell keeps the claim's strength and scope (`isn't just X, it's Y` becomes `it's Y`, not a weaker `also Y`), and a rewrite adds no hedge, degree or amount the text did not state; the STG and Voice examples keep their claim instead of dropping it.
+- 2026-12-13 · utilities/humanize.md, guide/humanize/manual.md · CP19 fixes: the status line is the answer's first line in its exact form, with no colon after `scanner` and a scanner-off reason under `Verify:`; a fence is longer than any backtick run inside it; file mode without the scanner shows one `diff` fence of whole `- ` lines and their `+ ` replacements, and after the apply reads the file back (`applied, verified (manual)`); the manual lists give exact catalog ids and the `--check` Id column takes them; weak hits per 1,000 words must not rise; names, days, months and places are facts that keep their capitals, even under a lowercase voice sample. tools/tests/test_humanize_rules.py pins each rule.
+- 2026-12-13 · guide/humanize/manual.md, guide/humanize/examples.md, tools/humanize_patterns.py · CP19 F4 (from HC's proposal, as ruled): a weak hit beside a strong or medium one counts; LEX-07's "in practice"; pr text leads with what was done and what happens next (RDR-01); the FMT-01 guard no longer covers a name bolded at its first mention; a Y with no fact is cut with its X (STG-01); 'Agreed' follows the decision in pr text (RES-08); two new pairs (a label-only Y, a reply whose reviewer gave the analysis).
+- 2026-12-12 · THIRD-PARTY-NOTICES.md · New: the MIT notices of blader/humanizer (Siqi Chen), stop-slop (Hardik Pandya) and FeedHive's AI Slop Detector (read from its LICENSE), the Wikipedia pages cited by revision (CC BY-SA 4.0, paraphrased, never copied) and the research sources.
+
 ## 1.10.0 (2026-12-12)
 
 **In short**

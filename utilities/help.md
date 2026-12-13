@@ -21,6 +21,9 @@ With a goal (`/genprompt:help move from Drizzle to Supabase`):
 4. end with the exact `:auto` line to run, goal and flags filled in:
    `/genprompt:auto <the goal> <flags>`
 
+To edit given text so it reads like a person wrote it, recommend `/genprompt:humanize <text>`
+(or `--check`, `--file <path>`): no prompt, no `:auto` line.
+
 The most common follow-ups (route without asking):
 - a stop-report arrived → `/genprompt:next` with it pasted (pasting it alone means the same)
 - the report has findings or open questions for your decision → `/genprompt:approve` with the
