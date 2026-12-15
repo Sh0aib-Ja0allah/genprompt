@@ -349,6 +349,15 @@ class Graders(unittest.TestCase):
         r = {x.name: x for x in grade("hz-voice", fence(dashy))}["hz-voice-rates"]
         self.assertEqual(r.status, s.PASS, r.detail)
         self.assertTrue(sample.count("—") > 10)
+        # 1.11.1: the grader reads the scanner's own bands, so what it fails is what check told the model
+        cp19b = ("the Riverside farmers market is on every Sunday morning, 8:00 till 12:30 — local stalls, local "
+                 "people. there's artisanal bread, fresh produce, and a local beekeeper who sells honey from his "
+                 "own hives. if you want to know what the valley tastes like, go.")
+        r = {x.name: x for x in grade("hz-voice", fence(cp19b))}["hz-voice-rates"]
+        self.assertEqual(r.status, s.FAIL)
+        self.assertIn("voice gap: dashes 1 in 45 words", r.detail)
+        r = {x.name: x for x in grade("hz-voice", fence(cp19b.replace("own hives. if", "own hives — if")))}
+        self.assertEqual(r["hz-voice-rates"].status, s.PASS, r["hz-voice-rates"].detail)
 
     def test_a_four_backtick_fence_holds_a_code_block(self):
         body = "Intro.\n\n```sh\nfernlog --version\n```\n\nEnd."

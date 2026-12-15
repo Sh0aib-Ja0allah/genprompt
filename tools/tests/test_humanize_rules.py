@@ -68,6 +68,16 @@ class WeakDensity(unittest.TestCase):
         self.assertIn("must not rise", flat(MANUAL))
 
 
+class ManualVoice(unittest.TestCase):
+    """1.11.1: CP19b's hz-voice ran with the scanner off and used a third of the sample's dashes. The
+    scanner's check FAILs that gap (voice_bands); the manual path counts the same band by hand."""
+
+    def test_the_manual_path_counts_the_voice_band(self):
+        manual = flat(MANUAL)
+        self.assertIn("With `--voice`, count the sample's dashes, semicolons and parentheses", manual)
+        self.assertIn("half to one and a half times", manual)
+
+
 class ManualVerify(unittest.TestCase):
     """F5: with the scanner off, an applied file is read back and compared."""
 

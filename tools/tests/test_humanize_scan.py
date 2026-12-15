@@ -902,6 +902,50 @@ class ClaimStrength(unittest.TestCase):
         self.assertKept("The bridge closes on Monday. This will always matter.", "The bridge closes on Monday.")
 
 
+class VoiceBands(unittest.TestCase):
+    """1.11.1: with --voice, check measures the rewrite against the sample's rates in a band scaled
+    to the rewrite's length, and FAILs a feature outside it (CP19b hz-voice: 1 dash in 45 words
+    against a sample's 54 per 1,000, a gap no rule in prose had closed)."""
+    # the hz-voice case's sample and input, and CP19b's rewrite (its `text` fence, verbatim)
+    DASHY = (ROOT / "evals" / "fixtures" / "humanize" / "workspace" / "samples" / "dashy.md").read_text(encoding="utf-8")
+    ORIG = (ROOT / "evals" / "fixtures" / "humanize" / "inputs" / "hz-voice.txt").read_text(encoding="utf-8")
+    CP19B = ("the Riverside farmers market is on every Sunday morning, 8:00 till 12:30 — local stalls, local "
+             "people. there's artisanal bread, fresh produce, and a local beekeeper who sells honey from his "
+             "own hives. if you want to know what the valley tastes like, go.\n")
+
+    def test_a_rewrite_below_the_sample_dash_band_fails(self):
+        c = check_texts(self.ORIG, self.CP19B, voice=doc(self.DASHY))
+        gaps = [t for t in levels(c) if t.startswith("FAIL voice gap: dashes")]
+        self.assertEqual(len(gaps), 1, levels(c))
+        self.assertIn("1 in 45 words", gaps[0])
+        self.assertTrue(c.voice and any(not b["ok"] for b in c.voice))
+
+    def test_a_rewrite_in_the_band_passes_and_the_band_holds_a_whole_count(self):
+        good = self.CP19B.replace("own hives. if", "own hives — if")
+        c = check_texts(self.ORIG, good, voice=doc(self.DASHY))
+        self.assertEqual([t for t in levels(c) if "voice gap" in t], [])
+        self.assertEqual(HS.count_band(2.43), (2, 3))    # CP19b: 54 per 1,000 over 45 words
+        self.assertEqual(HS.count_band(1.0), (1, 1))     # half to one and a half times, whole counts
+        self.assertEqual(HS.count_band(0.4), (0, 1))     # no whole count in 0.2..0.6: widen to one
+        self.assertEqual(HS.count_band(0.0), (0, 0))     # a mark the sample never uses
+
+    def test_no_voice_no_gap_and_the_report_prints_the_bands(self):
+        self.assertEqual(check_texts(self.ORIG, self.CP19B).voice, [])
+        a, b = self.put_pair()
+        code, out, _ = cli("check", a, b, "--voice", self.vpath)
+        self.assertIn("voice  dashes 1 (", out)
+
+    def put_pair(self):
+        d = tempfile.mkdtemp(prefix="gp-hz-voice-")
+        self.addCleanup(shutil.rmtree, d, True)
+        paths = []
+        for name, text in (("o.txt", self.ORIG), ("n.txt", self.CP19B), ("v.txt", self.DASHY)):
+            Path(d, name).write_text(text, encoding="utf-8")
+            paths.append(str(Path(d, name)))
+        self.vpath = paths[2]
+        return paths[0], paths[1]
+
+
 # --------------------------------------------------------------------------------------- monotone
 ORIG = ("The council approved the plan on Monday after a long debate. Some members wanted more time; "
         "others said the road could not wait. The budget is fixed, but the start date may move. "

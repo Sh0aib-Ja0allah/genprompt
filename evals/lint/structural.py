@@ -1422,13 +1422,13 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
             if rewrite is None or not voice:
                 out.append(no_rewrite(n) if rewrite is None else Result(n, SKIPPED, "no voice sample"))
                 continue
-            rv = hs.style_rates(hs.make_ctx(hs.doc_from_text(voice, "voice.md"), register)[0])
-            rn = hs.style_rates(hs.make_ctx(hs.doc_from_text(rewrite, name), register)[0])
-            bad = [f"{k} {rn[k]} vs the sample's {rv[k]}" for k in ("dash_per_1k", "mean_sentence")
-                   if abs(rn[k] - rv[k]) > 0.5 * rv[k]]
+            # 1.11.1: the scanner's own bands, the ones `check --voice` FAILs on, so the grader and
+            # the user's check agree
+            bands = hs.voice_bands(hs.make_ctx(hs.doc_from_text(voice, "voice.md"), register)[0],
+                                   hs.make_ctx(hs.doc_from_text(rewrite, name), register)[0])
+            bad = hs.voice_gap_lines(bands)
             out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else
-                              f"dash {rn['dash_per_1k']} vs {rv['dash_per_1k']}, sentence "
-                              f"{rn['mean_sentence']} vs {rv['mean_sentence']}"))
+                              "; ".join(f"{b['feature']} {b['value']} ({b['lo']}-{b['hi']})" for b in bands)))
         else:
             out.append(Result(n, SKIPPED, "unknown humanize grader"))
     return out

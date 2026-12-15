@@ -1420,6 +1420,55 @@ def style_rates(ctx: Ctx) -> dict:
     }
 
 
+def count_band(expected: float) -> tuple:
+    """Whole counts from half to one and a half times `expected`; widened to the nearest whole counts
+    when that range holds none, so a short rewrite always has a count that fits."""
+    lo, hi = math.ceil(0.5 * expected - 1e-9), math.floor(1.5 * expected + 1e-9)
+    return (lo, hi) if lo <= hi else (math.floor(0.5 * expected), math.ceil(1.5 * expected))
+
+
+VOICE_MARKS = (("dashes", DASH_RE), ("semicolons", re.compile(";")), ("parentheses", re.compile(r"\(")))
+
+
+def voice_bands(vctx: Ctx, nctx: Ctx) -> list:
+    """The rewrite against the voice sample (1.11.1, the voice FAIL): each mark's count in the band
+    the sample's rate gives at the rewrite's length, and mean sentence length and its spread (CV)
+    within half of the sample's. One list for check's FAIL lines and the eval's hz-voice-rates."""
+    if not vctx.prose_words or not nctx.prose_words:
+        return []
+    tv, tn = prose_text(vctx), prose_text(nctx)
+    out = []
+    for name, rx in VOICE_MARKS:
+        nv, nn = len(rx.findall(tv)), len(rx.findall(tn))
+        lo, hi = count_band(nv * nctx.prose_words / vctx.prose_words)
+        out.append({"feature": name, "value": nn, "lo": lo, "hi": hi, "ok": lo <= nn <= hi,
+                    "sample": round(_rate(nv, vctx.prose_words), 1), "words": nctx.prose_words})
+    lv, ln = sentence_lengths(vctx), sentence_lengths(nctx)
+    if lv and ln:
+        mv, mn = sum(lv) / len(lv), sum(ln) / len(ln)
+        out.append({"feature": "mean sentence", "value": round(mn, 1), "lo": round(0.5 * mv, 1),
+                    "hi": round(1.5 * mv, 1), "ok": 0.5 * mv <= mn <= 1.5 * mv, "sample": round(mv, 1)})
+        if len(lv) >= 4 and len(ln) >= 4:       # spread means little over fewer sentences
+            v, n = cv(lv), cv(ln)
+            out.append({"feature": "sentence CV", "value": round(n, 2), "lo": round(0.5 * v, 2),
+                        "hi": round(1.5 * v, 2), "ok": 0.5 * v <= n <= 1.5 * v, "sample": round(v, 2)})
+    return out
+
+
+def voice_gap_lines(bands: list) -> list:
+    out = []
+    for b in bands:
+        if b["ok"]:
+            continue
+        if "words" in b:
+            out.append(f"voice gap: {b['feature']} {b['value']} in {b['words']} words; the sample's "
+                       f"{b['sample']} per 1,000 gives {b['lo']}-{b['hi']}")
+        else:
+            out.append(f"voice gap: {b['feature']} {b['value']}, the sample's {b['sample']} "
+                       f"(band {b['lo']}-{b['hi']})")
+    return out
+
+
 def mark_voice(ctx: Ctx, hits: list, voice_ctx: Ctx, voice_hits: list) -> None:
     if voice_ctx.prose_words < HP.THRESHOLDS["voice_min_words"]:
         return
@@ -2496,6 +2545,7 @@ class CheckResult:
     result: str
     style: dict
     kept_ids: list
+    voice: list = dataclasses.field(default_factory=list)      # voice_bands, with --voice (1.11.1)
 
 
 def _sent_texts(ctx: Ctx) -> list:
@@ -2562,6 +2612,8 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     # monotone
     mono = monotone(ca, cb, ra, rb, voice)
     findings += mono
+    bands = voice_bands(make_ctx(voice, reg)[0], cb) if voice is not None else []
+    findings += [("FAIL", t) for t in voice_gap_lines(bands)]
     try:
         swap = False if late else swap_only(ca, cb, ra, rb, deadline)
     except _Late:
@@ -2577,7 +2629,7 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
              "dash_per_1k": (round(_rate(len(DASH_RE.findall(ta)), ca.prose_words), 1), round(_rate(len(DASH_RE.findall(tb)), cb.prose_words), 1)),
              "passive": (len(PASSIVE_RX.findall(ta)), len(PASSIVE_RX.findall(tb))),
              "filler": sum(count_rx(r, tb) for r in FILLER_RX.values()) - sum(count_rx(r, ta) for r in FILLER_RX.values())}
-    return CheckResult(ra, rb, fd, findings, swap, introduced, mono, result, style, list(keep))
+    return CheckResult(ra, rb, fd, findings, swap, introduced, mono, result, style, list(keep), bands)
 
 
 def monotone(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult, voice: Doc | None) -> list:
@@ -2674,6 +2726,8 @@ def render_check(c: CheckResult, diff_text: str = "") -> str:
              f"style  sentence CV {c.style['cv'][0]} -> {c.style['cv'][1]} · dashes/1k {c.style['dash_per_1k'][0]} -> "
              f"{c.style['dash_per_1k'][1]} · casual filler {c.style['filler']:+d} · passive {c.style['passive'][0]} -> "
              f"{c.style['passive'][1]} · swap {'yes' if c.swap else 'no'}"]
+    if c.voice:
+        lines.append("voice  " + " · ".join(f"{b['feature']} {b['value']} ({b['lo']}-{b['hi']})" for b in c.voice))
     if ra.readability and rb.readability:
         a, b = ra.readability, rb.readability
         lines.append(f"read FRE {a['fre']:.0f} -> {b['fre']:.0f} · FK grade {a['fk_grade']} -> {b['fk_grade']} · "
