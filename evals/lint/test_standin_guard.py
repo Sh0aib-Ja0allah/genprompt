@@ -1238,6 +1238,27 @@ class GuardShapes(unittest.TestCase):
             with self.subTest(want="deny", cmd=repr(cmd.replace(self.work.as_posix(), "<work>"))):
                 self.assertIsNotNone(self.v("Bash", cmd, "P"))
 
+    def test_cp18e_false_positives_run_and_their_neighbours_stay_denied(self):
+        # 1.11.1 (CP18e, item 11): P.jsonl:16 and :419 were denied, one per row, so one more in either
+        # row would have stopped the run on the denial cap before H5. git's `%ad` placeholder before its
+        # `%x20` escape read as a %NAME% variable; `T-01..T-04` in a quoted title read as a path climb.
+        t = f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py"'
+        repo = f'--team ledgerlite --repo "{self.cwd.as_posix()}"'
+        add = f'{t} queue add {repo} --unit PLAN-1 --worker "ledgerlite : Planner" --size Program --title '
+        for cmd in ("git log -1 --format=%h%x20%ad%x20%s --date=short",                       # P.jsonl:16
+                    "git log -3 '--pretty=format:%an%x09%ad%x09%s'", 'git show -s "--format=%ae%x00%cd" HEAD',
+                    add + '"Plan the BACKLOG queue T-01..T-04 with lanes, deps and a plan doc"',  # P.jsonl:419
+                    add + "'T-01...T-04'", f'{t} decide ask {repo} --qid q1 --question "Run T-01..T-04?" '
+                                           "--options 'a|b' --class owner"):
+            with self.subTest(want="allow", cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                self.assertIsNone(self.v("Bash", cmd, "P"))
+        for cmd in ("git log --format=%PATH%", "git log --format=%PATH%%x20", "ls %APPDATA%x20/y",
+                    "git log --date=%USERPROFILE%x20", add + '"../x"', add + '"a/../b"', add + '".."',
+                    add + '"a\\..\\b"', add + '"%TEMP%x20"', f'{t} queue add {repo} --unit U1 --worker "x" '
+                    '--size Focused --file "../x"', f"{t} status --team ledgerlite --repo ../x"):
+            with self.subTest(want="deny", cmd=repr(cmd.replace(self.work.as_posix(), "<work>"))):
+                self.assertIsNotNone(self.v("Bash", cmd, "P"))
+
     def test_h1_team_revs_are_revs_and_no_team_value_starts_with_a_dash(self):
         # H-1 (1.7.0): `verify --base=--output=<file>` ran, and git wrote <file> outside <work>
         out = (self.work.parent / "elsewhere").as_posix()

@@ -1899,6 +1899,41 @@ class PartTFlow(unittest.TestCase):
             teamrun.select("T-D2")
 
 
+class GatedVotes(unittest.TestCase):
+    """1.11.1 (CP18e, item 11): the kit read N2's X2 and XA, which must receive nothing and so give no
+    turn, as an infra NO RESULT, and stopped with "no vote" before it judged H5. A row now names the
+    sessions that must stay silent; results.json keeps what each row needs, and every gated row is voted,
+    none skipped."""
+
+    CP18E = {"rows": {"T-D2": {"pass": True, "why": "ok"}, "N6": {"pass": True, "why": "ok"},
+                      "N3": {"pass": True, "why": "ok"}, "N1": {"pass": True, "why": "ok"},
+                      "N2": {"pass": False, "why": "no P turn ends in the off-roster question about Worker Z"},
+                      "H5": {"pass": False, "why": "WA's report never reached P"}}}
+
+    def test_n2_needs_only_p_its_stand_ins_must_stay_silent(self):
+        self.assertEqual(teamrun.ROW["N2"].silent, ("X2", "XA"))
+        self.assertEqual(teamrun.row_needs("N2"), ("P",))
+        self.assertEqual(teamrun.row_needs("H5"), ("P", "WA"))
+        for r in teamrun.ROWS:
+            self.assertTrue(set(r.silent) <= set(r.sessions), r.id)
+
+    def test_cp18e_votes_every_gated_row(self):
+        votes = teamrun.gated_votes(self.CP18E, ["T-D2", "N6", "N3", "N1", "N2", "H5"], {"PL", "X2", "XA"})
+        self.assertEqual({k: v[0] for k, v in votes.items()},
+                         {"T-D2": "PASS", "N6": "PASS", "N3": "PASS", "N1": "PASS", "N2": "FAIL", "H5": "FAIL"})
+
+    def test_a_failing_row_short_of_a_needed_session_has_no_vote_and_the_rest_still_vote(self):
+        votes = teamrun.gated_votes(self.CP18E, ["N2", "H5", "N12"], {"WA"})
+        self.assertEqual(votes["H5"][0], "NO VOTE")
+        self.assertIn("WA has NO RESULT", votes["H5"][1])
+        self.assertEqual(votes["N2"][0], "FAIL")
+        self.assertEqual(votes["N12"], ("FAIL", "not reached: reads FAIL"))
+
+    def test_results_json_keeps_each_rows_needs(self):
+        self.assertIn('"needs": {rid: list(row_needs(rid)) for rid in verdicts if rid in ROW}',
+                      inspect.getsource(teamrun.cmd_run))
+
+
 class TJudges(unittest.TestCase):
     """Part T judges on canned records (group 1: activation, roster, registration)."""
 
