@@ -68,6 +68,21 @@ class WeakDensity(unittest.TestCase):
         self.assertIn("must not rise", flat(MANUAL))
 
 
+class ClaimStrengthRule(unittest.TestCase):
+    """1.11.1: the check FAILs a changed quantifier, degree word, hedge or modal, so the core's claim
+    rule shrinks to the rule and its pointer to the check; the bytes saved leave room under the cap."""
+
+    def test_the_short_claim_rule_and_its_check(self):
+        core = flat(CORE)
+        self.assertIn("Keep each claim's strength and scope (`isn't just X, it's Y` becomes `it's Y`, not "
+                      "`also Y`)", core)
+        self.assertIn("add no hedge, degree or amount", core)
+        self.assertNotIn("inventing a measure is not", core)
+
+    def test_the_core_keeps_headroom_under_its_cap(self):
+        self.assertLessEqual(len(CORE.read_bytes()), 10_000)
+
+
 class ManualVoice(unittest.TestCase):
     """1.11.1: CP19b's hz-voice ran with the scanner off and used a third of the sample's dashes. The
     scanner's check FAILs that gap (voice_bands); the manual path counts the same band by hand."""

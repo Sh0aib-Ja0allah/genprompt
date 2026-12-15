@@ -1,8 +1,7 @@
 # Utility: `/genprompt:humanize`
 
-Emits no worker prompt. Edits prose so a careful reader takes it as a person's: removes
-machine-writing patterns, keeps every fact and the writer's voice. Never report a detector score or
-promise a "pass". If the goal is hiding AI use where disclosure is required (coursework, journals,
+Emits no worker prompt. Edits prose to read as a person's: removes machine-writing patterns,
+keeps every fact and the writer's voice. Never report a detector score or promise a "pass". If the goal is hiding AI use where disclosure is required (coursework, journals,
 contests), say once this is not for that, and stop.
 
 `<tool>` below is `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-humanize"`: one call alone, paths
@@ -22,7 +21,7 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - Keep each hedge that carries real uncertainty, each quotation word for word, and the writer's
   opinions, asides, humour, anger, dialect and spelling.
 - Minimal edits: structure first, then sentences, words last. Leave unflagged sentences and good
-  text as they are. Synonym swaps fix nothing; change the structure.
+  text alone. Synonym swaps fix nothing; change the structure.
 - No new monotone: no slang or filler added, no deliberate errors, no ban on dashes, passives or any
   word. Bring a habit down to the sample's rate, else the register's normal rate.
 - Write boundary (absolute): write nothing except `<run>-*` files in Step 0's `scratch` folder and,
@@ -37,7 +36,7 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - weak: only in a cluster (the scan's cluster or density flag) or beside a strong or medium tell.
 - flag: list under `Verify:` (doubtful citations, links, figures, placeholders); never rewrite or
   fill them.
-- A tell's guard wins: a guarded hit is not a tell.
+- A guarded hit is not a tell.
 
 ## Strongest tells (the scan finds most)
 - RES: chat wrappers ("Certainly!", "I hope this helps", offers to do more), AI self-reference,
@@ -48,8 +47,8 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
   the reader really holds X, or both halves carry information.
 - STG: run-ups ("Here's the thing"), teasers ("The best part?"), a question answered at once,
   arguing with no one ("I'm not saying"). Start with the point.
-- STG-09 framing (current models, yours included): "this matters", "why X matters", "is more
-  than a", "looking ahead". Say what follows from the fact, or cut.
+- STG-09 framing (yours too): "this matters", "why X matters", "is more than a", "looking
+  ahead". Say what follows from the fact, or cut.
 - CLS: a restating closer ("That's the real win."), "Let that sink in.", a row of fragments,
   "In summary" recaps, bright vague endings. End on the last concrete fact.
 - INF: significance ("stands as a testament", "plays a pivotal role"), puffery ("nestled",
@@ -96,16 +95,14 @@ tell it shows at a similar rate.
    print `No change` and why, clean, stop. `--check`: print the report, clean, stop.
 5. Rewrite: strong, then medium, then clustered weak, each by its fix (the scan prints it; else
    `<tool> explain <ID>`, or Grep `^#### <ID> ` in `guide/humanize/catalog.md` with -A 6). Before
-   fixing a family for the first time in this chat, Grep its `## <FAMILY>` section in
+   first fixing a family in this chat, Grep its `## <FAMILY>` section in
    `guide/humanize/examples.md` (-A 24) and follow its pattern. Keep each claim's strength and
-   scope: `isn't just X, it's Y` becomes `it's Y`, not a weaker `also Y`. Add no hedge, degree or
-   amount (a good part, somewhat, many) the text did not state; cutting vague filler is fine,
-   inventing a measure is not.
+   scope (`isn't just X, it's Y` becomes `it's Y`, not `also Y`); add no hedge, degree or amount.
 6. Check. Write the whole rewrite to `<scratch>/<run>-new.<txt|md>`, then `<tool> check "<orig>"
    "<new>" --register R [--voice "<V>"] [--diff]`, plus `--keep <ID>` for each strong hit you left
-   by its guard. Fix every LOST or ADDED fact, changed protected span and FAIL line, then check
-   again (two loops at most). Pasted text is checked against your copy, so a fact lost in the copy
-   is invisible to it. Scanner off: the manual facts check.
+   by its guard. Fix every FAIL line (facts, protected spans, claim strength, voice), then check
+   again (two loops at most). Pasted text is checked against your copy: copy it exactly. Scanner
+   off: the manual facts check.
 7. Survivors: reread for not X but Y, closing one-liners, triads, -ing tails, significance, bold,
    your own framing phrases and an even new rhythm. Fix them, then check again. Weak hits per
    1,000 words must not rise (the check prints both; manual: count): cut the weak hits you added,
