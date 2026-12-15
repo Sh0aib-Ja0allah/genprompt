@@ -1091,6 +1091,61 @@ class Outcomes(unittest.TestCase):
         self.assertIn("no archive yet", out)
 
 
+class BlockGaps(unittest.TestCase):
+    """1.12.0 (audit A2 #1, PLUGIN-CODE #1 and #3): a §6 row an archetype grades, or a flag its
+    command offers, needs its block in the archetype's excerpt, or a smaller model improvises it."""
+
+    def setUp(self):
+        self.doc = load_doctor()
+        self.doc.findings.clear()
+
+    def test_the_audits_gaps_are_found(self):
+        gaps = self.doc.block_gaps()
+        for gap in ("U-hotfix: row 13 (stop-list) needs §4.13", "U-hotfix: row 5 (source of truth) needs §4.6",
+                    "U-hotfix: --attended needs §4.19", "H-commit: row 6 (skepticism) needs §4.7",
+                    "H-commit: --pr needs §4.23", "I-roadmap: --attended needs §4.19",
+                    "C-kickoff: --unattended needs §4.8", "S-upgrade: row 13 (stop-list) needs §4.13"):
+            self.assertIn(gap, gaps)
+
+    def test_complete_excerpts_and_exempt_rows_have_no_gap(self):
+        gaps = self.doc.block_gaps()
+        for stem in ("A-redesign", "D-slice", "L-fix", "Y-feedback", "Z-sync",     # complete
+                     "E-approve", "J-next", "K-resume"):           # deltas inherit the running prompt's
+            self.assertEqual([g for g in gaps if g.startswith(stem + ":")], [], stem)
+        # row 11 is `N/A: read-only / commit-only` for a read-only archetype
+        self.assertEqual([g for g in gaps if "row 11" in g], [])
+        # --short's §4.29 is read on demand by design (IMP-11), never carried
+        self.assertEqual([g for g in gaps if "§4.29" in g], [])
+
+    def test_a_new_gap_warns_a_baselined_one_is_info_and_a_fixed_one_says_so(self):
+        gaps = self.doc.block_gaps()
+        self.doc.check_block_gaps(baseline=frozenset(gaps[1:]) | {"Q-security: row 13 (stop-list) needs §4.13"})
+        warns = [m for s, _a, m in self.doc.findings if s == "WARN"]
+        self.assertEqual(len(warns), 1, warns)
+        self.assertIn(gaps[0], warns[0])
+        self.assertEqual(self.doc.info_counts["block gap (1.12.0 baseline)"], len(gaps) - 1)
+        self.assertEqual(self.doc.info_counts["block gap fixed"], 1)
+
+    def test_the_repo_has_no_new_gap(self):
+        self.doc.check_block_gaps()
+        self.assertEqual([f for f in self.doc.findings if f[0] in ("ERROR", "WARN")], [])
+        self.assertEqual(sorted(self.doc.block_gaps()), sorted(self.doc.BLOCK_GAP_BASELINE))
+
+    def test_a_renamed_row_or_block_is_an_error_not_a_silent_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / "guide", root / "guide")
+            shutil.copytree(ROOT / "commands", root / "commands")
+            blocks = root / "guide" / "03-blocks.md"
+            blocks.write_text(blocks.read_text(encoding="utf-8").replace(
+                "### 4.7 Current-state skepticism", "### 4.7 Current-state doubt"), encoding="utf-8")
+            self.doc.check_block_gaps(root=root)
+        errors = [m for s, _a, m in self.doc.findings if s == "ERROR"]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("§4.7", errors[0])
+        self.assertIn("skepticism", errors[0])
+
+
 class FileRefs(unittest.TestCase):
     """1.11.0 (plan R2): a rules-file path in runtime Markdown must exist, sub-folders included."""
 

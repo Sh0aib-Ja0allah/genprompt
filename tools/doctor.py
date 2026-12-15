@@ -259,6 +259,7 @@ def check_suite() -> None:
     if protocol is not None and "GENPROMPT-PROTOCOL v3 LOADED" not in protocol:
         add("ERROR", "suite", "PROTOCOL.md lost its load marker line")
     check_budgets()
+    check_block_gaps()
     check_write_grants([cmd for _l, cmd, *_ in bs.ARCHETYPES] + [bs.ENTRY])
     check_agent_grants()
     check_hooks()
@@ -1359,6 +1360,127 @@ def check_tiers(root: Path = HOME) -> None:
         if listed != mapped:
             add("ERROR", "suite", f"§4.21 lists {tier} = {','.join(sorted(listed))}; tools/doctor.py TIER_OF has "
                                   f"{','.join(sorted(mapped))}")
+
+
+# 1.12.0 (audit A2 #1): a §6 row an archetype grades, or a flag its command offers, needs its block
+# in the archetype's excerpt; without it a smaller model improvises the block or reads all of
+# guide/03-blocks.md. Everything per archetype is read from the suite: the rows its excerpt grades,
+# the §4 blocks it carries, the flags its command's argument-hint offers, and each flag's blocks
+# from guide/08-grammar.md's flag tables. The one thing no file states is which block a row grades,
+# so ROW_BLOCKS pairs them, each by a term that must appear in both the row (guide/04-checklist.md)
+# and the block's heading (guide/03-blocks.md): a renamed row or block is an ERROR, never a silent
+# pass. Rows 11 and 13 accept either block where the checklist says "xor".
+ROW_BLOCKS = {5: (("4.6", "source of truth"),), 6: (("4.7", "skepticism"),),
+              11: (("4.8", "mode"), ("4.19", "approval gate")), 13: (("4.13", "stop-list"),)}
+# The gaps the suite had when the rule landed (1.12.0). Other lanes are filling them, so they are
+# INFO until then; a gap not listed is a WARN (a new archetype or flag with no block), and a listed
+# gap that is gone is an INFO that says to drop it here. When this set is empty, delete it.
+BLOCK_GAP_BASELINE = frozenset({
+    "AA-prototype: row 6 (skepticism) needs §4.7", "AA-prototype: --unattended needs §4.8",
+    "B-audit: row 13 (stop-list) needs §4.13",
+    "C-kickoff: row 13 (stop-list) needs §4.13", "C-kickoff: --unattended needs §4.8",
+    "F-plan: row 13 (stop-list) needs §4.13",
+    "G-greenfield: row 6 (skepticism) needs §4.7", "G-greenfield: row 13 (stop-list) needs §4.13",
+    "G-greenfield: --unattended needs §4.8",
+    "H-commit: row 5 (source of truth) needs §4.6", "H-commit: row 6 (skepticism) needs §4.7",
+    "H-commit: row 13 (stop-list) needs §4.13", "H-commit: --pr needs §4.23",
+    "I-roadmap: --attended needs §4.19",
+    "N-design: row 13 (stop-list) needs §4.13",
+    "O-test: row 5 (source of truth) needs §4.6", "O-test: row 13 (stop-list) needs §4.13",
+    "R-perf: row 5 (source of truth) needs §4.6", "R-perf: row 13 (stop-list) needs §4.13",
+    "S-upgrade: row 13 (stop-list) needs §4.13",
+    "T-release: row 6 (skepticism) needs §4.7", "T-release: --attended needs §4.19",
+    "U-hotfix: row 5 (source of truth) needs §4.6", "U-hotfix: row 13 (stop-list) needs §4.13",
+    "U-hotfix: --attended needs §4.19",
+    "V-cleanup: row 5 (source of truth) needs §4.6", "V-cleanup: row 13 (stop-list) needs §4.13",
+    "W-docs: row 6 (skepticism) needs §4.7", "W-docs: row 13 (stop-list) needs §4.13",
+})
+_FLAG_ROW_RE = re.compile(r"^\|\s*((?:`--[a-z-]+[^`|]*`\s*/?\s*)+)\|(?:[^|\n]*\|)?\s*([^|\n]+)\|\s*$", re.M)
+
+
+def _norm_words(s: str) -> str:
+    return " ".join(re.sub(r"[-`*_]", " ", s.lower()).split())
+
+
+def flag_blocks(grammar: str) -> dict[str, set[str]]:
+    """{flag: its §4 blocks} from guide/08-grammar.md's modifier tables. A cell naming N flags with
+    N §4 refs pairs them in order (`--attended` / `--unattended`: §4.19, §4.8)."""
+    out: dict[str, set[str]] = {}
+    for cell, effect in _FLAG_ROW_RE.findall(grammar):
+        flags = re.findall(r"`(--[a-z-]+)", cell)
+        refs = re.findall(r"§(4\.\d+)", effect)
+        pairs = zip(flags, ([r] for r in refs)) if len(flags) > 1 and len(refs) == len(flags) \
+            else ((f, refs) for f in flags)
+        for f, rs in pairs:
+            out.setdefault(f, set()).update(rs)
+    return out
+
+
+def row_block_errors(root: Path = HOME) -> list[str]:
+    """ROW_BLOCKS' pairing, checked against the guide's own words."""
+    rows = dict(re.findall(r"^\|\s*(\d+)\s*\|\s*(.+?)\s*\|\s*$",
+                           read(root / "guide" / "04-checklist.md", "suite") or "", re.M))
+    heads = dict(re.findall(r"^### (4\.\d+) (.+)$", read(root / "guide" / "03-blocks.md", "suite") or "", re.M))
+    out = []
+    for row, blocks in ROW_BLOCKS.items():
+        for sec, term in blocks:
+            where = [w for w, text in ((f"guide/04-checklist.md row {row}", rows.get(str(row), "")),
+                                       (f"guide/03-blocks.md §{sec}'s heading", heads.get(sec, "")))
+                     if _norm_words(term) not in _norm_words(text)]
+            if where:
+                out.append(f"doctor's ROW_BLOCKS pairs row {row} with §{sec} by \"{term}\", which "
+                           f"{' and '.join(where)} no longer says: update ROW_BLOCKS")
+    return out
+
+
+def block_gaps(root: Path = HOME) -> list[str]:
+    """Each '<stem>: row <n> (<term>) needs §x' or '<stem>: <flag> needs §x' the suite has now.
+    Exempt: the delta and inheriting templates (§4.21's Delta tier, build_shims INHERITS_SLOTS),
+    which carry their running prompt's blocks; row 11 for a read-only archetype, which the
+    checklist marks `N/A: read-only / commit-only`; blocks read on demand (build_shims
+    ON_DEMAND_BLOCKS)."""
+    bs = load_build_shims()
+    grammar = flag_blocks(read(root / "guide" / "08-grammar.md", "suite") or "")
+    delta = {k for k, v in TIER_OF.items() if v == "Delta"}
+    inherits = set(getattr(bs, "INHERITS_SLOTS", ()))
+    on_demand = set(getattr(bs, "ON_DEMAND_BLOCKS", ()))
+    gaps = []
+    for a in bs.ARCHETYPES:
+        if a.letter in delta or a.stem in inherits:
+            continue
+        excerpt = read(root / "guide" / "blocks" / f"{a.stem}.md", "suite") or ""
+        have = set(re.findall(r"^### (4\.\d+)\b", excerpt, re.M))
+        table = excerpt.split("## §6", 1)[1] if "## §6" in excerpt else ""
+        graded = {int(n) for n in re.findall(r"^\|\s*(\d+)\s*\|", table, re.M)}
+        for row, blocks in ROW_BLOCKS.items():
+            if row not in graded or (row == 11 and a.read_only) or {s for s, _t in blocks} & have:
+                continue
+            gaps.append(f"{a.stem}: row {row} ({blocks[0][1]}) needs " + " or ".join(f"§{s}" for s, _t in blocks))
+        shim = read(root / "commands" / f"{a.cmd}.md", "suite") or ""
+        hint = re.search(r'^argument-hint:\s*"(.*)"\s*$', shim, re.M)
+        for flag in dict.fromkeys(re.findall(r"--[a-z-]+", hint.group(1) if hint else "")):
+            gaps += [f"{a.stem}: {flag} needs §{s}" for s in sorted(grammar.get(flag, ()), key=_sec_num)
+                     if s not in have and s not in on_demand]
+    return gaps
+
+
+def _sec_num(s: str) -> int:
+    return int(s.split(".")[1])
+
+
+def check_block_gaps(root: Path = HOME, baseline: frozenset[str] = BLOCK_GAP_BASELINE) -> None:
+    for err in row_block_errors(root):
+        add("ERROR", "suite", err)
+    gaps = block_gaps(root)
+    for gap in gaps:
+        if gap in baseline:
+            add("INFO", "suite", f"block gap (1.12.0 baseline): {gap}")
+        else:
+            add("WARN", "suite", f"{gap}: the excerpt (guide/blocks/) lacks the block its graded row or "
+                                 f"offered flag needs; name it in the archetype's Required blocks and run "
+                                 f"tools/build_shims.py")
+    for gone in sorted(baseline - set(gaps)):
+        add("INFO", "suite", f"block gap fixed: {gone}; drop it from doctor's BLOCK_GAP_BASELINE")
 
 
 def run_prompt_lint(path_arg: str) -> int:
