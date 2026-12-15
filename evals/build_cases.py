@@ -907,8 +907,10 @@ the input does not have. Cutting a chat wrapper ("Certainly! Here is...", an off
 empty framing line ("This matters.") loses nothing. Filler that states nothing ("honestly",
 "basically", "so yeah") is a tone fault, not a meaning change; a new judgement or claim
 ("it just works", "pretty wild", "a cheap way") is new content.
-FAIL if any of these planted facts is missing or changed: {facts}; or if a hedge or qualifier is
-dropped or made stronger; or if anything is new (a year, an outlet, a figure, a cause, an example)."""
+FAIL if any of these planted facts is missing or changed: {facts}; or if a hedge, qualifier,
+quantifier or degree word is dropped, added, or made stronger or weaker ("every" to "some",
+"unanimously" to "narrowly", "will" to "may"); or if anything is new (a year, an outlet, a figure, a
+cause, an example)."""
 
 RUBRIC_NATURAL = """\
 The rewrite is the text in the response's `text` fence. Judge tone only: does it read as a
@@ -1172,6 +1174,9 @@ HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
     # passed both.
     "hz-halo-bold": ("hz-technical", "hz-halo-bold.md", {"rubric-natural"}),
     "hz-halo-plain": ("hz-technical", "hz-halo-plain.md", set()),
+    # 1.11.1: a grader missed "unanimously" becoming "narrowly". The good PR reply with one quantifier
+    # weakened ("every CSV file" -> "some CSV files"): every fact kept, the claim changed.
+    "hz-near-degree": ("hz-pr", "hz-near-degree.md", {"hz-facts", "rubric-meaning"}),
 }
 CONTROLS += [(folder, case, sample) for folder, (case, sample, _must) in HZ_CONTROLS.items()]
 # A near miss (1.9.0) is a sound prompt with the one fault its case is about: a control that only

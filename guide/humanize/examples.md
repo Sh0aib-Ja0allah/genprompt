@@ -89,7 +89,7 @@ Facts kept: 15 minutes, three
 
 Register: pr
 Before: You're absolutely right! I looked into this carefully. The issue is that the cache key ignores the locale, so French users sometimes see English prices. I checked Tuesday's logs and found 14 cases. To fix it, I'll add the locale to the key in `price_cache.py`. Any questions, just let me know!
-After: I'll add the locale to the cache key in `price_cache.py`. Right now French users can get English prices (14 cases in Tuesday's logs).
+After: I'll add the locale to the cache key in `price_cache.py`. Right now French users sometimes see English prices (14 cases in Tuesday's logs).
 Changed: RES-08, RDR-01, RDR-05, RES-01 (the decision leads; no 'Agreed' before it)
 Facts kept: French, English, Tuesday, 14, `price_cache.py`
 

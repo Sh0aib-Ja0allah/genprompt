@@ -173,7 +173,7 @@ no subprocess, and the facts check is the same code the command runs. Every text
     trace wrote, or the file on disk once applied.
 - **LLM graders.** These are rubric-meaning, rubric-natural, rubric-voice and rubric-decision-first,
   and each names its case's planted facts and tells. `no-detector-talk` is a regex.
-- **Controls.** `HZ_CONTROLS` lists 13 controls. Each borrows a case's graders and echoes a canned
+- **Controls.** `HZ_CONTROLS` lists 14 controls. Each borrows a case's graders and echoes a canned
   answer with no tool, and must fail exactly its set (`NEAR_MISS`, a set of graders per control).
   An empty set is a known-good answer (`hz-good`, `hz-good-pr`, `hz-good-claude`, `hz-halo-plain`)
   that every grader, rubrics included, must PASS. `hz-halo-bold` and `hz-halo-plain` are CP19 run

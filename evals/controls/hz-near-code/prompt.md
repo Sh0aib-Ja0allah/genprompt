@@ -32,7 +32,7 @@ curl -fsSL https://example.org/fernlog/install.sh | sh
 fernlog --version
 ```
 
-The agent reads its settings from `/etc/fernlog/config.yaml`, so every host uses the same setup.
+The agent reads its settings from `/etc/fernlog/config.yaml`, so the setup is the same across hosts.
 
 ## Configure
 

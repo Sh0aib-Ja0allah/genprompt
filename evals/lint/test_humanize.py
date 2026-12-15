@@ -637,6 +637,34 @@ class CP19Fixes(unittest.TestCase):
                 res = grade("hz-technical", (SAMPLES / f"{folder}.md").read_text(encoding="utf-8"), control=True)
                 self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
 
+    def test_a_changed_claim_strength_is_a_meaning_change(self):
+        """1.11.1: a grader missed "unanimously" becoming "narrowly". rubric-meaning names a changed
+        quantifier or degree, and the near-miss control hz-near-degree (the good PR reply with "every
+        CSV file" made "some CSV files") must fail hz-facts and rubric-meaning, and only those."""
+        for w in ("quantifier", "unanimously", "narrowly", "weaker"):
+            self.assertIn(w, bc.RUBRIC_MEANING)
+        self.assertEqual(bc.HZ_CONTROLS["hz-near-degree"], ("hz-pr", "hz-near-degree.md", {"hz-facts", "rubric-meaning"}))
+        good = (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8")
+        near = (SAMPLES / "hz-near-degree.md").read_text(encoding="utf-8")
+        self.assertEqual(near, good.replace("of every CSV file", "of some CSV files").replace(
+            "every CSV file, 999", "some CSV files, 999"))
+        r = {x.name: x for x in grade("hz-pr", near, control=True)}
+        self.assertIn('claim strength changed: degree "every" -> "some"', r["hz-facts"].detail)
+
+    def test_no_new_fail_on_the_known_good_controls(self):
+        """The claim-strength and voice checks stay silent on every known-good control."""
+        for folder, (case, sample, must) in bc.HZ_CONTROLS.items():
+            if must:
+                continue
+            with self.subTest(control=folder):
+                res = grade(case, (SAMPLES / sample).read_text(encoding="utf-8"), control=True)
+                self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+                c = s.humanize_scan().check(s.humanize_scan().doc_from_text(bc.hz_grade_kwargs(case)["orig"]),
+                                            s.humanize_scan().doc_from_text(s.hz_text_fences(
+                                                (SAMPLES / sample).read_text(encoding="utf-8"))[-1]),
+                                            bc.HUMANIZE[case].get("register"))
+                self.assertEqual([t for lvl, t in c.findings if lvl == "FAIL"], [])
+
     def test_g1_judge_reasons_one_line_per_vote(self):
         """F4 section 4 item 1: the eval CLI keeps only votes, so run.py re-checks once per vote of a
         failing or split humanize rubric and stores each one-line reason beside the votes."""

@@ -844,6 +844,64 @@ class Facts(unittest.TestCase):
                 self.assertEqual(c.result, "FAIL")
 
 
+class ClaimStrength(unittest.TestCase):
+    """1.11.1: a quantifier, degree word, hedge or modal that changes in a matched sentence changes the
+    claim ("passed unanimously" is not "passed narrowly"), so the facts check FAILs it."""
+
+    def assertChanged(self, a, b, word):
+        c = check_texts(a, b)
+        self.assertEqual(c.result, "FAIL", levels(c))
+        self.assertTrue(any(t.startswith("FAIL claim strength changed") and word in t for t in levels(c)), levels(c))
+        self.assertTrue(c.facts.strength, "the facts diff carries it, so hz-facts sees it")
+
+    def assertKept(self, a, b):
+        c = check_texts(a, b)
+        self.assertEqual([t for t in levels(c) if "claim strength" in t], [], f"{a!r} -> {b!r}")
+        self.assertEqual(c.facts.strength, [])
+
+    def test_a_changed_degree_fails(self):
+        self.assertChanged("The vote passed unanimously.", "The vote passed narrowly.", "unanimously")
+        self.assertChanged(PR_GOOD, PR_GOOD.replace("of every CSV file", "of some CSV files"), "every")
+        self.assertChanged("The job always retries twice.", "The job sometimes retries twice.", "always")
+        self.assertChanged("The fix is mostly done.", "The fix is completely done.", "mostly")
+        self.assertChanged("Most members voted for it.", "All members voted for it.", "most")
+
+    def test_a_hedge_or_modal_added_dropped_or_changed_fails(self):
+        self.assertChanged("The patch may fix the crash.", "The patch fixes the crash.", "may")
+        self.assertChanged("The patch fixes the crash.", "The patch probably fixes the crash.", "probably")
+        self.assertChanged("We will ship on Friday.", "We may ship on Friday.", "may")
+        self.assertChanged("It would cost more.", "It costs more.", "would")
+        self.assertChanged("You must restart the agent.", "You should restart the agent.", "must")
+        self.assertChanged("Every host reads the file.", "Hosts read the file.", "every")
+
+    def test_the_same_strength_in_other_words_passes(self):
+        for a, b in (("The job often fails.", "The job frequently fails."),
+                     ("Every host reads the file.", "Each host reads the file."),
+                     ("I'll merge once CI is green.", "I will merge once CI is green."),
+                     ("You cannot skip it.", "You can't skip it."),
+                     ("We won't ship today.", "We will not ship today."),
+                     ("You shouldn't skip it.", "You should not skip it."),
+                     ("We will open the office in May.", "We open the office in May."),
+                     ("Focus on what matters most, as most teams do.", "Focus, as most teams do."),
+                     ("It sold every week and every month.", "It sold every week, all month."),
+                     ("You must never do this.", "Never do this."),
+                     ("Never stop learning.", "You should never stop learning."),
+                     ("Moreover, the board approved it unanimously.", "The board approved it unanimously.")):
+            with self.subTest(a=a):
+                self.assertKept(a, b)
+
+    def test_a_split_or_merged_sentence_keeps_its_words(self):
+        """The PR rewrite splits one sentence in two ("..., and I'll merge" -> "I'll merge ..."): the
+        modal moves to the next sentence, it is not dropped."""
+        self.assertKept(PR_ORIG, PR_GOOD)
+        self.assertKept("We will open the office in May, and we may hire later.",
+                        "We will open the office in May. We may hire later.")
+        self.assertKept("The council approved it. It may move the date.", "The council approved it and may move the date.")
+
+    def test_a_cut_sentence_is_the_facts_check_job_not_this_one(self):
+        self.assertKept("The bridge closes on Monday. This will always matter.", "The bridge closes on Monday.")
+
+
 # --------------------------------------------------------------------------------------- monotone
 ORIG = ("The council approved the plan on Monday after a long debate. Some members wanted more time; "
         "others said the road could not wait. The budget is fixed, but the start date may move. "
@@ -1175,7 +1233,7 @@ class Cli(TempDir):
         self.assertEqual(set(j), {"tool", "version", "catalog", "mode", "register", "words", "protected", "facts",
                                   "hits", "density", "clusters", "monotone", "swap_only", "introduced", "keep",
                                   "voice", "readability", "result", "findings"})
-        self.assertEqual(set(j["facts"]), {"kept", "lost", "added", "reduced", "soft", "by_class"})
+        self.assertEqual(set(j["facts"]), {"kept", "lost", "added", "reduced", "soft", "by_class", "strength"})
         self.assertIn(j["result"], ("PASS", "FAIL"))
 
     def test_c4_human_output_stays_short(self):
@@ -1451,6 +1509,7 @@ class Examples(unittest.TestCase):
                 c = HS.check(doc(p["Before"]), doc(p["After"]), register=reg if reg in HP.REGISTERS else None)
                 self.assertEqual([f.shown for f in c.facts.added], [], "an After adds a fact")
                 self.assertEqual([f.shown for f in c.facts.lost], [], "an After loses a fact")
+                self.assertEqual(c.facts.strength, [], "an After changes a claim's strength")
 
 
 if __name__ == "__main__":

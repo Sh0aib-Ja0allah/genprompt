@@ -2077,6 +2077,7 @@ class FactsDiff:
     soft: list
     by_class: dict
     warns: list
+    strength: list = dataclasses.field(default_factory=list)   # claim-strength FAIL lines (1.11.1)
 
 
 def _ms(facts: list, cls_skip=("name",)) -> dict:
@@ -2259,6 +2260,106 @@ def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: 
     return out
 
 
+# Claim strength (1.11.1): how many, how often, how far, how sure and how binding a claim is. A word's
+# level is its strength on its scale; words of one level are synonyms ("often" = "frequently").
+STRENGTH_SCALES = {
+    # how many and how far share one scale: "all of it is done" is "it is completely done"
+    "degree": {"all": 6, "every": 6, "each": 6, "everyone": 6, "everybody": 6, "completely": 6,
+               "fully": 6, "entirely": 6, "wholly": 6, "most": 5, "majority": 5, "largely": 5, "mostly": 5,
+               "mainly": 5, "many": 4, "several": 3, "partly": 3, "partially": 3, "some": 2, "a few": 2,
+               "somewhat": 2, "few": 1, "slightly": 1, "barely": 1, "none": 0, "nobody": 0, "no one": 0},
+    "consensus": {"unanimously": 5, "unanimous": 5, "overwhelmingly": 4, "narrowly": 1, "narrow margin": 1},
+    "frequency": {"always": 6, "usually": 5, "normally": 5, "typically": 5, "often": 4, "frequently": 4,
+                  "sometimes": 3, "occasionally": 2, "rarely": 1, "seldom": 1, "never": 0},
+    "hedge": dict.fromkeys(("may", "might", "could", "possibly", "perhaps", "probably", "likely", "unlikely",
+                            "apparently", "presumably", "arguably", "seems", "seem", "appears", "appear",
+                            "suggests", "suggest"), 1),
+    # "will" and "can" are left out: dropping them changes tense or ability ("we will open" -> "we
+    # open"), not strength, and a swap to another modal or a hedge is still caught by that word
+    "modal": {"must": 6, "shall": 5, "should": 3, "would": 2},
+}
+_STRENGTH_WORD = {w: (cls, lvl) for cls, d in STRENGTH_SCALES.items() for w, lvl in d.items()}
+STRENGTH_RX = re.compile(r"(?<![\w'-])(" + "|".join(sorted((re.escape(w).replace(r"\ ", r"\s{1,3}") for w in _STRENGTH_WORD),
+                                                         key=len, reverse=True)) + r")(?![\w'-])", re.I)
+_CONTRACTED = ((re.compile(r"\b(must|should|would|could|might)n't\b", re.I), r"\1 not"),
+               (re.compile(r"\bshan't\b", re.I), "shall not"))
+
+
+def strength_words(sent: str) -> dict:
+    """{scale: sorted [(level, word)]} of one sentence. "May" with a capital is the month; "most" is a
+    quantity only before a word ("most members", "most of"), never in "the most", "at most" (a
+    number's bound) or "matters most" (a superlative)."""
+    t = sent.replace("’", "'")
+    for rx, rep in _CONTRACTED:
+        t = rx.sub(rep, t)
+    out: dict = {}
+    for m in STRENGTH_RX.finditer(t):
+        w = " ".join(m.group(1).lower().split())
+        if m.group(1) == "May" or (w == "most" and (re.search(r"\b(?:the|at)\s{1,3}$", t[:m.start()], re.I)
+                                                     or not re.match(r"\s{1,3}[A-Za-z]", t[m.end():]))):
+            continue
+        cls, lvl = _STRENGTH_WORD[w]
+        out.setdefault(cls, []).append((lvl, w))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: set = frozenset()) -> list:
+    """Sentences are linked when they share content words (a split or a merge links one to two), and
+    each linked group must keep the same strength words, level for level. A sentence with no partner
+    was cut or is new: the facts check judges that, not this one. A group holding an original
+    sentence in `skip` (a not-X-but-Y frame, whose fix rewrites its degree words) is left out."""
+    def stems(s: str) -> set:
+        return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in content_words(s)}
+    ca, cb = [stems(s) for s in sa], [stems(s) for s in sb]
+    parent = {("a", i): ("a", i) for i in range(len(sa))} | {("b", j): ("b", j) for j in range(len(sb))}
+
+    def root(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    linked = set()
+    for i, a in enumerate(ca):
+        _on_time(deadline)
+        mid = round(i * len(sb) / max(1, len(sa)))
+        for j in range(max(0, mid - 8), min(len(sb), mid + 9)):
+            n = len(a & cb[j])
+            # two shared words, or one short sentence said again ("It would cost more." / "It costs more.");
+            # one shared word alone would chain headings and table cells into one group
+            if (n >= 2 and n >= 0.5 * min(len(a), len(cb[j]))) or (a and a == cb[j]):
+                parent[root(("a", i))] = root(("b", j))
+                linked |= {("a", i), ("b", j)}
+    groups: dict = {}
+    for node in linked:
+        groups.setdefault(root(node), []).append(node)
+    out = []
+    for nodes in sorted(groups.values()):
+        if any(side == "a" and k in skip for side, k in nodes):
+            continue
+        wa, wb = {}, {}
+        for side, k in sorted(nodes):
+            for cls, ws in strength_words((sa if side == "a" else sb)[k]).items():
+                (wa if side == "a" else wb).setdefault(cls, []).extend(ws)
+        first = min(k for side, k in nodes if side == "a")
+        for cls in STRENGTH_SCALES:
+            x, y = sorted(wa.get(cls, [])), sorted(wb.get(cls, []))
+            # hedges by count (each carries its own doubt); a scale by the levels it uses, so a second
+            # "every" or an "all" beside it is no change
+            same = len(x) == len(y) if cls == "hedge" else {l for l, _ in x} == {l for l, _ in y}
+            if not same and cls == "modal":
+                # "You must never do this." is the imperative "Never do this.": same order, either way
+                ta_ = " ".join(sa[k] for side, k in nodes if side == "a")
+                tb_ = " ".join(sb[k] for side, k in nodes if side == "b")
+                you = [re.search(r"\byou (?:must|should)\b", t, re.I) is not None for t in (ta_, tb_)]
+                bare = [re.search(r"\byou\b", t, re.I) is None for t in (ta_, tb_)]
+                same = (you[0] and bare[1]) or (you[1] and bare[0])
+            if not same:
+                was = ", ".join(f'"{w}"' for _, w in x) or "none"
+                now = ", ".join(f'"{w}"' for _, w in y) or "none"
+                out.append(f"claim strength changed: {cls} {was} -> {now} (\"{_clip(sa[first], 50)}\")")
+    return out
+
+
 def _lead_in_end(text: str, end: int) -> int:
     """A residue hit covers the wrapper words ("Certainly! Here is"); when the rest of its line is a
     lead-in to the answer (the line ends with a colon), the line is residue too (R-humanize-build
@@ -2437,6 +2538,8 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     late = False
     try:
         findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg, deadline)
+        fd.strength = strength_changes(_sent_texts(ca), _sent_texts(cb), deadline, stg)
+        findings += [("FAIL", t) for t in fd.strength]
     except _Late:
         late = True
     # tells
@@ -2611,6 +2714,7 @@ def check_json(c: CheckResult) -> dict:
                       "lost": [{"class": f.cls, "norm": f.norm, "text": f.shown, "line": f.line} for f in fd.lost],
                       "added": [{"class": f.cls, "norm": f.norm, "text": f.shown, "line": f.line} for f in fd.added],
                       "reduced": fd.reduced, "soft": [t for l, t in c.findings if l == "WARN"],
+                      "strength": fd.strength,
                       "by_class": fd.by_class},
             "hits": {"orig": hits_json(c.ra.seg, c.ra.hits), "new": hits_json(c.rb.seg, c.rb.hits)},
             "density": {"orig": {"strong": ca_["strong"], "medium": ca_["medium"], "weak_per_1k": c.ra.weak_per_1k},

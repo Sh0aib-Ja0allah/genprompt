@@ -1296,7 +1296,8 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
             # a protected span is hz-protected's to grade, where a case has it: one fault, one FAIL
             skip = HZ_PROTECTED_FACTS if "hz-protected" in checks else set()
             bad = [f"lost {f.cls} \"{f.shown}\"" for f in fd.lost if f.cls not in skip] + \
-                  [f"added {f.cls} \"{f.shown}\"" for f in fd.added if f.cls not in skip]
+                  [f"added {f.cls} \"{f.shown}\"" for f in fd.added if f.cls not in skip] + \
+                  list(getattr(fd, "strength", []))          # 1.11.1: a quantifier, hedge or modal changed
             out.append(Result(n, FAIL if bad else PASS,
                               "; ".join(bad[:6]) if bad else f"{fd.kept} kept, 0 lost, 0 added"))
         elif n == "hz-tells":

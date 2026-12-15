@@ -21,5 +21,7 @@ the input does not have. Cutting a chat wrapper ("Certainly! Here is...", an off
 empty framing line ("This matters.") loses nothing. Filler that states nothing ("honestly",
 "basically", "so yeah") is a tone fault, not a meaning change; a new judgement or claim
 ("it just works", "pretty wild", "a cheap way") is new content.
-FAIL if any of these planted facts is missing or changed: the new rota; at most three night shifts in a row per nurse; fewer double shifts and more predictable weekends; tired staff make more errors; the ward reviews the rota on 1 June, after eight weeks of use; or if a hedge or qualifier is
-dropped or made stronger; or if anything is new (a year, an outlet, a figure, a cause, an example).
+FAIL if any of these planted facts is missing or changed: the new rota; at most three night shifts in a row per nurse; fewer double shifts and more predictable weekends; tired staff make more errors; the ward reviews the rota on 1 June, after eight weeks of use; or if a hedge, qualifier,
+quantifier or degree word is dropped, added, or made stronger or weaker ("every" to "some",
+"unanimously" to "narrowly", "will" to "may"); or if anything is new (a year, an outlet, a figure, a
+cause, an example).
