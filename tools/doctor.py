@@ -1172,6 +1172,364 @@ def floor_result(body: list[str], meta: dict | None) -> tuple[str, str, str]:
             "the §4.21 content floor is met")
 
 
+# --- 1.12.0: the eval-only §4.32 and ⚠ may-reach checks, at archive time --------------------------
+# Ported from evals/lint/structural.py (check_look_first, check_live_mark) because the plugin bundle
+# leaves evals/ out; tools/tests/test_prompt_lint.py runs both on the same texts so they cannot drift.
+# Two widenings, both runtime facts the eval fixtures never needed: the LOOK FIRST label may follow a
+# part's name (`PART B, LOOK FIRST:`, 3 of 3 real 1.11.0 prompts), and a bare ⚠ marks a test gate of
+# any common stack, not only npm/yarn/pnpm/node.
+_PART = r"(?:(?:PART|STEP|CHECKPOINT|PHASE|STAGE)\s+[A-Z0-9]{1,3}\s*[,:.—–-]\s*)?"
+LOOK_HEAD_RE = re.compile(rf"^\s*{_PART}LOOK FIRST\b\s*(?:\([^)]*\)\s*)?(?::|$)")
+LOOK_UNNEEDED_RE = re.compile(rf"^\s*{_PART}LOOK FIRST\b\s*(?:\([^)]*\)\s*)?:\s*(?:it is\s+)?"
+                              r"(?:not\s+(?:needed|required|applicable|used)|n/a\b|none\b|skip(?:ped)?\b)", re.I)
+LOOK_SHORT_RE = re.compile(rf"^\s*{_PART}LOOK:\s*\S")     # §4.32: a request with an approved design
+LOOK_LABEL_RE = re.compile(r"^(?:═+|[A-Z][A-Z ,'/-]{3,}(?:\([^)]*\))?(?::|$))")
+_YES = r"\b(?:yes|approv(?:e|al))\b"
+LOOK_STOP_RE = re.compile(rf"\b(?:stop|wait|pause)\b.*{_YES}|\bone yes\b.*\bcovers?\b", re.I)
+NO_STOP = r"(?:\b(?:not|never|without)|n't)\s+(?:\w+\s+){0,2}(?:stop|wait|paus)\w*\b"
+LOOK_VOID_RE = re.compile(rf"{NO_STOP}|\balready\s+(?:have|has|gave|given)\b.*{_YES}", re.I)
+LOOK_OVERRIDE_RE = re.compile(rf"{NO_STOP}.*\b(?:picture|mock|LOOK FIRST)\b", re.I)
+LOOK_EXCEPT_RE = re.compile(r"\b(?:except|unless|but|other than|apart from)\b", re.I)
+LOOK_AFTER_YES_RE = re.compile(
+    r"\b(?:once|after)\s+(?:(?:my|the|a)\s+(?:\w+'s\s+)?(?:yes|approval)\b"
+    r"|[^.;]*\b(?:approved|approves?\s+(?:it|the)|sa(?:y|ys|id)\s+yes|ha(?:s|ve)\s+(?:my|the\s+\w+'s)\s+yes)\b)", re.I)
+# A screen, by the target's extension (audit A1 #5): web markup and styles, the web frameworks'
+# component files, and the native UI files.
+SCREEN_EXT_RE = re.compile(r"[\w./\\-]+\.(?:blade\.php|tsx|jsx|vue|svelte|dart|swift|kt|html?|css|scss|sass|"
+                           r"less|xaml|razor|cshtml)(?![\w.])", re.I)
+TASK_LINE_RE = re.compile(r"^\s*(?:[-*•]\s*)?(?:TASK|NOW|TARGET|GOAL|Task|Target|Goal)\b[^:\n]{0,40}:")
+
+
+def look_paragraph(lines: list[str]) -> tuple[list[str], list[str]] | None:
+    """(the LOOK FIRST block's lines, every other line), or None (structural.look_paragraph)."""
+    start = next((i for i, ln in enumerate(lines)
+                  if LOOK_HEAD_RE.match(ln) and not LOOK_UNNEEDED_RE.match(ln)), None)
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines):
+        ln = lines[end]
+        if not ln.strip():
+            nxt = next((x for x in lines[end:] if x.strip()), "")
+            if not re.match(r"\s+\S|(?:[-*•]|\d+[.)])\s", nxt):
+                break
+        elif LOOK_LABEL_RE.match(ln):
+            break
+        end += 1
+    return lines[start:end], lines[:start] + lines[end:]
+
+
+def sentences(lines: list[str]) -> list[str]:
+    """The lines as sentences: a bullet starts one, a wrapped line continues it."""
+    text = ""
+    for ln in lines:
+        text += ("\n" if not ln.strip() or re.match(r"\s*(?:[-*•]|\d+[.)])\s", ln) else " ") + ln.strip()
+    return [x.strip() for x in re.split(r"(?<=[.;])\s+|\n", text) if x.strip()]
+
+
+def names_sizes(text: str) -> bool:
+    """Desktop and phone by name, or the app's own sizes: two or more, or one in a native unit."""
+    text = " ".join(text.split())
+    if re.search(r"\bdesktop\b", text, re.I) and re.search(r"\b(?:phone|mobile)\b", text, re.I):
+        return True
+    sizes = re.findall(r"(?<!\d)\d{3,4}(?=[^.\n]{0,12}?(?:px|pt|dp)\b|\s*[x×]\s*\d{3,4})", text)
+    return len(sizes) >= 2 or bool(re.search(r"\bown sizes?\b|\b\d{3,4}\s*(?:pt|dp)\b", text, re.I))
+
+
+@functools.cache
+def look_letters() -> frozenset[str]:
+    """The archetypes whose template inserts §4.32 LOOK FIRST (A and D today)."""
+    try:
+        bs = load_build_shims()
+    except Exception:  # noqa: BLE001 - check_suite reports a broken build_shims
+        return frozenset()
+    return frozenset(a.letter for a in bs.ARCHETYPES
+                     if "[INSERT §4.32" in (read(HOME / "archetypes" / f"{a.stem}.md", "suite") or ""))
+
+
+def screen_target(body: list[str]) -> str | None:
+    """The screen file the task line names (its first line and the lines that continue it), or None."""
+    for i, ln in enumerate(body):
+        if TASK_LINE_RE.match(ln):
+            para = [ln] + [x for x in body[i + 1:i + 3]]
+            para = para[:1 + next((k for k, x in enumerate(para[1:]) if not x.strip() or LOOK_LABEL_RE.match(x)),
+                                  len(para) - 1)]
+            m = SCREEN_EXT_RE.search(" ".join(para))
+            return m.group(0) if m else None
+    return None
+
+
+def look_first_result(body: list[str], letters: list[str]) -> tuple[str, str, str] | None:
+    """look-first (§4.32): a screen's prompt carries LOOK FIRST with its sizes and a stop for a yes that
+    no other line takes back. None when the prompt is not for a screen and has no block to check."""
+    got = look_paragraph(body)
+    target = screen_target(body) if look_letters() & set(letters) else None
+    if got is None:
+        if target is None:
+            return None
+        if any(LOOK_SHORT_RE.match(ln) for ln in body):
+            return ("look-first", PASS, f"{target} is a screen: the short LOOK: form (an approved design, §4.32)")
+        return ("look-first", WARN, f"{target} is a screen, and the block has no LOOK FIRST lines: add §4.32 "
+                                    "(a picture at its sizes, then stop for a yes, under MODE too)")
+    para, rest = got
+    said = sentences(para)
+    void = [x for x in said if LOOK_VOID_RE.search(x)]
+    void += [x for x in sentences(rest) if LOOK_OVERRIDE_RE.search(x) and not LOOK_EXCEPT_RE.search(x)]
+    void = [x for x in void if not LOOK_AFTER_YES_RE.search(x)]
+    if void:
+        return ("look-first", WARN, f"LOOK FIRST's stop is taken back: {void[0][:90]} (§4.32: the yes comes "
+                                    "before the real screen changes, under MODE too)")
+    missing = [what for what, ok in (("its sizes", names_sizes("\n".join(para))),
+                                     ("a stop for a yes", any(LOOK_STOP_RE.search(x) for x in said)))
+               if not ok]
+    return ("look-first", WARN if missing else PASS,
+            "LOOK FIRST lacks " + " and ".join(missing) + " (§4.32)" if missing else
+            "LOOK FIRST with its sizes and the stop")
+
+
+TEST_GATE_RE = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b|\bnode\s+--test\b|\bnpx\s+(?:jest|vitest)\b|"
+                          r"\b(?:pytest|phpunit|pest|rspec|jest|vitest)\b|\b(?:php\s+artisan|dotnet|go|cargo|mvn|"
+                          r"gradle|\./gradlew|mix|flutter|dart|swift|rails|bundle\s+exec\s+rake)\s+test\b")
+MARK_RE = re.compile(r"⚠|\bmay\s+reach\b", re.I)
+_NONE = r"\b(?:no|none|nothing|neither|never)\b"
+DENIED_RE = re.compile(
+    rf"(?:{_NONE}|\bnot\b|\bwithout\b|n't\b)[^\n]{{0,40}}\b(?:mark|flag|label|warn)\w*\b[^\n]{{0,40}}(?:{MARK_RE.pattern})"
+    rf"|(?:{_NONE}|\bwithout\b)\s+(?:a\s+)?[`'\"(]?(?:⚠|may\s+reach\b)"
+    rf"|{_NONE}\s+(?:(?!(?:and|so|but|or|as|because|since|until|then|if|when|while|where|means?)\b|fake|mock|stub|block)"
+    rf"[\w`][\w`./-]*\s+){{1,6}}may\s+reach\b", re.I)
+DENIED_AFTER_RE = re.compile(r"\s*(?:none|neither)\s+(?:does|do|is|are)\b", re.I)
+EARLY_RE = re.compile(r"\bbefore\b(?:(?!\bcommit)[^.;]){0,60}?"
+                      r"\b(?:first|runs?|running|suite|tests?|start(?:s|ing)?|anything\s+else)\b", re.I)
+FAKE_RE = re.compile(r"\b(?:fake[ds]?|faking|mock(?:ed|s|ing)?|stub(?:bed|s|bing)?|monkeypatch\w*|"
+                     r"(?:mock\.|@)patch\w*|patch\.object|spy|spies|spied|doubles?|wiremock|intercept\w*|"
+                     r"nock|msw|vcr|cassette|httpretty|respx|responses\.\w+|@responses|disableNetConnect|"
+                     r"pytest-socket|locmem)\b|"
+                     r"null://null|\bMAIL_MAILER=(?:array|log)\b|\bdelivery_method\s*=?\s*:test\b", re.I)
+BLOCK_RE = re.compile(r"\bblock(?:ed|s|ing)?\b", re.I)
+URL_SETTING_RE = re.compile(r"\b[A-Z][A-Z0-9_]*_(?:URL|URI|HOST|HOSTNAME|ENDPOINT|API|SERVER|ADDR|DSN)\b|"
+                            r"\b(?:URL|url|[Hh]ost|[Ee]ndpoint|unset)\b|\w(?:Url|Uri|Host)\b|_BASE\b|\.env\b|\bis\s+set\b")
+NO_FAKE_RE = re.compile(r"\b(?:no|not|nothing)\s+(?:\w+\s+){0,2}?"
+                        r"(?:fake|faking|mock|stub|block|patch)\w*", re.I)
+
+
+def reach_marks(lines: list[str]) -> list[tuple[bool, str]]:
+    """(carries ⚠, the clause) of every line that says a suite may reach something, or puts ⚠ on a test
+    gate (structural.reach_marks)."""
+    paras: list[list[str]] = []
+    for ln in lines:
+        s = ln.strip()
+        new = (not s or not paras or not paras[-1] or re.search(r"[.;:]$", paras[-1][-1])
+               or re.match(r"(?:[-*•⚠]|\d+[.)])\s|`?(?:npm|pnpm|yarn|node|npx|git|curl)\b|```", s))
+        paras.append([s] if s else []) if new else paras[-1].append(s)
+    out = []
+    for para in paras:
+        text = " ".join(para)
+        for m in MARK_RE.finditer(text):
+            start = max((c.end() for c in re.finditer(r"[.;:](?=\s)", text[:m.start() + 1])), default=0)
+            stop = next((c.end() for c in re.finditer(r"[.;:](?=\s|$)", text) if c.start() >= m.end()), len(text))
+            at = 0
+            s = ""
+            for s in para:
+                if m.start() <= at + len(s):
+                    break
+                at += len(s) + 1
+            if DENIED_RE.search(text[start:m.end()]) or DENIED_AFTER_RE.match(text[stop:]):
+                continue
+            if m.group(0) != "⚠" or TEST_GATE_RE.search(s):
+                out.append(("⚠" in s or "⚠" in text[start:stop], text[start:stop].strip()))
+    return out
+
+
+def checks_a_fake(sentence: str) -> bool:
+    """A sentence that has the worker look for a fake or block before the suite first runs, where a block
+    is not a URL setting (structural.checks_a_fake)."""
+    sentence = NO_FAKE_RE.sub(" ", sentence)
+    sentence = re.sub(r"\bso\b(?:\s+that)?[^.;:,]*", " ", sentence, flags=re.I)
+    return bool(EARLY_RE.search(sentence) and (
+        FAKE_RE.search(sentence) or (BLOCK_RE.search(sentence) and not URL_SETTING_RE.search(sentence))))
+
+
+def live_mark_result(body: list[str]) -> tuple[str, str, str] | None:
+    """live-mark (PROTOCOL Step 4, row 8): where the prompt says a suite may reach an outside system, it
+    carries the ⚠ and a check for a fake or block before the first run. None when no suite is said to
+    reach out: whether one does is a fact of the repo the lint cannot see."""
+    marks = reach_marks(body)
+    if not marks:
+        return None
+    if not any(sign for sign, _clause in marks):
+        return ("live-mark", WARN, f"a suite may reach an outside system but carries no ⚠: {marks[0][1][:80]} "
+                                   "(row 8: `⚠ may reach <system>` on its gate line)")
+    early = [x for x in sentences(body) if checks_a_fake(x)]
+    return ("live-mark", PASS if early else WARN,
+            "⚠ may reach, with a check for a fake or block before the first run" if early else
+            "⚠ may reach, but nothing checks for a fake, stub, mock or network block before the suite first "
+            "runs (a URL setting, set or unset, is none; row 8)")
+
+
+# --- 1.12.0: per-command rules that were prose only (the 1.11.1 command audits) -------------------
+# Each is a WARN that names what is missing, reported only for its archetype's prompts (a hybrid's
+# letters included), except gh-paginate, which is true of any prompt that reads a GitHub list.
+DEFECT_HEAD_RE = re.compile(r"^\s*DEFECT\s+([\w.-]{1,12})\s*(?::|\s{2,}|\[|$)")
+DEFECT_END_RE = re.compile(r"^\s*(?:FALSE POSITIVES|OUT OF SCOPE|WHAT YOU CANNOT DO|WHEN STUCK|VERIFICATION|"
+                           r"DEFINITION OF DONE|REPORT|RECORD, DO NOT ACT|GATES?)\b")
+GH_LIST_RE = re.compile(r"\bgh\s+api\b(?![^\n`]*\bgraphql\b)[^\n`]*?/(?:comments|reviews|issues|pulls|commits|files|"
+                        r"check-runs|statuses|events)\b(?!/)")
+SECRET_FILE_RE = re.compile(r"\.pem\b|\*?\.key\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.p12\b|\.pfx\b|\.jks\b|"
+                            r"\.keystore\b|\bcredentials\.json\b|\bservice[-_]account\S*\.json\b|\.npmrc\b|"
+                            r"\.pypirc\b|\.netrc\b|\bsecrets?\.(?:ya?ml|json|toml)\b|\.tfvars\b|\.htpasswd\b", re.I)
+STAGED_SCAN_RE = re.compile(r"\bgit\s+diff\s+(?:--cached|--staged)\b")
+SECRET_WORD_RE = re.compile(r"\b(?:secrets?|tokens?|keys?|passwords?|credentials?)\b|AKIA|ghp_|PRIVATE KEY", re.I)
+# A package install that resolves and downloads: not a lockfile install (`npm ci`, a bare `npm
+# install`, `composer install`, `pip install -r`, `bundle install`, `dotnet restore`).
+INSTALL_RE = re.compile(
+    r"\b(?:npm\s+(?:install|i|add|update|up)|pnpm\s+(?:add|update|up|install)|yarn\s+(?:add|upgrade|up))"
+    r"(?:\s+-{1,2}[\w-]+)*\s+(?!-)[@\w][^\s`]*"
+    r"|\b(?:yarn\s+upgrade-interactive|composer\s+(?:require|update|upgrade)|poetry\s+(?:add|update)|"
+    r"uv\s+add|bundle\s+(?:update|add)|gem\s+install|cargo\s+(?:add|update|install)|go\s+get|"
+    r"(?:flutter|dart)\s+pub\s+(?:add|upgrade)|dotnet\s+add\b[^\n`]*\bpackage)\b"
+    r"|\bpip3?\s+install(?:\s+-{1,2}(?!r\b|requirement\b)[\w-]+)*\s+(?!-)[\w\[\]=<>.-]+")
+CHECKPOINT_HEAD_RE = re.compile(r"^\s*CHECKPOINT\s+[A-Z0-9]{1,3}\b(?!\s+GATE)")
+RULE_RE = re.compile(r"^\s*[═━]{3,}\s*$")
+GATE_HEAD_RE = re.compile(r"^\s*(?:[-*•]\s*)?(?:GATES?|VERIFICATION|CHECKPOINT GATE)\b")
+STABLE_ID_RE = re.compile(r"\bstable\s+ids?\b|`?\b[A-Z]{1,4}-(?:\d{2,3}|[A-Z])\b", re.I)
+
+
+@functools.cache
+def block_label(sec: str) -> str | None:
+    """The ALL-CAPS label a §4 block's template starts with (§4.23: APPROVAL PER ACTION)."""
+    text = read(HOME / "guide" / "03-blocks.md", "suite") or ""
+    m = re.search(rf"^### {re.escape(sec)} .*?^```text\n(.*?)$", text, re.S | re.M)
+    label = re.match(r"\s*([A-Z][A-Z'/ -]{2,}[A-Z])\b", m.group(1)) if m else None
+    return label.group(1) if label else None
+
+
+def fix_defects_result(body: list[str]) -> tuple[str, str, str] | None:
+    """fix-defects (L): every DEFECT carries REPRO and ACCEPTANCE, and the prompt retires its false
+    positives (archetypes/L-fix.md). None for a red-build fix, which lists no DEFECT."""
+    heads = [i for i, ln in enumerate(body) if DEFECT_HEAD_RE.match(ln)]
+    if not heads:
+        return None
+    missing = []
+    for k, i in enumerate(heads):
+        end = heads[k + 1] if k + 1 < len(heads) else len(body)
+        end = next((j for j in range(i + 1, end) if DEFECT_END_RE.match(body[j])), end)
+        part = "\n".join(body[i:end])
+        name = f"DEFECT {DEFECT_HEAD_RE.match(body[i]).group(1)}"
+        missing += [f"{name} has no {label} line" for label, pat in
+                    (("REPRO", r"(?m)^\s*(?:[-*•]\s*)?REPRO\w*\b"),
+                     ("ACCEPTANCE", r"(?m)^\s*(?:[-*•]\s*)?(?:ACCEPTANCE|ACCEPTED WHEN)\b")) if not re.search(pat, part)]
+    if not re.search(r"\bFALSE POSITIVES\b", "\n".join(body)):
+        missing.append("no FALSE POSITIVES / DO NOT FIX section (say `none found` and why, if so)")
+    return ("fix-defects", WARN if missing else PASS,
+            "; ".join(missing[:4]) + (f" (+{len(missing) - 4} more)" if len(missing) > 4 else "")
+            + " (L: each defect's REPRO and ACCEPTANCE are what the worker proves)" if missing else
+            f"{len(heads)} DEFECT(s), each with REPRO and ACCEPTANCE; false positives named")
+
+
+def gh_paginate_result(body: list[str]) -> tuple[str, str, str] | None:
+    """gh-paginate: a `gh api` read of a GitHub list (review comments, reviews, issues) pages through it.
+    GitHub returns 30 items a page, so without --paginate the rest are dropped with no error."""
+    hits = [(n, ln) for n, ln in enumerate(body, 1) if GH_LIST_RE.search(ln)]
+    if not hits:
+        return None
+    bare = [(n, ln) for n, ln in hits
+            if "--paginate" not in ln and "--paginate" not in (body[n] if n < len(body) else "")]
+    return ("gh-paginate", WARN if bare else PASS,
+            "; ".join(f"block line {n}: {ln.strip()[:60]}" for n, ln in bare[:3])
+            + ": a `gh api` list read without --paginate gets the first 30 items only, with no error; add "
+            "--paginate, or read review threads with GraphQL reviewThreads (isResolved, isOutdated)" if bare else
+            "every gh api list read has --paginate")
+
+
+def conflict_check_result(body: list[str]) -> tuple[str, str, str]:
+    """conflict-check (Z): the done check finds every unresolved conflict, not only `<<<<<<<` lines."""
+    joined = "\n".join(body)
+    missing = []
+    if "--diff-filter=U" not in joined:
+        missing.append("`git diff --name-only --diff-filter=U` empty (unmerged paths, binaries included)")
+    if "git diff --check" not in joined and not all(m in joined for m in ("<<<<<<<", "=======", ">>>>>>>")):
+        missing.append("`git diff --check` clean (it finds `=======` and `>>>>>>>` leftovers too)")
+    return ("conflict-check", WARN if missing else PASS,
+            "the done check lacks " + " and ".join(missing) + "; a `^<<<<<<<` grep alone misses the rest (Z)"
+            if missing else "the done check covers unmerged paths and every conflict marker")
+
+
+def secret_scan_result(body: list[str]) -> tuple[str, str, str]:
+    """secret-scan (H): the commit's secret check goes beyond `.env`: key files by name, or a scan of the
+    staged diff for keys and tokens."""
+    named = bool(SECRET_FILE_RE.search("\n".join(body)))
+    scanned = any(STAGED_SCAN_RE.search(x) and SECRET_WORD_RE.search(STAGED_SCAN_RE.sub(" ", x))
+                  for x in sentences(body))
+    return ("secret-scan", PASS if named or scanned else WARN,
+            "the secret check covers key files or the staged diff" if named or scanned else
+            "the secret check stops at .env: scan `git diff --cached` for keys and tokens before the commit, and "
+            "keep common key files out (*.pem, *.key, id_rsa, *.p12, credentials.json, .npmrc) (H)")
+
+
+def install_mark_result(body: list[str]) -> tuple[str, str, str] | None:
+    """install-mark (S): a package install that resolves and downloads (it runs install scripts) carries ⚠
+    on its line, or forbids it. A lockfile install needs none (PROTOCOL Step 4)."""
+    hits = [(n, ln) for n, ln in enumerate(body, 1) if INSTALL_RE.search(ln)]
+    if not hits:
+        return None
+    bare = [(n, ln) for n, ln in hits if "⚠" not in ln and not forbids(ln)]
+    return ("install-mark", WARN if bare else PASS,
+            "; ".join(f"block line {n}: {ln.strip()[:60]}" for n, ln in bare[:3])
+            + ": a package install downloads and runs code with no ⚠: mark the line ⚠ with the ask, and use "
+            "--ignore-scripts where the stack has it (row 8)" if bare else "every package install is marked ⚠")
+
+
+def release_blocks_result(body: list[str]) -> tuple[str, str, str]:
+    """release-blocks (T): the approval-per-action block and a rollback plan reach the worker."""
+    joined = "\n".join(body)
+    label = block_label("4.23") or "APPROVAL PER ACTION"
+    missing = [what for what, ok in ((f"{label} (§4.23)", label.lower() in joined.lower()),
+                                     ("a rollback plan", re.search(r"\broll\s?-?back\b", joined, re.I)))
+               if not ok]
+    return ("release-blocks", WARN if missing else PASS,
+            "the release prompt lacks " + " and " .join(missing) + " (T: no outward action without its own yes, no "
+            "deploy without a way back)" if missing else f"{label} and a rollback plan are present")
+
+
+def checkpoint_gates_result(body: list[str]) -> tuple[str, str, str] | None:
+    """checkpoint-gates (D): every checkpoint, by its CHECKPOINT line or its ═ banner, has a GATE line."""
+    heads = [i for i, ln in enumerate(body) if CHECKPOINT_HEAD_RE.match(ln)
+             or (0 < i < len(body) - 1 and RULE_RE.match(body[i - 1]) and RULE_RE.match(body[i + 1])
+                 and body[i].strip())]
+    if not heads:
+        return None
+    bare = []
+    for k, i in enumerate(heads):
+        end = heads[k + 1] if k + 1 < len(heads) else len(body)
+        end = next((j for j in range(i + 1, end) if DEFECT_END_RE.match(body[j]) and not GATE_HEAD_RE.match(body[j])),
+                   end)
+        if not any(GATE_HEAD_RE.match(x) for x in body[i + 1:end]):
+            bare.append(body[i].strip()[:40])
+    return ("checkpoint-gates", WARN if bare else PASS,
+            "no GATE line under " + "; ".join(bare[:3]) + " (D: each checkpoint is green before the next)"
+            if bare else f"{len(heads)} checkpoint(s), each with a GATE line")
+
+
+def stable_ids_result(body: list[str]) -> tuple[str, str, str]:
+    """stable-ids (F): the plan asks for stable item ids, so later prompts can cite its items."""
+    ok = bool(STABLE_ID_RE.search("\n".join(body)))
+    return ("stable-ids", PASS if ok else WARN,
+            "the plan names a stable id scheme" if ok else
+            "the plan names no stable id scheme (`Stable ids (<scheme>)`, e.g. `A-03`, §4.20), so later "
+            "prompts cannot cite its items (F)")
+
+
+COMMAND_RULES = {"L": fix_defects_result, "Z": conflict_check_result, "H": secret_scan_result,
+                 "S": install_mark_result, "T": release_blocks_result, "D": checkpoint_gates_result,
+                 "F": stable_ids_result}
+
+
+def command_results(body: list[str], letters: list[str]) -> list[tuple[str, str, str]]:
+    out = [rule(body) for letter, rule in COMMAND_RULES.items() if letter in letters]
+    out.append(gh_paginate_result(body))
+    return [r for r in out if r]
+
+
 def lint_prompt(text: str, filename: str | None = None,
                 cmd_by_letter: dict[str, str] | None = None) -> list[tuple[str, str, str]]:
     """Run the per-file checks. Returns [(check, PASS|WARN|FAIL, detail)], one entry per check."""
@@ -1250,6 +1608,10 @@ def lint_prompt(text: str, filename: str | None = None,
     res.append(("length", PASS if counted <= cap else WARN, f"{counted} counted lines, cap {cap} ({why})"))
     if body and meta is not None:
         res.append(floor_result(body, meta))
+    # 1.12.0: the eval-only checks, at archive time (WARN: each reads model prose, as gate-source does)
+    if body:
+        res += [r for r in (look_first_result(body, letters), live_mark_result(body)) if r]
+        res += command_results(body, letters)
 
     # terminal imperative (WARN: principle 12; the verb test is a heuristic)
     last = next((ln.strip() for ln in reversed(body) if ln.strip()), "")
