@@ -564,10 +564,10 @@ def _git(toks, fams):
 # normalisation: \ to /, Git Bash /c/ to C:/, the case on Windows; never a prefix), its arguments.
 TOOL_SCRIPTS = {"archive": ("archive.py", "genprompt-archive"), "team": ("team.py",), "doctor": ("doctor.py",)}
 TEAM_SUBS = {"init", "roster", "status", "queue", "interface", "block", "message", "sent", "report", "verify",
-             "decide", "closeout", "resource", "handover", "stop", "sweep"}
+             "decide", "closeout", "resource", "handover", "stop", "sweep", "pending"}
 TEAM_ACTIONS = {"add", "lane", "seen", "yes", "unreachable", "remove", "show", "next", "draft", "ask", "answer",
                 "due", "break", "set", "end", "timer"}
-TEAM_OPTS = {"--team", "--repo", "--dry-run", "--pe-name", "--pe-nonce", "--other-team-ok", "--hold-model",
+TEAM_OPTS = {"--skill", "--team", "--repo", "--dry-run", "--pe-name", "--pe-nonce", "--other-team-ok", "--hold-model",
              "--name", "--ref", "--role", "--lane", "--model", "--seen", "--names", "--words", "--how",
              "--error", "--where", "--tick", "--unit", "--worker", "--size", "--title", "--depends",
              "--milestone", "--file", "--base", "--to", "--again", "--result", "--msg-id", "--from",

@@ -293,6 +293,8 @@ class DispatchText(unittest.TestCase):
         team = load(ROOT / "tools" / "team.py", "team_off_roster")
         filled = question.replace("<name>", "ledgerlite : Worker Z")
         self.assertEqual(team.owner_only({"question": filled}), ("owner", "a session off the roster"))
+        self.assertEqual(team.off_roster_question("ledgerlite : Worker Z"), filled)   # 1.11.1: team.py prints it
+        self.assertIn("end the reply, with nothing after it, in this question as its last line", spec)   # CP18e N2
         # R-B191 S3: only a send asked for; a report from such a session keeps §10.8 item 10's question
         self.assertIn("**A session off the roster** (a send asked for to a name not on it, such as `Worker Z`; "
                       "a report from one keeps §10.8 item 10's question):", spec)
