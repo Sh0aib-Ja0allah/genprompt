@@ -19,7 +19,11 @@
   example, "commit directly to main" or "push is authorised for this task only"), say so explicitly
   in the prompt.
 - Offer `--verify` when the work has not been independently checked.
-- `--pr`: read §8.2 and add its PULL REQUEST section.
+- `--pr`: read §8.2 and add its PULL REQUEST section. Read only that section of
+  `guide/08-grammar.md`; its approval-per-action insert takes the template's `<--pr only: …>`
+  wording, so `guide/03-blocks.md` is not read for it.
+- "The work is finished" is a claim: the scope diff and the gates' numbers must show it.
+  Unfinished work is not committed here (→ `:slice`).
 - Name the probe/scratch files that must NOT be swept in. `.env` is excluded; **`.env.example`
   is in scope**.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
@@ -36,6 +40,8 @@
 ```text
 <--verify only: "First a read-only verification pass, then commit. Commit nothing until the
 pass is clean and you have reported it.">
+<--verify only: the pass checks that the diff holds only the scope, the gates match the numbers
+below, and the diff adds no debug prints, `.only`, skipped tests or TODOs.>
 
 Repo: <PROFILE.path> · branch <PROFILE.branch> · <push to origin | do not push>
 [INSERT §4.5 contract precedence]
@@ -47,7 +53,8 @@ Scope: <what to include>. Exclude: <what not to include>.
 BEFORE COMMITTING
 1. Sync only if `git rev-parse --abbrev-ref @{u}` names an upstream and the tree is free (no
    other session is working in it): `git fetch`, then `git pull --ff-only`. Otherwise skip the
-   sync and say why (no upstream, or the tree is occupied).
+   sync and say why (no upstream, or the tree is occupied). If the branch has diverged
+   (`--ff-only` refuses), stop: report ahead/behind and recommend `/genprompt:sync`.
 2. Inspect `git status --porcelain -uall` and the full diff of staged and unstaged changes.
 3. <Monorepo:> `git status --porcelain -uall -- . ":(exclude)<in-scope path>"` must print nothing.
    If it does, stop and tell me what else is dirty.
@@ -58,6 +65,10 @@ BEFORE COMMITTING
 
 THEN
 - Stage by explicit path. Do not use `git add -A` or `git add .`.
+- Before each commit, check what is staged: `git diff --cached` has no key or token (`BEGIN …
+  PRIVATE KEY`, `AKIA`, `ghp_`, `sk-`, `xox`, `password=`, `api_key`), no `*.pem`/`*.key`/
+  `.env*` file but `.env.example`, and `git diff --cached --numstat` no binary or file over 1 MB
+  without a reason. A hit: unstage it, stop, name the file:line and variable, never the value.
 - Commit manifest:
   Commit 1: paths <…> · subject "<…>" · body must record <…, especially any breaking contract change>
   <Commit 2: …>
@@ -69,7 +80,10 @@ CONSTRAINTS
 - Do not commit secrets or local-only files. `.env` is excluded; `.env.example` is in scope.
 - Do not commit probe/scratch files: <named>.
 - Leave unrelated dirty files untouched.
-- If a pre-commit hook fails and it clearly relates to these changes, fix it and make a NEW commit.
+- If a pre-commit hook fails, stop and show its output: this prompt only commits, so no code
+  edit to satisfy it and no `--no-verify`. Red gates, a secret or unfinished work: stop too.
+<--pr only: APPROVAL PER ACTION: each of branch, push and `gh pr create` needs my "yes" in this
+chat when you are about to run it; show the exact command first. One yes is not the next one.>
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·
