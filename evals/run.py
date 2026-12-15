@@ -96,6 +96,37 @@ def eval_cmd(args, out: Path, tag: str | None) -> list[str]:
     return cmd
 
 
+def validate_selection(args, tag: str | None) -> str:
+    """The cases --validate loads, in words: one tag (plain: baseline), the controls, or a case."""
+    if args.case:
+        return f"case {args.case} " + (f"under tag {tag}" if tag else "(any tag)")
+    return "the control cases (tag control)" if tag == "control" else f"tag {tag}"
+
+
+# 1.11.1: the eval CLI (2.1.332) prints `✗ <file>: <error>` per case file it cannot load and
+# `Couldn't load N case file(s)`, and still exits 2 at the $0 ceiling, as a clean load does.
+LOAD_FAIL_RE = re.compile(r"Couldn't load (\d+) case file")
+
+
+def validate_verdict(rc: int, text: str, agg: dict | None, sel: str) -> tuple[bool, str]:
+    """--validate's verdict on the eval CLI's exit, its output and aggregate.json: (ok, line)."""
+    if "No eval cases found matching" in text:
+        return False, f"FAIL: no case matches {sel}, so nothing was loaded"
+    m = LOAD_FAIL_RE.search(text)
+    bad = int(m[1]) if m else sum(1 for ln in text.splitlines() if ln.lstrip().startswith("✗ "))
+    if bad or "failed to load" in text:
+        return False, f"FAIL: {bad or 'a'} case file(s) of {sel} did not load (the lines above)"
+    if rc not in (0, 2):
+        return False, f"FAIL: the eval CLI exited {rc}, which is not a load result"
+    if not isinstance(agg, dict):
+        return False, "FAIL: the eval CLI wrote no aggregate.json, so whether a run started is unknown"
+    if agg.get("cases") or agg.get("costUsd"):
+        return False, f"FAIL: a run started for {sel} (${float(agg.get('costUsd') or 0):.4f} spent)"
+    why = ("exit 2 is the $0 cost ceiling stopping each run before it began" if rc == 2
+           else "the eval CLI exited 0")
+    return True, f"OK: every case loaded for {sel}; no run started ({why})"
+
+
 def hz_launcher_grants(plugin: Path) -> list[str]:
     """The launcher grant of commands/humanize.md, `Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/
     genprompt-humanize":*)`, for the eval child: without it the child has no Bash and only the
@@ -702,7 +733,9 @@ def main() -> int:
     ap.add_argument("--model", help="model under test (default: the eval child's default)")
     ap.add_argument("--max-cost-usd", type=float)
     ap.add_argument("--controls", action="store_true", help="run the negative control instead")
-    ap.add_argument("--validate", action="store_true", help="load the suite, run nothing")
+    ap.add_argument("--validate", action="store_true",
+                    help="load the cases the other flags select (plain: the baseline tag) with a $0 "
+                         "cost ceiling, so no run starts; once per --tag to check several")
     ap.add_argument("--keep", action="store_true", help="keep the eval temp dirs")
     ap.add_argument("--ablation", choices=("none", "with-without"), default="none",
                     help="with-without adds the eval CLI's no-plugin arm, graded the same way "
@@ -781,11 +814,14 @@ def main() -> int:
                               errors="replace")
         text = proc.stdout + proc.stderr
         print(text)
+        try:                    # read before the dir goes: it shows whether any run started
+            agg = json.loads((out / "aggregate.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            agg = None
         shutil.rmtree(out, ignore_errors=True)
-        bad = "failed to load" in text or proc.returncode not in (0, 2)
-        print(f"validate: eval CLI exit {proc.returncode}; "
-              + ("FAIL: a case did not load" if bad else "OK: every case loaded, no run started"))
-        return 1 if bad else 0
+        ok, said = validate_verdict(proc.returncode, text, agg, validate_selection(args, tag))
+        print(f"validate: eval CLI exit {proc.returncode}; {said}")
+        return 0 if ok else 1
     rows, agg = run_once(cmd, out, args)
     if rows is None:
         staged.cleanup()

@@ -7,7 +7,9 @@ No model spend: subprocess and the eval runs are stubbed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -521,6 +523,79 @@ class ExplainHardCapTest(unittest.TestCase):
             cwd = Path(sp.call_args.kwargs["cwd"])
         self.assertNotEqual(cwd, d)                 # no project CLAUDE.md above it
         self.assertEqual(sp.call_args.kwargs["env"]["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")
+
+class ValidateWordingTest(unittest.TestCase):
+    """1.11.1: --validate's help said "load the suite", but it loads one selection (plain: the
+    baseline tag), and CP19's and CP19b's Step 0 counted on it to load five suites. Its OK line did
+    not say which selection loaded, nor why the CLI exits 2; a tag with no case (exit 1) read as "a
+    case did not load"; and a case file the CLI could not load (`✗ <file>`, `Couldn't load N case
+    file(s)`, exit 2) read as OK, since only "failed to load" was looked for."""
+    CEILING = {"costUsd": 0, "partial": True, "partialReason": "cost_ceiling", "cases": []}
+
+    def test_selection_names_what_was_loaded(self):
+        self.assertEqual(er.validate_selection(args(case=None), "baseline"), "tag baseline")
+        self.assertEqual(er.validate_selection(args(case=None), "humanize"), "tag humanize")
+        self.assertEqual(er.validate_selection(args(case=None), "control"), "the control cases (tag control)")
+        self.assertEqual(er.validate_selection(args(case="hz-*"), None), "case hz-* (any tag)")
+        self.assertEqual(er.validate_selection(args(case="fix"), "extra"), "case fix under tag extra")
+
+    def test_ok_names_the_selection_and_why_the_exit_is_2(self):
+        ok, msg = er.validate_verdict(2, "Wrote C:/r/aggregate.json\n", self.CEILING, "tag baseline")
+        self.assertTrue(ok)
+        self.assertEqual(msg, "OK: every case loaded for tag baseline; no run started (exit 2 is the "
+                              "$0 cost ceiling stopping each run before it began)")
+
+    def test_a_tag_with_no_case_is_not_a_load_failure(self):
+        text = 'No eval cases found matching --tag "nosuchtag" under C:/w.\n'
+        ok, msg = er.validate_verdict(1, text, None, "tag nosuchtag")
+        self.assertFalse(ok)
+        self.assertEqual(msg, "FAIL: no case matches tag nosuchtag, so nothing was loaded")
+
+    def test_a_case_file_that_did_not_load_fails(self):
+        text = ("✗ evals/cases/fix.json: missing field prompt\n"
+                "✗ evals/cases/plan.json: bad JSON\nCouldn't load 2 case file(s)\n")
+        ok, msg = er.validate_verdict(2, text, self.CEILING, "tag baseline")
+        self.assertFalse(ok)
+        self.assertEqual(msg, "FAIL: 2 case file(s) of tag baseline did not load (the lines above)")
+        ok, msg = er.validate_verdict(2, "✗ evals/cases/fix.json: x\n", self.CEILING, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: 1 case file(s) of tag baseline did not load "
+                                            "(the lines above)"))
+
+    def test_any_other_exit_or_a_started_run_fails(self):
+        ok, msg = er.validate_verdict(3, "", self.CEILING, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: the eval CLI exited 3, which is not a load result"))
+        ran = dict(self.CEILING, cases=[{"name": "fix"}], costUsd=0.12)
+        ok, msg = er.validate_verdict(2, "", ran, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: a run started for tag baseline ($0.1200 spent)"))
+        ok, msg = er.validate_verdict(2, "", None, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: the eval CLI wrote no aggregate.json, so whether a run "
+                                            "started is unknown"))
+
+    def test_help_says_one_selection_and_no_spend(self):
+        with mock.patch.object(er.sys, "argv", ["run.py", "--help"]), \
+                contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit):
+            er.main()
+        text = " ".join(buf.getvalue().split())
+        self.assertIn("--validate load the cases the other flags select (plain: the baseline tag) with "
+                      "a $0 cost ceiling, so no run starts; once per --tag to check several", text)
+
+    def test_main_reads_the_aggregate_before_it_deletes_the_dir(self):
+        def fake_run(cmd, **kw):
+            if "plugin" in cmd and "eval" in cmd:
+                Path(cmd[cmd.index("--json") + 1]).write_text(json.dumps(self.CEILING), encoding="utf-8")
+                return mock.Mock(returncode=2, stdout="Wrote it\n", stderr="")
+            return mock.Mock(returncode=0)
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(er, "EVALS", Path(tmp)), \
+                mock.patch.object(er.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(er, "claude", return_value="claude"), \
+                mock.patch.object(er.sys, "argv", ["run.py", "--validate", "--tag", "humanize"]), \
+                mock.patch.object(er, "print", create=True) as said:
+            self.assertEqual(er.main(), 0)
+            self.assertEqual(list((Path(tmp) / "results").iterdir()), [])     # nothing kept
+        lines = [str(c.args[0]) for c in said.call_args_list if c.args]
+        self.assertTrue(any(ln.startswith("validate: eval CLI exit 2; OK: every case loaded for tag "
+                                          "humanize;") for ln in lines), lines)
 
 class CeilingSkipTest(unittest.TestCase):
     """B3 (1.8.1), CP13's plan ruling: a gated judge the cost ceiling skipped is SKIPPED, never a
