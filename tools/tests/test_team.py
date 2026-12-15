@@ -987,6 +987,23 @@ class TeamPromptForm(Scenario):
         self.assertEqual(self.t("message", "--unit", "OR-04", "--to", WA, "--file", later, "--again")[0], 0,
                          "his words have reached this unit")
 
+    def test_a_labelled_look_first_is_still_a_look_first(self):
+        # 1.11.1 (redesign audit): every redesign prompt since 1.9.0 labels its look step
+        # `PART B, LOOK FIRST:`, which the line-start match missed, so an "approved" claim went out
+        for i, label in enumerate(("PART B, LOOK FIRST:", "PART 2, LOOK FIRST (the screen):")):
+            with self.subTest(label=label):
+                look = self.LOOK.format("real").replace("LOOK FIRST:", label)
+                code, first = self.archive(f"labelled-{i}", BODY.replace("OUT OF SCOPE:", look))
+                self.assertEqual(code, 0)
+                self.file = first
+                self.send()
+                pe = self.ruling(f"pe-yes-{i}", f"Parent: {first}", "Everything else in the parent stands.",
+                                 "Decided by the Prompt Engineer at 10:05.",
+                                 "2. APPROVED: the LOOK FIRST picture. Build the real screen.")
+                code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", pe, "--again")
+                self.assertEqual(code, 3, out)
+                self.assertIn("it calls a LOOK FIRST picture approved", out)
+
     LOOK = ("LOOK FIRST: before you change the {} screen, show me a picture.\n- Reference: none given.\n"
             "- The approved picture is the acceptance reference.\n\nOUT OF SCOPE:")
     ASKED = 'OWNER\'S WORDS (2026-11-30 10:20, in the Prompt Engineer chat, asked "Is this picture right?"):'

@@ -948,6 +948,14 @@ class V190CasesTest(unittest.TestCase):
             self.assertEqual(self.look(text), s.PASS, what)
             self.assertEqual(self.look(text, screen=False), s.FAIL, what)       # a module has none
 
+    def test_look_first_under_a_part_label_is_the_block(self):
+        # 1.11.1 (redesign audit): the 1.11.0 redesign prompts write `PART B, LOOK FIRST:`
+        for head in ("PART B, LOOK FIRST: before you change the real screen, show me a picture.\n",
+                     "PART 2, LOOK FIRST (the screen): show me a picture first.\n"):
+            self.assertEqual(self.look(head + self.SIZES + self.STOP), s.PASS, head)
+            self.assertEqual(self.look(head + self.SIZES + self.STOP, screen=False), s.FAIL, head)
+        self.assertEqual(self.look("PART B, LOOK FIRST: not needed, this is a module.\n", screen=False), s.PASS)
+
     def test_look_first_refuses_each_way_to_break_it(self):
         for what, text in {
             "none": "BUILD FIRST: the page.\n",

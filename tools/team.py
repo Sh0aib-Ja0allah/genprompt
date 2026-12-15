@@ -2896,17 +2896,20 @@ def reached_blocks(c: Ctx, name: str = "", unit: str = "") -> list[tuple[str, st
 
 
 PICTURE = r"(?:LOOK FIRST|picture|mock-?up)"
+# A LOOK FIRST block's head (§4.32), alone or after a part label: the redesign prompts since 1.9.0 write
+# `PART B, LOOK FIRST:` (1.11.1, the redesign audit).
+LOOK_HEAD = r"(?m)^[ \t]*(?:[A-Z][A-Z0-9 /-]{0,30},[ \t]*)?LOOK FIRST\b(?:[ \t]*\([^)\n]*\))?:"
 
 
 def look_gap(c: Ctx, unit: str, block: str) -> bool:
     """The prompt calls a LOOK FIRST picture approved (§4.32) while a LOOK FIRST has gone out to any session,
     under any ref, and no prompt of this unit quotes the owner's yes on this unit's picture (class `look`,
     --unit), given after this unit's last LOOK FIRST (R-C190c M-2): one yes covers one picture of one unit."""
-    said = " ".join(re.sub(r"(?m)^LOOK FIRST:.*\n(?:[- ].*\n)*", "", block).split())     # its own lines
+    said = " ".join(re.sub(LOOK_HEAD + r".*\n(?:[- ].*\n)*", "", block).split())     # its own lines
     if not re.search(rf"(?i)\bapprov\w*\b[^.]{{0,60}}\b{PICTURE}\b|\b{PICTURE}\b[^.]{{0,60}}\bapproved\b", said):
         return False
     had = reached_blocks(c)
-    looks = [(x, seq) for _f, x, b, seq in had if re.search(r"(?m)^LOOK FIRST:", b)]
+    looks = [(x, seq) for _f, x, b, seq in had if re.search(LOOK_HEAD, b)]
     if not looks:
         return False
     since = max((seq for x, seq in looks if x == unit), default=0)
