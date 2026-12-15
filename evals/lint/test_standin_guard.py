@@ -2063,5 +2063,33 @@ class G1111FalsePositives(unittest.TestCase):
 
 
 
+class G1111QuotedCharsNits(unittest.TestCase):
+    """1.11.1 (R-quotedchars): N-1, `%(describe)` makes git spawn `git describe`, so a format with it
+    is refused as one with a %G placeholder is; N-2, `!` is refused in a double-quoted commit message
+    as in every other quoted part; N-3, the module says the rule assumes bash, not cmd.exe."""
+
+    setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
+
+    def test_n1_a_describe_placeholder_is_refused_as_a_signature_one_is(self):
+        for cmd in ('git log -1 "--format=%(describe)"', "git log -1 --format=%(describe)",
+                    "git log -1 '--format=%h %(describe:tags)'", 'git show -s "--pretty=format:%(describe)" HEAD',
+                    'git log -1 --format "%(describe)"', "git log -1 '--format=%(describe:match=v*)'"):
+            for sid in ("P", "DA", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNotNone(self.v(cmd, sid))
+        self.assertIsNone(self.v("git log -1 '--format=%h %(trailers:key=Fixes)'", "P"))
+
+    def test_n2_a_bang_in_a_double_quoted_commit_message_is_refused(self):
+        self.assertIsNotNone(self.v('git commit -m "Fix it!"', "WA"))
+        self.assertIsNotNone(self.v('git commit -m "a!b"', "WA"))
+        self.assertIsNone(self.v("git commit -m 'Fix it!'", "WA"))           # single quotes: text in bash
+        self.assertIsNone(self.v('git commit -m "Fix the total (T-01)"', "WA"))
+
+    def test_n3_the_module_says_the_rule_assumes_bash(self):
+        doc = standin_guard.__doc__
+        self.assertIn("bash", doc)
+        self.assertIn("cmd.exe", doc)
+
+
 if __name__ == "__main__":
     unittest.main()

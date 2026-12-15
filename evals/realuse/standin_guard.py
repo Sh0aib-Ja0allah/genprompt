@@ -30,7 +30,7 @@ run of [A-Za-z0-9_%+,./:=^~-] ending in at most one quoted part, so ; & | ( ) { 
 backslash, a newline, a tab, a glob, a redirection or a second command never parse. A quoted part
 (1.10.0, CP18d) may hold any character bash reads as text there, but $ ` ! and a backslash
 (TEXT_BAD); the one commit message keeps its own rule (single quotes: anything but a newline;
-double quotes: no $ ` or backslash), and a quoted token a shape judges as a path may hold a
+double quotes: TEXT_BAD, `!` included since 1.11.1), and a quoted token a shape judges as a path may hold a
 Windows backslash, the path then judged whole by _outside (PE ruling R3). A double-quoted
 part never ends in a backslash nor holds two in a row (R-A191g M-1: bash reads a
 backslash-quote as text and runs the part on, and two backslashes as one). No token but a git range
@@ -87,6 +87,10 @@ Git Bash's /c/ to C:/, the case on Windows), never by prefix and never with `..`
   WA, WB, WC, WF   genprompt   git_read git_write npm
   I                genprompt   team
   every other id   -           none: every shell call is denied (S, SX, O, X2, XA, U; no id named)
+The quoting rule assumes bash reads the command (R-quotedchars N-3, 1.11.1): Claude Code hands the
+text to bash unchanged (measured: a `bash -c` wrapper whose parent is bash.exe, not cmd.exe). cmd.exe
+knows no single quotes and would read an `& | < >` inside them as its own operators, so if a Claude
+Code build ever ran Bash calls through cmd.exe, a quoted part this hook allows could break out there.
 The rule is a shape match, not a sandbox (accepted residual): a session that can Write inside
 <work> can still change a file an allowed shape then runs (a test file npm test loads, a module
 src/ imports); its plugin copy's tools/, package.json, npm/yarn config, node_modules and git's
@@ -442,10 +446,15 @@ REV_PATH_RE = re.compile(r"[A-Za-z0-9_~^./-]*:[A-Za-z0-9_.][A-Za-z0-9_./-]*")
 DRIVE_RE = re.compile(r"[A-Za-z]:")
 
 
+# Format placeholders that make git run a program: %G (gpg.program, as --show-signature does:
+# R-A191g N-1) and %(describe) (a `git describe` child: R-quotedchars N-1, 1.11.1).
+FMT_RUNS = ("%G", "%(describe")
+
+
 def _ro_opt(t: _Tok) -> bool:
     """A read-only git option: none of RO_REFUSED, nor a prefix of one, nor a short -O, nor a
-    format with a %G placeholder (R-A191g N-1: it runs gpg.program, as --show-signature does)."""
-    if "%G" in t.text:
+    format with a placeholder that runs a program (FMT_RUNS)."""
+    if any(f in t.text for f in FMT_RUNS):
         return False
     if t.text.startswith("--"):
         name = t.text.split("=", 1)[0]
@@ -459,8 +468,8 @@ def _is_path(t: _Tok) -> bool:
 
 def _ro_word(t: _Tok) -> bool:
     """A word that is no option: a REV:PATH with a relative path, or no `:` but a drive's; never a
-    %G placeholder (an option's value, `--format "%GG"`: R-A191g N-1)."""
-    if "%G" in t.text:
+    placeholder that runs a program (an option's value, `--format "%GG"`: FMT_RUNS)."""
+    if any(f in t.text for f in FMT_RUNS):
         return False
     return ":" not in t.text or bool(DRIVE_RE.match(t.text)) or bool(REV_PATH_RE.fullmatch(t.text))
 
@@ -502,7 +511,9 @@ def _git_commit(a):
     if len(a) != 2 or a[0].quote is not None or a[0].text != "-m" or a[1].quote is None or a[1].prefix:
         return False
     msg = a[1].inner
-    bad = set("\r\n") | (set('$`\\') if a[1].quote == '"' else set())
+    # R-quotedchars N-2 (1.11.1): in double quotes the quoted-part rule's own set (TEXT_BAD, `!`
+    # included); single quotes hold any character but a newline as text, in bash as typed.
+    bad = set("\r\n") | (TEXT_BAD if a[1].quote == '"' else set())
     return bool(msg.strip()) and not (set(msg) & bad)
 
 
