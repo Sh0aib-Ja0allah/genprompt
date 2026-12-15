@@ -4,22 +4,21 @@
 |---|---|
 | **Use when** | Cut a release (version, changelog, tag), prepare or execute a deploy (staging/production, app-store build), write a deploy runbook, or run a handover of credentials and environments |
 | **Not when** | Just committing work → `:commit`. Writing handover docs only → `:docs` |
-| **Autonomy** | §4.23 approval per action for every outward-facing or irreversible step, without exception. Everything up to the action may run under §4.8 |
+| **Autonomy** | §4.23 approval per action for every outward or irreversible step (tag, publish, deploy). A §4.8 MODE covers PART A only |
 | **Baseline delta** | Unchanged. The release candidate is exactly what was verified |
 | **Length tier** | Program (350) |
-| **Deliverable** | A release checklist doc/runbook, the prepared artifacts, and per-action logs of what was executed after approval |
+| **Deliverable** | A release checklist doc/runbook, the prepared artifacts, and a log of each action run after its yes |
 
 ## Generator: before emitting
 
-- The repo's deploy rules are absolute. Quote them in one line and follow them. For example, a
-  contract saying "never deploy without an explicit order" means every step in §4.23, with no
-  standing approval, even if the user asked for "the deploy".
+- The repo's deploy rules are absolute: quote them in one line. "Never deploy without an explicit
+  order" puts every step in §4.23, even if the user asked for "the deploy".
 - Inventory from the repo: the version source (manifest, tags, app config), the changelog
-  convention, the environments and their config (`.env.example` keys, not values), the deploy
+  convention, each environment's config (`.env.example` keys, not values), the deploy
   mechanism (CI job, script, Envoy/Forge, EAS, Docker), migrations pending, and smoke tests.
-- Secrets and credentials are never put in the prompt, the repo or the chat. The prompt names
-  *which* keys are needed and where they are set (an action for the user).
-- Rollback is written before deploy. No rollback path means no deploy.
+- Secrets never go in the prompt, the repo or the chat. The prompt names *which* keys are
+  needed and where they are set (an action for the user).
+- Rollback is written before deploy: no rollback path, no PART B (A5 stops the worker).
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -41,13 +40,14 @@ Task: <release vX.Y.Z | deploy <commit> to <environment> | prepare the deploy ru
 
 [INSERT §4.22 VERIFY BEFORE STARTING: branch/sha, tree clean, CI status, pending migrations, env keys present]
 
-PART A: PREPARE (no outward action):
+PART A: PREPARE (no outward action; a standing approval covers PART A only):
   A1 run the gates on the exact candidate: <literal>; must equal <last green numbers>.
   A2 version bump per <convention> in <files>; changelog entry per <convention>.
-  A3 environment checklist: every key from <.env.example / config> needed in <env>. Name each key;
-     never print a value. Mark each one present / missing for me to set.
+  A3 environment checklist: every key from <.env.example / config> needed in <env>. Name each key,
+     never its value; mark each present / missing for me to set.
   A4 migrations pending: <list>. The dry-run output, if the stack supports it.
-  A5 ROLLBACK PLAN written in `<PROFILE.docnaming: runbook>`: how to go back, and the data implications.
+  A5 ROLLBACK PLAN in `<PROFILE.docnaming: runbook>`: how to go back, and the data implications.
+     If there is no rollback path (an irreversible migration, a store build), stop after PART A.
   A6 smoke plan: the exact URLs/flows/commands that prove the release works.
 
 [INSERT §4.23 APPROVAL PER ACTION: each of the following needs my "yes" at the moment you run it:

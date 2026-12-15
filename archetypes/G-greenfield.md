@@ -3,21 +3,20 @@
 | | |
 |---|---|
 | **Use when** | Build a new layer or app after studying a reference repo |
-| **Not when** | The repo is empty and has no reference → `:prototype`, because with nothing to study there is no reference to learn from; it writes a brief and drafts the contract before any code. Most greenfield work is best done as `F+G+I` (plan, then drive the plan) |
-| **Autonomy** | Phases 1–3 write docs only. §4.19 gate before Phase 4 |
+| **Not when** | The repo is empty and has no reference → `:prototype`, which writes a brief and drafts the contract before any code. Most greenfield work is best done as `F+G+I` (plan, then drive the plan) |
+| **Autonomy** | Phases 1–3 write docs only. §4.19 gate before Phase 4, and a yes after each slice |
 | **Baseline delta** | Up from zero. The first gates may be `test: NONE`; say so |
 | **Length tier** | Program (350) |
 | **Deliverable** | A rules doc from the reference, a target blueprint, then the implementation and its report |
 
 ## Generator: before emitting
 
-- The reference repo is an argument, not a constant. Ask for it if it is not given. Derive a
+- The reference repo is an argument: ask for it if it is not given. Derive a
   profile for the reference too: its stack decides how much transfers.
 - Name the specific reason cloning is wrong here (a different framework major, routing model or
   conventions). "Reference, not template" is only credible with a concrete reason.
-- Name the three docs by §2.7 (the repo's convention, or N6 with a declared new convention).
-  Don't reuse a filename left over from another project, because it carries that project's
-  convention.
+- Name the three docs by §2.7 (the repo's convention, or N6 with a declared new convention),
+  never by a filename left over from another project.
 - Take Phase 1's study list from the reference's stack (`stacks/stack-matrix.md`), not from a
   React-shaped default.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
@@ -42,8 +41,7 @@ build what this repo needs. Use it as a STRUCTURAL reference, not something to c
 reason cloning is wrong here>. Be repo-specific; give no generic advice.
 
 Phase 1: extract rules. Study the reference's <stack-appropriate list: e.g. routing, layouts,
-  shared/feature components, state, data layer, auth, forms/validation, error/loading/empty states,
-  theming, naming | or: modules, controllers, policies, jobs, migrations, API resources>.
+  components, state, data layer, auth, forms, UI states | or: modules, policies, jobs, migrations>.
   Write `<docs path per §2.7: reference analysis rules>`: overview, structure, inventory, shared
   patterns, OUR rules, Do/Avoid, and a per-unit checklist.
 Phase 2: write `<docs path per §2.7: target blueprint>`, defining the full target: architecture,
@@ -52,7 +50,9 @@ Phase 2: write `<docs path per §2.7: target blueprint>`, defining the full targ
   generic list gets a generic build.
 Phase 3: present the concrete file/folder plan.
 [INSERT §4.19 approval gate]
-Phase 4: implement in logical slices, then write `<docs path per §2.7: implementation report>`.
+Phase 4: one CHECKPOINT per slice of the approved plan: its files and traps, GATE <literal
+  commands> (baseline <n> → expected <n+k>), a commit per the contract; then report, and
+  wait for my yes before the next slice. Last, write `<docs path per §2.7: implementation report>`.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]
