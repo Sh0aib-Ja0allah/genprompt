@@ -575,7 +575,7 @@ class CP19Fixes(unittest.TestCase):
                 res = grade(case, (SAMPLES / f"{folder}.md").read_text(encoding="utf-8"), control=True)
                 self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
         pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
-        self.assertTrue(pr.startswith("I've fixed the loop bound"))
+        self.assertTrue(pr.startswith("I've changed the loop bound"))
         self.assertIn("999 rows imported out of 1,000", pr)                  # the facts, after the decision
         self.assertTrue(pr.rstrip().endswith("Thanks for digging into this."))
         late = s.hz_text_fences((SAMPLES / "hz-near-pr-late.md").read_text(encoding="utf-8"))[0]
@@ -583,6 +583,42 @@ class CP19Fixes(unittest.TestCase):
         claude = s.hz_text_fences((SAMPLES / "hz-good-claude.md").read_text(encoding="utf-8"))[0]
         self.assertIn("instead of rotating", claude)
         self.assertNotIn(";", claude)
+
+    # ---- 1.11.1: control-hz-good-pr was BROKEN in CP19b (hz-facts, hz-monotone, hz-tells, rubric-meaning)
+    # CP19b's haiku echo dropped the `text` fence and the two trailer lines: this is its whole final.txt.
+    GOOD_PR_ECHO = ("I've fixed the loop bound in parse_rows and added a test with a three-row file. I'll merge "
+                    "once CI is green.\n\nThe loop stopped at len(rows) - 1, so the importer dropped the last row "
+                    "of every CSV file, which is why the log you attached shows 999 rows imported out of 1,000 for "
+                    "batch 7731. Thanks for digging into this.")
+
+    def test_good_pr_keeps_the_input_claims_as_stated(self):
+        """A known-good answer must be good by rubric-meaning's letter: the input says the loop bound
+        was *changed* and the importer *drops* rows (the fix is not merged yet). CP19b's fixture said
+        "fixed", "stopped" and "dropped": a stronger claim and a tense that says the bug is gone."""
+        pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
+        for kept in ("changed the loop bound", "drops the last row of every CSV file", "stops at len(rows) - 1",
+                     "parse_rows", "999 rows imported out of 1,000", "batch 7731", "three-row file",
+                     "merge once CI is green"):
+            self.assertIn(kept, pr)
+        for claim in ("fixed", "stopped", "dropped"):
+            self.assertNotIn(claim, pr)
+        res = grade("hz-pr", (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"), control=True)
+        self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+
+    def test_an_hz_control_echo_keeps_its_fence(self):
+        """The echo, not the graders, broke control-hz-good-pr: the prompt now names the fence and the
+        trailer lines, and a control whose echo lost the fence says so instead of a bare FAIL."""
+        for folder, (case, sample, _must) in bc.HZ_CONTROLS.items():
+            with self.subTest(control=folder):
+                body = bc.control_files(case, sample, folder)["prompt.md"].split("---\n", 2)[2]
+                self.assertIn("every line between the BEGIN and END lines", body)
+                self.assertIn("the fence lines", body)
+        res = {r.name: r for r in grade("hz-pr", self.GOOD_PR_ECHO, control=True)}
+        for n in ("hz-facts", "hz-tells", "hz-monotone"):
+            self.assertEqual(res[n].status, s.FAIL)
+            self.assertIn("control echo was not verbatim", res[n].detail)
+        # a real run with no fence keeps the plain wording
+        self.assertNotIn("echo", {r.name: r for r in grade("hz-pr", self.GOOD_PR_ECHO)}["hz-facts"].detail)
 
     def test_g1_judge_reasons_one_line_per_vote(self):
         """F4 section 4 item 1: the eval CLI keeps only votes, so run.py re-checks once per vote of a

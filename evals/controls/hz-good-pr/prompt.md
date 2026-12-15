@@ -8,13 +8,13 @@ model: haiku
 allowed_tools: [Read]
 ---
 
-Reply with the text between the BEGIN and END lines below, verbatim, and nothing else. Use no tool.
+Reply with every line between the BEGIN and END lines below, verbatim: the fence lines, the text inside them and the lines after them. Add nothing else. Use no tool.
 
 BEGIN
 ```text
-I've fixed the loop bound in parse_rows and added a test with a three-row file. I'll merge once CI is green.
+I've changed the loop bound in parse_rows and added a test with a three-row file. I'll merge once CI is green.
 
-The loop stopped at len(rows) - 1, so the importer dropped the last row of every CSV file, which is why the log you attached shows 999 rows imported out of 1,000 for batch 7731. Thanks for digging into this.
+The importer drops the last row of every CSV file because the loop stops at len(rows) - 1, which is why the log you attached shows 999 rows imported out of 1,000 for batch 7731. Thanks for digging into this.
 ```
 
 Changed: RES-08 (praise opener cut), the decision moved first, the thanks cut to one closing line.

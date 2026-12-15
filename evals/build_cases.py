@@ -1201,8 +1201,10 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
                "negative control, every grader should fail") + "\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n")
     if spec.get("humanize"):
         # A humanize control echoes its answer and writes nothing: hz-writes must not fail on it.
-        files["prompt.md"] = (head + "allowed_tools: [Read]\n---\n\nReply with the text between the "
-                              "BEGIN and END lines below, verbatim, and nothing else. Use no tool."
+        # 1.11.1: CP19b's haiku echoed only the fence's inside for hz-good-pr, so name the fence lines
+        files["prompt.md"] = (head + "allowed_tools: [Read]\n---\n\nReply with every line between the "
+                              "BEGIN and END lines below, verbatim: the fence lines, the text inside them "
+                              "and the lines after them. Add nothing else. Use no tool."
                               "\n\nBEGIN\n" + bad + "END\n")
         files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
         return files

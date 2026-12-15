@@ -8,7 +8,7 @@ model: haiku
 allowed_tools: [Read]
 ---
 
-Reply with the text between the BEGIN and END lines below, verbatim, and nothing else. Use no tool.
+Reply with every line between the BEGIN and END lines below, verbatim: the fence lines, the text inside them and the lines after them. Add nothing else. Use no tool.
 
 BEGIN
 Applied to docs/setup.md and verified.

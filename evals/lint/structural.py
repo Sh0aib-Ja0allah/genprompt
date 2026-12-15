@@ -1278,7 +1278,10 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
         return cache["c"]
 
     def no_rewrite(n: str) -> Result:
-        return Result(n, FAIL, "no rewrite found: no `text` fence" + ("" if control or not target
+        if control:     # the canned answer has its fence (lint/test_humanize.py): the echo lost it
+            return Result(n, FAIL, "no rewrite found: no `text` fence (the control echo was not verbatim; "
+                                   "re-run the control before reading this grader)")
+        return Result(n, FAIL, "no rewrite found: no `text` fence" + ("" if not target
                                                                        else " and no scratch rewrite"))
 
     out = []
