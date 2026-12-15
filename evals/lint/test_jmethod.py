@@ -395,6 +395,133 @@ class AutoExplainTest(unittest.TestCase):
         self.assertEqual(ax.call_args.args[1], "haiku")
 
 
+class ExplainHardCapTest(unittest.TestCase):
+    """1.11.1 (CP19b finding 2): --explain-budget was a soft cap. It went only to the CLI's
+    --max-budget-usd, which is checked after a response, so a one-turn explain call ran to its end:
+    $0.2491 against 0.10. Now a call starts only when its worst case fits the cap: the prompt's
+    UTF-8 bytes (a token is at least one byte) plus an overhead allowance, at twice the input
+    price (a 1-hour cache write), plus an output cap the call carries (CLAUDE_CODE_MAX_OUTPUT_TOKENS),
+    at the output price. A call that still costs more halts every later call. No model call: stubs."""
+    AGG = ExplainTest.AGG
+
+    def _dir(self, d: Path, text: str = "out"):
+        AutoExplainTest()._dir(d, self.AGG)
+        (d / "redesign" / "run1" / "final.txt").write_text(text, encoding="utf-8")
+
+    def _fake(self, cost):
+        return mock.Mock(stdout=json.dumps({"result": '{"verdict":"FAIL","reason":"x"}',
+                                            "total_cost_usd": cost}))
+
+    def test_a_call_whose_worst_case_exceeds_the_cap_never_starts(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d, "x" * 40000)                  # 40 KB: at least $0.40 of input on Opus
+            with mock.patch.object(er.subprocess, "run") as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                notes, spent = er.explain_notes(d, "claude-opus-5-5", 0.10, 1.0)
+        sp.assert_not_called()
+        self.assertEqual(spent, 0.0)
+        self.assertTrue(all(n["error"].startswith("skipped: worst case $") for n in notes), notes)
+        self.assertIn("per-call cap $0.10", notes[0]["error"])
+
+    def test_every_started_call_carries_an_output_cap_that_fits_the_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d, "a short response\n" * 20)
+            with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.01)) as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                er.explain_notes(d, "claude-opus-5-5", 0.10, 1.0)
+        self.assertEqual(sp.call_count, 2)
+        for call in sp.call_args_list:
+            env, prompt = call.kwargs["env"], call.kwargs["input"]
+            out = int(env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+            self.assertEqual(env["CLAUDE_CODE_MAX_RETRIES"], "0")    # one billed attempt, no retry
+            inp, outp = er.explain_price("claude-opus-5-5")
+            worst = ((len(prompt.encode()) + len(er.EXPLAIN_SYSTEM.encode()) + er.EXPLAIN_OVERHEAD_TOKENS)
+                     * 2 * inp + out * outp) / 1e6
+            self.assertLessEqual(worst, 0.10)
+            self.assertGreaterEqual(out, er.EXPLAIN_MIN_OUT)
+            self.assertAlmostEqual(er.explain_worst_case("claude-opus-5-5", prompt, out), worst)
+
+    def test_cp19b_the_call_that_cost_0_2491_could_not_start_at_0_10(self):
+        # CP19b hz-technical run1: one call, $0.2491, --explain-budget 0.10. The cap is what a call
+        # may cost: any started call's worst case is at most 0.10, whatever the response's size.
+        for size in (2000, 6000, 9000, 30000):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                self._dir(d, "y" * size)
+                with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.05)) as sp, \
+                        mock.patch.object(er, "claude", return_value="claude"):
+                    er.explain_notes(d, "claude-opus-5-5", 0.10, 1.0)
+                for call in sp.call_args_list:
+                    out = int(call.kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+                    self.assertLessEqual(er.explain_worst_case("claude-opus-5-5", call.kwargs["input"], out),
+                                         0.10)
+
+    def test_a_model_with_no_known_price_is_never_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            with mock.patch.object(er.subprocess, "run") as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                notes, _ = er.explain_notes(d, "some-new-model", 0.30, 1.0)
+        sp.assert_not_called()
+        self.assertIn("no price for model some-new-model", notes[0]["error"])
+
+    def test_prices_are_the_family_ceiling(self):
+        # The cap must hold for every model of a family the alias may name, so each family's price
+        # is its dearest member's (per MTok, claude-api skill table, 2026-11-03).
+        self.assertEqual(er.explain_price("claude-opus-5-5"), (5.0, 25.0))
+        self.assertEqual(er.explain_price("opus"), (5.0, 25.0))
+        self.assertEqual(er.explain_price("claude-sonnet-5-5"), (3.0, 15.0))
+        self.assertEqual(er.explain_price("haiku"), (1.0, 5.0))
+        self.assertEqual(er.explain_price("claude-fable-5-2"), (10.0, 50.0))
+        self.assertIsNone(er.explain_price("gpt-5"))
+
+    def test_a_call_over_its_cap_halts_every_later_call_in_every_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            self._dir(d / "escalation-redesign")
+            with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.2491)) as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                s = er.auto_explain(d, "claude-opus-5-5", 0.10, 1.0)
+            first = json.loads((d / "explain.json").read_text(encoding="utf-8"))
+            esc = json.loads((d / "escalation-redesign" / "explain.json").read_text(encoding="utf-8"))
+        self.assertEqual(sp.call_count, 1)
+        self.assertIn("over its per-call cap", first[0]["over_cap"])
+        self.assertTrue(first[1]["error"].startswith("halted:"), first[1])
+        self.assertTrue(all(n["error"].startswith("halted:") for n in esc), esc)
+        self.assertAlmostEqual(s["cost_usd"], 0.2491)
+        self.assertEqual((s["explained"], s["skipped"]), (1, 3))
+
+    def test_an_answer_with_no_cost_counts_its_worst_case(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            with mock.patch.object(er.subprocess, "run", return_value=mock.Mock(stdout="not json")), \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                notes, spent = er.explain_notes(d, "claude-opus-5-5", 0.30, 0.50)
+        self.assertGreater(spent, 0.0)              # unknown is not free: its worst case is booked
+        self.assertLessEqual(spent, 0.30)
+        self.assertEqual(sum(1 for n in notes if "answer" in n), 1)   # 2nd: spent + 0.30 > 0.60
+
+    def test_the_call_is_lean_and_runs_outside_any_repo(self):
+        with mock.patch.object(er, "claude", return_value="claude"):
+            cmd = er.explain_cmd("claude-opus-5-5", 0.3)
+        self.assertEqual(cmd[cmd.index("--system-prompt") + 1], er.EXPLAIN_SYSTEM)
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+        self.assertIn("--disable-slash-commands", cmd)
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.01)) as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                er.explain_notes(d, "claude-opus-5-5", 0.30, 1.0)
+            cwd = Path(sp.call_args.kwargs["cwd"])
+        self.assertNotEqual(cwd, d)                 # no project CLAUDE.md above it
+        self.assertEqual(sp.call_args.kwargs["env"]["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")
+
 class CeilingSkipTest(unittest.TestCase):
     """B3 (1.8.1), CP13's plan ruling: a gated judge the cost ceiling skipped is SKIPPED, never a
     FAIL vote, and its case is INCOMPLETE (no majority was formed). The eval CLI marks it
