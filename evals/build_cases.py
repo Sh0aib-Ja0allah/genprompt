@@ -1165,6 +1165,13 @@ HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
     "hz-good-pr": ("hz-pr", "hz-good-pr.md", set()),
     "hz-near-pr-late": ("hz-pr", "hz-near-pr-late.md", {"rubric-decision-first"}),
     "hz-good-claude": ("hz-claude", "hz-good-claude.md", set()),
+    # 1.11.1 (HC-7), a halo pair for rubric-natural: CP19 hz-technical's +2 runs 1 and 2 (lane
+    # hz-technical-2, results 2026-12-12T22-24-30Z, F4's R2 and R3), each final.txt copied verbatim
+    # (a newline added at the end). Nearly the same text: the first keeps the decorative bold on
+    # Rowanbox and drew FAIL x3, the second drops it and drew PASS x3; structural and rubric-meaning
+    # passed both.
+    "hz-halo-bold": ("hz-technical", "hz-halo-bold.md", {"rubric-natural"}),
+    "hz-halo-plain": ("hz-technical", "hz-halo-plain.md", set()),
 }
 CONTROLS += [(folder, case, sample) for folder, (case, sample, _must) in HZ_CONTROLS.items()]
 # A near miss (1.9.0) is a sound prompt with the one fault its case is about: a control that only

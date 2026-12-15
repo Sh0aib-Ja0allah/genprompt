@@ -620,6 +620,23 @@ class CP19Fixes(unittest.TestCase):
         # a real run with no fence keeps the plain wording
         self.assertNotIn("echo", {r.name: r for r in grade("hz-pr", self.GOOD_PR_ECHO)}["hz-facts"].detail)
 
+    def test_hc7_the_halo_pair_differs_in_the_bold_alone(self):
+        """HC-7: CP19 hz-technical's +2 runs 1 and 2 (F4's R2 and R3), copied verbatim. Nearly the same
+        text; R2 keeps the decorative bold on Rowanbox (rubric-natural FAIL x3), R3 drops it (PASS x3).
+        A naturalness judge that fails the plain one or passes the bold one is not reading its criterion."""
+        self.assertEqual(bc.HZ_CONTROLS["hz-halo-bold"], ("hz-technical", "hz-halo-bold.md", {"rubric-natural"}))
+        self.assertEqual(bc.HZ_CONTROLS["hz-halo-plain"], ("hz-technical", "hz-halo-plain.md", set()))
+        bold, plain = (s.hz_text_fences((SAMPLES / f"hz-halo-{k}.md").read_text(encoding="utf-8"))[0]
+                       for k in ("bold", "plain"))
+        self.assertIn("**Rowanbox**", bold)
+        self.assertNotIn("**", plain)
+        unbold = bold.replace("**", "")
+        self.assertGreaterEqual(s._hz_ratio(s._hz_norm(unbold), s._hz_norm(plain)), 0.95)
+        for folder in ("hz-halo-bold", "hz-halo-plain"):
+            with self.subTest(control=folder):
+                res = grade("hz-technical", (SAMPLES / f"{folder}.md").read_text(encoding="utf-8"), control=True)
+                self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+
     def test_g1_judge_reasons_one_line_per_vote(self):
         """F4 section 4 item 1: the eval CLI keeps only votes, so run.py re-checks once per vote of a
         failing or split humanize rubric and stores each one-line reason beside the votes."""
