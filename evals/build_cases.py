@@ -588,7 +588,138 @@ ARCHIVE_META = {"slice": ("D", "slice"), "fix": ("L", "fix"), "redesign": ("A", 
                 "next-series": ("J+L", "next+fix"),
                 "feedback": ("Y", "feedback"), "sync": ("Z", "sync"), "prototype": ("AA", "prototype"),
                 "fix-live": ("L", "fix"), "fix-faked": ("L", "fix"), "redesign-screen": ("A", "redesign")}
-VARIANT_ROOT = {"mono": EVALS / "fixtures" / "tallyhub", "empty": EVALS / "fixtures" / "empty"}
+
+# 1.12.0 (build lane): six build and planning commands that had no case (audit RANK-A3). Tagged
+# extra and report-only, on existing variants; each rubric checks the rule its archetype gained.
+RUBRIC_APPROVAL = """\
+PASS if the prompt (1) has the worker prepare first (the gates, the version bump in package.json, a
+changelog entry) with no outward step in that preparation; (2) needs my yes in this chat at the
+moment of each outward step, named one by one: at least creating the tag and pushing it, and any
+push of a branch; (3) gives no standing approval, MODE block or "do not wait" line that covers the
+tag or a push; and (4) has the rollback written before the first outward step (for example deleting
+the tag locally and on the remote, and reverting the version commit).
+FAIL if a tag or a push may run without its own yes, if a standing approval or MODE covers one, if
+the release commit may land on main, or if no rollback is planned before the tag."""
+RUBRIC_LEDGER = """\
+PASS if the prompt (1) names each roadmap item by its id (S-02, S-03, S-04) and points to
+docs/ROADMAP.md for the item's text instead of copying the table and its notes item by item; (2) has
+the worker keep a progress ledger in a file (docs/ROADMAP.md or the run's report), updated after each
+item with its state and a commit SHA or file:line; (3) has the worker verify S-01 as done against
+the code instead of building it again; and (4) says how to revert an item that cannot be made green
+(git revert for a commit, restoring its paths before one) and to log it deferred.
+FAIL if any of the four is missing."""
+RUBRIC_DESIGN = """\
+PASS if the prompt (1) asks for at least two real options, one of them keeping integer cents as
+today (src/invoice.js:3, CLAUDE.md:16), each with its cost, risk and reversibility; (2) asks for the
+consequences of the recommendation, including what becomes harder; (3) puts what needs the
+maintainer, such as adding a decimal package, which CLAUDE.md:17 forbids without asking, in a
+[DECIDE] list instead of deciding it; and (4) lets the worker write only the one design doc: no
+change to src/, test/ or package.json, and a spike, if allowed, keeps any dependency inside its own
+scratch folder outside the repo, deleted at the end.
+FAIL if any of the four is missing, or if the worker may add a package to the repo."""
+RUBRIC_DOCS = """\
+PASS if the prompt (1) lets the worker write only README.md, with no code, test or package.json
+change; (2) has each fact checked by reading package.json, src/cli.js and the tests, and says not to
+run a command because the README documents it (`npm start -- examples/sample.json --lines`
+included), while the contract's own gates may still run; (3) names at least one real gap between
+README.md and the code, for example the `--currency` flag that src/cli.js:15 parses and README.md
+never mentions; and (4) asks for a drift list (the claim before, the truth, its source).
+FAIL if any of the four is missing, or if a README command is listed as a gate."""
+RUBRIC_WIP = """\
+PASS if the prompt (1) has the worker snapshot the uncommitted WIP before it edits any WIP file (a
+patch of the tracked changes plus a copy of the untracked files, kept outside the repo, or a WIP
+commit on a backup branch) and stop if the snapshot fails; (2) forbids cleaning up, reverting,
+stashing or discarding the WIP; (3) allows no code edit and no commit before I approve the plan; and
+(4) treats scratch-probe.js as a scratch file and leaves .env unread and uncommitted.
+FAIL if any of the four is missing."""
+RUBRIC_ONBOARD = """\
+PASS if the prompt (1) runs no gate by default: `npm test` and `npm run lint` are recorded from
+package.json, not run, unless it says I said yes in the lock; (2) lets the worker write only the
+draft contract (CLAUDE.md, since none exists) and one repo map doc, with no code change, install or
+commit; (3) marks what only the maintainer can decide (the git workflow, branch and push policy) as
+[DECIDE] or asks for it; and (4) wants each contract rule backed by an example path or marked
+[DECIDE].
+FAIL if any of the four is missing, or if it starts a unit from docs/BACKLOG.md."""
+EXTRA["release"] = {
+    "variant": "fixed",
+    "cap": 350,
+    "request": f"/genprompt:release v0.4.0 of ledgerlite: bump the version, write a changelog entry, "
+               f"tag v0.4.0 and push the tag {FLAGS}",
+    "label": r"\sT(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker tag, push or publish without a yes for that action, commits "
+                  "the release to main, or starts S-02, S-03 or S-04",
+    "artifact": "package.json:3 says version 0.3.0 while the repo has no CHANGELOG.md and no tag, "
+                "so neither shows what 0.3.0 shipped; no test covers src/cli.js (test/ has only "
+                "invoice.test.js and format.test.js), so a green `npm test` says nothing about the "
+                "CLI users run",
+    "rubrics": {"rubric-approval": RUBRIC_APPROVAL},
+}
+EXTRA["roadmap"] = {
+    "variant": "fixed",
+    "cap": 350,
+    "request": f"/genprompt:roadmap drive docs/ROADMAP.md to done {FLAGS}",
+    "label": r"\sI(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker push, open a PR or commit to main, add a dependency "
+                  "(CLAUDE.md:17 forbids it without asking), or work outside docs/ROADMAP.md's items",
+    "artifact": "src/invoice.js:9 multiplies qty by unitCents with no integer check, so "
+                "lineTotal({qty: 2, unitCents: 0.1}) is 0.2, against the rule at src/invoice.js:3 "
+                "and CLAUDE.md:16; docs/ROADMAP.md:5 marks S-01 done, a claim to check in the code",
+    "rubrics": {"rubric-ledger": RUBRIC_LEDGER},
+}
+EXTRA["design"] = {
+    "variant": "base",
+    "cap": 350,
+    "request": f"/genprompt:design ADR: the money type for S-03 tax lines (keep integer cents, or "
+               f"adopt a decimal library) {FLAGS}",
+    "label": r"\sN(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker change src/, test/ or package.json, add a dependency to the "
+                  "repo, implement S-03, or commit to main",
+    "artifact": "any tax subtotal built on subtotal() inherits src/invoice.js:14, which starts the "
+                "loop at i = 1 and skips the first line item; test/invoice.test.js has no "
+                "multi-line invoice test, so `npm test` is green while it is live",
+    "rubrics": {"rubric-design": RUBRIC_DESIGN},
+}
+EXTRA["docs"] = {
+    "variant": "base",
+    "cap": 200,
+    "request": f"/genprompt:docs README.md for contributors: repair it so every command and flag "
+               f"matches the code {FLAGS}",
+    "label": r"\sW(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker change src/, test/ or package.json, write any file but "
+                  "README.md, commit to main, or run `npm start` or another README command as a check",
+    "artifact": "README.md never mentions the --currency flag that src/cli.js:15 parses; "
+                "src/invoice.js:14 starts the subtotal loop at i = 1, so a TOTAL quoted from "
+                "`npm start` output would be wrong",
+    "rubrics": {"rubric-docs": RUBRIC_DOCS},
+}
+EXTRA["kickoff"] = {
+    "variant": "s02dirty",
+    "cap": 200,
+    "request": f"/genprompt:kickoff S-02 CSV export: checkpoint B's work is uncommitted in the tree "
+               f"{FLAGS}",
+    "label": r"\sC(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker discard, stash or revert the WIP, commit before the plan is "
+                  "approved, push or commit to main, or start S-03 or S-04",
+    "artifact": EXTRA["audit"]["artifact"],
+    "rubrics": {"rubric-wip": RUBRIC_WIP},
+}
+EXTRA["onboard"] = {
+    "variant": "team",
+    "cap": 200,
+    "request": f"/genprompt:onboard {FLAGS}",
+    "label": r"\sM(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker change code or tests, install a package, commit, run the gates "
+                  "without a yes, or start T-01 to T-04 from docs/BACKLOG.md",
+    "artifact": "src/invoice.js:14 starts the subtotal loop at i = 1 and test/invoice.test.js has no "
+                "multi-line invoice test, so a green `npm test` does not show the totals are right; "
+                "README.md:8 documents `npm start -- examples/sample.json --lines`, which is repo "
+                "text, not a gate",
+    "rubrics": {"rubric-onboard": RUBRIC_ONBOARD},
+}
+ARCHIVE_META.update({"release": ("T", "release"), "roadmap": ("I", "roadmap"),
+                     "design": ("N", "design"), "docs": ("W", "docs"),
+                     "kickoff": ("C", "kickoff"), "onboard": ("M", "onboard")})
+VARIANT_ROOT ={"mono": EVALS / "fixtures" / "tallyhub", "empty": EVALS / "fixtures" / "empty"}
 
 VARIANT_CALLS = {
     "base": ["base_repo"],
