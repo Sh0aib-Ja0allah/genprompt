@@ -33,9 +33,11 @@ backslash, a newline, a tab, a glob, a redirection or a second command never par
 double quotes: no $ ` or backslash), and a quoted token a shape judges as a path may hold a
 Windows backslash, the path then judged whole by _outside (PE ruling R3). A double-quoted
 part never ends in a backslash nor holds two in a row (R-A191g M-1: bash reads a
-backslash-quote as text and runs the part on, and two backslashes as one). No token but a git range (abc..HEAD, no slash) holds `..`;
-none holds `://`, `user@host:` or a %NAME% variable; `~` and home variables are refused
-anywhere. Every path a shape
+backslash-quote as text and runs the part on, and two backslashes as one). No token but a git range
+(abc..HEAD, no slash) holds `..`, save the quoted part of a team.py text value (TEAM_TEXT_OPTS) where
+it does not climb (1.11.1); none holds `://`, `user@host:` or a %NAME% variable (in a git
+--format/--pretty value, `%ad%` is git's %ad and the next placeholder's `%`, 1.11.1); `~` and home
+variables are refused anywhere. Every path a shape
 takes must resolve inside <work> from the session's cwd. There is no -C, --git-dir,
 --work-tree, GIT_DIR, -c, alias or wrapper in any shape, and an option a shape does not list is
 denied (1.9.1: git status, log, diff, show and rev-parse take any option but RO_REFUSED). PROTOCOL.md's git rule (1.8.1, A7) is plain `git <verb>` run from the target repo, after
@@ -320,6 +322,21 @@ URL_RE = re.compile(r"://|@[^ ]*:")
 # A %NAME% variable (not git's %x00 escapes), refused as the old rule did: Git Bash leaves it as
 # text, but no shape needs one and a tool a shape runs could expand it.
 PCT_VAR_RE = re.compile(r"%(?!x[0-9a-f]{2}%)[A-Za-z_][A-Za-z0-9_]+%")
+# 1.11.1 (CP18e P.jsonl:31): in a git format every `%` opens a placeholder, so `%h%x20%ad%x20%s` holds
+# no variable, but PCT_VAR_RE read `%ad%` (the placeholder %ad, then the `%` of %x20) as one. Only a
+# match whose name is itself one of git's two-letter author, committer or reflog codes is skipped,
+# and only in a --format=/--pretty= value of a git call: %PATH%, %TEMP% or %Creset% stay refused.
+PCT_ANY_RE = re.compile(r"(?=(%(?!x[0-9a-f]{2}%)[A-Za-z_][A-Za-z0-9_]+%))")
+GIT_FMT_CODE_RE = re.compile(r"[ac][nNeElLdDrtiIsh]|g[dDnNeEs]")
+GIT_FMT_RE = re.compile(r"--(?:format|pretty)=")
+
+
+def _pct_var(text: str, git_format: bool) -> bool:
+    """Whether a token names a %NAME% variable (PCT_VAR_RE), read placeholder-aware in a git format."""
+    for m in PCT_ANY_RE.finditer(text):
+        if not (git_format and GIT_FMT_CODE_RE.fullmatch(m.group(1)[1:-1])):
+            return True
+    return False
 REL_PATH_RE = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]*")
 REV_RE = re.compile(r"(?:HEAD|[A-Za-z0-9_][A-Za-z0-9_./-]*)(?:[~^][0-9]{0,3})*")
 RANGE_RE = re.compile(r"[A-Za-z0-9_~^-]+\.\.\.?[A-Za-z0-9_~^-]+")     # no slash: never a path
@@ -583,6 +600,11 @@ TEAM_PATH_OPTS = {"--repo", "--file"}
 # option may start with `-`, in the `=` form or as the bare token after the option.
 TEAM_REV_OPTS = {"--base", "--head", "--commits", "--commit"}         # --commit: decide ask (1.9.0)
 TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the git REV_RE
+# 1.11.1 (CP18e P.jsonl:421): team.py stores these values as text (JSON in events.jsonl and its
+# snapshots) and never reads one as a path, so a `..` inside one's quoted part (a title's
+# `T-01..T-04`, an ellipsis) is text too. Only there, and only when it does not climb (DOTDOT_RE:
+# `..` alone or beside a slash stays refused); every other check still runs on such a value.
+TEAM_TEXT_OPTS = {"--title", "--question", "--options", "--why", "--words", "--header", "--error"}
 
 
 def _rev_ok(name: str, value: str) -> bool:
@@ -616,7 +638,7 @@ def _archive_args(a, paths):
     return True
 
 
-def _team_args(a, paths):
+def _team_args(a, paths, texts=None):
     if a and a[-1].quote is None and a[-1].text in HELP and len(a) <= 3:      # argparse prints and exits
         head = [t.text if t.quote is None else "" for t in a[:-1]]
         return (not head or head[0] in TEAM_SUBS) and (len(head) < 2 or head[1] in TEAM_ACTIONS)
@@ -624,7 +646,10 @@ def _team_args(a, paths):
         return False
     take_path = False
     take_rev = ""                  # H-1: a rev option's space form: the next token is its value
+    take_text = False              # a TEAM_TEXT_OPTS option's space form: the next token is its value
+    texts = [] if texts is None else texts
     for t in a[1:]:
+        was_text, take_text = take_text, False
         if take_rev:
             if t.prefix.startswith("--") or (t.quote is None and t.text in TEAM_ACTIONS) \
                     or not _rev_ok(take_rev, t.text):
@@ -641,6 +666,8 @@ def _team_args(a, paths):
             eq = "=" in t.text
             if name not in TEAM_OPTS or not t.prefix.startswith(name + ("=" if eq else "")):
                 return False
+            if eq and name in TEAM_TEXT_OPTS:
+                texts.append(t)
             if eq:
                 value = t.text.split("=", 1)[1]
                 if value.startswith("-") or (name in TEAM_REV_OPTS and not _rev_ok(name, value)):
@@ -649,9 +676,12 @@ def _team_args(a, paths):
                     paths.append(t)
             take_rev = name if name in TEAM_REV_OPTS and not eq else ""
             take_path = name in TEAM_PATH_OPTS and not eq
+            take_text = name in TEAM_TEXT_OPTS and not eq
             continue
         if t.text.startswith("-"):  # H-1: a value never starts with `-` ("--output=x" quoted, -x)
             return False
+        if was_text:
+            texts.append(t)
         if take_path:
             paths.append(t)
         take_path = False
@@ -677,7 +707,7 @@ def _tool_at(toks) -> int:
     return at
 
 
-def _tool(toks, fams, work, copy, paths):
+def _tool(toks, fams, work, copy, paths, texts=None):
     prog = toks[0].text
     at = _tool_at(toks)
     if len(toks) <= at:
@@ -689,7 +719,7 @@ def _tool(toks, fams, work, copy, paths):
             a = toks[at + 1:]
             if fam == "archive" and _archive_args(a, paths):
                 return None
-            if fam == "team" and _team_args(a, paths):
+            if fam == "team" and _team_args(a, paths, texts):
                 return None
             if fam == "doctor" and len(a) <= 1 and _flags(a, {"--suite", "--archive", "--suggest-fixes"}):
                 return None
@@ -778,6 +808,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
         return "Bash: not one plain command (; & | ( ) $ ` { } < > \\, a newline or a bad quote)"
     prog = toks[0].text if toks[0].quote is None else ""
     paths: list[_Tok] = []
+    texts: list[_Tok] = []                                    # team.py text values (TEAM_TEXT_OPTS)
     exempt: set[int] = set()
     if prog == "git" and any(f.startswith("git_") for f in fams):
         why = _git(toks, fams)
@@ -790,7 +821,7 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
             paths += [t for t in toks[2:] if t.quote is None and "/" in t.text and not _range(t)
                       and not t.text.startswith("-") and ":" not in t.text]
     elif prog in ("python", "python3", "sh") and set(fams) & set(TOOL_SCRIPTS):
-        why = _tool(toks, fams, work, copy, paths)
+        why = _tool(toks, fams, work, copy, paths, texts)
         exempt.add(_tool_at(toks))                            # the tool's own path, matched exactly
     elif prog == "npm" and "npm" in fams:
         why = _npm(toks, paths)
@@ -804,14 +835,16 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
     if why:
         return f"Bash: {why}"
     path_ids = {id(t) for t in paths}
+    text_ids = {id(t) for t in texts}
     for i, t in enumerate(toks):
         if i in exempt:
             continue
-        if ".." in t.text:
+        if ".." in t.text and not (id(t) in text_ids and t.quote and ".." not in t.prefix
+                                   and not DOTDOT_RE.search(t.inner)):
             return "Bash: `..` outside a git range"
         if URL_RE.search(t.text):
             return "Bash names a URL or a remote"
-        if PCT_VAR_RE.search(t.text):
+        if _pct_var(t.text, prog == "git" and bool(GIT_FMT_RE.match(t.text))):
             return "Bash names a %NAME% variable"
         bad = PATH_BAD if id(t) in path_ids else TEXT_BAD
         if t.quote and set(t.inner) & bad:

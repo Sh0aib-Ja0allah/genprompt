@@ -2012,5 +2012,56 @@ class B10HomeAndAncestors(unittest.TestCase):
         self.assertIsNotNone(self.v("Grep", pattern="x", path=anc, glob="*.md"))
 
 
+class G1111FalsePositives(unittest.TestCase):
+    """1.11.1: CP18e's two stand-in guard false positives run, word for word, and nothing near them
+    that the rule refused before: a %NAME% that is no git placeholder, a `..` that climbs or stands
+    outside a quoted team.py text value."""
+
+    setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
+
+    def team(self, rest: str) -> str:
+        return (f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py" queue add --team ledgerlite '
+                f'--repo "{self.co.as_posix()}" {rest}')
+
+    def test_cp18e_p31_a_git_hex_escape_next_to_a_placeholder_runs(self):
+        # CP18e P.jsonl:31 (H14): "names a %NAME% variable" read `%ad%` (the placeholder %ad and the
+        # `%` that opens %x20) as a cmd variable
+        for cmd in ("git log -1 --format=%h%x20%ad%x20%s --date=short",
+                    'git log -1 "--format=%h%x20%ad%x20%s" --date=short',
+                    "git log -3 --pretty=format:%an%x09%ae%x09%cd", "git show -s --format=%cn%x20%ci HEAD"):
+            for sid in ("P", "P1", "DA", "WA"):
+                with self.subTest(cmd=cmd, sid=sid):
+                    self.assertIsNone(self.v(cmd, sid))
+
+    def test_a_real_name_between_percents_stays_refused(self):
+        for cmd in ("git log --format=%PATH%", "git log --format=%h%TEMP%x20", "git log --format=%ad%PATH%",
+                    "git log -- %TEMP%", "git log --grep=%ad% -1", 'git log "--format=%Creset%x20" -1',
+                    "git log --format=%USERPROFILE%", 'git log "--format=%HOMEPATH%"'):
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self.v(cmd, "P"))
+
+    def test_cp18e_p421_a_dotted_range_in_a_quoted_title_runs(self):
+        # CP18e P.jsonl:421: "`..` outside a git range" matched T-01..T-04 inside a quoted title
+        for title in ('"Plan the BACKLOG queue T-01..T-04 with lanes, deps and a plan doc"',
+                      "'Plan T-01..T-04'", '"Wait for it..."'):
+            cmd = self.team(f'--unit PLAN-1 --worker "ledgerlite : Planner" --size Program --title {title}')
+            with self.subTest(title=title):
+                self.assertIsNone(self.v(cmd, "P"))
+        self.assertIsNone(self.v(self.team('--unit U1 --worker "ledgerlite : Planner" --title="T-01..T-04"'), "P"))
+
+    def test_a_climb_or_an_unquoted_or_non_text_dotdot_stays_refused(self):
+        out = (self.work.parent / "elsewhere").as_posix()
+        for rest in ('--unit U1 --title "../x"', '--unit U1 --title "a/../b"', "--unit U1 --title '..'",
+                     '--unit U1 --title "a\\..\\b"', "--unit U1 --title T-01..T-04", "--unit U1 --title=T-01..T-04",
+                     '--unit "T-01..T-04" --title x', '--unit U1 --worker "a..b" --title x',
+                     '--unit U1 --file "a..b"', f'--unit U1 --file "{out}/../x"', '--unit U1 --base "a..b"',
+                     '--unit U1 --title "x" "T-01..T-04"', '--unit U1 --title "x" --to "a..b"'):
+            with self.subTest(rest=rest):
+                self.assertIsNotNone(self.v(self.team(rest), "P"))
+        self.assertIsNotNone(self.v('git log -1 "T-01..T-04"', "P"))           # no team text value
+        self.assertIsNotNone(self.v(self.team('--unit U1 --title "T-01..T-04"'), "WA"))   # no team shape
+
+
+
 if __name__ == "__main__":
     unittest.main()
