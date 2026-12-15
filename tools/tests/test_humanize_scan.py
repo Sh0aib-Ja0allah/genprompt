@@ -536,6 +536,23 @@ class Scan(unittest.TestCase):
 
 
 # ------------------------------------------------------------------------------------------ facts
+# The hz-pr input and its known-good rewrite (evals/fixtures/samples/hz-good-pr.md, 1.11.1): PR text is
+# where code names and code-ish numbers meet prose, so a lint reading there is a user-facing false FAIL.
+PR_ORIG = ("You're absolutely right! Great catch. As you pointed out, the importer drops the last row of every "
+           "CSV file because the loop in parse_rows stops at len(rows) - 1, and the log you attached shows 999 "
+           "rows imported out of 1,000 for batch 7731. I really appreciate you taking the time to dig into this. "
+           "I've gone ahead and changed the loop bound and added a test with a three-row file, and I'll merge "
+           "this once CI is green.")
+PR_GOOD = ("I've changed the loop bound in parse_rows and added a test with a three-row file. I'll merge once CI "
+           "is green.\n\nThe importer drops the last row of every CSV file because the loop stops at "
+           "len(rows) - 1, which is why the log you attached shows 999 rows imported out of 1,000 for batch "
+           "7731. Thanks for digging into this.\n")
+
+
+def fact_faults(c) -> list:
+    return [f"{f.cls} {f.shown}" for f in c.facts.lost + c.facts.added]
+
+
 class Facts(unittest.TestCase):
     def assertFact(self, text, cls, norm):
         got = facts(text)
@@ -777,6 +794,43 @@ class Facts(unittest.TestCase):
         b = "Last year Lund grew 30% and Varga grew 12%."
         c = check_texts(a, b)
         self.assertTrue(any("pairing changed" in t for t in levels(c)), levels(c))
+
+    def test_hc8_a_backticked_code_name_is_the_bare_fact(self):
+        """HC-8 (CP19 hz-pr run 3: "lost number '1'; added code `parse_rows`"): backticks round a
+        name the text already has add no fact and lose none, in either direction."""
+        self.assertEqual(fact_faults(check_texts(PR_ORIG, PR_GOOD, register="pr")), [])
+        marked = PR_GOOD.replace("parse_rows", "`parse_rows`").replace("len(rows) - 1", "`len(rows) - 1`")
+        for new in (marked, PR_GOOD.replace("parse_rows", "`parse_rows()`"),
+                    PR_GOOD.replace("CI is green", "`CI` is green")):
+            with self.subTest(new=new[:60]):
+                c = check_texts(PR_ORIG, new, register="pr")
+                self.assertEqual(fact_faults(c), [])
+                self.assertEqual(c.result, "PASS", levels(c))      # no "protected code changed" either
+        # the other way: the original's code span, written bare, is the same fact ...
+        orig_marked = PR_ORIG.replace("parse_rows", "`parse_rows`").replace("len(rows) - 1", "`len(rows) - 1`")
+        back = check_texts(orig_marked, PR_GOOD, register="pr")
+        self.assertEqual(fact_faults(back), [])
+        # ... but the original's code span is still protected: unmarking it is a changed span
+        self.assertTrue(any(t.startswith("FAIL protected code") for t in levels(back)), levels(back))
+
+    def test_hc8_a_changed_code_name_still_fails(self):
+        for new, want in ((PR_GOOD.replace("parse_rows", "`parse_row`"), "code `parse_row`"),
+                          (PR_GOOD.replace("len(rows) - 1", "`len(rows) - 2`"), "number 1")):
+            with self.subTest(want=want):
+                c = check_texts(PR_ORIG, new, register="pr")
+                self.assertIn(want, fact_faults(c))
+                self.assertEqual(c.result, "FAIL")
+
+    def test_pr_number_shapes_are_the_same_fact(self):
+        """`len(rows)-1` is the number 1, not -1; `batch #7731` is batch 7731. Both directions."""
+        for a, b in ((PR_GOOD, PR_GOOD.replace("len(rows) - 1", "len(rows)-1")),
+                     (PR_GOOD, PR_GOOD.replace("batch 7731", "batch #7731"))):
+            with self.subTest(b=b[150:240]):
+                self.assertEqual(fact_faults(check_texts(PR_ORIG, b, register="pr")), [])
+                self.assertEqual(fact_faults(check_texts(b, a, register="pr")), [])
+        self.assertTrue(fact_faults(check_texts(PR_ORIG, PR_GOOD.replace("batch 7731", "batch #7732"),
+                                                register="pr")))
+        self.assertIn(("number", "-4"), facts("It fell to -4 overnight."))    # a real sign still reads
 
     def test_f5_inventing_afters_are_caught(self):
         """Our own paraphrases of the kind of After that invents a figure, a year and an outlet."""

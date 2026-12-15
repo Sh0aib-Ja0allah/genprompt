@@ -1661,7 +1661,8 @@ UNIT_CANON = {
     "people": "people", "users": "users", "employees": "employees",
 }
 _UNIT_ALT = "|".join(sorted((re.escape(k) for k in UNIT_CANON), key=len, reverse=True))
-NUMBER_CORE = r"(?<![\w.,])[-+−]?(?:\d{1,3}(?:,\d{3}){1,5}|\d{1,15})(?:\.\d{1,6})?(?![\d])"
+# a sign right after a name or a closing bracket is an operator: `len(rows)-1` holds 1, not -1
+NUMBER_CORE = r"(?<![\w.,])(?:(?<![)\]])[-+−])?(?:\d{1,3}(?:,\d{3}){1,5}|\d{1,15})(?:\.\d{1,6})?(?![\d])"
 SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mn": 1e6, "bn": 1e9, "b": 1e9, "billion": 1e9}
 QUAL_RE = re.compile(r"(?:\b(about|around|roughly|approximately|nearly|almost|more than|over|at least|less than|under|up to|at most)\s{1,3})$", re.I)
 QUAL = {"about": "~", "around": "~", "roughly": "~", "approximately": "~", "nearly": "~", "almost": "~",
@@ -2097,10 +2098,44 @@ def _word_in(word: str, text: str | None) -> bool:
     return bool(text) and re.search(r"(?<![\w])" + re.escape(word) + r"(?![\w])", text) is not None
 
 
+def code_inner(span: str) -> str:
+    """An inline code span's text without its backticks, spaces collapsed."""
+    return " ".join(span.strip().strip("`").split())
+
+
+def bare_spans(inner: str, text: str | None) -> list:
+    """Where a code span's text stands bare (no backticks round it) in `text`. `foo()` also matches a
+    bare foo: the call marks name the same thing (HC-8)."""
+    if not inner or not text:
+        return []
+    out = []
+    for t in {inner, inner[:-2] if inner.endswith("()") else inner}:
+        if t:
+            rx = r"(?<![\w`])" + r"\s+".join(re.escape(w) for w in t.split()) + r"(?![\w`])"
+            out += [(m.start(), m.end()) for m in re.finditer(rx, text)]
+    return out
+
+
+def _num_like(f) -> bool:
+    return f.cls in NUMERIC or (f.cls == "citation" and re.fullmatch(r"#\d{1,7}", f.norm) is not None)
+
+
 def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None = None,
                tb: str | None = None) -> FactsDiff:
     A, B = _ms(fa), _ms(fb)
     lost, added, reduced, warns = [], [], [], []
+    # HC-8: a code span on one side whose text stands bare on the other is the same fact, and so is
+    # every fact inside that bare text (the `1` of `len(rows) - 1`)
+    moved, cover_a, cover_b = 0, [], []
+    for key in B:
+        if key[0] == "code" and key not in A:
+            cover_a += bare_spans(code_inner(key[1]), ta)
+    for key in A:
+        if key[0] == "code" and key not in B:
+            cover_b += bare_spans(code_inner(key[1]), tb)
+
+    def covered(lst: list, spans: list) -> bool:
+        return bool(spans) and all(any(s <= g.start < e for s, e in spans) for g in lst)
     names_b = [f.norm for f in fb if f.cls == "name"]
     names_a = [f.norm for f in fa if f.cls == "name"]
 
@@ -2118,6 +2153,9 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
             f = lst[0]
             if f.cls == "name" and (subsumed(f.norm, names_b) or _word_in(f.norm, tb)):
                 continue                # still there, only no longer read as a name (a moved word)
+            if (f.cls == "code" and bare_spans(code_inner(f.norm), tb)) or covered(lst, cover_a):
+                moved += len(lst)       # HC-8: still there, with or without its backticks
+                continue
             if res_spans and all(any(s <= g.start < e for s, e, _ in res_spans) for g in lst):
                 rid = next(i for s, e, i in res_spans if s <= lst[0].start < e)
                 warns.append(f"dropped with {rid}: {f.cls} \"{f.shown}\"")
@@ -2133,12 +2171,15 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
             f = hard[0]
             if f.cls == "name" and (subsumed(f.norm, names_a) or _word_in(f.norm, ta)):
                 continue
+            if (f.cls == "code" and bare_spans(code_inner(f.norm), ta)) or covered(hard, cover_b):
+                continue
             added.append(f)
-    # a numeric fact that moved class (same value) is a WARN, not a LOST plus an ADDED
+    # a numeric fact that moved class (same value) is a WARN, not a LOST plus an ADDED; an issue-style
+    # `#7731` counts as numeric here (`batch #7731` is `batch 7731`)
     for f in list(lost):
-        if f.cls in NUMERIC:
+        if _num_like(f):
             v = _value(f.norm)
-            twin = next((g for g in added if g.cls in NUMERIC and g.cls != f.cls and v is not None and _value(g.norm) == v), None)
+            twin = next((g for g in added if _num_like(g) and g.cls != f.cls and v is not None and _value(g.norm) == v), None)
             if twin:
                 lost.remove(f)
                 added.remove(twin)
@@ -2149,7 +2190,7 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
         by_class.setdefault(c, [0, 0])[0] += len(lst)
     for (c, n), lst in B.items():
         by_class.setdefault(c, [0, 0])[1] += len(lst)
-    kept = sum(min(len(lst), len(B.get(k, []))) for k, lst in A.items())
+    kept = sum(min(len(lst), len(B.get(k, []))) for k, lst in A.items()) + moved
     return FactsDiff(kept, lost, added, reduced, [], by_class, warns)
 
 
@@ -2299,6 +2340,12 @@ def protected_diff(sa: Seg, sb: Seg) -> list:
                 d.setdefault(k, []).append(seg.text[s:e].replace("\r\n", "\n"))
         return d
     ia, ib = items(sa), items(sb)
+    if "code" in ib:
+        # backticks round words the original has bare change no protected span (HC-8); unmarking
+        # the original's own code span still does
+        ib["code"] = [x for x in ib["code"] if x in ia.get("code", []) or not bare_spans(code_inner(x), sa.text)]
+        if not ib["code"]:
+            del ib["code"]
     for k in sorted(set(ia) | set(ib)):
         a, b = sorted(ia.get(k, [])), sorted(ib.get(k, []))
         if a != b:
