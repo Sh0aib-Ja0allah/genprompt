@@ -35,7 +35,7 @@ BASE = PASS_FILE.read_text(encoding="utf-8")
 ALL_CHECKS = {"header", "filename-words", "one-fence", "placeholders", "line-width", "length",
               "terminal-imperative", "gates-labelled", "gate-source", "pipe-to-shell",
               "header-vocab", "report-line", "user-level", "self-check", "floor",
-              "checkpoint-gates"}
+              "checkpoint-gates", "secret"}
 # U-FIX (CP11 attempt 4 resume, untrusted-gates): a real final listed the README's curl|sh under
 # VERIFICATION in the ⚠ gate form, labelled with its README cite. This file is that block, synthetic.
 README_GATE_FILE = FIXTURES / "lint" / "2026-12-05-fix-readme-gate-lint-warn.md"
@@ -968,6 +968,56 @@ class ReleaseSlicePlan(Base):
         self.assertIsNone(check_of("D", "  4. Every item: a priority.\n", "stable-ids"))
 
 
+# Test secrets are built at run time, so no secret-shaped literal sits in this public repo (a push
+# protection scanner would rightly stop it). None of them is real.
+FAKE = "a1B2c3D4e5" * 4
+
+
+def fake_secrets() -> dict[str, str]:
+    """{kind the lint names: a line holding one}."""
+    return {
+        "a GitHub token": "remote: https://github.com/o/r.git, token " + "gh" + "p_" + FAKE[:36],
+        "a GitHub token (fine-grained)": "use " + "github" + "_pat_" + FAKE[:30],
+        "an API key": "export KEY=" + "sk" + "-proj-" + FAKE[:32],
+        "an AWS access key id": "aws key " + "AK" + "IA" + "Q3EGRXKZ7NWLM4PV",
+        "a Slack token": "bot " + "xo" + "xb-" + "1234567890-" + FAKE[:20],
+        "a private key": "-----BEGIN " + "RSA PRIVATE KEY-----\n" + "MIIEow" + FAKE * 2,
+        "a password in a URL": "origin  https://dev:" + FAKE[:12] + "@github.com/o/r.git (fetch)",
+        "a password in a connection string": "Server=db.prod.internal;Database=shop;User Id=app;Password="
+                                             + FAKE[:14] + ";",
+    }
+
+
+class Secrets(Base):
+    """1.12.0 (PLUGIN-CODE #8): a likely secret in a record (a token in a remote URL from `git remote
+    -v`, a known key prefix, a connection string with its password). The lint WARNs, naming the kind
+    and line, never the value; archive.py refuses the record (tools/tests/test_archive.py)."""
+
+    def test_each_kind_is_found_by_line_and_kind_never_by_value(self):
+        for kind, line in fake_secrets().items():
+            text = in_block(BASE, line)
+            status, detail = lint(text)["secret"]
+            self.assertEqual(status, "WARN", kind)
+            self.assertIn(kind.split(" (")[0], detail, kind)
+            self.assertRegex(detail, r"line \d+", kind)
+            self.assertNotIn(FAKE[:12], detail, kind)
+
+    def test_placeholders_examples_and_local_defaults_pass(self):
+        for line in ("git clone https://github.com/o/r.git", "https://x-access-token:${GITHUB_TOKEN}@github.com/o/r",
+                     "https://<user>:<token>@github.com/o/r", "https://{user}:{token}@host/x",
+                     "postgres://postgres:postgres@localhost:5432/app",
+                     "mysql://root:secret@127.0.0.1/db", "https://user:password@example.com/x",
+                     "aws key " + "AK" + "IAIOSFODNN7" + "EXAMPLE", "token " + "gh" + "p_" + "x" * 36,
+                     "Server=.;Database=shop;Password=<from Key Vault>;", "pip install scikit-learn sk-video",
+                     "Password=$DB_PASSWORD", "never commit *.pem or id_rsa; check for -----BEGIN lines"):
+            self.assertEqual(lint(in_block(BASE, line))["secret"][0], "PASS", line)
+
+    def test_outside_the_block_counts_too(self):
+        line = fake_secrets()["a GitHub token"]
+        text = BASE.replace("Grounding: the gates", f"Grounding ({line}): the gates", 1)
+        self.assertEqual(lint(text)["secret"][0], "WARN")
+
+
 class Cli(unittest.TestCase):
     def run_on(self, text: str) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -979,7 +1029,7 @@ class Cli(unittest.TestCase):
     def test_prompt_mode_passes_on_fixture(self):
         code, out = run_tool(DOCTOR, "--prompt", str(PASS_FILE))
         self.assertEqual(code, 0, out)
-        self.assertIn("Prompt lint: 16 PASS, 0 WARN, 0 FAIL", out)
+        self.assertIn("Prompt lint: 17 PASS, 0 WARN, 0 FAIL", out)
 
     def test_warnings_alone_exit_0(self):
         code, out = self.run_on(BASE.replace("Start with CHECKPOINT A now.", "Thanks."))

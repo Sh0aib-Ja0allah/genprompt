@@ -35,12 +35,14 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
      first gets the three §10 header lines).
   3. runs doctor's per-file lint (the same code as `doctor.py --prompt`) on the file as written
      and checks that the row parses back into the same 5 fields.
-     Two checks are stricter here than in the lint, because an archived prompt is pasted on (R11):
+     Three checks are stricter here than in the lint, because an archived prompt is pasted on (R11):
      naming the generator's environment or credentials (the OS temp dir and so the Claude
      scratchpad, ~/.claude, ~/.ssh, ~/.aws, ~/.gnupg, ~/.kube, ~/.docker) in any spelling is a
      FAIL (home-path; the header's `path` value, a `Repo:` line and anything at or under the repo
      are exempt; other home paths are fine), and a `user-level:` slot that is not
-     present/unreadable/none is a FAIL, not a WARN.
+     present/unreadable/none is a FAIL, not a WARN. So is a likely secret (1.12.0: a token in a
+     remote URL, a known key prefix, a connection string's password), in the record or the task;
+     it is named by kind and line, never echoed, and a --card section holding one is not written.
   IMP-02 (1.6.0): these checks run on the composed text BEFORE anything is written; a FAIL ->
   "NOT ARCHIVED", nothing written, the parts file kept, exit 4. After the write, a FAIL that only
   the written state can show (the shard row, the lock) -> "ARCHIVED WITH ERRORS", exit 1. WARN only
@@ -224,10 +226,19 @@ def sensitive_path_lines(text: str, repo_path: str, roots: list[str]) -> list[in
     return hits
 
 
+# Raised from the lint's WARN: an archived prompt is pasted on, so a path to the user's home config
+# (LOCK-UL) and a likely secret (1.12.0, PLUGIN-CODE #8) refuse the record, as a credential folder does.
+STRICT_CHECKS = ("user-level", "secret")
+
+
 def archive_checks(text: str, name: str, p: dict, cmd_by_letter: dict[str, str]) -> list:
-    """doctor's prompt lint, with the user-level WARN raised to FAIL, plus the home-path check."""
-    res = [(c, doctor.FAIL if c == "user-level" and s == doctor.WARN else s, d)
+    """doctor's prompt lint, with the user-level and secret WARNs raised to FAIL, plus the home-path
+    check and the secret check on the task that goes into the shard row."""
+    res = [(c, doctor.FAIL if c in STRICT_CHECKS and s == doctor.WARN else s, d)
            for c, s, d in doctor.lint_prompt(text, name, cmd_by_letter)]
+    task_hits = doctor.secret_hits(str(p.get("task") or ""))
+    if task_hits:
+        res.append(("secret", doctor.FAIL, f"the task (the shard row) holds {task_hits[0][1]}: remove it"))
     hits = sensitive_path_lines(text, p.get("path") or "", sensitive_roots())
     res.append(("home-path", doctor.FAIL if hits else doctor.PASS,
                 f"line {', '.join(map(str, hits[:5]))}: names the temp dir or scratchpad, ~/.claude "
@@ -872,6 +883,10 @@ def card_problems(c) -> list[str]:
         out += [p for p in map(stamp_file_problem, files) if p]
     if c.get("derived") and not doctor.DATE_RE.match(str(c["derived"])):
         out.append(f"card: derived {c['derived']!r} is not YYYY-MM-DD")
+    for k, v in c.items():          # 1.12.0: `repo` may be a remote URL that `git remote -v` printed
+        if isinstance(v, str) and (hits := doctor.secret_hits(v)):
+            out.append(f"card: {k} holds {hits[0][1]}; a card is read into every prompt for the repo: drop it "
+                       f"(a remote URL without its user:token@ part)")
     key = c.get("key") or card_key(str(c.get("path") or ""))
     if not KEY_RE.match(key):
         out.append(f"card: key {key!r} is not lowercase kebab-case (§10.1)")
@@ -1181,7 +1196,8 @@ def main(argv: list[str]) -> int:
             say(unreadable_shard(shard, exc))
             return EXIT_INPUT
         say(f"would update {shard} ({how})")
-        say(f"row          {row}")
+        say(f"row          {row}" if not doctor.secret_hits(row) else
+            "row          (not shown: it holds a likely secret)")
         return EXIT_ERRORS if fails else EXIT_OK
 
     # 0. IMP-02 (1.6.0): check the composed text first; a FAIL writes nothing. The parts file stays

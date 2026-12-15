@@ -18,7 +18,8 @@ which lives outside the plugin, so plugin updates never touch it.
 Severity:
   ERROR  a v3 rule is broken, or something is dangling or unreadable. Exit code 1.
   WARN   worth fixing soon (a stale profile, an unresolved follows link).
-  INFO   legacy (pre-v3) drift, counted rather than listed unless --verbose.
+  INFO   legacy (pre-v3) drift, and the suite's known block gaps (BLOCK_GAP_BASELINE), counted
+         rather than listed unless --verbose.
 
 A row or prompt file is held to v3 rules when ANY of these is true: it sits below a shard's
 '# --- v3 ---' marker, its shard is a pure v3 shard, its date is on or after V3_START, or the file
@@ -1519,6 +1520,63 @@ def stable_ids_result(body: list[str]) -> tuple[str, str, str]:
             "prompts cannot cite its items (F)")
 
 
+# --- 1.12.0 (PLUGIN-CODE #8): a likely secret in a record -------------------------------------------
+# The shims grant `git remote -v` and `git config --get`, which can print a token-bearing URL, and an
+# archived prompt is pasted on. Known key shapes only, so the false positives stay few: a value that
+# is a placeholder (<…>, {…}, ${VAR}, $VAR, %VAR%, ***, xxxx, EXAMPLE) or a local default
+# (localhost, 127.0.0.1, .invalid, example.com) is no secret. archive.py raises a hit to a FAIL.
+SECRET_SHAPES = (
+    ("a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")),
+    ("an API key (sk-…)", re.compile(r"\bsk-(?:ant-|proj-|live-|svcacct-)?[A-Za-z0-9_-]{20,}")),
+    ("a Stripe live key", re.compile(r"\b[rs]k_live_[A-Za-z0-9]{16,}")),
+    ("an AWS access key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("a Slack token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
+    ("a GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    ("an npm token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("a Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}")),
+)
+# A private key's header is often quoted as a pattern to scan for; the key is the body after it.
+PRIVATE_KEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----")
+KEY_BODY_RE = re.compile(r"^\s*[A-Za-z0-9+/=]{40,}\s*$")
+URL_CRED_RE = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://([^\s/:@<>{}`'\"]+):([^\s/@`'\"]+)@([^\s/:?#`'\")]+)")
+CONN_STRING_RE = re.compile(r"\b(?:server|data source|host|database|initial catalog|user id|uid)\s*=", re.I)
+CONN_PWD_RE = re.compile(r"\b(?:password|pwd)\s*=\s*([^;\s'\"`]+)", re.I)
+PLACEHOLDER_SECRET_RE = re.compile(r"^[<{$%*\[(]|x{4,}|X{4,}|\*{3,}|\.{3}|…|example|^(?:pass(?:word|wd)?|pwd|"
+                                   r"secret|token|changeme|user|username|redacted|hidden|none|null)$", re.I)
+LOCAL_HOST_RE = re.compile(r"^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:invalid|example|test|local|"
+                           r"localhost)|example\.(?:com|org|net))$", re.I)
+
+
+def _placeholder(value: str) -> bool:
+    return bool(PLACEHOLDER_SECRET_RE.search(value)) or len(set(value)) <= 2
+
+
+def secret_hits(text: str) -> list[tuple[int, str]]:
+    """(line number, kind) of each likely secret in the text; the value itself is never returned."""
+    hits = []
+    lines = text.splitlines()
+    for n, ln in enumerate(lines, 1):
+        kinds = [kind for kind, rx in SECRET_SHAPES
+                 if any(not _placeholder(m.group(0)[4:]) for m in rx.finditer(ln))]
+        if PRIVATE_KEY_RE.search(ln) and n < len(lines) and KEY_BODY_RE.match(lines[n]):
+            kinds.append("a private key")
+        if not kinds and any(not _placeholder(m.group(2)) and not LOCAL_HOST_RE.match(m.group(3).split(":")[0])
+                             for m in URL_CRED_RE.finditer(ln)):
+            kinds.append("a password in a URL")     # a known token in it is named as that token
+        if CONN_STRING_RE.search(ln) and any(not _placeholder(m.group(1)) for m in CONN_PWD_RE.finditer(ln)):
+            kinds.append("a password in a connection string")
+        hits += [(n, k) for k in kinds]
+    return hits
+
+
+def secret_result(text: str) -> tuple[str, str, str]:
+    hits = secret_hits(text)
+    return ("secret", WARN if hits else PASS,
+            "; ".join(f"line {n}: {kind}" for n, kind in hits[:5])
+            + ": a likely secret; remove it (a remote URL without its user:token@ part, a key by its name "
+              "only) and rotate it if it was real" if hits else "no likely secret (token, key or password)")
+
+
 COMMAND_RULES = {"L": fix_defects_result, "Z": conflict_check_result, "H": secret_scan_result,
                  "S": install_mark_result, "T": release_blocks_result, "D": checkpoint_gates_result,
                  "F": stable_ids_result}
@@ -1612,6 +1670,7 @@ def lint_prompt(text: str, filename: str | None = None,
     if body:
         res += [r for r in (look_first_result(body, letters), live_mark_result(body)) if r]
         res += command_results(body, letters)
+    res.append(secret_result(text))
 
     # terminal imperative (WARN: principle 12; the verb test is a heuristic)
     last = next((ln.strip() for ln in reversed(body) if ln.strip()), "")

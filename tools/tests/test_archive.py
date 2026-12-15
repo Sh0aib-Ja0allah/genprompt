@@ -1222,6 +1222,79 @@ class SensitivePath(unittest.TestCase):
         self.assertIn("PASS  user-level", out)
 
 
+# Built at run time so this public repo holds no secret-shaped literal; none is real.
+FAKE_TOKEN = "gh" + "p_" + "a1B2c3D4e5" * 3 + "f6G7h8"
+TOKEN_URL = "https://dev:" + FAKE_TOKEN + "@github.com/o/lint-demo.git"
+
+
+class SecretRefused(unittest.TestCase):
+    """1.12.0 (PLUGIN-CODE #8): a record holding a likely secret is refused before anything is
+    written (exit 4), as a credential folder's path is (R11): an archived prompt is pasted on, and a
+    secret written to the home stays there. Refusing beats redacting: a redacted prompt silently
+    changes what the worker reads, and the parts file is fixed and re-run like any other refusal."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name) / "home"
+        self.file = self.home / "generated-prompts" / "lint-demo" / "2026-10-07-slice-s02-lint-pass.md"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_archive(self, data: dict, *flags: str) -> tuple[int, str]:
+        src = Path(self._tmp.name) / "parts.json"
+        src.write_text(json.dumps(data), encoding="utf-8")
+        return run_tool(ARCHIVE_PY, *flags, str(src), home=self.home)
+
+    def assert_refused(self, data: dict, *flags: str) -> str:
+        code, out = self.run_archive(data, *flags)
+        self.assertEqual(code, 4, out)
+        self.assertIn("NOT ARCHIVED", out)
+        self.assertRegex(out, r"FAIL  secret\s+.*a GitHub token")
+        self.assertNotIn(FAKE_TOKEN, out)                  # named by kind and line, never echoed
+        self.assertNotIn("a1B2c3D4e5", out)
+        self.assertFalse(self.file.exists())
+        self.assertFalse((self.home / "generated-prompts" / "by-repo" / "lint-demo.tsv").exists())
+        return out
+
+    def test_a_token_in_the_block_is_refused(self):
+        self.assert_refused(parts(body=BODY.replace("WHAT YOU CANNOT DO:",
+                                                    f"Remote: {TOKEN_URL}\n\nWHAT YOU CANNOT DO:")))
+
+    def test_a_token_in_the_grounding_notes_or_the_task_is_refused(self):
+        self.assert_refused(parts(body=BODY.replace("(fixture)", f"(fixture; origin {TOKEN_URL})")))
+        out = self.assert_refused(parts(task=f"push to {TOKEN_URL}"))
+        self.assertIn("the task", out)
+
+    def test_the_dry_run_fails_it_too(self):
+        code, out = self.run_archive(parts(task=f"push to {TOKEN_URL}"), "--dry-run")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn(FAKE_TOKEN, out)
+
+    def test_a_clean_record_archives(self):
+        code, out = self.run_archive(parts(body=BODY.replace("WHAT YOU CANNOT DO:",
+                                                             "Remote: https://github.com/o/lint-demo.git\n\n"
+                                                             "WHAT YOU CANNOT DO:")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  secret", out)
+        self.assertTrue(self.file.exists())
+
+    def test_a_card_holding_a_token_is_not_written(self):
+        repo = Path(self._tmp.name) / "lint-demo"
+        repo.mkdir()
+        (repo / "package.json").write_text("{}\n", encoding="utf-8")
+        card = {"repo": TOKEN_URL, "path": str(repo), "derived": "2026-11-10", "user_level": "none",
+                "stamp_files": ["package.json"]}
+        src = Path(self._tmp.name) / "card.json"
+        src.write_text(json.dumps({"card": card, "flags": "--go"}), encoding="utf-8")
+        code, out = run_tool(ARCHIVE_PY, "--card", str(src), home=self.home)
+        self.assertEqual(code, 2, out)
+        self.assertIn("card: repo holds a GitHub token", out)
+        self.assertIn("CARD NOT WRITTEN", out)
+        self.assertNotIn(FAKE_TOKEN, out)
+        self.assertFalse((self.home / "generated-prompts" / "by-repo" / "lint-demo.profile.md").exists())
+
+
 class TmpPrune(unittest.TestCase):
     """R13: after a clean run, parts files in <home>/tmp/ older than 7 days go; nothing else does."""
 
