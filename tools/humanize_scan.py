@@ -2704,6 +2704,119 @@ def attribution_changes(sa: list, sb: list, groups: list) -> list:
     return out
 
 
+# Polarity (1.12.0, R-h L1): "could not rule out" -> "ruled out" turns a claim round. A negation's scope
+# is the first content word after it plus the next one, inside its clause; a scope pair negated on one
+# side and plain on the other flipped. "never", "none" and "nobody" are on the frequency and degree
+# scales, so the claim-strength check has them.
+_POLAR_IDIOM_RX = re.compile(
+    r"\b(?:do\s{1,3}not\s{1,3}(?:hesitate|forget)|not\s{1,3}(?:only|just|to\s{1,3}mention|least|bad)|no\s{1,3}(?:doubt|"
+    r"matter|wonder|problem|worries|way)|nothing\s{1,3}but|can\s{1,3}not\s{1,3}help|(?:whether|if)\s{1,3}or\s{1,3}not|"
+    r"if\s{1,3}not|or\s{1,3}not)\b|^\s{0,3}no\s{0,2}[,.!]|\bno\.\s{0,2}(?=\d)", re.I)
+_UN_WORDS = frozenset("unsure unclear unknown unable unlikely unaware unavailable unsafe unsupported untested "
+                      "unresolved unchanged unfinished incomplete incorrect invalid impossible inaccurate "
+                      "unnecessary unhappy uncommon unusual unfair unstable unreliable".split())
+_POLAR_SKIP = STOP | frozenset("am being yet always really actually quite entirely fully even ever necessarily "
+                               "exactly currently still get got because since though although unless".split())
+_TOKEN_RX = re.compile(r"[a-z][a-z'-]{0,40}|[,;:()—–.!?]")
+
+
+def _pstem(w: str) -> str:
+    for suf in ("ing", "ed", "es", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            w = w[:-len(suf)]
+            break
+    return w[:-1] if w.endswith("e") and len(w) > 3 else w
+
+
+def _un_base(w: str) -> str:
+    return w[2:]                    # every _UN_WORDS entry starts with "un", "in" or "im"
+
+
+def polarity_pairs(sent: str) -> tuple:
+    """(negated, doubled, plain, shown): sets of (scope word, next word) stems in one sentence, and each
+    stem's word as written. `doubled` is a negation of an un-word ("not unlikely"): plain, but weaker."""
+    t = sent.replace("’", "'").lower()
+    t = re.sub(r"\bcan't\b|\bcannot\b", "can not", t)
+    t = re.sub(r"\bwon't\b", "will not", t)
+    t = re.sub(r"n't\b", " not", t)
+    t = _POLAR_IDIOM_RX.sub(lambda m: " " * len(m.group(0)), t)
+    toks = _TOKEN_RX.findall(t)
+    n = len(toks)
+
+    def content_after(i: int, limit: int = 6) -> list:
+        """Positions of the next two content words after i, inside the clause."""
+        out = []
+        for j in range(i + 1, min(n, i + 1 + limit)):
+            if not toks[j][0].isalpha():
+                break
+            if toks[j] not in _POLAR_SKIP and len(toks[j]) > 2:
+                out.append(j)
+                if len(out) == 2:
+                    break
+        return out
+
+    def pair(pos: list, base: str | None = None) -> tuple:
+        head = _pstem(base if base is not None else toks[pos[0]])
+        shown[head] = base if base is not None else toks[pos[0]]
+        return head, (_pstem(toks[pos[1]]) if len(pos) > 1 else None)
+
+    negated, doubled, used, shown = set(), set(), set(), {}
+    for i, tok in enumerate(toks):
+        start = None
+        if tok in ("not", "no", "without"):
+            start = i
+        elif tok in ("unable", "lack", "lacks", "lacked", "lacking") or (
+                tok in ("fail", "fails", "failed", "failing") and i + 1 < n and toks[i + 1] == "to"):
+            start = i + 1 if tok.startswith("fail") or tok == "unable" else i
+        if start is None:
+            continue
+        pos = content_after(start)
+        if not pos:
+            continue
+        first = toks[pos[0]]
+        used.add(pos[0])
+        if first in _UN_WORDS and first != "unable":
+            doubled.add(pair(pos, _un_base(first)))
+        else:
+            negated.add(pair(pos))
+    plain = set()
+    for i, tok in enumerate(toks):
+        if not tok[0].isalpha() or tok in _POLAR_SKIP or len(tok) <= 2:
+            continue
+        pos = [i] + content_after(i, 6)[:1]
+        if tok in _UN_WORDS and tok != "unable":
+            if i not in used:
+                negated.add(pair(pos, _un_base(tok)))
+            continue
+        if i not in used:
+            plain.add(pair(pos))
+    return negated, doubled, plain, shown
+
+
+def polarity_changes(sa: list, sb: list, groups: list, skip: set = frozenset()) -> list:
+    """A scope pair negated in the input and plain in the rewrite (or the reverse), or a double
+    negative made plain, is a FAIL. A count that changes with no pair flipped ("doesn't work" -> "is
+    broken") is left to the soft WARN."""
+    out = []
+    for nodes in groups:
+        if any(side == "a" and k in skip for side, k in nodes):
+            continue
+        ta, tb = _group_texts(sa, sb, nodes)
+        pa, pb = [polarity_pairs(s) for s in ta], [polarity_pairs(s) for s in tb]
+        na, da, la = (set().union(*(p[i] for p in pa)) for i in range(3))
+        nb, db, lb = (set().union(*(p[i] for p in pb)) for i in range(3))
+        q = _clip(ta[0], 50)
+        shown = {k: v for p in pb + pa for k, v in p[3].items()}     # the input's word wins
+        flips = [(h, "negated", "plain") for h in sorted(na - nb, key=str) if h in lb] + \
+                [(h, "plain", "negated") for h in sorted(nb - na, key=str) if h in la] + \
+                [(h, "doubly negated", "plain") for h in sorted(da - db, key=str) if h in lb] + \
+                [(h, "plain", "doubly negated") for h in sorted(db - da, key=str) if h in la]
+        if flips:
+            (head, _), was, now = flips[0]
+            out.append(("FAIL", f"polarity changed: \"{shown.get(head, head)}\" {was} -> {now} (\"{q}\")"))
+    return out
+
+
 def _lead_in_end(text: str, end: int) -> int:
     """A residue hit covers the wrapper words ("Certainly! Here is"); when the rest of its line is a
     lead-in to the answer (the line ends with a colon), the line is residue too (R-humanize-build
@@ -2894,6 +3007,10 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
         strength = strength_changes(sta, stb, deadline, stg, (_heading_sents(ca), _heading_sents(cb)), groups)
         strength += causal_changes(sta, stb, groups, stg)
         strength += attribution_changes(sta, stb, groups)
+        polar = polarity_changes(sta, stb, groups, stg)
+        if polar:                   # one fault, one line: the FAIL names what the soft WARN only counts
+            findings = [f for f in findings if not f[1].startswith("negation changed")]
+        strength += polar
         fd.strength = [t for lvl, t in strength if lvl == "FAIL"]
         findings += strength
     except _Late:

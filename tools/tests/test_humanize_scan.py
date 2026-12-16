@@ -776,7 +776,12 @@ class Facts(unittest.TestCase):
     def test_f3_soft_classes_warn(self):
         def warns(a, b, reg="business"):
             return [t for t in levels(check_texts(a, b, register=reg)) if t.startswith("WARN")]
-        self.assertTrue(any("negation" in w for w in warns("The test did not pass on Linux.", "The test did pass on Linux.")))
+        # a negation swapped for an antonym stays a WARN; a flipped one ("did not pass" -> "did pass") has
+        # been a polarity FAIL since 1.12.0 (Polarity)
+        self.assertTrue(any("negation" in w for w in warns("The login page doesn't work on Safari.",
+                                                           "The login page is broken on Safari.")))
+        self.assertTrue(meaning_fails(check_texts("The test did not pass on Linux.", "The test did pass on Linux."),
+                                      "polarity changed"))
         self.assertTrue(any("uncertainty" in w for w in warns(
             "The change may help. It could cut costs. It likely saves time.",
             "The change helps. It cuts costs. It saves time.")))
@@ -1217,6 +1222,80 @@ class Attribution(unittest.TestCase):
             with self.subTest(b=b[-80:]):
                 c = check_texts(a, b, register="pr" if a is PR_ORIG else None)
                 self.assertEqual(meaning_fails(c, "attribution"), [], levels(c))
+
+
+# 1.12.0 (R-h L1): a negation whose scope word stays while the negation goes, or comes ("could not rule
+# out" -> "ruled out", "safe to run" -> "not safe to run", "not unlikely" -> "likely").
+POLARITY_FLIPPED = (
+    ("The team could not rule out a memory leak in the worker.", "The team ruled out a memory leak in the worker."),
+    ("A delay is not unlikely this quarter.", "A delay is likely this quarter."),
+    ("Do not restart the agent during the upgrade.", "Restart the agent during the upgrade."),
+    ("The script is safe to run on prod.", "The script is not safe to run on prod."),
+    ("The patch did not fix the crash on login.", "The patch fixed the crash on login."),
+    ("The vendor has no plans to raise prices.", "The vendor plans to raise prices."),
+    ("The results are unclear for small schools.", "The results are clear for small schools."),
+    ("We cannot confirm the outage was external.", "We can confirm the outage was external."),
+    ("The board was unable to approve the budget.", "The board approved the budget."),
+    ("The upgrade failed to remove the old folder.", "The upgrade removed the old folder."),
+    ("The fix works without a restart.", "The fix works with a restart."),
+    ("The build isn't green yet.", "The build is green."),
+    ("Tests are passing on Windows.", "Tests are not passing on Windows."),
+    ("The data supports the claim.", "The data does not support the claim."),
+    ("The pilot was not a failure.", "The pilot was a failure."),
+    ("Users don't need admin rights for the install.", "Users need admin rights for the install."),
+)
+POLARITY_KEPT = (
+    ("Last week users could not log in for an hour.", "Last week users were unable to log in for an hour."),
+    ("The job did not start on time.", "The job failed to start on time."),
+    ("The repo has no tests for the parser.", "The repo lacks tests for the parser."),
+    ("Please do not hesitate to contact the support team.", "Please contact the support team."),
+    ("The cache is not only faster but also cheaper.", "The cache is faster and cheaper."),
+    ("Don't forget to rotate the keys each month.", "Remember to rotate the keys each month."),
+    ("I'm not sure the fix covers Safari.", "I'm unsure the fix covers Safari."),
+    ("The cause is not clear yet.", "The cause is still unclear."),
+    ("You can't skip the migration step.", "You cannot skip the migration step."),
+    ("No, the release is on Monday.", "The release is on Monday."),
+    ("See No. 5 in the list for details.", "See item 5 in the list for details."),
+    ("Whether or not the vote passes, the plan stays.", "The plan stays, whatever the vote."),
+    ("The login page doesn't work on Safari.", "The login page is broken on Safari."),
+    ("The site works without JavaScript.", "The site works with no JavaScript."),
+    ("The service has not changed since May.", "The service is unchanged since May."),
+    ("Nothing in the log points to the cache.", "The log has nothing that points to the cache."),
+    ("We will not ship on Friday.", "We won't ship on Friday."),
+    ("The page doesn't load fast on phones.", "The page loads slowly on phones."),
+    ("The fix is not complete.", "The fix is incomplete."),
+    ("The build failed because the token expired.", "The token expired, so the build failed."),
+)
+
+
+class Polarity(unittest.TestCase):
+    """1.12.0 (R-h L1): the facts check now sees a claim turned round. A negation's scope is the first
+    content word after it and the next one ("not rule out a memory leak" -> rule, memory); when that
+    pair stands negated on one side and plain on the other, the polarity flipped (FAIL). "unable to",
+    "failed to", "lacks", "without" and un-words ("unclear") negate too; "do not hesitate", "not only",
+    "whether or not" and a leading "No," do not. A negation swapped for an antonym ("doesn't work" ->
+    "is broken") keeps the soft WARN only: a script cannot tell a paraphrase from a reversal there."""
+
+    def test_a_flipped_negation_fails(self):
+        for a, b in POLARITY_FLIPPED:
+            with self.subTest(a=a):
+                c = check_texts(a, b)
+                self.assertTrue(meaning_fails(c, "polarity changed"), levels(c))
+                self.assertTrue(c.facts.strength, "the facts diff carries it, so hz-facts sees it")
+                self.assertFalse(any(t.startswith("WARN negation changed") for t in levels(c)),
+                                 "one fault, one line: the FAIL replaces the soft WARN")
+
+    def test_the_same_polarity_in_other_words_passes(self):
+        for a, b in POLARITY_KEPT:
+            with self.subTest(a=a):
+                c = check_texts(a, b)
+                self.assertEqual(meaning_fails(c, "polarity"), [], levels(c))
+
+    def test_never_dropped_is_the_frequency_scale_job(self):
+        c = check_texts("The tool never failed in tests.", "The tool failed in tests.")
+        self.assertEqual(c.result, "FAIL")
+        self.assertTrue(meaning_fails(c, "claim strength changed: frequency"), levels(c))
+        self.assertEqual(meaning_fails(c, "polarity"), [], "one fault, one line")
 
 
 class VoiceBands(unittest.TestCase):
