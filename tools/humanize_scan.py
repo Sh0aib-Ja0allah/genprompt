@@ -2580,6 +2580,130 @@ def causal_changes(sa: list, sb: list, groups: list, skip: set = frozenset()) ->
     return out
 
 
+# Attribution (1.12.0): who a claim comes from. "According to the report, X" is the report's claim;
+# "X" alone is the writer's. A frame is a reporting verb after a source ("the study found", "Smith
+# said"), "according to", "per", "as X noted", "in her view", or a hearsay adverb ("reportedly"). A
+# frame is specific when it names its source (a name, or "the"/"our"/"its" before the noun); "studies
+# show" and "experts agree" are vague (ATT-01, whose fix is to cut them).
+SOURCE_NOUNS = (r"stud(?:y|ies)|reports?|surveys?|papers?|reviews?|audits?|analys[ie]s|data|docs|documentation|"
+                r"manual|specs?|specification|logs?|screenshots?|traces?|benchmarks?|research(?:ers)?|authors?|"
+                r"scientists|experts|analysts|critics|officials|spokes(?:person|woman|man)|police|witnesses|polls?|"
+                r"census|records|minutes|memo|articles?|filings?|statement|changelog|readme|tickets?|dashboards?|"
+                r"charts?|graphs?|figures|numbers|results|tests?|team|board|council|committee|court|judge|users|"
+                r"customers|staff|scholars|observers|people|sources|locals|residents|engineers?|managers?|doctors?|"
+                r"lawyers?|cli|vendor")
+REPORT_VERBS = (r"says?|said|tells?|told|notes?|noted|reports?|reported|argues?|argued|claims?|claimed|writes?|wrote|"
+                r"finds?|found|shows?|showed|shown|concludes?|concluded|estimates?|estimated|states?|stated|warns?|"
+                r"warned|suggests?|suggested|believes?|believed|thinks?|thought|insists?|insisted|explains?|"
+                r"explained|observes?|observed|confirms?|confirmed|announces?|announced|predicts?|predicted|"
+                r"recommends?|recommended|indicates?|indicated|agrees?|agreed|points?\s{1,3}out|pointed\s{1,3}out|"
+                r"mentions?|mentioned|reveals?|revealed|records?|recorded|lists?|listed|describes?|described|put\s{1,3}it")
+_DEF = r"the|this|that|these|those|our|their|his|her|its|your|my"
+_ATTR_FRAMES = (
+    ("as", re.compile(r"\b(?i:as|like)\s{1,3}(?P<src>(?i:you|he|she|they)|[A-Z][\w'’-]{1,30}|(?i:" + _DEF +
+                      r")\s{1,3}(?:[A-Za-z][\w'’-]{1,20}\s{1,3})?[A-Za-z][\w'’-]{1,30})\s{1,3}(?:(?i:already|rightly|"
+                      r"correctly|just|also)\s{1,3})?(?i:" + REPORT_VERBS + r")(?![\w'-])")),
+    ("according", re.compile(r"\b(?i:according)\s{1,3}(?i:to)\s{1,3}(?P<src>[^,.;:!?()\n]{1,60})")),
+    ("per", re.compile(r"\b(?i:per)\s{1,3}(?P<src>(?i:" + _DEF + r")\s{1,3}[A-Za-z][\w'’-]{1,30}|[A-Z][\w'’-]{1,30})")),
+    ("view", re.compile(r"\b(?i:in)\s{1,3}(?P<src>(?i:his|her|their)|(?:(?i:the)\s{1,3})?[A-Za-z][\w-]{1,30}['’]s)\s{1,3}"
+                        r"(?i:view|words|opinion|account|estimate|telling)\b")),
+    ("you", re.compile(r"\b(?P<src>(?i:you))\s{1,3}(?:(?i:already|rightly|correctly|also)\s{1,3})?(?i:pointed\s{1,3}out|"
+                       r"noted|mentioned|flagged|reported|said|found|suggested|spotted|caught)\b")),
+    ("pron", re.compile(r"\b(?P<src>(?i:he|she|they))\s{1,3}(?:(?i:also)\s{1,3})?(?i:says?|said|tells?|told|noted|argues?|"
+                        r"argued|claims?|claimed|writes?|wrote|warns?|warned|believes?|believed|thinks?|thought|"
+                        r"insists?|insisted|explains?|explained|added|adds|agrees?|agreed|predicts?|predicted)\b")),
+    ("subj", re.compile(r"(?<![\w'’-])(?P<src>(?:(?P<det>(?i:" + _DEF + r"|a|an|one|new|recent)|[A-Za-z][\w-]{0,30}['’]s)"
+                        r"\s{1,3})?(?P<mods>(?:[A-Za-z][\w'’-]{1,20}\s{1,3}){0,2}?)(?:(?P<noun>(?i:" + SOURCE_NOUNS +
+                        r"))|(?P<name>[A-Z][\w'’-]{1,30}(?:\s{1,3}et\s{1,3}al\.?)?))(?:\s{1,3}\(\d{4}\))?)\s{1,3}"
+                        r"(?:(?i:also|recently|later|first|then|again)\s{1,3})?(?i:" + REPORT_VERBS + r")(?![\w'’-])")),
+    ("hearsay", re.compile(r"\b(?P<src>(?i:reportedly|allegedly|reputedly|purportedly|supposedly))\b")),
+)
+_NOT_A_NAME = frozenset("it this that these those there here what which who he she they we i you everyone nobody "
+                        "someone somebody something nothing everything one each all both it's".split())
+_PRONOUNS = frozenset("he she they him her them his their".split())
+_HEARSAY = frozenset("reportedly allegedly reputedly purportedly supposedly report reported".split())
+_VAGUE_SRC = frozenset("various several many multiple some most others experts studies sources reports researchers "
+                       "analysts critics people observers scholars scientists".split())
+
+
+def _norm_words(text: str) -> set:
+    out = set()
+    for w in WORD_RE.findall(text):
+        w = re.sub(r"['’]s$", "", w.lower())
+        out.add(w[:-1] if w.endswith("s") and len(w) > 3 else w)
+    return out
+
+
+def attribution_frames(sent: str) -> list:
+    """(kind, heads, specific, shown) for each source frame in one sentence. `heads` are the words
+    that keep the source when they stay anywhere in the matched sentences ("the report" in "the
+    report says"); `specific` is True for a named source, False for a vague one."""
+    out, taken = [], []
+    for kind, rx in _ATTR_FRAMES:
+        for m in rx.finditer(sent):
+            if any(a < m.end() and m.start() < b for a, b in taken):
+                continue
+            src = m.group("src").strip()
+            words = src.split()
+            if kind == "subj":
+                name = (m.group("name") or "").lower()
+                if name in _NOT_A_NAME:
+                    continue
+                det = (m.group("det") or "").lower()
+                spec = (bool(name) and name not in _VAGUE_SRC) or bool(re.fullmatch(_DEF, det)) or det.endswith(("'s", "’s")) or \
+                    any(w[:1].isupper() for w in (m.group("mods") or "").split()[(0 if det else 1):])
+            elif kind in ("you", "pron", "hearsay"):
+                spec = True
+            elif kind == "according":
+                words = words[:5]
+                first = words[0].lower() if words else ""
+                spec = first not in _VAGUE_SRC and (bool(re.fullmatch(_DEF, first)) or any(w[:1].isupper() for w in words))
+            else:
+                spec = True
+            if kind == "you":
+                heads = {"you", "your"}
+            elif kind == "pron" or (kind in ("view", "as") and src.lower() in _PRONOUNS | {"you"}):
+                heads = {"you", "your"} if src.lower() == "you" else set(_PRONOUNS)
+                kind = "you" if src.lower() == "you" else "pron"
+            elif kind == "hearsay":
+                heads = set(_HEARSAY)
+            else:
+                heads = {w for w in _norm_words(" ".join(words)) if w not in STOP and len(w) > 1}
+            if heads:
+                taken.append((m.start(), m.end()))
+                out.append((kind, frozenset(heads), spec, " ".join(m.group(0).split())))
+    return out
+
+
+def attribution_changes(sa: list, sb: list, groups: list) -> list:
+    """Each linked group keeps its sources. A named source whose words are gone from the rewrite's
+    sentences, where the rewrite also has fewer named frames, was cut (FAIL); one replaced by a source
+    the input never names was changed (FAIL); a named source the input never names was added (FAIL),
+    a vague one ("studies show", "reportedly") a WARN. A hearsay word cut is a FAIL, added a WARN."""
+    out = []
+    for nodes in groups:
+        ta, tb = _group_texts(sa, sb, nodes)
+        fa, fb = [f for s in ta for f in attribution_frames(s)], [f for s in tb for f in attribution_frames(s)]
+        if not fa and not fb:
+            continue
+        wa, wb = _norm_words(" ".join(ta)), _norm_words(" ".join(tb))
+        na = sum(1 for _, _, spec, _ in fa if spec)
+        nb = sum(1 for _, _, spec, _ in fb if spec)
+        missing = [f for f in fa if f[2] and not (f[1] & wb)]
+        new = [f for f in fb if not (f[1] & wa)]
+        new_spec = [f for f in new if f[2] and f[0] != "hearsay"]
+        q = _clip(ta[0], 50)
+        if missing and new_spec:
+            out.append(("FAIL", f"attribution changed: \"{missing[0][3]}\" -> \"{new_spec[0][3]}\" (\"{q}\")"))
+        elif missing and nb < na:
+            out.append(("FAIL", f"attribution dropped: \"{missing[0][3]}\" (\"{q}\")"))
+        elif new_spec:
+            out.append(("FAIL", f"attribution added: \"{new_spec[0][3]}\" (\"{q}\")"))
+        elif new:
+            out.append(("WARN", f"attribution added, no source named: \"{new[0][3]}\" (\"{q}\")"))
+    return out
+
+
 def _lead_in_end(text: str, end: int) -> int:
     """A residue hit covers the wrapper words ("Certainly! Here is"); when the rest of its line is a
     lead-in to the answer (the line ends with a colon), the line is residue too (R-humanize-build
@@ -2769,6 +2893,7 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
         # claim strength and the 1.12.0 claim checks: fd.strength carries every FAIL, so hz-facts sees it
         strength = strength_changes(sta, stb, deadline, stg, (_heading_sents(ca), _heading_sents(cb)), groups)
         strength += causal_changes(sta, stb, groups, stg)
+        strength += attribution_changes(sta, stb, groups)
         fd.strength = [t for lvl, t in strength if lvl == "FAIL"]
         findings += strength
     except _Late:

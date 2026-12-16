@@ -1104,6 +1104,121 @@ class CausalLink(unittest.TestCase):
         self.assertTrue(any(t.startswith("WARN causal link moved") for t in levels(c)), levels(c))
 
 
+# 1.12.0 corpus: a source the input names ("according to the report", "Smith said", "as you pointed out",
+# "per the docs", "reportedly") cut from its claim, or a specific source the input never names added.
+ATTRIB_DROPPED = (
+    ("According to the report, sales rose 5% in May.", "Sales rose 5% in May."),
+    ("The study found that canopy cooled playgrounds by 11 degrees.", "Canopy cooled playgrounds by 11 degrees."),
+    ("Per the docs, the flag defaults to off.", "The flag defaults to off."),
+    ("The survey suggests most staff want flexible hours.", "Most staff want flexible hours."),
+    ("As you pointed out, the loop stops at the last row.", "The loop stops at the last row."),
+    ("Smith said the bridge is safe for traffic.", "The bridge is safe for traffic."),
+    ("The log shows 999 rows imported for batch 7731.", "Only 999 rows were imported for batch 7731."),
+    ("The plant will reportedly close in June.", "The plant will close in June."),
+    ("The manager allegedly hid the losses from the board.", "The manager hid the losses from the board."),
+    ("In her view, the plan is too risky for the team.", "The plan is too risky for the team."),
+    ("The docs say the token lasts an hour.", "The token lasts an hour."),
+    ("She said the build was green on Monday.", "The build was green on Monday."),
+    ("The committee noted that the budget is short by £2m.", "The budget is short by £2m."),
+    ("Our audit found two unused admin accounts.", "There are two unused admin accounts."),
+    ("The screenshot shows 38 of 41 orders in the June file.", "There are 38 of 41 orders in the June file."),
+    ("As the README notes, the agent needs Python 3.9.", "The agent needs Python 3.9."),
+    ("According to Okoro, the canopy effect held in all three cities.", "The canopy effect held in all three cities."),
+    ("The minutes record that the vote passed 7 to 2.", "The vote passed 7 to 2."),
+)
+ATTRIB_ADDED = (
+    ("Canopy cooled playgrounds by 11 degrees.", "The study found that canopy cooled playgrounds by 11 degrees."),
+    ("Sales rose 5% in May.", "According to the quarterly report, sales rose 5% in May."),
+    ("The flag defaults to off.", "Per the docs, the flag defaults to off."),
+    ("The bridge is safe for traffic.", "The city engineer said the bridge is safe for traffic."),
+    ("Remote work lifts retention.", "A Stanford survey found that remote work lifts retention."),
+    ("The loop stops at the last row.", "As Dana pointed out, the loop stops at the last row."),
+    ("The plan is too risky for the team.", "In the board's view, the plan is too risky for the team."),
+    ("The token lasts an hour.", "The docs say the token lasts an hour."),
+    ("The fix works on Windows.", "The test logs show the fix works on Windows."),
+    ("Demand will fall next year.", "Analysts at Moody's predict demand will fall next year."),
+    ("The vote passed 7 to 2.", "The minutes record that the vote passed 7 to 2."),
+    ("The cache lives in .cache/rowan/.", "As the README notes, the cache lives in .cache/rowan/."),
+)
+ATTRIB_VAGUE_ADDED = (
+    ("Walking helps older adults.", "Studies show walking helps older adults."),
+    ("The bridge is haunted.", "People say the bridge is haunted."),
+    ("The plant will close in June.", "The plant will reportedly close in June."),
+)
+ATTRIB_KEPT = (
+    (PR_ORIG, PR_GOOD),
+    ("According to the report, sales rose 5% in May.", "The report says sales rose 5% in May."),
+    ("Sales rose 5% in May, the report found.", "The report found that sales rose 5% in May."),
+    ("Smith said the plan works well.", "The plan works well, Smith said."),
+    ("As you pointed out, the loop stops early.", "You were right: the loop stops early."),
+    ("Experts agree that urban heat is a growing concern.", "Urban heat is a growing concern."),
+    ("Studies show that walking helps older adults.", "Walking helps older adults."),
+    ("Per the docs, the flag defaults to off.", "The docs say the flag defaults to off."),
+    ("The log shows 999 rows imported for batch 7731.", "The log lists 999 rows imported for batch 7731."),
+    ("Dana told me the vendor ships on Friday.", "The vendor ships on Friday, Dana says."),
+    ("In her view, the plan is too risky for the team.", "She thinks the plan is too risky for the team."),
+    ("The survey found that 40% of staff work from home.", "In the survey, 40% of staff said they work from home."),
+    ("The study (Okoro et al., 2024) found cooler surfaces under canopy.",
+     "Okoro et al. (2024) found cooler surfaces under canopy."),
+    ("The committee said the vote would pass.", "The vote would pass, according to the committee."),
+    ("As the docs note, the cache lives in .cache/rowan/.", "The cache lives in .cache/rowan/, per the docs."),
+    ("She said the build was green on Monday.", "The build was green on Monday, she said."),
+    ("Researchers found that the drug cut deaths by 10%.", "The drug cut deaths by 10%, researchers found."),
+    ("The weather report said rain would come by noon.", "Rain would come by noon, the weather report said."),
+    ("According to its filing, the firm was founded in 1994.", "The firm was founded in 1994, its filing says."),
+    ("Thanks for the report on the import bug.", "Thanks for reporting the import bug."),
+    ("I said I'd merge it once CI is green.", "I'll merge it once CI is green."),
+    ("We found the bug on Tuesday in the parser.", "The bug turned up on Tuesday in the parser."),
+    ("The tests show the fix works on Windows.", "The tests confirm the fix works on Windows."),
+    ("This shows the fix works on every host.", "The fix works on every host."),
+    ("The CLI said the job had failed overnight.", "The job had failed overnight, the CLI said."),
+    ("As you said, the export skips refunds.", "Like you said, the export skips refunds."),
+    ("The report suggests demand may fall.", "The report says demand may fall."),
+    ("Gartner estimates the market at $5bn.", "The market is worth $5bn, Gartner estimates."),
+    ("Users say the app is slow at login.", "The app is slow at login."),
+    ("Reportedly, the plant will close in June.", "The plant will reportedly close in June."),
+    ("The spec states that tokens expire after an hour.", "Tokens expire after an hour, the spec states."),
+    ("The price is $5 per hour for each seat.", "Each seat costs $5 per hour."),
+)
+
+
+class Attribution(unittest.TestCase):
+    """1.12.0: a claim keeps its source. A named source cut from its claim turns a report into the
+    writer's own assertion (FAIL); a specific source the input never names is invented (FAIL), a
+    vague one ("studies show", "reportedly") is a WARN. A vague source cut is the ATT-01 fix, and a
+    source said in other words ("according to the report" -> "the report says") is the same claim."""
+
+    def test_the_corpus_is_big_enough(self):
+        self.assertGreaterEqual(len(ATTRIB_DROPPED) + len(ATTRIB_ADDED), 30)
+        self.assertGreaterEqual(len(ATTRIB_KEPT), 30)
+
+    def test_a_source_cut_from_its_claim_fails(self):
+        for a, b in ATTRIB_DROPPED:
+            with self.subTest(a=a):
+                c = check_texts(a, b)
+                self.assertTrue(meaning_fails(c, "attribution dropped"), levels(c))
+                self.assertTrue(c.facts.strength, "the facts diff carries it, so hz-facts sees it")
+
+    def test_a_specific_source_added_fails(self):
+        for a, b in ATTRIB_ADDED:
+            with self.subTest(b=b):
+                c = check_texts(a, b)
+                self.assertTrue(meaning_fails(c, "attribution added"), levels(c))
+
+    def test_a_vague_source_added_warns(self):
+        for a, b in ATTRIB_VAGUE_ADDED:
+            with self.subTest(b=b):
+                c = check_texts(a, b)
+                self.assertEqual(meaning_fails(c, "attribution"), [], levels(c))
+                self.assertTrue(any(t.startswith("WARN attribution added") for t in levels(c)), levels(c))
+
+    def test_the_same_source_in_other_words_passes(self):
+        for a, b in ATTRIB_KEPT:
+            with self.subTest(b=b[-80:]):
+                c = check_texts(a, b, register="pr" if a is PR_ORIG else None)
+                self.assertEqual(meaning_fails(c, "attribution"), [], levels(c))
+
+
 class VoiceBands(unittest.TestCase):
     """1.11.1: with --voice, check measures the rewrite against the sample's rates in a band scaled
     to the rewrite's length, and FAILs a feature outside it (CP19b hz-voice: 1 dash in 45 words

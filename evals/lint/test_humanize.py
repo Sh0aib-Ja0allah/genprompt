@@ -624,6 +624,8 @@ class CP19Fixes(unittest.TestCase):
             self.assertIn(kept, pr)
         for claim in ("fixed", "stopped", "dropped"):
             self.assertNotIn(claim, pr)
+        # 1.12.0: CP20's Opus judge failed "which is why the log shows": a cause the input does not state
+        self.assertIn(", and the log you attached shows", pr)
         res = grade("hz-pr", (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"), control=True)
         self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
 
