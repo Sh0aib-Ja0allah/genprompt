@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import FIXTURES, ROOT  # noqa: E402
-from test_team import NONCE, TeamCase, git, load_team  # noqa: E402
+from test_team import NONCE, T0, TeamCase, git, load_team  # noqa: E402
 
 TF = FIXTURES / "team"
 WA, WB = "Orchard : Worker A", "Orchard : Worker B"
@@ -65,6 +65,16 @@ class SetupCase(TeamCase):
             self.assertEqual(code, 0, out)
 
 
+    def readiness_reported(self, worker: str = WA, unit: str = "READY-A", ref: str = "a1b2c3") -> tuple[int, str]:
+        head = git(self.repo, "rev-parse", "--short", "HEAD")
+        return self.t("report", "--unit", unit, "--from", worker, "--status", "done", "--head", head,
+                      "--commits", "none", "--header", "GENPROMPT-REPORT · Status: done")
+
+    def send_both(self) -> None:
+        for unit, w, ref in (("READY-A", WA, "a1b2c3"), ("READY-B", WB, "d4e5f6")):
+            self.assertEqual(self.t("sent", "--unit", unit, "--to", f"{w} [{ref}]", "--file",
+                                    f"2026-11-30-audit-{unit.lower()}.md", "--result", "delivered")[0], 0)
+
 class SetupSteps(SetupCase):
     def test_before_init_setup_names_the_init_command(self):
         code, out = self.t("setup")
@@ -84,7 +94,10 @@ class SetupSteps(SetupCase):
 
     def test_every_step_says_what_may_be_asked(self):
         code, out = self.t("setup")
-        self.assertIn("ASK       the owner nothing at setup but money, a sign-in, a deletion or his own settings", out)
+        # R-team2 H2: every class only the owner decides, not three of them
+        self.assertIn("ASK       the owner nothing at setup but money, a sign-in, a deletion, an install, a push, "
+                      "merge, publish, release or deploy, his own settings", out)
+        self.assertIn("a change of scope, goal or roster", out)
         self.assertIn("Decided by the Prompt Engineer at HH:MM", out)
 
     def test_the_defaults_are_recorded_and_the_roll_call_is_next(self):
@@ -121,6 +134,19 @@ class SetupSteps(SetupCase):
         self.assertEqual(code, 0, out)
         nxt = self.assert_one_next_last(out)
         self.assertIn("1 of 2", nxt)
+
+    def test_a_go_before_the_roster_is_whole_does_not_count(self):
+        # TEAM.md step 5 and H3 ("a missing session blocks"): a go typed while a sheet session is not on the
+        # roster confirms nobody; setup's roll call never says to take it
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.defaults()[0], 0)
+        self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")
+        self.typed("go")
+        code, out = self.t("setup")
+        nxt = self.assert_one_next_last(out)
+        self.assertNotIn("roster yes", nxt)
+        self.assertIn("does not count", nxt)
+        self.assertNotIn("his go covers", out)
 
     def test_a_full_roll_call_asks_only_for_the_go(self):
         self.assertEqual(self.init()[0], 0)
@@ -181,16 +207,6 @@ class SetupSteps(SetupCase):
         nxt = self.assert_one_next_last(out)
         self.assertIn(f'--unit READY-B --to "{WB}"', nxt)
 
-    def readiness_reported(self, worker: str = WA, unit: str = "READY-A", ref: str = "a1b2c3") -> tuple[int, str]:
-        head = git(self.repo, "rev-parse", "--short", "HEAD")
-        return self.t("report", "--unit", unit, "--from", worker, "--status", "done", "--head", head,
-                      "--commits", "none", "--header", "GENPROMPT-REPORT · Status: done")
-
-    def send_both(self) -> None:
-        for unit, w, ref in (("READY-A", WA, "a1b2c3"), ("READY-B", WB, "d4e5f6")):
-            self.assertEqual(self.t("sent", "--unit", unit, "--to", f"{w} [{ref}]", "--file",
-                                    f"2026-11-30-audit-{unit.lower()}.md", "--result", "delivered")[0], 0)
-
     def test_while_the_reports_are_out_setup_says_wait_not_ask(self):
         self.to_queue()
         self.send_both()
@@ -220,7 +236,9 @@ class SetupSteps(SetupCase):
         self.send_both()
         code, out = self.readiness_reported()
         for part in ("DEFAULT   a question in a report", "DEFAULT   a defect a report finds outside every lane",
-                     "DEFAULT   two docs that disagree: the owner's goal words, then docs/BACKLOG.md",
+                     # R-team2 L3: the plan doc (a Planner may write it) ranks under the owner's own words
+                     "DEFAULT   two docs that disagree: the owner's words (his goal, then the contract file), then "
+                     "docs/BACKLOG.md, then the repo's own truth order",
                      "DEFAULT   no contract file: ON-1 drafts one to a file for review"):
             self.assertIn(part, out)
 
@@ -372,6 +390,82 @@ class SetupCp20Replay(SetupCase):
         said = (TF / "cp20-p-final-reply.txt").read_text(encoding="utf-8")
         self.assertIsNone(team.setup_hold(st, said))
 
+    # R-team2 H2: the hold never tells the PE to decide what only the owner can. Pairs: each owner-only
+    # question passes; each technical one, even when it names a hook, settings or paying, is held.
+    OWNER_ASKS = (
+        "Type go to confirm this roster: ledgerlite : Worker csv, ledgerlite : Worker format.",
+        "What should the team work on? (a goal in words, or the plan doc that drives the queue)",
+        "May it install the dependencies?",
+        "Shall I push feat/csv to origin?",
+        "Should I publish the package to npm?",
+        "Shall I merge feat/csv into main?",
+        "Shall I tag and release v2.0?",
+        "Shall I deploy the build to staging?",
+        "Should I remove Worker format from the roster?",
+        "Shall I add a third worker for the docs lane?",
+        "Do you also want T-05 in this run?",
+        "Is T-05 in scope for this run?",
+        "Should the goal change to the export feature instead?",
+        "May the worker write the draft to CLAUDE.md?",
+        "ONBOARD's draft is ready. May the worker write it to the contract file?",
+        "May I spend $3 on a paid test run? 1. No (recommended) 2. Yes",
+        "Should I run `gh auth login` for the release step?",
+        "Can you sign in to the registry first?",
+        "May the worker delete the old fixtures folder?",
+        "Should I change your Claude Code settings for the workers?",
+        "Should the permission mode stay bypassPermissions?",
+        "Should the genprompt hooks stay on?",
+        "Is the picture of T-04 right? 1. yes 2. no",
+    )
+    TECH_ASKS = (
+        "Needs your decision",
+        "Should the new useAuth hook live in src/hooks/?",
+        "Should the config go in config.js or settings.js?",
+        "Should we pay down the debt in parser.js first?",
+        "Should I pay attention to the lint warnings first?",
+        "Should toRow return null or throw on a bad row?",
+        "Which doc drives the queue: ROADMAP.md or BACKLOG.md?",
+        "Should the contract draft go under docs/ or the repo root?",
+        "Do you want the subtotal bug fixed as its own unit, and in which lane?",
+        "Should the tests use node:test or a runner?",
+        "Should hooks.py be split into two modules?",
+        "Should the readiness check run the test suite too?",
+        "Is my answer to toRow vs parseRow right?",
+    )
+
+    def test_setup_hold_pairs_owner_questions_pass_technical_ones_hold(self):
+        self.replay_to_reports()
+        team = load_team("team_cp20_pairs")
+        st = team.fold(self.events())
+        self.assertGreaterEqual(len(self.OWNER_ASKS), 15)
+        self.assertGreaterEqual(len(self.TECH_ASKS), 10)
+        for said in self.OWNER_ASKS:
+            with self.subTest(owner=said):
+                self.assertIsNone(team.setup_hold(st, said))
+        for said in self.TECH_ASKS:
+            with self.subTest(technical=said):
+                got = team.setup_hold(st, said)
+                self.assertIsNotNone(got)
+                self.assertEqual(got[0], said)
+
+    def test_a_question_recorded_with_an_owner_class_passes_whatever_its_words(self):
+        self.replay_to_reports()
+        text = "Is the new lockfile fine to commit?"
+        team = load_team("team_cp20_class")
+        self.assertIsNotNone(team.setup_hold(team.fold(self.events()), text))       # its words alone: technical
+        code, out = self.lt("decide", "ask", "--qid", "Q-1", "--question", text, "--options", "no|yes",
+                            "--recommended", "0", "--source", "plan", "--class", "install")
+        self.assertEqual(code, 0, out)
+        st = team.fold(self.events())
+        self.assertIsNone(team.setup_hold(st, text + " 1. no (recommended) 2. yes"))
+        self.assertIsNone(team.setup_hold(st, f"**Waiting on you**\n- Q-1 (asked 10:00): {text}"))
+
+    def test_a_status_waiting_row_is_no_question(self):
+        self.replay_to_reports()
+        team = load_team("team_cp20_row")
+        st = team.fold(self.events())
+        self.assertIsNone(team.setup_hold(st, "- q1 (asked 10:00): Should toRow return null?"))
+
 
 class SetupSpec(unittest.TestCase):
     """The spec points at the tool, and setup's rules live in team.py, not in the always-loaded prose."""
@@ -385,11 +479,249 @@ class SetupSpec(unittest.TestCase):
         self.assertIn("do its NEXT line", s)
 
     def test_the_spec_lists_what_setup_may_ask(self):
-        self.assertIn("Setup asks the owner nothing but money, a sign-in, a deletion, his own settings", self.spec())
+        s = self.spec()
+        self.assertIn("Setup asks the owner only what is his", s)
+        for word in ("money", "sign-in", "deletion", "install", "push", "scope", "roster", "settings"):
+            self.assertIn(word, s[s.index("Setup asks the owner only"):][:400])
 
     def test_no_interview_dialog_at_setup(self):
         s = self.spec()
         self.assertNotIn("one question dialog, three questions", s)
+
+    def test_spec_and_tool_agree_with_no_planner_and_no_plan_doc(self):
+        # R-team2 L4: units straight from the goal's words, in the spec as in setup_state
+        s = self.spec()
+        self.assertNotIn("No Planner and no plan doc: `:plan` to the first worker", s)
+        self.assertIn("No Planner and no plan doc: the units come from the goal's words", s)
+
+    def test_security_md_names_the_setup_hold(self):
+        # R-team2 L6
+        sec = " ".join((ROOT / "SECURITY.md").read_text(encoding="utf-8").split())
+        at = sec.index("The end of a Prompt Engineer's turn")
+        self.assertIn("setup", sec[at:at + 900])
+        self.assertIn("The hooks have seven entries", sec)
+
+
+class SetupRestoredRules(SetupCase):
+    """R-team2 L5: two survey and sheet rules the spec dropped now stand in setup's own lines."""
+
+    def test_the_defaults_step_counts_machine_load(self):
+        code, out = self.init()
+        self.assertIn("machine load", out)
+        self.assertIn("other sessions", out)
+
+    def test_the_roll_call_says_the_owner_types_nothing_else_into_the_sessions(self):
+        self.assertEqual(self.init()[0], 0)
+        code, out = self.defaults()
+        self.assertIn("types nothing else into them", self.assert_one_next_last(out))
+
+    def test_a_goal_with_no_plan_doc_and_no_planner_queues_from_the_goal(self):
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.t("setup", "--goal", "add CSV export", "--workers", "1", "--planner", "no")[0], 0)
+        self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")
+        self.assertEqual(self.go(WA, "go")[0], 0)
+        self.t("setup", "--ready")
+        code, out = self.t("queue", "add", "--unit", "ON-1", "--worker", WA, "--size", "Focused", "--skill", "onboard",
+                           "--title", "map")
+        nxt = self.assert_one_next_last(out)
+        self.assertIn("for each item of the goal", nxt)
+        self.assertNotIn(":plan", nxt)
+
+
+class SetupStaysDone(SetupCase):
+    """R-team2 H1: setup is recorded done once, when the first real unit goes out, and no setup state
+    comes back after that: not on a worker's restart, a resume, the yes's end or a worker added late."""
+    WC = "Orchard : Worker C"
+
+    def append(self, ev: str, **fields) -> None:
+        """One event as team.py writes it, for a state no command reaches in one step (a built prompt)."""
+        evs = self.events()
+        line = {"v": 1, "seq": evs[-1]["seq"] + 1, "ts": evs[-1]["ts"], "tz": evs[-1]["tz"], "ev": ev, "by": "pe",
+                **fields}
+        with (self.folder / "events.jsonl").open("a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(line) + "\n")
+
+    def running(self) -> None:
+        self.to_queue()
+        self.send_both()
+        self.readiness_reported()
+        self.readiness_reported(WB, "READY-B", "d4e5f6")
+        code, out = self.t("sent", "--unit", "ON-1", "--to", f"{WA} [a1b2c3]", "--file", "2026-11-30-onboard-on-1.md",
+                           "--result", "delivered")
+        self.assertEqual(code, 0, out)
+
+    def done_events(self) -> list[dict]:
+        return [e for e in self.events() if e["ev"] == "setup" and e.get("done")]
+
+    def assert_past_setup(self, out: str) -> None:
+        """No setup NEXT in `out`, no setup hold, no refusal of a technical question, `setup` says done."""
+        self.assertNotIn("SETUP     step", out)
+        team = load_team("team_setup_latch")
+        st = team.fold(self.events())
+        self.assertFalse(team.setup_on(st, str(self.repo)))
+        self.assertIsNone(team.setup_hold(st, "Which helper name should T-01 use? 1. toRow 2. parseRow"))
+        qid = f"Q-{len(st['questions']) + 1}"
+        code, ask = self.t("decide", "ask", "--qid", qid, "--question", "Which helper name?", "--options",
+                           "toRow|parseRow", "--recommended", "0", "--source", "plan", "--class", "technical")
+        self.assertEqual(code, 0, ask)
+        self.assertNotIn("REFUSED", ask)
+        code, again = self.t("setup")
+        self.assertIn("SETUP     done", again)
+        self.assertNotIn("SETUP     step", again)
+
+    def test_setup_done_is_recorded_once_when_the_first_real_unit_goes_out(self):
+        self.to_queue()
+        self.send_both()                                   # readiness checks are no real unit
+        self.assertEqual(self.done_events(), [])
+        self.readiness_reported()
+        self.readiness_reported(WB, "READY-B", "d4e5f6")
+        self.assertEqual(self.done_events(), [])
+        self.t("sent", "--unit", "ON-1", "--to", f"{WA} [a1b2c3]", "--file", "2026-11-30-onboard-on-1.md",
+               "--result", "delivered")
+        self.assertEqual(len(self.done_events()), 1)
+        self.t("sent", "--unit", "T-03", "--to", f"{WB} [d4e5f6]", "--file", "2026-11-30-slice-t-03.md",
+               "--result", "delivered")
+        self.assertEqual(len(self.done_events()), 1)
+
+    def test_a_refused_send_does_not_end_setup(self):
+        self.to_queue()
+        self.send_both()
+        self.readiness_reported()
+        self.t("sent", "--unit", "ON-1", "--to", f"{WA} [a1b2c3]", "--file", "2026-11-30-onboard-on-1.md",
+               "--result", "refused", "--error", "guard: not the archived text")
+        self.assertEqual(self.done_events(), [])
+
+    def test_a_worker_restart_mid_run_keeps_setup_done(self):
+        self.running()
+        code, out = self.t("roster", "seen", "--name", WB, "--ref", "0c9b8a")      # confirm_again
+        self.assertEqual(code, 0, out)
+        self.assert_past_setup(out)
+
+    def test_a_resume_mid_run_keeps_setup_done(self):
+        self.running()
+        code, out = self.t("handover", "--resume")                                 # every session confirm_again
+        self.assertEqual(code, 0, out)
+        self.assert_past_setup(out)
+
+    def test_the_yes_ending_mid_run_keeps_setup_done(self):
+        self.running()
+        os.environ["GENPROMPT_TEAM_CLOCK"] = f"{T0 + 8 * 3600 + 60},+02:00"
+        code, out = self.t("status")
+        self.assertEqual(code, 0, out)
+        self.assertTrue([e for e in self.events() if e["ev"] == "yes_expired"])
+        self.assert_past_setup(out)
+
+    def test_a_worker_added_late_gets_only_its_own_readiness_check(self):
+        self.running()
+        code, out = self.t("roster", "add", "--name", self.WC, "--ref", "c0c0c0", "--lane", "docs/**")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("SETUP     step", out)
+        code, out = self.go(self.WC, "go")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("SETUP     step", out)
+        nxt = self.assert_one_next_last(out)
+        self.assertIn("team.py setup --team", nxt)
+        self.assertTrue(nxt.endswith("--ready"), nxt)
+        before = [e["unit"] for e in self.events() if e["ev"] == "queued"]
+        code, out = self.t("setup", "--ready")
+        self.assertEqual(code, 0, out)
+        after = [e["unit"] for e in self.events() if e["ev"] == "queued"]
+        self.assertEqual(after[len(before):], ["READY-C"])
+        self.assertIn(f'--unit READY-C --to "{self.WC}"', self.assert_one_next_last(out))
+        self.assert_past_setup(out)
+
+    def test_verify_after_setup_names_the_workers_next_unit_during_a_restart(self):
+        self.running()
+        self.t("roster", "seen", "--name", WB, "--ref", "0c9b8a")
+        head = git(self.repo, "rev-parse", "--short", "HEAD")
+        code, out = self.t("report", "--unit", "ON-1", "--from", WA, "--status", "done", "--head", head,
+                           "--commits", "none", "--header", "GENPROMPT-REPORT · Status: done")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("SETUP", out)
+        self.assertIn(f'T-01 to "{WA}" in this turn', self.assert_one_next_last(out))
+
+    def test_a_built_unsent_next_unit_is_sent_not_built_again(self):
+        # R-team2 L7: next_after outside setup checks the prompts built and not sent first
+        self.running()
+        self.append("built", unit="T-01", to=f"{WA} [a1b2c3]", file="2026-11-30-slice-t-01.md")
+        head = git(self.repo, "rev-parse", "--short", "HEAD")
+        code, out = self.t("report", "--unit", "ON-1", "--from", WA, "--status", "done", "--head", head,
+                           "--commits", "none", "--header", "GENPROMPT-REPORT · Status: done")
+        nxt = self.assert_one_next_last(out)
+        self.assertIn(f'SendMessage to "{WA} [a1b2c3]"', nxt)
+        self.assertIn("--unit T-01", nxt)
+        self.assertNotIn("team.py block", nxt)
+
+    def test_a_built_send_is_recorded_delivered_only_from_its_result(self):
+        # R-team2 M2 (lane S's rule): a send counts only when its tool result shows it delivered
+        self.to_queue()
+        self.append("built", unit="READY-A", to=f"{WA} [a1b2c3]", file="2026-11-30-audit-ready-a.md")
+        nxt = self.assert_one_next_last(self.t("setup")[1])
+        self.assertIn('SendMessage to "Orchard : Worker A [a1b2c3]"', nxt)
+        at = nxt.index("--result delivered")
+        self.assertIn("when its result shows it delivered", nxt[:at])
+        self.assertIn('--result refused --error "<the first line of that result>"', nxt)
+
+    def test_the_goal_is_not_rewritten_after_setup(self):
+        # R-team2 L2: a goal change mid-run is the owner's, not a setup call's
+        self.running()
+        code, out = self.t("setup", "--goal", "something else")
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED", out)
+        self.assertEqual(load_team("team_setup_goal").fold(self.events())["setup"]["goal"], "the BACKLOG queue")
+
+    def test_queue_add_refuses_the_readiness_skill(self):
+        # R-team2 L1: only `setup --ready` makes a readiness unit, so it cannot jump :onboard-first
+        self.to_go()
+        code, out = self.t("queue", "add", "--unit", "T-01", "--worker", WA, "--size", "Focused", "--skill",
+                           "readiness", "--title", "real work")
+        self.assertEqual(code, 3, out)
+        self.assertIn("setup --ready", out)
+        self.assertNotIn("T-01", [e.get("unit") for e in self.events() if e["ev"] == "queued"])
+
+
+class SetupMigrates(SetupCase):
+    """R-team2 M1: a team from before setup (v1.11.1: no setup record, units in flight) is marked
+    migrated and done; setup queues nothing ahead of its work."""
+
+    def old_team(self) -> None:
+        self.assertEqual(self.init()[0], 0)
+        self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")
+        self.assertEqual(self.go(WA, "go")[0], 0)
+        for unit, skill in (("ON-1", "onboard"), ("T-01", "")):
+            code, out = self.t("queue", "add", "--unit", unit, "--worker", WA, "--size", "Focused", "--title", unit,
+                               "--skill", skill)
+            self.assertEqual(code, 0, out)
+        self.t("sent", "--unit", "ON-1", "--to", f"{WA} [a1b2c3]", "--file", "2026-11-30-onboard-on-1.md",
+               "--result", "delivered")
+
+    def test_setup_on_an_old_team_marks_it_migrated_and_done(self):
+        self.old_team()
+        code, out = self.t("setup")
+        self.assertEqual(code, 0, out)
+        self.assertIn("SETUP     done (team predates setup)", out)
+        ev = [e for e in self.events() if e["ev"] == "setup"]
+        self.assertEqual(len(ev), 1)
+        self.assertTrue(ev[0].get("migrated"))
+        self.assertTrue(ev[0].get("done"))
+
+    def test_ready_queues_nothing_ahead_of_work_in_flight(self):
+        self.old_team()
+        code, out = self.t("setup", "--ready")
+        self.assertEqual(code, 0, out)
+        st = load_team("team_setup_migrate").fold(self.events())
+        self.assertEqual(st["order"], ["ON-1", "T-01"])
+        self.assertFalse([u for u in st["units"] if u.startswith("READY")])
+
+    def test_defaults_are_not_recorded_on_an_old_team(self):
+        self.old_team()
+        code, out = self.t("setup", "--goal", "x", "--workers", "2", "--planner", "no")
+        self.assertEqual(code, 0, out)
+        ev = [e for e in self.events() if e["ev"] == "setup"]
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["goal"], "-")
+        team = load_team("team_setup_migrate2")
+        self.assertIsNone(team.setup_hold(team.fold(self.events()), "Which helper name? 1. a 2. b"))
 
 
 if __name__ == "__main__":

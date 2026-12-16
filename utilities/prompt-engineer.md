@@ -53,8 +53,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    setup` and do its NEXT line, every time: it walks init, the defaults, the sheet and the roll
    call, the owner's go, the queue, the readiness prompts and each worker's first unit, prints the
    default that replaces each question, and refuses a step out of order. Setup asks the owner
-   nothing but money, a sign-in, a deletion, his own settings (the contract file, hooks, permission
-   mode), the go on the roster and a goal when none was given; every other choice takes its
+   only what is his (money, sign-in, deletion, install, push, merge, publish, release, deploy, his
+   settings, a scope, goal or roster change, the go, a missing goal); every other choice takes its
    default, reported as `Decided by the Prompt Engineer at HH:MM: …`. No interview: the team name
    is `--team` or the repo folder's name. Under `--dry-run`: no card, ListAgents, send, check-in or
    question; print what setup would do and the sheet, then stop.
@@ -70,7 +70,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    until he says go).
 5. **The plan file** goes in the repo's `docs/`, uncommitted, and the first prompt that writes there
    adds `docs/` to `.gitignore`, unless the repo tracks files under `docs/`: then the genprompt home.
-   A repo rule for new docs wins. No Planner and no plan doc: `:plan` to the first worker.
+   A repo rule for new docs wins. No Planner and no plan doc: the units come from the goal's words.
 
 ## 2. Dispatch: prompts only
 

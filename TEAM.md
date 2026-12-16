@@ -33,10 +33,12 @@ about another session reaches that worker as an archived genprompt prompt, with 
 2. It asks no setup questions. `team.py setup` walks it through each step and prints the next
    command, with a default for each choice: the team name (`--team`, else the repo folder's
    name), whether there is a Planner, and how many workers. The team sheet shows those choices,
-   and you correct them by typing. During setup it asks you only about money, a sign-in, a deletion
-   or your own settings (the contract file, the hooks, the permission mode). It also asks for your
-   go on the roster, and for a goal if you gave none. Anything else it decides itself and reports
-   as `Decided by the Prompt Engineer at HH:MM: …`.
+   and you correct them by typing. During setup it asks you only what is yours: money, a sign-in,
+   a deletion, an install, a push, merge, publish, release or deploy, your own settings (the
+   contract file, the hooks, the permission mode), and a change of scope, goal or roster. It also
+   asks for your go on the roster, and for a goal if you gave none. Anything else it decides itself
+   and reports as `Decided by the Prompt Engineer at HH:MM: …`. Setup ends when the first real unit
+   goes out, and nothing reopens it; a worker you add later gets only its own readiness check.
 3. The session renames itself to `<team> : Prompt Engineer` on your next typed message (or at once
    with `--team`). If the rename did not take, it prints the `/rename` line to type and waits.
    Workers send their reports to that name, so nothing is sent before it is right.
