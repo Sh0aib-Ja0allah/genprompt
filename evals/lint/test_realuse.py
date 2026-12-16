@@ -1250,6 +1250,33 @@ for n, line in enumerate(sys.stdin, 1):
         self.assertIn(run.MASK, rows[0]["stdout"])
 
 
+class IsolatedLoadTest(unittest.TestCase):
+    """CP21 kit: a caller that loads an entry point by path under `python -I` (no script folder,
+    no PYTHONPATH on sys.path) from another folder must not need to add evals/realuse itself.
+    evals/run.py, realuse/run.py, teamrun.py and step0.py import claude_cli; each finds it alone."""
+
+    ENTRY = ("evals/run.py", "evals/realuse/run.py", "evals/realuse/teamrun.py",
+             "evals/realuse/step0.py", "evals/realuse/standin_guard.py", "evals/realuse/claude_cli.py")
+    LOAD = ("import importlib.util, sys\n"
+            "spec = importlib.util.spec_from_file_location('gp_entry', sys.argv[1])\n"
+            "mod = importlib.util.module_from_spec(spec)\n"
+            "sys.modules['gp_entry'] = mod\n"      # the docs' recipe; teamrun's dataclasses need it
+            "spec.loader.exec_module(mod)\n"
+            "print('loaded', sys.argv[1])\n")
+
+    def test_every_entry_point_loads_by_path_under_isolated_mode(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as cwd:
+            for rel in self.ENTRY:
+                with self.subTest(entry=rel):
+                    # -B as well: -I ignores PYTHONDONTWRITEBYTECODE, and G6 writes nothing
+                    p = subprocess.run([sys.executable, "-I", "-B", "-c", self.LOAD, str(root / rel)],
+                                       cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                                       errors="replace")
+                    self.assertEqual(p.returncode, 0, p.stderr[-600:])
+                    self.assertIn("loaded", p.stdout)
+
+
 class ClaudeCmdLineTest(unittest.TestCase):
     """CP20 ruling 2: compare's command line, 16,326 characters (mostly --disallowedTools), went to
     the npm claude.cmd shim, where cmd.exe stops at 8,191 ("The command line is too long."), so
