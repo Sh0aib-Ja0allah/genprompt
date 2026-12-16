@@ -44,10 +44,10 @@ If a claim has no line here, it does not belong in the prompt. User-level is
 1. <literal restatement>
 
 ## Interpretations locked in (stated to you, overridable)
-<decision>. <why the literal words imply it, and what the other reading would destroy>
+<decision>. <why the words imply it; what the other reading destroys>
 ```
 
-It shows a reinterpretation ("disable X" read as "delete X") before pasting.
+It shows a reinterpretation before pasting, so "disable X" never silently becomes "delete X".
 
 ### 4.5 Repo anchor and contract precedence (the first lines inside the block)
 

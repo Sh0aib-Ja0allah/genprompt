@@ -74,8 +74,8 @@ nothing). The lock's Stack line gives the card's age (today − `derived`, in da
 this run wrote the card (archive.py printed `card new`).
 
 Re-derive the gates every run, cache or not, from the manifest's script keys, the contract's own
-commands and the tools you can prove present. `test: NONE` is a finding; don't fill the gap.
-**Label each gate** `(script)`, `(contract)` or `(derived)`.
+commands and the tools you can prove present. State `test: NONE` as a finding; don't fill the
+gap. **Label each gate** `(script)`, `(contract)` or `(derived)`.
 
 ## Step 3: TARGET LOCK (one message, then wait)
 
@@ -149,7 +149,7 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   evidence (a `git log` SHA or `git show HEAD:<path>`). With no prior prompt, omit it.
 - Occupancy: a clean tree with no open MODE or roadmap prompt in the shard is `free`. Read §4.27
   only when the tree is dirty or the latest shard row is such a prompt with no commit after it
-  (not kickoff: its archetype rules occupancy).
+  (kickoff skips it: its archetype rules occupancy).
 - Never assert volatile facts bare (SHAs you build on, quotas, daily counts, remote
   reachability): put them in a §4.22 verify-at-start block, each with its re-check command.
 

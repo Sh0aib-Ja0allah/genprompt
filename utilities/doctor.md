@@ -5,10 +5,10 @@ Emits no worker prompt. Writes nothing.
 1. Run exactly `python3 <genprompt root>/tools/doctor.py [--suite|--archive|--suggest-fixes]`, the
    root written as the command states it (forward slashes; quote it only if it has a space). Only
    this form is pre-approved: no `cd` first, no chaining. If `python3` is missing or only a store
-   alias, run it with `python`. If neither runs, or it stops with a SyntaxError, say "install
-   Python 3.9+ (python.org, or your package manager), then restart Claude Code; on Windows, if
-   python opens the Microsoft Store, go to Start > Manage app execution aliases and turn off only
-   App Installer's python.exe and python3.exe" and stop.
+   alias, run the same command with `python`. If neither runs, or it stops with a SyntaxError,
+   say "install Python 3.9+ (python.org, or your package manager), then restart Claude Code; on
+   Windows, if python opens the Microsoft Store, go to Start > Manage app execution aliases and
+   turn off only App Installer's python.exe and python3.exe" and stop.
 2. Summarise the output: the Setup line with each `fix:` line under it; the ERROR count with every
    ERROR line; the WARN count with the top 10; the INFO counts by kind (legacy drift); the library
    statistics it prints.
