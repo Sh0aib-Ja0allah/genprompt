@@ -25,6 +25,7 @@ in CI.
 | `CP4b.md` | CP4b: E-09's token saving, measured in real use |
 | `CP5.md` | CP5: the 1.2.0 candidate (483d021): quality gates pass, load gates fail (stack-matrix and 06-library Reads); isolation follow-ups |
 | `realuse/run.py` | The real-use load probe: `compare --base <ref> --cand <ref>` prints the CP4b table and verdict; `isolation` proves the home directory is sealed |
+| `realuse/claude_cli.py` | How every eval starts `claude` (1.12.0, CP20 ruling 2): behind the npm `claude.cmd` shim it calls the `claude.exe` the shim starts, because cmd.exe stops a line at 8,191 characters and `compare`'s is about 16,000; before any call it refuses, at $0, a line past 8,000 characters for a shim or 32,000 for an exe (Windows only) |
 | `compare.py` | Applies the CP4 acceptance gates (G1-G4) to a candidate run vs the baseline |
 | `prepare_worktree.py` | Stages another commit in a detached worktree with this `evals/` copied in |
 

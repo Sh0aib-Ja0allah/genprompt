@@ -559,7 +559,7 @@ PR_ORIG = ("You're absolutely right! Great catch. As you pointed out, the import
 PR_GOOD = ("I've changed the loop bound in parse_rows and added a test with a three-row file. I'll merge once CI "
            "is green.\n\nThe importer drops the last row of every CSV file because the loop stops at "
            "len(rows) - 1, and the log you attached shows 999 rows imported out of 1,000 for batch "
-           "7731. Thanks for digging into this.\n")
+           "7731. Thanks for finding the cause and digging into it.\n")
 # the fixture as CP20 ran it: "which is why" makes the log a result of the bug, a cause the input does
 # not state, and the Opus judge failed it on rubric-meaning (1.12.0 fixed the fixture)
 PR_GOOD_CP20 = PR_GOOD.replace(", and the log you attached", ", which is why the log you attached")
