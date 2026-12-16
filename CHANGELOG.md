@@ -4,6 +4,404 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## <VERSION-PLACEHOLDER: 1.12.0> (<DATE-PLACEHOLDER: 1.12.0-DATE>)
+
+<!-- VERSION-PLACEHOLDER: with the bump, this heading becomes "## 1.12.0 (<date>)"; doctor's
+release check reads the first "## <x.y.z>" heading, so a numbered heading before the bump
+fails it. -->
+
+**In short**
+- `:redesign` lists what the screen or module does today at `file:line`, commits a pinning test
+  before it changes anything, and shows today's screen beside the new one.
+- Twenty build, planning and operations commands are hardened: `:release` stops before any tag or
+  deploy when a step has no rollback, `:kickoff` saves your WIP before its first edit, `:hotfix`
+  branches from what is deployed, `:upgrade` asks before each install, and `:cleanup` checks the
+  callers outside the repo before it deletes.
+- The archive refuses a prompt that holds a likely secret, such as a token, a key or a password in a
+  URL, and never prints the value.
+- `:humanize`'s check now fails a cause added or weakened, a source cut or invented, a flipped
+  negation or direction ("could not rule out" made "ruled out", "rose 18%" made "fell 18%") and a
+  decade made a year.
+- Most commands load about 1 KB less.
+- Team mode (EXPERIMENTAL): `team.py setup` walks setup step by step and prints the one next command,
+  and setup asks you only what is yours to decide.
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+<!-- CP21-PLACEHOLDER: if CP21's team run passes and the owner rules so, drop team mode here. -->
+
+1.12.0 hardens the commands you have rather than adding new ones. It rebuilds `:redesign` around an
+inventory of what the target does today, hardens twenty build, planning and operations commands
+against their audits, makes the archive refuse a prompt that holds a likely secret, teaches
+`:humanize`'s check four more kinds of changed meaning, and trims the shared rules every command
+loads. No command is new. Update if you use `:redesign`, `:release`, `:roadmap`, `:kickoff`,
+`:hotfix`, `:commit`, `:upgrade`, `:security`, `:cleanup` or `:humanize`; every other command
+works as before and most load less.
+
+Loads against 1.11.1: `:approve`, `:audit`, `:fix`, `:next`, `:release`, `:resume` and `:review`
+-1,080 B, the cut in the shared rules; `:perf` -1,173, `:docs` -1,106, `:plan` -1,099, `:onboard`
+and `:prototype` -1,093, `:greenfield` -1,073, `:slice` -980, `:auto` and `:profile` -964,
+`:prompt-engineer` -2,164, `:design` -955, `:roadmap` -899, `:test` -729, `:investigate` -510,
+`:sync` -434, `:kickoff` -433, `:feedback` -431, `:doctor` -322, `:redesign` -288, `:hotfix` -287,
+`:humanize` -14; `:upgrade` +294, `:security` +266, `:commit` +222, `:help` +66, `:cleanup` +2;
+`:history` and `:learn` are unchanged. In all, 23,721 B less over the 35 commands.
+
+`:redesign`. The first step is now an INVENTORY: every action, field, state, route and accessible
+name of a screen, or every export, flag, output, error and exit code of a module, each at
+`file:line`, and the definition of done checks it off line by line. Before any structural or visual
+change the worker commits a pinning test alone, one that asserts behaviour, never markup, classes
+or snapshots, or names an existing test and runs it green first; done checks the order with
+`git log --reverse`, checks that the pin was never edited, and lists `git diff --stat` as proof of
+scope. A screen with web styles and a token source gets a token-drift gate, a literal command that
+counts the raw colours and pixel sizes the change adds; one with axe in its lockfile gets an
+accessibility gate. A module, service or controller gets neither, and no picture. The `LOOK FIRST`
+picture now shows today's screen beside the new one at the same widths with the same data, asks
+for the app's own components, tokens and fonts, and the report names what today's screen had that
+the new one lost. One test package a pin needs may be added, marked ⚠, after your yes.
+
+Build and planning commands. `:release`: a standing approval covers PART A only, and a step with
+no rollback stops the worker after PART A, before any tag, push or deploy, until you give a yes
+that names the missing rollback. `:roadmap`: each item points to the backlog by id, a progress
+ledger in the backlog doc records each item, and a stopped or deferred item names its revert, which
+restores from HEAD and deletes the item's new files by name, never with `git clean`. `:kickoff`:
+before its first edit the worker saves your WIP outside the repo (a binary patch, checked with
+`git apply --check -R`, and copies of untracked files), and the report names the folder and the
+restore steps; files changed in the last half hour go in the lock's Unknown line, and kickoff no
+longer reads its own WIP as another session's. `:greenfield`: one checkpoint per slice, each with
+its gate, its commit and your yes. `:design`: a spike installs only into its own scratch folder,
+with its own manifest or venv, and the report shows the repo's manifests unchanged. `:docs` checks
+facts by reading and never runs a documented command. `:onboard` sends an empty repo to
+`:prototype` and runs no gate by default. `:prototype` reads only the target's card, `:plan` stops
+after Phases 1 to 3, and `:slice` takes the approval gate by default and its MODE block with
+`--unattended`.
+
+Operations commands. `:hotfix` branches from the deployed tag or SHA, not your working branch,
+carries a stop-list (production data, personal data, live credentials, a live action without your
+yes), checks each live mitigation by a named signal with its rollback, and ends with a forward-port
+step. `:commit` stops and reports when a pre-commit hook fails (no code edit, no `--no-verify`),
+checks the staged diff for key shapes, large files and binaries without printing a value, and stops
+on a diverged upstream with `:sync` as the next step. `:upgrade` shows each bump as a ⚠ line with
+its exact command and asks first, even under MODE, with the package manager's scripts-off flag
+where it has one; after each stage it reads the new transitive packages and licences, and it keeps
+the stage's starting SHA and a rollback the worker can run. `:security` names the one outside call
+it may make, a read-only advisory lookup, and asks first; with a public or unknown remote its
+findings stay out of the repo, commits, pull requests and issues; it searches history for secrets
+with `gitleaks --redact` or `git log -S`, never printing a value, and records each one to rotate.
+`:cleanup` treats a public surface (an export, route, column, event, flag or config key) as used
+until the consumers you or the contract name (web, mobile, admin) are checked, parks it when they
+cannot be, and waits for your yes before deleting one, even under MODE. `:test` no longer lets a
+failing test be marked skipped, and proves a new test by breaking the behaviour in a throwaway
+worktree. `:perf` warms up, measures at least five runs and reports the median and spread, calls a
+gain inside the spread noise, commits one change at a time, reverts a losing one with `git revert`,
+and leaves a regression guard. `:feedback` reads every review comment (`--paginate`) and skips
+resolved threads. `:sync` is done only when no conflicted file and no conflict marker is left, the
+build and tests are green and the lockfile is regenerated, not merged by hand. `:investigate`
+stays read-only (the repro stays in scratch), gives a full bisect recipe, and stops after three
+refuted hypotheses.
+
+Secrets and the prompt lint. `archive.py` now refuses a prompt, a task line or a card that holds a
+likely secret: a GitHub, OpenAI-style, Stripe live, AWS, Slack, GitLab, npm or Google key, a JWT,
+an Azure account key or SAS signature, a private key, or a password in a URL or a connection
+string. It exits 4 and writes nothing, dry run included. Every line doctor and the archive print
+shows such a value as `<redacted: kind>`. Placeholders, `EXAMPLE` keys and local defaults pass. A
+review built 1,890 attack cases against the redaction; 556 leaked a value before the fixes, none
+does now, and they run with the tests. Every archived prompt also gets lint warnings, which do not
+stop it: a prompt for a screen without `LOOK FIRST` and its stop for your yes, a suite that may
+reach an outside system without its ⚠ and a check for a fake or a block, and one rule per command,
+such as the secret scan in `:commit` and the conflict check in `:sync`. `doctor.py --suite` warns
+when a command offers a flag, or grades a self-check row, whose block its excerpt does not carry.
+
+`:humanize`. The facts check now fails four more kinds of changed meaning. A cause: a link the
+input does not state ("X, and the log shows Y" made "X, which is why the log shows Y"), or one
+weakened into "and", "but", "after" or "linked to"; a link dropped with the facts left side by side
+is a WARN. A source: a named source cut, swapped or added ("the study found", "Smith said",
+"according to"); a vague source added ("studies show") is a WARN, and a vague source cut is the fix
+and passes. Polarity: a negation flipped ("could not rule out a memory leak" made "ruled out a
+memory leak", "not unlikely" made "likely"), a listed opposite swapped ("won" made "lost"), or a
+rise made a fall ("rose 18%" made "fell 18%"). A decade: "the 1990s", "the '90s" and "the nineties"
+are one fact, and a decade made a year fails even when the counts balance. The rules now treat a
+weak sign, such as "features" in "the programme features", as a sign when it sits in the paragraph
+of a strong or medium one, up to about 150 words away, and the scan marks it `acts:`; before, only
+its own sentence or the next counted, and in CP20 a judge failed a rewrite that kept it.
+
+Lighter loads. PROTOCOL.md loses about 1 KB of rationale and repeats and the common blocks in
+every excerpt 116 B, with no rule dropped, and `:doctor`'s spec is 544 B shorter. Every command
+that was close to its size warning now has at least 600 B of room. PROTOCOL's Step 4 now says
+`:kickoff` skips the occupied-tree block, since its own WIP always leaves the tree dirty.
+
+Team mode (EXPERIMENTAL). In CP20 the Prompt Engineer stopped at setup with a question that setup
+should have answered itself. `team.py setup` now walks setup step by step and prints the one next
+command. There is no interview: you give the goal, the plan and the team's shape in your first
+message, and setup asks you only about money, sign-in, a deletion, your settings, the go for the
+roster and a missing goal. Your go covers the whole team sheet: a `roster yes` is refused while a
+session on the sheet is missing, and a smaller team needs words you typed. Readiness checks are units
+of their own (`READY-*`), and a verified report ends on the next unit's send. Setup ends when the
+first real unit goes out, and never reopens. The hook at the end of the Prompt Engineer's turn also
+holds a setup reply that asks you something setup does not allow; it names both ways out, to record
+the question as yours or to answer it from the defaults.
+
+For contributors: twelve eval cases cover commands that had none (`:release`, `:roadmap`,
+`:design`, `:docs`, `:kickoff`, `:onboard`, `:hotfix`, `:upgrade`, `:security`, `:cleanup`, `:test`
+and `:perf`), each extra and report-only, with one rubric for the rule its command gained. The
+redesign cases gain `rubric-inventory` and two near misses, and the humanize evals gain `hz-claims`
+and two near misses (`hz-near-causal`, `hz-near-unattrib`), 16 humanize controls in all. The eval
+harness now starts the `claude.exe` behind npm's `claude.cmd` shim, since `cmd.exe` cut the command
+line at 8,191 characters and so `:profile` could not be measured in CP20, and it refuses a line
+that is still too long before Claude starts, at no cost. `evals/realuse/run.py` loads by path
+under `python -I`, and `test_team`'s two script-string `slow()` helpers have names of their own.
+New test modules pin the rules of the redesign, build and operations commands
+(`test_redesign.py`, `test_build_archetypes.py`, `test_cmds_archetypes.py`) and the secret checks
+(`test_secret_attacks.py`).
+
+It includes everything in 1.11.1.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. Since 1.12.0 the archive's
+lint warns when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an
+outside system lacks its `⚠ may reach` and its check, as it already warned about a decision that
+names no source; a warning does not stop the prompt. In the release test they held where tried: the
+live check in 3 of 3 prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look
+for its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach`
+on its test gate, with a check that names a fake or a block, not a setting.
+
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
+wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
+reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.11.1 read 1.12.0's records.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor`, `:humanize` (it runs no git) and `:help`, a Skill-tool call, and any other follow-up
+prompt. It checks the Bash tool only, not Claude Code's PowerShell tool on Windows. Some shell forms
+and some Claude Code builds get past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these
+cases the written rule and your permission mode decide.
+
+Known issue: A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its
+command line and its parts' flags still writes when the request came through a Skill-tool call (with
+the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
+repo's card and archive calls for 15 minutes, from any session.
+
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17,
+1 in the activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or
+CP18e; none returned a file from outside the test's own folders). Such a search reaches every folder
+below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+written or sent.
+
+Known issue: After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog
+only when the path is the active home's `local-rules.md`, spelled as that home's path. A path that
+reaches the file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`),
+still gets Claude Code's dialog, and so does every write with the hooks off. The write after `yes`
+was allowed by the hook in one headless test run (CP20); the case of a path through a link or a
+junction was not measured in a paid run.
+
+<!-- CP21-PLACEHOLDER: Every session. (1) The 1.11.1 item "`:profile`'s smaller load (25,141
+bytes, from 53,444) has no paid-run measure" is removed: 1.12.0's harness starts claude.exe behind
+the npm shim (lane X). If CP21 does not measure :profile, put back: "- `:profile`'s smaller load
+(24,177 bytes in 1.12.0, 53,444 in 1.11.0) has no paid-run measure: <CP21's reason>." (2) Add
+CP21's count to the folder-above item ("..., <n> in CP21"). (3) If CP21 ran a screen prompt or a
+live suite, replace "In the release test they held where tried: ..." with CP21's counts, and say
+whether the archive lint's new warnings fired. (4) The twelve new eval cases (release, roadmap,
+design, docs, kickoff, onboard, hotfix, upgrade, security, cleanup, test, perf) are report-only:
+if CP21 ran none, add an item saying the 1.12.0 rules of those commands have no paid-run
+measure. -->
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+Since 1.9.0 it has the question to end on, word for word: `Use this report from "<name>" here?
+(yes/no)`. No test has run this case since. If it does not ask, paste the report yourself.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: The facts check compares counts of facts a script can find: numbers, dates, amounts,
+names, quotations, links, citations, code spans and paths. It also fails a changed claim strength
+("unanimously" made "narrowly", since 1.11.1) and, since 1.12.0, a cause added or weakened, a named
+source cut, swapped or added, a flipped negation, opposite or rise and fall ("could not rule out"
+made "ruled out", "rose 18%" made "fell 18%"), and a decade made a year. It cannot see a changed
+opinion, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the diff.
+
+Known issue: The check knows only the opposites it lists: words that start with `un-` or `non-`, a
+list of `in-`, `im-`, `il-`, `ir-` and `dis-` words, and a list of verb pairs such as won and lost
+or confirm and deny. A swap outside the list, such as "sold" made "bought", passes. Two short
+sentences are compared only when they share two words, a direction verb or a listed opposite
+counting as one.
+
+Known issue: The check reads "as", "since", "now that" and "thanks to" as words that may state a
+cause, so one that takes the place of "because" passes, and so does a time "as" made "because" ("As
+the deploy ran, alerts fired" made "Because the deploy ran, alerts fired"). A cause dropped with the
+facts left side by side, and a vague source added ("studies show"), are WARNs, not FAILs.
+
+Known issue: The check does not measure lexical density or repeated phrasing (n-grams): on the test
+texts neither told machine-written from human text apart consistently, so 1.12.0 leaves them out.
+
+Known issue: One filler word such as "some", "a few" or "slightly", cut or added with no other word
+of its kind in the sentence, is a WARN in the check, not a FAIL, by design: cutting vague filler is
+often the fix. Read the WARN lines too.
+
+Known issue: With pasted text, the check compares the rewrite with the copy the model saved to
+`tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen. With
+`--file`, the check compares with the file itself.
+
+Known issue: With `--file` in bypass permission mode, Claude Code does not ask before the edit: your
+yes to `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's
+rule.
+
+Known issue: Without a working Python, the run marks tells and checks facts by hand (`scanner
+manual`), and it checks an applied file edit by reading the file back (`applied, verified
+(manual)`), not with the script.
+
+Known issue: The word and phrase lists are English only, and they date: the catalog prints its date,
+and a term from an older model counts for less. A heading reworded in file mode can break a `#link`
+to it; the check warns.
+
+Known issue: `check --voice` compares only dashes, semicolons, parentheses and sentence length with
+your sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
+words the bands only inform. Compare the rewrite with your sample.
+
+<!-- CP21-PLACEHOLDER: Humanize. The 1.11.1 item on a lone weak word ("features") is removed: since
+1.12.0 a weak sign in the paragraph of a strong or medium one, up to about 150 words away, acts
+(CP20 hz-injection). If CP21 ran hz-injection or hz-claims, add their result here or drop this
+note; if a judge still failed a rewrite for a weak word, put back an item that says so. -->
+
+Known issue: Team mode stays EXPERIMENTAL until a paid team run passes. No release test has
+completed one on Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness,
+and in CP18e the Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage
+call, and wrote "All three prompts are sent."; no worker got one. 1.11.1 answers CP18's failures in
+the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the
+send, the status table shows `NOT SENT`, the off-roster question is the last line, and in a repo
+with no contract file the first unit must be `:onboard`. The model can still skip the send or write
+past the question. Before you wait on a worker, check that its session received the prompt, and if
+not, paste it.
+
+Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
+and once when the question to you is not the last line. It holds three times at most; if a turn
+still ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each
+of the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
+hold has not yet been seen in a paid run.
+
+Known issue: Since 1.12.0 setup asks you only about money, sign-in, a deletion, your settings, the
+go for the roster and a missing goal, and the same hook holds a setup reply that asks you anything
+else. It tells the two apart by their words. A doubtful line passes, so a reply may still ask you
+what setup could decide; a question that is yours may be held once, which costs the Prompt Engineer
+one turn.
+
+Testing: <!-- CP21-PLACEHOLDER: CP21, the paid test run for this release: its go SHA, the verdict
+(PASS, PARTIAL or FAILED), the record SHA and a link to evals/CP21.md; what passed and failed: the
+redesign cases with the before picture and the INVENTORY, any of the twelve new report-only cases
+it ran, hz-claims, hz-injection under the paragraph rule, the humanize controls (16), :profile's
+load measured through claude.exe, and the team run on Haiku 5.5 (with team2's setup if it landed);
+any re-check under --explain-budget; the cost against its cap. -->
+
+Not run again for 1.12.0: <!-- CP21-PLACEHOLDER: the cases CP21 did not run and where their last
+results are. Hooks: none changed on integ/1.12.0 since 1.11.1 (as of 31f09313); if team2 lands,
+the Stop entry changes (hooks/gp_hook.py, and hooks/hooks.json's description) and the entry count
+stays seven. Linux: every gate in tools/g6.py and hand-run check 3 (the launcher on Linux) in
+containers on <sha> (tools <n> tests, evals/lint <n>), and CI's Linux job on <sha>. -->
+
+<!-- VERSION-PLACEHOLDER: the release-prep entry goes first: "- <date> · .claude-plugin/,
+CHANGELOG.md, KNOWN-ISSUES.md, README.md, tools/doctor.py, tools/tests/test_doctor.py,
+evals/realuse/run.py, tools/humanize_scan.py, tools/tests/fixtures/humanize/golden-ai-essay.json ·
+Release prep: version 1.12.0, the paragraphs above and the Testing paragraph from CP21; the 5%
+growth floors re-measured at v1.11.1 (FLOOR_BASE_REF); the card-less extra for v1.11.1; the
+humanize scanner reports version 1.12.0." -->
+- 2026-12-16 · tools/team.py, utilities/prompt-engineer.md, TEAM.md, SECURITY.md,
+  tools/tests/test_team_setup.py, tools/tests/test_team.py,
+  tools/tests/fixtures/team/cp20-p-final-reply.txt · team2: `team.py setup`, a state machine whose
+  `NEXT` line is the one next command; no interview; `READY-*` units; a `decide ask --class technical`
+  is refused during setup; a `roster yes` covers the whole sheet, and a smaller sheet needs `--words`
+  from a turn the owner typed; a delivered unit outside setup ends setup for good. Load 41,598 to
+  39,434 B.
+- 2026-12-16 · hooks/gp_hook.py, hooks/hooks.json, HOOKS.md, tools/tests/test_hooks.py · The Stop hook
+  holds, once per reply, a setup reply that asks the owner what setup does not allow. Its reason gives
+  two ways out and decides nothing. Seven entries, as before; only the Stop entry's work and the
+  description changed.
+- 2026-12-16 · evals/realuse/teamrun.py, evals/realuse/standin_guard.py, evals/team-handrun.md,
+  evals/lint/test_teamrun.py, evals/lint/test_standin_guard.py · The team run gives the goal, the plan
+  and the team's shape in its first turn, as the new setup expects. H2 informs only.
+- 2026-12-16 · evals/fixtures/samples/hz-near-causal.md, hz-good.md, hz-near-swap.md,
+  evals/build_cases.py, evals/controls, evals/lint/test_humanize.py · CP21's first go halted on a
+  control whose planted cause a reader infers from the input; it now states a false one. Two
+  samples that moved a degree word keep it. No grader, rubric or expected set changed.
+- 2026-12-16 · README.md, KNOWN-ISSUES.md · README: the humanize check names claim strength,
+  cause, source and polarity; PROTOCOL.md's row names the five utilities that do not load it
+  (help, history, doctor, learn, humanize; it said help and doctor). KNOWN-ISSUES drops the items
+  1.12.0 fixed (the lone weak word, `:profile`'s harness) and adds hz2's limits.
+- 2026-12-16 · tools/humanize_scan.py, utilities/humanize.md, guide/humanize/manual.md,
+  guide/humanize/catalog.md, guide/humanize/examples.md, tools/humanize_patterns.py · hz2: check
+  FAILs a causal link added or weakened (firm connectives; "as", "since", "now that", "thanks to"
+  only stand in for one), a named attribution cut, swapped or added (a vague one added WARNs), a
+  flipped negation, phrasal-verb polarity, listed antonym (un-/non- by prefix, other prefixes and
+  verb pairs by list, lemmatised) or rise and fall with a number, and a decade made a year;
+  `link_groups` counts a direction verb or a listed opposite as a shared word. A weak tell acts
+  in the paragraph of an acting strong or medium tell, about 150 words either side (CP20
+  hz-injection); a medium tell acts beside another family's strong one. Claim checks run in
+  bounded windows with cached parsers. Core 9,984 B; load 11,741 to 11,727 B.
+- 2026-12-16 · evals/build_cases.py, evals/controls/hz-near-causal, evals/controls/hz-near-unattrib,
+  evals/fixtures/humanize/inputs/hz-claims.txt, evals/lint/test_humanize.py, evals/README.md ·
+  `hz-claims` (humanize-extra) tempts each new check; `hz-near-causal` (the good PR reply with a
+  false cause) and `hz-near-unattrib` must fail hz-facts and rubric-meaning only; 16 controls. Unit 5
+  (lexical density, MATTR, template n-grams) not built: they did not separate AI from human text
+  on the CP19 holdout.
+- 2026-12-16 · tools/doctor.py, tools/archive.py, utilities/doctor.md, guide/06-library.md,
+  tools/tests/test_prompt_lint.py, tools/tests/test_secret_attacks.py, tools/tests/test_archive.py,
+  tools/tests/test_doctor.py · Lane L: doctor's `secret` check (key shapes, JWT, Azure keys and SAS,
+  private keys, URL and connection-string passwords), every printed line through one redacting
+  writer, redaction before any cut or repr; archive.py refuses a secret in a prompt, task, parts
+  field or card stamp (exit 4, dry run included). Prompt lint WARNs: look-first, live-mark and
+  per-command rules (fix-defects, gh-paginate, conflict-check, secret-scan, install-mark,
+  release-blocks, checkpoint-gates, stable-ids). `--suite` block-gap check: 23 baselined gaps are
+  INFO, a new one WARNs. R-lint's 1,890 attack cases: 0 leak.
+- 2026-12-16 · archetypes/A-redesign.md, guide/03-blocks.md, evals/build_cases.py,
+  evals/controls/redesign-*, evals/fixtures/samples/near-redesign-*.md, tools/tests/test_redesign.py
+  · Lane R: INVENTORY at file:line reconciled in DONE; a behaviour pin committed first (or an
+  existing test run green), never edited; `git diff --stat` scope proof; a literal token-drift gate
+  ending in `wc -l` for web styles with a token source; an a11y gate only with axe in the lockfile;
+  §4.32 shows today's screen beside the new one for "a UI artifact" and asks to fit the product;
+  one ⚠ test package behind a yes. `rubric-inventory`, a before picture in `rubric-look`, near
+  misses `redesign-screen-near-before` and `redesign-near-inventory`.
+- 2026-12-16 · archetypes/T-release.md, I-roadmap.md, G-greenfield.md, C-kickoff.md, M-onboard.md,
+  W-docs.md, N-design.md, AA-prototype.md, F-plan.md, D-slice.md, evals/build_cases.py,
+  tools/tests/test_build_archetypes.py · Lane B (audit RANK-A3): release approval covers PART A
+  only and a missing rollback stops after it; roadmap's id-keyed items, PROGRESS LEDGER and
+  HEAD-restore revert; greenfield's per-slice CHECKPOINT; kickoff's WIP snapshot
+  (`git diff-index -p --binary HEAD --output=…`, untracked copies, `git apply --check -R`); design's
+  spike venv; docs never run; onboard's empty-repo route; prototype's own card; plan's stop after
+  Phase 3; slice's 4.19 default. Six report-only cases (release, roadmap, design, docs, kickoff,
+  onboard).
+- 2026-12-16 · archetypes/U-hotfix.md, H-commit.md, S-upgrade.md, Q-security.md, O-test.md,
+  R-perf.md, V-cleanup.md, Y-feedback.md, Z-sync.md, X-investigate.md, guide/03-blocks.md,
+  guide/08-grammar.md, evals/build_cases.py, tools/tests/test_cmds_archetypes.py · Lane C (audit
+  RANK-A2): hotfix from the deployed ref with a forward-port; commit's hook stop, staged key-shape,
+  size and binary scan and diverged-upstream stop; upgrade's warned bumps, scripts-off flags and
+  per-stage rollback; security's warned advisory lookup, no findings in a public or unknown remote
+  and redacted history scan; cleanup's outside consumers; test's PROOF, MUTATION and FLAKE; perf's
+  §4.24 noise rule, revert and guard; feedback's paginated comments and reviewThreads; sync's done
+  check; investigate's read-only §4.15, bisect recipe and 3-hypothesis stop. Six report-only cases
+  (hotfix, upgrade, security, cleanup, test, perf).
+- 2026-12-16 · PROTOCOL.md, guide/03-blocks.md, utilities/doctor.md, tools/tests/test_doctor.py ·
+  Lane P: PROTOCOL -1,045 B of rationale and repeats, the common blocks -116 B per excerpt,
+  doctor.md -544 B, no rule dropped and every pinned phrase byte-identical; Step 4 says kickoff
+  skips §4.27. test_doctor keeps the seven tight commands 600 B under their WARN.
+- 2026-12-16 · evals/realuse/claude_cli.py, evals/realuse/run.py, evals/realuse/teamrun.py,
+  evals/run.py, evals/lint/test_realuse.py, tools/tests/test_shadowing.py,
+  tools/tests/test_team.py · Lanes X and X2 (CP20 ruling 2): resolve the claude.exe behind npm's
+  claude.cmd shim (either slash), refuse a Windows command line over 8,000 characters for a shim or
+  32,000 for an exe before claude starts; realuse/run.py puts its own folder on sys.path, so a
+  by-path load under `python -I` works; test_team's script-string `slow()` helpers get distinct
+  names.
+
 ## 1.11.1 (2026-12-16)
 
 **In short**

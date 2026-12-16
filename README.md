@@ -167,8 +167,9 @@ add its folder first: `/add-dir <path>`, `claude --add-dir <path>` or the settin
 It removes chat leftovers, staged contrasts, inflated significance, unnamed authorities and
 decorative formatting, and keeps the writer's voice; a text with no clear tell comes back unchanged.
 A local script checks the facts: every number, date, name, quotation, link and code span must
-survive, and nothing new may appear; pasted text is checked against the model's own copy, so a
-fact dropped while copying it can't be seen. `--check` reports only; `--file <path>` edits one
+survive, nothing new may appear, and no claim may change its strength, cause, source or polarity;
+pasted text is checked against the model's own copy, so a fact dropped while copying it can't be
+seen. `--check` reports only; `--file <path>` edits one
 `.md` or `.txt` file after showing the diff; `--register <name>` and `--voice <file>` set the
 style. It reports no detector score. Credits: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
@@ -294,7 +295,7 @@ and rename are off, and "prompts only" is a rule the model follows.
 |---|---|
 | `TEAM.md`, `HOOKS.md` | Team mode in full; what each hook reads, writes and misses, and how to switch them off |
 | `KNOWN-ISSUES.md` | This release's known issues, by area |
-| `PROTOCOL.md` | The runtime steps, loaded by every command except help and doctor |
+| `PROTOCOL.md` | The runtime steps, loaded by every command except help, history, doctor, learn and humanize |
 | `guide/` | The rulebook, split by section (§0–§12). Start at `guide/00-index.md`; `guide/humanize/` is `:humanize`'s catalog |
 | `archetypes/` | One template per archetype, A–X, Y, Z and AA, plus the picker |
 | `stacks/stack-matrix.md` | Stack detection and role labels; routes to one gate ladder per ecosystem in `stacks/ladders/` |
