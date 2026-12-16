@@ -2332,20 +2332,34 @@ STRENGTH_RX = re.compile(r"(?<![\w'-])(" + "|".join(sorted((re.escape(w).replace
                                                          key=len, reverse=True)) + r")(?![\w'-])", re.I)
 _CONTRACTED = ((re.compile(r"\b(must|should|would|could|might)n't\b", re.I), r"\1 not"),
                (re.compile(r"\bshan't\b", re.I), "shall not"))
+# fixed phrases that hold a scale word but state no amount (R-h M1): masked before matching
+_IDIOM_RX = re.compile(r"\b(?:after\s{1,3}all|all\s{1,3}in\s{1,3}all|all\s{1,3}the\s{1,3}same|at\s{1,3}all|"
+                       r"each\s{1,3}other|one\s{1,3}another)\b", re.I)
+# the month, not the modal: after a preposition or before a day or a year ("in may", "may 4")
+_MONTH_BEFORE = re.compile(r"\b(?:in|of|since|until|till|early|late|mid|next|last|this)\s{1,3}$", re.I)
+_MONTH_AFTER = re.compile(r"\s{1,3}(?:[12]?\d|3[01])(?:st|nd|rd|th)?\b(?![.:]\d)|\s{1,3}\d{4}\b")
+# a lone one of these added or cut is vague filler ("give some context"): WARN, not FAIL
+STRENGTH_FILLER = frozenset({"some", "a few", "somewhat", "slightly"})
 
 
 def strength_words(sent: str) -> dict:
-    """{scale: sorted [(level, word)]} of one sentence. "May" with a capital is the month; "most" is a
-    quantity only before a word ("most members", "most of"), never in "the most", "at most" (a
-    number's bound) or "matters most" (a superlative)."""
+    """{scale: sorted [(level, word)]} of one sentence. "May" with a capital, or after "in" or before a
+    day, is the month; "could not" is past ability, not doubt; "most" is a quantity only before a
+    word ("most members", "most of"), never in "the most", "at most" (a number's bound) or "matters
+    most" (a superlative); "after all", "at all" and "each other" are idioms."""
     t = sent.replace("’", "'")
     for rx, rep in _CONTRACTED:
         t = rx.sub(rep, t)
+    t = _IDIOM_RX.sub(lambda m: "_" * len(m.group(0)), t)
     out: dict = {}
     for m in STRENGTH_RX.finditer(t):
         w = " ".join(m.group(1).lower().split())
-        if m.group(1) == "May" or (w == "most" and (re.search(r"\b(?:the|at)\s{1,3}$", t[:m.start()], re.I)
-                                                     or not re.match(r"\s{1,3}[A-Za-z]", t[m.end():]))):
+        before, after = t[:m.start()], t[m.end():]
+        if w == "may" and (m.group(1) == "May" or _MONTH_BEFORE.search(before) or _MONTH_AFTER.match(after)):
+            continue
+        if w == "could" and re.match(r"\s{1,3}not\b", after, re.I):
+            continue
+        if w == "most" and (re.search(r"\b(?:the|at)\s{1,3}$", before, re.I) or not re.match(r"\s{1,3}[A-Za-z]", after)):
             continue
         cls, lvl = _STRENGTH_WORD[w]
         out.setdefault(cls, []).append((lvl, w))
@@ -2356,7 +2370,9 @@ def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: se
     """Sentences are linked when they share content words (a split or a merge links one to two), and
     each linked group must keep the same strength words, level for level. A sentence with no partner
     was cut or is new: the facts check judges that, not this one. A group holding an original
-    sentence in `skip` (a not-X-but-Y frame, whose fix rewrites its degree words) is left out."""
+    sentence in `skip` (a not-X-but-Y frame, whose fix rewrites its degree words) is left out.
+    Returns (level, line): a lone filler word ("some", "slightly") cut or added is a WARN; a swap, a
+    word of level 4 or more cut or added, and any hedge or modal change are a FAIL."""
     def stems(s: str) -> set:
         return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in content_words(s)}
     ca, cb = [stems(s) for s in sa], [stems(s) for s in sb]
@@ -2405,7 +2421,9 @@ def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: se
             if not same:
                 was = ", ".join(f'"{w}"' for _, w in x) or "none"
                 now = ", ".join(f'"{w}"' for _, w in y) or "none"
-                out.append(f"claim strength changed: {cls} {was} -> {now} (\"{_clip(sa[first], 50)}\")")
+                filler = not (x and y) and all(w in STRENGTH_FILLER for _, w in x + y)
+                out.append(("WARN" if filler else "FAIL",
+                            f"claim strength changed: {cls} {was} -> {now} (\"{_clip(sa[first], 50)}\")"))
     return out
 
 
@@ -2552,6 +2570,12 @@ def _sent_texts(ctx: Ctx) -> list:
     return [ctx.sentence_text(s) for s in ctx.seg.sentences]
 
 
+def _claim_texts(ctx: Ctx) -> list:
+    """Sentences as claims: a heading is a label ("## All settings"), so it is blank here; indexes
+    stay those of _sent_texts."""
+    return ["" if ctx.seg.blocks[s[2]].kind == "heading" else ctx.sentence_text(s) for s in ctx.seg.sentences]
+
+
 def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = None, keep: tuple = (),
           want_read: bool = False, budget: float | None = None) -> CheckResult:
     deadline = time.perf_counter() + (HP.THRESHOLDS["time_budget_s"] if budget is None else budget)
@@ -2588,8 +2612,9 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     late = False
     try:
         findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg, deadline)
-        fd.strength = strength_changes(_sent_texts(ca), _sent_texts(cb), deadline, stg)
-        findings += [("FAIL", t) for t in fd.strength]
+        strength = strength_changes(_claim_texts(ca), _claim_texts(cb), deadline, stg)
+        fd.strength = [t for lvl, t in strength if lvl == "FAIL"]
+        findings += strength
     except _Late:
         late = True
     # tells

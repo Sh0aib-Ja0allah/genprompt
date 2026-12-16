@@ -96,13 +96,14 @@ tell it shows at a similar rate.
 5. Rewrite: strong, then medium, then clustered weak, each by its fix (the scan prints it; else
    `<tool> explain <ID>`, or Grep `^#### <ID> ` in `guide/humanize/catalog.md` with -A 6). Before
    first fixing a family in this chat, Grep its `## <FAMILY>` section in
-   `guide/humanize/examples.md` (-A 24) and follow its pattern. Keep each claim's strength and
-   scope (`isn't just X, it's Y` becomes `it's Y`, not `also Y`); add no hedge, degree or amount.
+   `guide/humanize/examples.md` (-A 24); follow its pattern. Keep each claim's strength and
+   scope (`isn't just X, it's Y` becomes `it's Y`, not `also Y`); add no hedge, degree or amount;
+   cutting vague filler is fine.
 6. Check. Write the whole rewrite to `<scratch>/<run>-new.<txt|md>`, then `<tool> check "<orig>"
    "<new>" --register R [--voice "<V>"] [--diff]`, plus `--keep <ID>` for each strong hit you left
-   by its guard. Fix every FAIL line (facts, protected spans, claim strength, voice), then check
-   again (two loops at most). Pasted text is checked against your copy: copy it exactly. Scanner
-   off: the manual facts check.
+   by its guard. Fix every FAIL line (facts, protected spans, claim strength, voice), then recheck
+   (twice at most). Copy pasted text exactly: check reads your copy. Scanner off: the manual
+   facts check.
 7. Survivors: reread for not X but Y, closing one-liners, triads, -ing tails, significance, bold,
    your own framing phrases and an even new rhythm. Fix them, then check again. Weak hits per
    1,000 words must not rise (the check prints both; manual: count): cut the weak hits you added,

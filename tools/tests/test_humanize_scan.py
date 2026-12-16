@@ -856,7 +856,7 @@ class ClaimStrength(unittest.TestCase):
 
     def assertKept(self, a, b):
         c = check_texts(a, b)
-        self.assertEqual([t for t in levels(c) if "claim strength" in t], [], f"{a!r} -> {b!r}")
+        self.assertEqual([t for t in levels(c) if t.startswith("FAIL claim strength")], [], f"{a!r} -> {b!r}")
         self.assertEqual(c.facts.strength, [])
 
     def test_a_changed_degree_fails(self):
@@ -889,6 +889,32 @@ class ClaimStrength(unittest.TestCase):
                      ("Moreover, the board approved it unanimously.", "The board approved it unanimously.")):
             with self.subTest(a=a):
                 self.assertKept(a, b)
+
+    def test_r_h_m1_idioms_filler_cuts_and_headings_pass(self):
+        """R-h M1: the reviewer's ordinary rewrites that FAILed. Fixed phrases are not degree words,
+        "could not" is past ability, a lowercase "may" before a day is the month, a heading is a
+        label, and a lone low degree word ("some", "slightly") cut or added is filler: WARN only."""
+        for a, b in (("After all, the tests pass.", "The tests pass."),
+                     ("The agent does not need root at all.", "The agent does not need root."),
+                     ("All in all, the release went well for the team.", "The release went well for the team."),
+                     ("The services talk to each other over gRPC.", "The services communicate over gRPC."),
+                     ("The services call one another over gRPC.", "The services call each other over gRPC."),
+                     ("Give the reviewer some context before the call.", "Give the reviewer context before the call."),
+                     ("The new cache is slightly faster on cold starts.", "The new cache is faster on cold starts."),
+                     ("Last week users could not log in for an hour.", "Last week users were unable to log in for an hour."),
+                     ("Last week users couldn't log in for an hour.", "Last week users were unable to log in for an hour."),
+                     ("may 4 is the release date for the app.", "May 4 is the release date for the app."),
+                     ("We ship the app in may this year.", "We ship the app in May this year."),
+                     ("## All settings\n\nThe agent reads them at start.\n", "## Settings\n\nThe agent reads them at start.\n")):
+            with self.subTest(a=a):
+                self.assertKept(a, b)
+        c = check_texts("Give the reviewer some context before the call.", "Give the reviewer context before the call.")
+        self.assertTrue(any(t.startswith("WARN claim strength") for t in levels(c)), levels(c))
+        # still FAIL: a swap on a scale, a high level dropped, a hedge dropped
+        self.assertChanged("The vote passed unanimously.", "The vote passed narrowly.", "unanimously")
+        self.assertChanged("Some users saw the error.", "Most users saw the error.", "some")
+        self.assertChanged("All users saw the error.", "Users saw the error.", "all")
+        self.assertChanged("The patch could fix the crash.", "The patch fixes the crash.", "could")
 
     def test_a_split_or_merged_sentence_keeps_its_words(self):
         """The PR rewrite splits one sentence in two ("..., and I'll merge" -> "I'll merge ..."): the

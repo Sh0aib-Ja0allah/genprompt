@@ -76,7 +76,7 @@ class ClaimStrengthRule(unittest.TestCase):
         core = flat(CORE)
         self.assertIn("Keep each claim's strength and scope (`isn't just X, it's Y` becomes `it's Y`, not "
                       "`also Y`)", core)
-        self.assertIn("add no hedge, degree or amount", core)
+        self.assertIn("add no hedge, degree or amount; cutting vague filler is fine", core)   # R-h M1
         self.assertNotIn("inventing a measure is not", core)
 
     def test_the_core_keeps_headroom_under_its_cap(self):
