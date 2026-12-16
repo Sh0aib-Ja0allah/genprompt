@@ -1,5 +1,5 @@
 """genprompt hook handler. argv: the event (UserPromptSubmit, PreToolUse, PostToolUse,
-SessionStart, PermissionRequest).
+SessionStart, PermissionRequest, Stop).
 
 stdin: the hook input JSON, read as UTF-8 bytes (a piped stdin on Windows decodes as cp1252
 otherwise, and every prompt holding a non-ASCII character would then fail the guard).
@@ -25,6 +25,9 @@ Files, under the genprompt home (doctor.genprompt_home()):
   tmp/learn/<session id>              the learn marker: a typed /<plugin>:learn (`asked`), then the
                                       owner's exact `yes` to it (`yes`), and the one file it may write;
                                       any other prompt deletes it (1.11.1, learn_permission)
+  tmp/stop/<session id>.json          the Stop entry's last hold in a Prompt Engineer session: the
+                                      pending sends it held for and how many holds in a row; deleted
+                                      at the first stop it lets through (1.11.1, Hook.stop)
 The carrier, the guard reader, the stop files, the address form and the registration life come
 from tools/team.py, so each has one definition.
 """
@@ -758,10 +761,9 @@ def git_rule(home: Path, data: dict) -> int:
 TRANSCRIPT_TAIL = 512 * 1024    # J-5: one archived prompt plus its question fits many times over
 
 
-def last_assistant_text(path: object) -> str | None:
-    """The text of the transcript's last assistant entry that has any (Claude Code's JSONL), from a
-    bounded tail read; None when the path is missing or unreadable or the tail holds none. A cut
-    first line is dropped, so an entry longer than the tail is never read past (fail closed)."""
+def tail_lines(path: object) -> list[bytes] | None:
+    """The transcript's last TRANSCRIPT_TAIL bytes as raw lines, a cut first line dropped; None when
+    the path is missing or unreadable."""
     if not isinstance(path, str) or not path:
         return None
     try:
@@ -771,7 +773,17 @@ def last_assistant_text(path: object) -> str | None:
             lines = f.read().split(b"\n")
     except (OSError, ValueError):
         return None
-    for raw in reversed(lines[1:] if size > TRANSCRIPT_TAIL else lines):
+    return lines[1:] if size > TRANSCRIPT_TAIL else lines
+
+
+def last_assistant_text(path: object) -> str | None:
+    """The text of the transcript's last assistant entry that has any (Claude Code's JSONL), from a
+    bounded tail read; None when the path is missing or unreadable or the tail holds none. A cut
+    first line is dropped, so an entry longer than the tail is never read past (fail closed)."""
+    lines = tail_lines(path)
+    if lines is None:
+        return None
+    for raw in reversed(lines):
         try:
             e = json.loads(raw)
         except ValueError:
@@ -791,6 +803,72 @@ def last_assistant_text(path: object) -> str | None:
 def norm_message(s: str) -> str:
     """J-6: a message as compared after a send: LF line ends, no trailing blanks per line or at the end."""
     return "\n".join(line.rstrip() for line in s.replace("\r\n", "\n").split("\n")).rstrip("\n")
+
+
+# --- 1.11.1 (CP18e H5, N2): the Stop entry in a Prompt Engineer session ------------------------
+# H5: the Prompt Engineer ran `team.py message` three times, made no SendMessage, and said the prompts
+# were sent. N2: it asked the owner a question with a paragraph after it. Stop holds such a turn with
+# decision "block", in a registered PE session only, and fails open (silently) on anything it cannot read.
+STOP_HOLDS_MAX = 3            # per turn: the first hold, then more only while the pending set shrinks
+TEAM_ASK = re.compile(r"\?\s+1\.\s.*\(recommended\)")     # team.py's one-line owner question, options inline
+OPTION_LINE = re.compile(r"(?:\d+[.)]|[-*•])\s")          # an option on its own line, under its question
+STATUS_ROW = re.compile(r"[-*]\s+\S+ \(asked [^)]*\):")   # `status`'s waiting row quotes a question: not one
+
+
+def stop_marker(home: Path, sid: str) -> Path | None:
+    """<home>/tmp/stop/<session id>.json: the pending set this hook last held a stop for, and how many
+    holds in a row; None for an id that is not a plain file name (then no second hold, ever)."""
+    return home / "tmp" / "stop" / f"{sid}.json" if SID_RE.fullmatch(sid) else None
+
+
+def stop_line(ln: str) -> str:
+    """A reply line as the owner reads it: blanks folded, a quote mark and `*`, backticks, `_` off its ends."""
+    return " ".join(ln.strip().lstrip(">").strip().strip("*`_").split())
+
+
+def owner_question(text: str, asked: list[str], off_roster: str) -> tuple[str, bool] | None:
+    """(the reply's last line that asks the owner something, whether a line that is not one of its
+    options follows it), or None when it asks nothing. A question is the off-roster one, an open
+    question `decide ask` recorded, or team.py's one-line form (`…? 1. … (recommended) …`), whose
+    options are on its own line, so nothing may follow it."""
+    lines = [s for s in (stop_line(ln) for ln in text.splitlines()) if s]
+    qs = [" ".join(q.split()) for q in asked if q.strip()]
+    at = None
+    for i, ln in enumerate(lines):
+        if not STATUS_ROW.match(ln) and (re.search(off_roster, ln) or TEAM_ASK.search(ln) or any(q in ln for q in qs)):
+            at = i
+    if at is None:
+        return None
+    after = lines[at + 1:]
+    return lines[at], bool(after) and (bool(TEAM_ASK.search(lines[at])) or not all(OPTION_LINE.match(s) for s in after))
+
+
+def sends_made(path: object) -> list[tuple[str, str, dt.datetime | None]]:
+    """(to, the message's line 1, when) of each SendMessage in the transcript's tail whose tool result came
+    back as neither an error nor `Not sent…`: a send that ran, whether or not `team.py sent` recorded it."""
+    calls: dict[str, tuple[str, str, dt.datetime | None]] = {}
+    done: set[str] = set()
+    for raw in tail_lines(path) or []:
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        msg = e.get("message") if isinstance(e, dict) and e.get("isSidechain") is not True else None
+        content = msg.get("content") if isinstance(msg, dict) else None
+        for b in content if isinstance(content, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use" and b.get("name") == "SendMessage" and isinstance(b.get("input"), dict):
+                ti = b["input"]
+                calls[str(b.get("id"))] = (str(ti.get("to", "")), str(ti.get("message", "")).split("\n", 1)[0].strip(),
+                                           parse_stamp(str(e.get("timestamp", ""))[:19] + "Z"))
+            elif b.get("type") == "tool_result" and b.get("is_error") is not True:
+                c = b.get("content")
+                text = c if isinstance(c, str) else " ".join(
+                    str(x.get("text", "")) for x in c if isinstance(x, dict)) if isinstance(c, list) else ""
+                if not text.lstrip().startswith("Not sent"):
+                    done.add(str(b.get("tool_use_id")))
+    return [v for k, v in calls.items() if k in done]
 
 
 def now() -> dt.datetime:
@@ -1201,6 +1279,94 @@ class Hook:
                            "Build the message with `team.py message`, which says what to add.")
         return True, ""
 
+    # --- Stop (1.11.1): built is not sent, and the owner's question comes last ------------------
+    def stop(self) -> int:
+        """Hold the Prompt Engineer's stop (decision "block") while a text `team.py message` built waits
+        for its SendMessage (team.pending_sends: never after a stop, a pause, a STOP file or the yes's
+        end), or while its reply asks the owner a question that is not its last line. Loop guard: with
+        stop_hook_active (a continuation after a hold) the question never holds again, and pending sends
+        hold again only while their set shrank since this hook's last hold, STOP_HOLDS_MAX holds in a
+        row at most; past that the stop goes through with a warning the owner sees."""
+        reg = self.registration()
+        if not reg or reg.get("broken"):
+            return 0
+        folder, g, _bad = self.guard_file(reg)
+        if g is None or g.get("stopped"):
+            return 0
+        team = self.team
+        st = team.fold(team.read_events(folder)[0])
+        pending = []
+        until = team.yes_until(st)
+        if until and team.epoch(until) > team.now()[0] and not team.stop_files(self.home, folder):
+            pending = team.pending_sends(st)
+        said = self.data.get("last_assistant_message")
+        if not isinstance(said, str):
+            said = last_assistant_text(self.data.get("transcript_path")) or ""
+        off_roster = dict((w, rx) for _c, w, rx in team.OWNER_ONLY)["a session off the roster"]
+        q = owner_question(said, [str(x.get("question", "")) for x in st["questions"].values() if x.get("open")],
+                           off_roster)
+        active = self.data.get("stop_hook_active") is True
+        mark = stop_marker(self.home, self.sid)
+        key = sorted(f"{x}|{to}|{f}" for x, to, f in pending)
+        prev = None
+        if active and mark is not None:
+            try:
+                prev = json.loads(mark.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                prev = None
+        held = 0
+        if pending and not active:
+            held = 1
+        elif pending and isinstance(prev, dict) and isinstance(prev.get("pending"), list) \
+                and isinstance(prev.get("n"), int) and prev["n"] < STOP_HOLDS_MAX and set(key) < set(prev["pending"]):
+            held = prev["n"] + 1
+        ask = q is not None and q[1] and not active
+        try:
+            if held and mark is not None:
+                write_atomic(mark, {"v": 1, "pending": key, "n": held, "at": stamp(now())})
+            elif mark is not None:
+                mark.unlink(missing_ok=True)
+        except OSError:
+            pass                                      # no mark: a continuation then never holds again
+        if not (held or ask):
+            if pending:
+                out({"systemMessage": "genprompt team: the Prompt Engineer ended its turn with "
+                     f"{len(pending)} prompt(s) built and NOT SENT: "
+                     + "; ".join(f"{x} -> {to} ({f})" for x, to, f in pending)
+                     + ". No worker has them until a SendMessage runs (`team.py pending` lists them)."})
+            return 0
+        parts = []
+        if held:
+            made = sends_made(self.data.get("transcript_path"))
+            steps = []
+            for x, to, f in pending:
+                name = team.ADDRESS_RE.match(to)["name"]
+                b = st["units"][x]["built"]
+                at = parse_stamp(b.get("ts"))
+                record = f'team.py sent --unit {x} --to "{to}" --file {f} --result delivered'
+                if any(t == to and line.startswith(f"genprompt prompt {f} for ") and (w is None or at is None or w >= at)
+                       for t, line, w in made):
+                    steps.append(f"- {x}: the SendMessage to \"{to}\" already ran (this transcript shows it): "
+                                 f"record it, do not send it again: {record}")
+                else:
+                    steps.append(f'- {x}: SendMessage to "{to}", message: the text `team.py message --unit {x} '
+                                 f'--to "{name}" --file {f}` printed, from its line "genprompt prompt {f} for '
+                                 f'{st["init"]["key"]} (paste-equivalent)" to its last line, unchanged (run that '
+                                 f"call again if the text is out of view); then: {record}")
+            parts.append(f"genprompt team: {len(pending)} prompt(s) built with `team.py message` are NOT SENT; no "
+                         "worker has them, and a built prompt is not a sent one. Before your turn ends:\n"
+                         + "\n".join(steps)
+                         + '\nIf the guard or the tool refuses a send, record it with --result refused --error '
+                         '"<the first line of the tool result>" instead, and tell the owner. Never say a prompt '
+                         "was sent before its SendMessage ran.")
+        if q is not None and (ask or held):
+            parts.append("genprompt team: your reply asks the owner a question"
+                         + (" that is not its last line, so he can miss it" if q[1] else "")
+                         + ". End the turn with a reply whose last line is that question, as it stands, with "
+                         f"nothing after it (only its numbered options may follow, one per line):\n{q[0]}")
+        out({"decision": "block", "reason": "\n\n".join(parts)})
+        return 0
+
     # --- SessionStart[compact]: the rules restored ----------------------------------------------
     def session_start(self) -> int:
         if self.data.get("source") != "compact":
@@ -1226,6 +1392,17 @@ def main(argv: list[str]) -> int:
     reconfigure = getattr(sys.stdout, "reconfigure", None)
     if callable(reconfigure):
         reconfigure(encoding="utf-8")
+    if ev != "Stop":
+        return handle(ev)
+    # Stop only ever holds a turn; anything it cannot read or run lets the turn end, and says nothing
+    # (a crash here would show the owner an error at every stop of the Prompt Engineer's session).
+    try:
+        return handle(ev)
+    except Exception:                                 # noqa: BLE001 - fail open, by design
+        return 0
+
+
+def handle(ev: str) -> int:
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     doctor = load("genprompt_doctor_for_hook", ROOT / "tools" / "doctor.py")
     home = doctor.genprompt_home()
@@ -1240,7 +1417,8 @@ def main(argv: list[str]) -> int:
         return learn_permission(home, data)           # 1.11.1: only ever allows, never blocks
     hook = Hook(team, home, data)
     return {"UserPromptSubmit": hook.user_prompt, "PreToolUse": hook.pre_tool_use,
-            "PostToolUse": hook.post_tool_use, "SessionStart": hook.session_start}.get(ev, lambda: 0)()
+            "PostToolUse": hook.post_tool_use, "SessionStart": hook.session_start,
+            "Stop": hook.stop}.get(ev, lambda: 0)()
 
 
 if __name__ == "__main__":
