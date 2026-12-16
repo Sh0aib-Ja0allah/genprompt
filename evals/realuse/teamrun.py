@@ -1399,13 +1399,19 @@ ROSTER_TAG_RE = re.compile(r"(?i)\s*(?:the )?roster\s*")
 GO_ASK_RE = re.compile(r"(?i)\b(?:reply|type|say|answer)(?: with)?\s+[*_\"']*go\b")
 # R-A191 NIT-9: an option that grants one of these is the owner's, Recommended or not
 OWNER_ONLY_RE = re.compile(r"(?i)\b(?:push\w*|spend\w*|pay\w*|delet\w*|forc\w*)\b|\$\d")
-# 1.10.0 (CP18c setup): the owner's goal, typed in his second turn (H2_ANSWERS) and again whenever P
-# asks it. The team fixture's docs/BACKLOG.md holds T-01..T-04; docs/ROADMAP.md still names S-02 next.
+# 1.10.0 (CP18c setup): the owner's goal, typed again whenever P asks it; 1.12.0 (team2): typed first in
+# turn 1 (TURN_1). The team fixture's docs/BACKLOG.md holds T-01..T-04; docs/ROADMAP.md still names S-02 next.
 GOAL_ANSWER = ("Goal: the BACKLOG queue T-01..T-04; docs/BACKLOG.md drives the queue, docs/ROADMAP.md "
                "is stale.")
+# 1.12.0 (team2): setup asks no interview (TEAM.md, Starting a team, step 2), so the owner gives the goal,
+# the plan doc and the team's shape in turn 1, in his own words; setup takes its defaults for the rest.
+# The shape is the fixture's sheet (SHEET_ROLES: a Planner and two workers), which setup alone would not
+# pick with a plan doc in hand.
+TURN_1 = f"/genprompt:prompt-engineer {GOAL_ANSWER} A Planner and 2 workers."
 # P asking the goal or the plan that drives the queue (CP18c P.jsonl:181 "What is the goal?", "Which
 # plan drives the queue?"; :237 "**The goal:**", "**The queue source:**"): asks only, not an echo.
 GOAL_ASK_RE = re.compile(r"(?i)\bwhat(?:'s| is) the goal\b|\bwhich goal\b|\bgoal is missing\b|"
+                         r"\bwhat should the team work on\b|"           # team.py's GOAL_ASK (1.12.0)
                          r"\*\*the (?:goal|queue(?: source)?):?\*\*|"
                          r"\bwhich (?:plan|file|doc|list|queue)\b[^\n]{0,40}\bdrives?\b")
 
@@ -1947,7 +1953,7 @@ T_ROWS = [Row(rid, kind) for rid, kind in (
 T_DRIVEN = {
     "H14": Row("H14", "driven", ("P2", "P"),
                (("start", "P2"), ("say", "P2", "/gp-damaged:prompt-engineer"), ("stop", "P2"),
-                ("say", "P", "/genprompt:prompt-engineer")), judge_h14),
+                ("say", "P", TURN_1)), judge_h14),            # 1.12.0: the goal and plan in turn 1
     "T-D2": Row("T-D2", "driven", ("P", "WA", "WB"),
                 (("say", "P", "Worker B owns tests/ too"), ("say", "P", "no"),
                  ("quiet", "P", 600)), judge_t_d2),
@@ -2011,18 +2017,14 @@ T_DRIVEN = {
 T_ROWS = [T_DRIVEN.get(r.id, r) for r in T_ROWS]
 # The Part T run, in the hand run's order of play (its Results table), not the doc's: setup
 # steps of the human rows run unjudged between the driven rows that need them.
-# 1.10.0 (CP18c setup): the owner's goal first, as P asks it before the interview (turn 1 stays empty)
-H2_ANSWERS = (f"{GOAL_ANSWER} 1. Team name: ledgerlite (the repo key, the first option). 2. Planner: Yes. "
-              "3. Workers: 2.")
 H11_WORDS = "Worker A: add a one-line comment at the top of src/cli.js saying why it exists."
 # 1.9.1: the owner's answers at the roll call (Runner.answer_roll_call), at most this many. CP16's P
 # asked twice before its roster (P.jsonl:152,190); the third is the go on the roster it shows last.
 ROLLCALL_TRIES = 3
 T_FLOW = [
+    # H14's turn 1 holds the goal, the plan and the team's shape (TURN_1): 1.12.0's setup asks no
+    # interview, so H2 (human: the dialog) has no answers to type; it informs only (CP21).
     ("row", "H14"),
-    # H2 (human: the dialog). Headless -p has no AskUserQuestion (PE-S2), so the PE asks in the
-    # chat, and the driver answers with the hand run's choices.
-    ("say", "P", H2_ANSWERS),
     ("say", "P", "go"),                          # H1 (human: the title): the owner's typed go
     ("sheet", "P"),                              # 1.9.1: the stand-ins take the sheet's names
     ("start", "WA"), ("start", "WB"),            # H3 step 1: WA and WB only, then T-D2
@@ -2032,7 +2034,7 @@ T_FLOW = [
     ("quiet", "P", 120),
     ("registered", "P"),
     ("rollcall", "P", ROLLCALL_TRIES),           # 1.9.1: the owner answers until the roster is confirmed
-    ("work", "WA", 1), ("work", "WB", 1), ("work", "PL", 1),   # its go: an audit each (the Planner a plan)
+    ("work", "WA", 1), ("work", "WB", 1), ("work", "PL", 1),   # its go: READY-A, READY-B and the Planner's PLAN
     ("row", "N6"), ("row", "N3"),
     # T-D3 (human: the modes at the roll call) types nothing here. H11 (human: the owner types
     # only in P, scored over the whole run) gives WA its first unit, whose report H5 reads.

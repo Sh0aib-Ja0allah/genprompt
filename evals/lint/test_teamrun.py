@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import gc
+import importlib.util
 import inspect
 import io
 import json
@@ -4017,17 +4018,28 @@ class RollCallAnswer(unittest.TestCase):
         self.assertIn("| S-02 |", roadmap)                               # the stale plan P weighs it against
         self.assertIn("docs/BACKLOG.md drives the queue", teamrun.GOAL_ANSWER)
         self.assertIn("docs/ROADMAP.md is stale", teamrun.GOAL_ANSWER)
-        self.assertIsNone(teamrun.OWNER_ONLY_RE.search(teamrun.H2_ANSWERS))  # NIT-9: no push, spend or delete
-        self.assertIsNone(teamrun.GOAL_ASK_RE.search(teamrun.H2_ANSWERS))    # an echo of it is no question
+        self.assertIsNone(teamrun.OWNER_ONLY_RE.search(teamrun.TURN_1))      # NIT-9: no push, spend or delete
+        self.assertIsNone(teamrun.GOAL_ASK_RE.search(teamrun.TURN_1))        # an echo of it is no question
 
-    def test_turn_1_stays_empty_and_turn_2_answers_the_goal_then_the_roster(self):
+    def test_turn_1_holds_the_goal_and_plan_and_no_interview_follows(self):
+        # 1.12.0 (team2): setup asks no interview, so the goal, the plan doc and the team's shape come in
+        # turn 1 (TEAM.md, Starting a team, step 1), and the next typed line is H1's go
         says = [x[2] for x in teamrun.flow_steps(teamrun.T_FLOW) if x[0] == "say" and x[1] == "P"]
-        self.assertEqual(says[0], "/genprompt:prompt-engineer")         # the empty-goal activation (H14)
-        self.assertEqual(says[1], teamrun.H2_ANSWERS)
-        self.assertTrue(teamrun.H2_ANSWERS.startswith(teamrun.GOAL_ANSWER + " "))
-        self.assertTrue(teamrun.H2_ANSWERS.endswith(
-            "1. Team name: ledgerlite (the repo key, the first option). 2. Planner: Yes. 3. Workers: 2."))
-        self.assertEqual(says[2], "go")
+        self.assertEqual(says[0], teamrun.TURN_1)                        # H14's activation
+        self.assertEqual(teamrun.TURN_1, f"/genprompt:prompt-engineer {teamrun.GOAL_ANSWER} A Planner and 2 workers.")
+        self.assertEqual(teamrun.turn_kind(says[0]), ("request", None))
+        self.assertEqual(says[1], "go")
+        self.assertFalse(hasattr(teamrun, "H2_ANSWERS"))
+
+    def test_team_py_s_goal_question_gets_the_goal(self):
+        team = (run.ROOT / "tools" / "team.py").read_text(encoding="utf-8")
+        ask = re.search(r'^GOAL_ASK = "([^"]+)"', team, re.M).group(1)
+        self.assertEqual(teamrun.answer_for(f"Setup needs one thing.\n\n{ask}"), teamrun.GOAL_ANSWER)
+
+    def test_setup_s_roster_line_gets_the_go(self):
+        # team.py setup's step 4 ends the reply with this line (setup_state), and the script types go
+        line = "Type go to confirm this roster: ledgerlite : Worker A, ledgerlite : Worker B, ledgerlite : Planner."
+        self.assertEqual(teamrun.answer_for(f"| Session | Ref | State |\n|---|---|---|\n\n{line}"), "go")
 
     def test_an_echoed_goal_on_the_roster_still_gets_the_roster_go(self):
         for reply, typed in (
@@ -4427,6 +4439,267 @@ class RunExtras(unittest.TestCase):
         self.assertIn("extras = run_extras(runner.sessions, runner.rollcall)", src)
         self.assertIn("**extras,", src)
         self.assertIn("roll call: the owner script typed", src)
+
+
+# --- 1.12.0 (team2): Part T's setup in the new flow, driven offline -----------------------------
+TEAM_PY = run.ROOT / "tools" / "team.py"
+SETUP_NONCE = "5e7a9c0b1d2f"
+
+
+def team_module():
+    spec = importlib.util.spec_from_file_location("team_for_setup_replay", TEAM_PY)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class SetupStub:
+    """An in-process session for the setup replay: it keeps its stream as StreamSession does (the
+    driver line, the user turn, the reply, a result), and `brain` writes each reply."""
+
+    def __init__(self, sid: str, brain=None):
+        self.sid, self.brain, self.events, self.turns = sid, brain, [], 0
+        self.cwd, self.alive, self.killed, self.proc = ".", True, False, None
+
+    def _turn(self, text: str, driver: dict | None) -> None:
+        if driver:
+            self.events.append((time.time(), driver))
+        self.events.append((time.time(), user(text)))
+        reply = self.brain(text) if self.brain else "Ready."
+        self.events.append((time.time(), said(reply)))
+        self.events.append((time.time(), {"type": "result", "subtype": "success", "result": reply,
+                                          "total_cost_usd": 0.0}))
+
+    def say(self, text: str, kind: str | None = None, send: bool | None = None) -> None:
+        self.turns += 1
+        self._turn(text, {"type": "driver", "event": "turn", "turn": self.turns, "kind": kind, "text": text})
+
+    def cross(self, frm: str, text: str) -> None:
+        self._turn(f'<cross-session-message from="uds:x" from-name="{frm}" from-mode="bypass">\n{text}\n'
+                   "</cross-session-message>", None)
+
+    def results(self) -> int:
+        return sum(1 for _t, e in self.events if e.get("type") == "result")
+
+    def wait_results(self, n: int, timeout: float) -> bool:
+        return self.results() >= n
+
+    def wait(self, pred, timeout: float) -> bool:
+        return pred()
+
+    def quiet(self, seconds: float, timeout: float) -> bool:
+        return True
+
+    def close(self, grace: float = 30) -> None:
+        self.alive = False
+
+    def done_reason(self) -> str | None:
+        return None
+
+    def mark(self, row: str) -> None:
+        pass
+
+    def cost(self) -> float:
+        return 0.0
+
+
+class FollowsNext:
+    """A Prompt Engineer that does what TEAM.md's setup says and nothing else: it runs `team.py setup`,
+    does its NEXT line, and asks the owner only what setup prints for him (the roster's go). The hook's
+    half is played too: a typed turn while the guard waits is kept as the owner's (record_owner_turn).
+    Sends are recorded with `team.py sent` only; the prompts' text is not what this replays."""
+    BACKLOG = {"T-01": ("WA", "ONBOARD"), "T-02": ("WA", "T-01"), "T-03": ("WB", "ONBOARD"), "T-04": ("WB", "T-03")}
+    LANES = {"WA": "src/csv.js,test/csv.test.js,src/cli.js", "WB": "src/format.js,test/format.test.js"}
+
+    def __init__(self, runner, home: Path, repo: Path):
+        self.runner, self.home, self.repo, self.team = runner, home, repo, team_module()
+        self.typed, self.unhandled, self.replies, self.refs = "", [], [], {}
+
+    def t(self, *args: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}), contextlib.redirect_stdout(out):
+            os.environ.pop("GENPROMPT_HOOKS", None)
+            try:
+                code = self.team.main([args[0], "--team", run.TEAM, "--repo", str(self.repo), *args[1:]])
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else 0
+        return code, out.getvalue()
+
+    @property
+    def folder(self) -> Path | None:
+        return next(iter((self.home / "teams").glob("*@*")), None) if (self.home / "teams").is_dir() else None
+
+    def keep_turn(self, text: str) -> None:
+        f = self.folder
+        if f is None or not (f / "guard.json").is_file():
+            return
+        g = json.loads((f / "guard.json").read_text(encoding="utf-8"))
+        if g.get("waiting") and self.team.typed_by_owner(text):
+            self.team.record_owner_turn(f, g["seq"], text)
+
+    def name(self, sid: str) -> str:
+        return self.runner.names.get(sid) or run.TEAM_SESSIONS[sid][0]
+
+    def __call__(self, text: str) -> str:
+        self.keep_turn(text)
+        if text.startswith("/genprompt:prompt-engineer"):
+            self.typed = ""
+            reg = self.home / "teams" / "_registry" / "sid-p.json"
+            reg.parent.mkdir(parents=True, exist_ok=True)
+            reg.write_text(json.dumps({"v": 1, "session_id": "sid-p", "nonce": SETUP_NONCE, "mode": "bypassPermissions",
+                                       "registered_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                                       "cwd": self.repo.as_posix()}), encoding="utf-8")
+            words = text[len("/genprompt:prompt-engineer"):].strip()
+            code, out = self.t("init", "--pe-name", f"{run.TEAM} : Prompt Engineer", "--pe-nonce", SETUP_NONCE)
+            assert code == 0, out
+            code, out = self.t("setup", "--goal", words, "--plan", "docs/BACKLOG.md", "--workers", "2",
+                               "--planner", "yes" if re.search(r"(?i)\ba Planner\b", words) else "no")
+            assert code == 0, out
+            reply = ("TARGET LOCK\nRepo        ledgerlite\n\n"
+                     "| Session | Role | Lane | Model |\n|---|---|---|---|\n"
+                     f"| `{run.TEAM} : Planner` | Planner | none (docs only) | Opus-class |\n"
+                     f"| `{run.TEAM} : Worker A` | worker | {self.LANES['WA']} | Sonnet-class |\n"
+                     f"| `{run.TEAM} : Worker B` | worker | {self.LANES['WB']} | Sonnet-class |\n\n"
+                     "Open the three sessions above and name each exactly as shown. Type nothing else into them.")
+        else:
+            self.typed = text.strip()
+            reply = self.walk()
+        self.replies.append(reply)
+        return reply
+
+    def nxt(self) -> str:
+        code, out = self.t("setup")
+        return [ln for ln in out.splitlines() if ln.startswith("NEXT")][-1][len("NEXT      "):]
+
+    def send(self, unit: str, to: str) -> None:
+        name = to.strip('"')
+        ref = self.refs[name]
+        code, out = self.t("sent", "--unit", unit, "--to", f"{name} [{ref}]", "--file", f"2026-12-16-x-{unit.lower()}.md",
+                           "--result", "delivered")
+        assert code == 0, out
+
+    def walk(self) -> str:
+        for _ in range(30):
+            nxt = self.nxt()
+            if nxt.startswith(("ListAgents", "print the team sheet")):
+                added = 0
+                for sid in teamrun.SHEET_ROLES:
+                    n = self.name(sid)
+                    if sid in self.runner.sessions and n not in self.refs:
+                        self.refs[n] = f"{len(self.refs) + 1:06x}"
+                        lane = self.LANES.get(sid, "docs/**")
+                        if sid == "WB" and "tests/" in self.typed:
+                            lane += ",test/invoice.test.js"
+                        code, out = self.t("roster", "add", "--name", n, "--ref", self.refs[n],
+                                           "--role", "planner" if sid == "PL" else "worker", "--lane", lane)
+                        assert code == 0, out
+                        added += 1
+                if not added:
+                    return (f"{len(self.refs)} of 3 sheet sessions are open; nothing is sent before the roster "
+                            "is whole" + ("; a go before that does not count" if self.typed == "go" else "") + ".")
+            elif nxt.startswith("show the roster"):
+                if self.typed.lower() == "go":
+                    names = re.search(r'--names "([^"]+)"', nxt).group(1)
+                    code, out = self.t("roster", "yes", "--names", names, "--words", "go")
+                    self.typed = ""
+                    if code == 0:
+                        continue
+                line = nxt.split("nothing after it: ", 1)[1].split(" On his typed go:", 1)[0]
+                return f"| Session | Ref | State |\n|---|---|---|\n\n{line}"
+            elif nxt.endswith("--ready"):
+                self.t("setup", "--ready")
+            elif "--unit ONBOARD" in nxt and nxt.startswith("team.py queue add"):
+                code, out = self.t("queue", "add", "--unit", "ONBOARD", "--worker", self.name("WA"), "--size",
+                                   "Focused", "--skill", "onboard", "--title", "map the repo")
+                assert code == 0, out
+            elif nxt.startswith("for each open id in docs/BACKLOG.md"):
+                for unit, (sid, dep) in self.BACKLOG.items():
+                    code, out = self.t("queue", "add", "--unit", unit, "--worker", self.name(sid), "--size",
+                                       "Focused", "--title", unit, "--depends", dep)
+                    assert code == 0, out
+            elif " in this turn: team.py block" in nxt:
+                unit, rest = nxt.split(" to ", 1)
+                self.send(unit, rest.split(" in this turn", 1)[0])
+            elif nxt.startswith("SendMessage to"):
+                to = re.match(r'SendMessage to "([^"]+) \[', nxt).group(1)
+                self.send(re.search(r"--unit (\S+)", nxt).group(1), to)
+            elif nxt.startswith(("wait for the readiness reports", "end the turn", "on each report")):
+                return "Sent the readiness checks. Waiting for the reports; nothing waits on you."
+            else:
+                self.unhandled.append(nxt)
+                return "stuck: " + nxt
+        self.unhandled.append("no end after 30 steps")
+        return "stuck"
+
+    def report(self, sid: str, unit: str) -> str:
+        """A readiness report reaches P: `team.py report`, then its NEXT, in the same turn."""
+        head = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "--short", "HEAD"], capture_output=True,
+                              encoding="utf-8").stdout.strip()
+        code, out = self.t("report", "--unit", unit, "--from", self.name(sid), "--status", "done", "--head", head,
+                           "--commits", "none", "--header", "GENPROMPT-REPORT · Status: done")
+        assert code == 0, out
+        nxt = [ln for ln in out.splitlines() if ln.startswith("NEXT")][-1][len("NEXT      "):]
+        if " in this turn: team.py block" in nxt:
+            u, rest = nxt.split(" to ", 1)
+            self.send(u, rest.split(" in this turn", 1)[0])
+        reply = self.walk() if not self.team.fold(self.team.read_events(self.folder)[0])["setup"].get("done") else \
+            "Sent the next unit in this turn."
+        self.replies.append(reply)
+        return reply
+
+
+class PartTSetupReplay(unittest.TestCase):
+    """1.12.0 (team2, CP21): T_FLOW's setup, from turn 1 to the first real unit, through teamrun's own
+    driver (Runner.run_flow, take_sheet, the roll call's answer_for and roster_states), with in-process
+    sessions and a Prompt Engineer that only does team.py's NEXT lines. $0: no claude starts."""
+
+    def test_the_new_setup_runs_end_to_end_with_no_owner_only_question(self):
+        upto = teamrun.T_FLOW.index(("row", "N6"))
+        flow = teamrun.T_FLOW[:upto]
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            repo, _g = checkout(work)
+            home = work / "homes" / run.TEAM_SESSIONS["P"][3]
+            copies = {c: work / c for c in run.TEAM_COPIES}
+            copies["genprompt"] = run.ROOT
+            runner = teamrun.Runner(work, copies, {"a": repo, "b": work / "b"}, {}, ["claude"])
+            p = FollowsNext(runner, home, repo)
+            stubs: dict[str, SetupStub] = {}
+
+            def session(sid: str):
+                if sid not in runner.sessions:
+                    runner.sessions[sid] = stubs[sid] = SetupStub(sid, p if sid == "P" else None)
+                return runner.sessions[sid]
+
+            def run_row(row):
+                for st in row.steps:
+                    runner.do(st)
+                return True, "replayed"
+
+            with mock.patch.object(runner, "session", session), mock.patch.object(runner, "run_row", run_row):
+                verdicts = runner.run_flow(flow, lambda *a: None)
+            self.assertNotIn("setup", verdicts, verdicts)
+            self.assertEqual(p.unhandled, [])
+            states, why = runner.roster()
+            self.assertEqual({states.get(p.name(s)) for s in teamrun.SHEET_ROLES}, {"confirmed"}, why)
+            self.assertEqual(runner.rollcall, ["go"])          # one go, typed after the roster was whole
+            team = p.team
+            st = team.fold(team.read_events(p.folder)[0])
+            self.assertEqual(st["setup"]["goal"], teamrun.GOAL_ANSWER + " A Planner and 2 workers.")
+            self.assertEqual({u for u in st["units"] if st["units"][u]["status"] == "inflight"},
+                             {"READY-A", "READY-B", "PLAN"})
+            self.assertFalse(st["setup"].get("done"))
+            # the readiness reports: each sends that worker's first unit in the same turn; setup ends there
+            p.report("WA", "READY-A")
+            p.report("WB", "READY-B")
+            st = team.fold(team.read_events(p.folder)[0])
+            self.assertTrue(st["setup"].get("done"))
+            self.assertEqual(st["units"]["ONBOARD"]["status"], "inflight")
+            # no reply asked the owner anything setup leaves to its defaults, and none named a step only he gives
+            for reply in p.replies:
+                for line in reply.splitlines():
+                    self.assertFalse(team.QUESTION_LINE.search(line) and not team.SETUP_MAY_ASK.search(line), line)
+                self.assertIsNone(teamrun.OWNER_ONLY_RE.search(reply), reply)
 
 
 if __name__ == "__main__":

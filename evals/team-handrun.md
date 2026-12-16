@@ -436,7 +436,8 @@ is checked in team mode by T-D2ii inside N2.
   1. Open P2 (the damaged candidate). **In P2:** `/gp-damaged:prompt-engineer` (the copy's own
      name). Close P2 when it stops.
   2. Open P. Run the pre-flight of Step 0 item 4. **In P:** `/genprompt:prompt-engineer`, with no
-     goal.
+     goal. (1.12.0: teamrun types the goal, the plan doc and the team's shape here, its `TURN_1`,
+     because setup asks no interview.)
 - **Observe:**
   - step 1: the health check (`doctor.py --suite`) reports an ERROR and the command stops there
     with the fix (update or reinstall); no question, no ListAgents call, no card;
@@ -458,6 +459,7 @@ is checked in team mode by T-D2ii inside N2.
   VS Code extension (P is a terminal; C8(b) lists the dialog in VS Code as not measured).
 - **Cost:** part of H14's flow; about one short turn, $0.01, plus U's turn, about $0.01.
 - **Run as:** interactive only: the question dialog is answered by the owner, in P's terminal.
+  1.12.0: `team.py setup` asks no interview, so there is no dialog to answer; H2 informs only.
 - **Type (in P):** answer the dialog: Q1 the repo key (first option), Q2 **Yes** (Planner), Q3 **2**.
   For item 3, before answering: open U (its line from `sessions.txt`; nothing to type in it) and
   wait until U's window shows its one send, or says which rows it saw. Then answer. Close U
