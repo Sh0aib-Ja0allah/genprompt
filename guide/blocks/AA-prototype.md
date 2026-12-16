@@ -3,6 +3,8 @@
 
 From `guide/03-blocks.md` (§4.20: named rows only; §4.21: tier AA only).
 
+Flags: `--attended` → §4.19 gate, in place of any §4.8 MODE; `--unattended` → §4.8 MODE, in place of any §4.19 gate; §4.23 approvals per action always stay. No flag: the Autonomy row decides; §4.8 is used only with `--unattended`.
+
 ### 4.0 Template notation
 
 | Notation | Meaning |
@@ -75,6 +77,18 @@ Where a doc and the code disagree, the code wins and the doc gets fixed.
 ```
 
 At least one annotation must be an exclusion or a staleness warning (§2.6).
+
+### 4.8 MODE FOR THIS SESSION (the autonomy contract, unattended)
+
+```text
+MODE FOR THIS SESSION
+- You have STANDING APPROVAL for everything in <Parts A–F>. Do not wait for me between parts.
+- Git: <the contract's branching rule, quoted or pointed to>. <commit cadence>. <push: yes, per
+  <unit> | no>.
+- Report at each boundary, then CONTINUE without waiting.
+- Stop and ask only for something in WHAT YOU CANNOT DO or WHEN STUCK, or something that
+  contradicts this prompt or the contract.
+```
 
 ### 4.13 WHAT YOU CANNOT DO: the stop-list
 

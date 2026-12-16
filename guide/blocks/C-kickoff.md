@@ -3,6 +3,8 @@
 
 From `guide/03-blocks.md` (§4.21: tier C only).
 
+Flags: `--attended` → §4.19 gate, in place of any §4.8 MODE; `--unattended` → §4.8 MODE, in place of any §4.19 gate; §4.23 approvals per action always stay. No flag: the Autonomy row decides; §4.8 is used only with `--unattended`.
+
 ### 4.0 Template notation
 
 | Notation | Meaning |
@@ -85,6 +87,18 @@ CURRENT-STATE SKEPTICISM
   `<test or file>` asserts only <X> (<file:line>), so it cannot catch <Y>.
   Treat green tests as a claim to verify, not as evidence.
 - <Any register of ✅ marks>: hold each item to its ORIGINAL definition, not to the tick.
+```
+
+### 4.8 MODE FOR THIS SESSION (the autonomy contract, unattended)
+
+```text
+MODE FOR THIS SESSION
+- You have STANDING APPROVAL for everything in <Parts A–F>. Do not wait for me between parts.
+- Git: <the contract's branching rule, quoted or pointed to>. <commit cadence>. <push: yes, per
+  <unit> | no>.
+- Report at each boundary, then CONTINUE without waiting.
+- Stop and ask only for something in WHAT YOU CANNOT DO or WHEN STUCK, or something that
+  contradicts this prompt or the contract.
 ```
 
 ### 4.14 Verification, DO/DON'T, DEFINITION OF DONE, REPORT

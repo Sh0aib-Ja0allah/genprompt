@@ -63,6 +63,10 @@ class BuildShims(unittest.TestCase):
         shutil.copytree(ROOT / "guide", self.copy / "guide")     # --check also covers 08-grammar.md
         shutil.copytree(ROOT / "archetypes", self.copy / "archetypes")  # excerpts derive from them
         shutil.copytree(ROOT / "hooks", self.copy / "hooks")     # and run.sh's prefilter (HC-p)
+        # K-1 (1.11.1): the flag check reads every file a command includes
+        shutil.copy2(ROOT / "PROTOCOL.md", self.copy / "PROTOCOL.md")
+        for d in ("utilities", "stacks"):
+            shutil.copytree(ROOT / d, self.copy / d)
         # 1.11.0: guide/humanize/catalog.md and words.md are rendered from this data module
         shutil.copy2(ROOT / "tools" / "humanize_patterns.py", self.copy / "tools" / "humanize_patterns.py")
         self.script = self.copy / "tools" / "build_shims.py"
@@ -400,6 +404,69 @@ class BuildShims(unittest.TestCase):
                              r.cmd)
         doctor = load_tool("doctor")
         self.assertTrue(own <= doctor.known_flags())
+
+    # K-1 (1.11.1): a flag on a command's argument-hint must come with its instructions in what
+    # that command loads. --attended/--unattended force the §4.19 gate or the §4.8 MODE block
+    # (guide/08-grammar.md), so the excerpt must carry that block; 1.11.0 offered them on C, G and
+    # AA with no §4.8, on I, T and U with no §4.19, and on E and J with neither. --short points at
+    # §4.29, read on demand. Any other flag is named in a loaded file. :auto reads the picked
+    # archetype's files after it picks, so its flags are checked through the archetypes.
+    FLAG_BLOCKS = {"--attended": "4.19", "--unattended": "4.8", "--short": "4.29"}
+    ON_DEMAND = {"4.29", "4.31"}
+
+    def test_every_offered_flag_has_loaded_instructions(self):
+        gaps = []
+        for shim in sorted((ROOT / "commands").glob("*.md")):
+            if shim.stem == "auto":
+                continue
+            text = shim.read_text(encoding="utf-8")
+            hint = re.search(r"^argument-hint: (.*)$", text, re.M).group(1)
+            loaded = "".join((ROOT / rel).read_text(encoding="utf-8") for rel in
+                             re.findall(r"^@\$\{CLAUDE_PLUGIN_ROOT\}/(\S+)$", text, re.M))
+            for flag in sorted(set(re.findall(r"--[a-z][a-z-]*", hint))):
+                blk = self.FLAG_BLOCKS.get(flag)
+                # R-k M1: the flag's name too, beside its block, so the mapping itself is loaded
+                ok = f"`{flag}`" in loaded if blk else flag in loaded
+                if blk in self.ON_DEMAND:
+                    ok = ok and f"§{blk}" in loaded
+                elif blk:
+                    ok = ok and re.search(rf"^### {re.escape(blk)} ", loaded, re.M) is not None
+                if not ok:
+                    gaps.append(f"{shim.stem}: {flag}" + (f" (no §{blk})" if blk else ""))
+        self.assertEqual(gaps, [])
+
+    # R-k M1: the excerpt says which flag picks which block, that the flag wins over the
+    # archetype's own default (C, G and AA require §4.19), and that a block loaded only for a flag
+    # is used only with it (E and J name neither block; I, T, U have no §4.19 of their own).
+    def test_the_excerpt_maps_each_mode_flag_to_its_block(self):
+        bs = load_build_shims()
+        for r in bs.ARCHETYPES:
+            text = (ROOT / "guide" / "blocks" / f"{r.stem}.md").read_text(encoding="utf-8")
+            if r.read_only:
+                self.assertNotIn("`--unattended`", text, r.stem)
+                continue
+            own = set(re.findall(r"§(4\.\d+)", (ROOT / "archetypes" / f"{r.stem}.md").read_text(encoding="utf-8")))
+            self.assertIn("`--attended` → §4.19 gate, in place of any §4.8 MODE", text, r.stem)
+            self.assertIn("`--unattended` → §4.8 MODE, in place of any §4.19 gate", text, r.stem)
+            self.assertIn("§4.23 approvals per action always stay", text, r.stem)
+            for blk, flag in (("4.8", "--unattended"), ("4.19", "--attended")):
+                rule = f"§{blk} is used only with `{flag}`"
+                if blk in own:
+                    self.assertNotIn(rule, text, r.stem)
+                else:
+                    self.assertIn(rule, text, r.stem)
+        approve = (ROOT / "guide" / "blocks" / "E-approve.md").read_text(encoding="utf-8")
+        self.assertIn("`--short` → the short ruling, §4.29", approve)
+
+    def test_check_fails_when_a_hint_offers_a_flag_with_no_instructions(self):
+        src = self.script.read_text(encoding="utf-8")
+        anchor = '    "approve": "[--short]",'
+        self.assertIn(anchor, src)
+        self.script.write_text(src.replace(anchor, anchor + '\n    "slice": "[--bogus-flag]",'),
+                               encoding="utf-8", newline="\n")
+        code, out = run_tool(self.script, "--check", cwd=self.copy)
+        self.assertEqual(code, 1, out)
+        self.assertIn("ERROR commands/slice.md offers --bogus-flag", out)
 
     # E-15: the PR step lives on demand in §8.2, so only --pr runs pay for it; H only points there.
     def test_commit_pr_step_is_on_demand_and_body_is_placeholders(self):
@@ -1267,7 +1334,8 @@ class CompactPicker(unittest.TestCase):
             (copy / "tools").mkdir(parents=True)
             shutil.copy2(BUILD, copy / "tools" / "build_shims.py")
             shutil.copy2(ROOT / "tools" / "humanize_patterns.py", copy / "tools" / "humanize_patterns.py")
-            for d in ("commands", "guide", "archetypes", "hooks"):
+            shutil.copy2(ROOT / "PROTOCOL.md", copy / "PROTOCOL.md")
+            for d in ("commands", "guide", "archetypes", "hooks", "utilities", "stacks"):
                 shutil.copytree(ROOT / d, copy / d)
             readme = copy / "archetypes" / "README.md"
             readme.write_text(readme.read_text(encoding="utf-8").replace(

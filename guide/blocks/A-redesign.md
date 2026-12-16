@@ -3,6 +3,8 @@
 
 From `guide/03-blocks.md` (§4.21: tier A only).
 
+Flags: `--attended` → §4.19 gate, in place of any §4.8 MODE; `--unattended` → §4.8 MODE, in place of any §4.19 gate; §4.23 approvals per action always stay. No flag: the Autonomy row decides.
+
 ### 4.0 Template notation
 
 | Notation | Meaning |

@@ -233,19 +233,25 @@ class Stage(unittest.TestCase):
 
     def test_l1_stage_works_in_a_fresh_process(self):
         # L-1: run alone, with bytecode writing on, stage() must not add a tools/__pycache__ to the
-        # staged copy (the old exec did, and set the process-global dont_write_bytecode)
+        # staged copy (the old exec did, and set the process-global dont_write_bytecode).
+        # K-2 (1.11.1): the child imports a copy of stage.py from the temp dir, so its own .pyc
+        # lands there; imported from evals/ it left evals/__pycache__/stage.*.pyc in the checkout.
         code = ("import sys; sys.path.insert(0, sys.argv[1]); import stage; "
                 "from pathlib import Path; "
                 "out, n = stage.stage(Path(sys.argv[2]), Path(sys.argv[3])); "
                 "print(n, sys.dont_write_bytecode)")
         env = {k: v for k, v in __import__("os").environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-            r = subprocess.run([sys.executable, "-c", code, str(HERE.parent), str(self.repo),
+            mod = Path(d) / "mod"
+            mod.mkdir()
+            shutil.copy2(HERE.parent / "stage.py", mod / "stage.py")
+            r = subprocess.run([sys.executable, "-c", code, str(mod), str(self.repo),
                                 str(Path(d) / "plugin")], capture_output=True, text=True, env=env,
                                cwd=d)
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             self.assertEqual(r.stdout.split(), [str(len(self.with_token)), "False"])
             self.assertFalse((Path(d) / "plugin" / "tools" / "__pycache__").exists())
+            self.assertTrue((mod / "__pycache__").is_dir())     # bytecode writing really was on
 
     def test_l2_the_token_has_its_shape(self):
         # L-2: an empty or reshaped WHERE_CALL would leave the stage deleting nothing, or the
