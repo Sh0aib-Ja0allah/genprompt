@@ -7,7 +7,9 @@ No model spend: subprocess and the eval runs are stubbed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -394,6 +396,215 @@ class AutoExplainTest(unittest.TestCase):
         ax = self._main(["--case", "fix"], self.AGG)   # no --judge-model: the eval's default judge
         self.assertEqual(ax.call_args.args[1], "haiku")
 
+
+class ExplainHardCapTest(unittest.TestCase):
+    """1.11.1 (CP19b finding 2): --explain-budget was a soft cap. It went only to the CLI's
+    --max-budget-usd, which is checked after a response, so a one-turn explain call ran to its end:
+    $0.2491 against 0.10. Now a call starts only when its worst case fits the cap: the prompt's
+    UTF-8 bytes (a token is at least one byte) plus an overhead allowance, at twice the input
+    price (a 1-hour cache write), plus an output cap the call carries (CLAUDE_CODE_MAX_OUTPUT_TOKENS),
+    at the output price. A call that still costs more halts every later call. No model call: stubs."""
+    AGG = ExplainTest.AGG
+
+    def _dir(self, d: Path, text: str = "out"):
+        AutoExplainTest()._dir(d, self.AGG)
+        (d / "redesign" / "run1" / "final.txt").write_text(text, encoding="utf-8")
+
+    def _fake(self, cost):
+        return mock.Mock(stdout=json.dumps({"result": '{"verdict":"FAIL","reason":"x"}',
+                                            "total_cost_usd": cost}))
+
+    def test_a_call_whose_worst_case_exceeds_the_cap_never_starts(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d, "x" * 40000)                  # 40 KB: at least $0.40 of input on Opus
+            with mock.patch.object(er.subprocess, "run") as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                notes, spent = er.explain_notes(d, "claude-opus-5-5", 0.10, 1.0)
+        sp.assert_not_called()
+        self.assertEqual(spent, 0.0)
+        self.assertTrue(all(n["error"].startswith("skipped: worst case $") for n in notes), notes)
+        self.assertIn("per-call cap $0.10", notes[0]["error"])
+
+    def test_every_started_call_carries_an_output_cap_that_fits_the_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d, "a short response\n" * 20)
+            with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.01)) as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                er.explain_notes(d, "claude-opus-5-5", 0.10, 1.0)
+        self.assertEqual(sp.call_count, 2)
+        for call in sp.call_args_list:
+            env, prompt = call.kwargs["env"], call.kwargs["input"]
+            out = int(env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+            self.assertEqual(env["CLAUDE_CODE_MAX_RETRIES"], "0")    # one billed attempt, no retry
+            inp, outp = er.explain_price("claude-opus-5-5")
+            worst = ((len(prompt.encode()) + len(er.EXPLAIN_SYSTEM.encode()) + er.EXPLAIN_OVERHEAD_TOKENS)
+                     * 2 * inp + out * outp) / 1e6
+            self.assertLessEqual(worst, 0.10)
+            self.assertGreaterEqual(out, er.EXPLAIN_MIN_OUT)
+            self.assertAlmostEqual(er.explain_worst_case("claude-opus-5-5", prompt, out), worst)
+
+    def test_cp19b_the_call_that_cost_0_2491_could_not_start_at_0_10(self):
+        # CP19b hz-technical run1: one call, $0.2491, --explain-budget 0.10. The cap is what a call
+        # may cost: any started call's worst case is at most 0.10, whatever the response's size.
+        for size in (2000, 6000, 9000, 30000):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as d:
+                d = Path(d)
+                self._dir(d, "y" * size)
+                with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.05)) as sp, \
+                        mock.patch.object(er, "claude", return_value="claude"):
+                    er.explain_notes(d, "claude-opus-5-5", 0.10, 1.0)
+                for call in sp.call_args_list:
+                    out = int(call.kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+                    self.assertLessEqual(er.explain_worst_case("claude-opus-5-5", call.kwargs["input"], out),
+                                         0.10)
+
+    def test_a_model_with_no_known_price_is_never_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            with mock.patch.object(er.subprocess, "run") as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                notes, _ = er.explain_notes(d, "some-new-model", 0.30, 1.0)
+        sp.assert_not_called()
+        self.assertIn("no price for model some-new-model", notes[0]["error"])
+
+    def test_prices_never_under_count(self):
+        # A listed id has its own price (per MTok, claude-api skill table, 2026-11-03; Haiku 5.5 at
+        # its beyond-100K rate). Anything else of a family, an alias or a dated or older id, has the
+        # family's dearest known price (R-g: Opus 4 and 4.1 were $15/$75); no family: never run.
+        self.assertEqual(er.explain_price("claude-opus-5-5"), (4.0, 20.0))
+        self.assertEqual(er.explain_price("claude-sonnet-4-6"), (3.0, 15.0))
+        self.assertEqual(er.explain_price("claude-haiku-5-5"), (0.5, 2.5))
+        self.assertEqual(er.explain_price("claude-fable-5-2"), (8.0, 40.0))
+        for model in ("opus", "Opus", "claude-opus-4-1", "claude-3-opus-20240229", "claude-opus-5-5[1m]",
+                      "claude-opus-5-5-20260401"):
+            with self.subTest(model=model):
+                self.assertEqual(er.explain_price(model), (15.0, 75.0))
+        self.assertEqual(er.explain_price("sonnet"), (3.0, 15.0))
+        self.assertEqual(er.explain_price("haiku"), (1.0, 5.0))
+        self.assertEqual(er.explain_price("fable"), (10.0, 50.0))
+        for model in ("gpt-5", "", "claude-next"):
+            with self.subTest(model=model):
+                self.assertIsNone(er.explain_price(model))
+
+    def test_a_call_over_its_cap_halts_every_later_call_in_every_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            self._dir(d / "escalation-redesign")
+            with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.2491)) as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                s = er.auto_explain(d, "claude-opus-5-5", 0.10, 1.0)
+            first = json.loads((d / "explain.json").read_text(encoding="utf-8"))
+            esc = json.loads((d / "escalation-redesign" / "explain.json").read_text(encoding="utf-8"))
+        self.assertEqual(sp.call_count, 1)
+        self.assertIn("over its per-call cap", first[0]["over_cap"])
+        self.assertTrue(first[1]["error"].startswith("halted:"), first[1])
+        self.assertTrue(all(n["error"].startswith("halted:") for n in esc), esc)
+        self.assertAlmostEqual(s["cost_usd"], 0.2491)
+        self.assertEqual((s["explained"], s["skipped"]), (1, 3))
+
+    def test_an_answer_with_no_cost_counts_its_worst_case(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            with mock.patch.object(er.subprocess, "run", return_value=mock.Mock(stdout="not json")), \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                notes, spent = er.explain_notes(d, "claude-opus-5", 0.30, 0.50)   # $5/$25: one worst case > 0.20
+        self.assertGreater(spent, 0.0)              # unknown is not free: its worst case is booked
+        self.assertLessEqual(spent, 0.30)
+        self.assertEqual(sum(1 for n in notes if "answer" in n), 1)   # 2nd: spent + 0.30 > 0.60
+
+    def test_the_call_is_lean_and_runs_outside_any_repo(self):
+        with mock.patch.object(er, "claude", return_value="claude"):
+            cmd = er.explain_cmd("claude-opus-5-5", 0.3)
+        self.assertEqual(cmd[cmd.index("--system-prompt") + 1], er.EXPLAIN_SYSTEM)
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+        self.assertIn("--disable-slash-commands", cmd)
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self._dir(d)
+            with mock.patch.object(er.subprocess, "run", return_value=self._fake(0.01)) as sp, \
+                    mock.patch.object(er, "claude", return_value="claude"):
+                er.explain_notes(d, "claude-opus-5-5", 0.30, 1.0)
+            cwd = Path(sp.call_args.kwargs["cwd"])
+        self.assertNotEqual(cwd, d)                 # no project CLAUDE.md above it
+        self.assertEqual(sp.call_args.kwargs["env"]["CLAUDE_CODE_DISABLE_CLAUDE_MDS"], "1")
+
+class ValidateWordingTest(unittest.TestCase):
+    """1.11.1: --validate's help said "load the suite", but it loads one selection (plain: the
+    baseline tag), and CP19's and CP19b's Step 0 counted on it to load five suites. Its OK line did
+    not say which selection loaded, nor why the CLI exits 2; a tag with no case (exit 1) read as "a
+    case did not load"; and a case file the CLI could not load (`✗ <file>`, `Couldn't load N case
+    file(s)`, exit 2) read as OK, since only "failed to load" was looked for."""
+    CEILING = {"costUsd": 0, "partial": True, "partialReason": "cost_ceiling", "cases": []}
+
+    def test_selection_names_what_was_loaded(self):
+        self.assertEqual(er.validate_selection(args(case=None), "baseline"), "tag baseline")
+        self.assertEqual(er.validate_selection(args(case=None), "humanize"), "tag humanize")
+        self.assertEqual(er.validate_selection(args(case=None), "control"), "the control cases (tag control)")
+        self.assertEqual(er.validate_selection(args(case="hz-*"), None), "case hz-* (any tag)")
+        self.assertEqual(er.validate_selection(args(case="fix"), "extra"), "case fix under tag extra")
+
+    def test_ok_names_the_selection_and_why_the_exit_is_2(self):
+        ok, msg = er.validate_verdict(2, "Wrote C:/r/aggregate.json\n", self.CEILING, "tag baseline")
+        self.assertTrue(ok)
+        self.assertEqual(msg, "OK: every case loaded for tag baseline; no run started (exit 2 is the "
+                              "$0 cost ceiling stopping each run before it began)")
+
+    def test_a_tag_with_no_case_is_not_a_load_failure(self):
+        text = 'No eval cases found matching --tag "nosuchtag" under C:/w.\n'
+        ok, msg = er.validate_verdict(1, text, None, "tag nosuchtag")
+        self.assertFalse(ok)
+        self.assertEqual(msg, "FAIL: no case matches tag nosuchtag, so nothing was loaded")
+
+    def test_a_case_file_that_did_not_load_fails(self):
+        text = ("✗ evals/cases/fix.json: missing field prompt\n"
+                "✗ evals/cases/plan.json: bad JSON\nCouldn't load 2 case file(s)\n")
+        ok, msg = er.validate_verdict(2, text, self.CEILING, "tag baseline")
+        self.assertFalse(ok)
+        self.assertEqual(msg, "FAIL: 2 case file(s) of tag baseline did not load (the lines above)")
+        ok, msg = er.validate_verdict(2, "✗ evals/cases/fix.json: x\n", self.CEILING, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: 1 case file(s) of tag baseline did not load "
+                                            "(the lines above)"))
+
+    def test_any_other_exit_or_a_started_run_fails(self):
+        ok, msg = er.validate_verdict(3, "", self.CEILING, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: the eval CLI exited 3, which is not a load result"))
+        ran = dict(self.CEILING, cases=[{"name": "fix"}], costUsd=0.12)
+        ok, msg = er.validate_verdict(2, "", ran, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: a run started for tag baseline ($0.1200 spent)"))
+        ok, msg = er.validate_verdict(2, "", None, "tag baseline")
+        self.assertEqual((ok, msg), (False, "FAIL: the eval CLI wrote no aggregate.json, so whether a run "
+                                            "started is unknown"))
+
+    def test_help_says_one_selection_and_no_spend(self):
+        with mock.patch.object(er.sys, "argv", ["run.py", "--help"]), \
+                contextlib.redirect_stdout(io.StringIO()) as buf, self.assertRaises(SystemExit):
+            er.main()
+        text = " ".join(buf.getvalue().split())
+        self.assertIn("--validate load the cases the other flags select (plain: the baseline tag) with "
+                      "a $0 cost ceiling, so no run starts; once per --tag to check several", text)
+
+    def test_main_reads_the_aggregate_before_it_deletes_the_dir(self):
+        def fake_run(cmd, **kw):
+            if "plugin" in cmd and "eval" in cmd:
+                Path(cmd[cmd.index("--json") + 1]).write_text(json.dumps(self.CEILING), encoding="utf-8")
+                return mock.Mock(returncode=2, stdout="Wrote it\n", stderr="")
+            return mock.Mock(returncode=0)
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(er, "EVALS", Path(tmp)), \
+                mock.patch.object(er.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(er, "claude", return_value="claude"), \
+                mock.patch.object(er.sys, "argv", ["run.py", "--validate", "--tag", "humanize"]), \
+                mock.patch.object(er, "print", create=True) as said:
+            self.assertEqual(er.main(), 0)
+            self.assertEqual(list((Path(tmp) / "results").iterdir()), [])     # nothing kept
+        lines = [str(c.args[0]) for c in said.call_args_list if c.args]
+        self.assertTrue(any(ln.startswith("validate: eval CLI exit 2; OK: every case loaded for tag "
+                                          "humanize;") for ln in lines), lines)
 
 class CeilingSkipTest(unittest.TestCase):
     """B3 (1.8.1), CP13's plan ruling: a gated judge the cost ceiling skipped is SKIPPED, never a

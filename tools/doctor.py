@@ -322,10 +322,10 @@ def missing_file_refs(text: str, root: Path = HOME) -> list[str]:
 # E-22: PROTOCOL's write boundary, kept here independently of tools/build_shims.py so that widening
 # a shim's Write/Edit scope in the generator alone fails the suite. Paths are under ~/.genprompt/.
 # Prompt-emitting commands (every archetype, :auto and the team kind) write the archive and the
-# archive.py parts file; :learn only its personal rules; :profile only the card; every other
-# command writes nothing.
+# archive.py parts file; :learn only its personal rules; :profile only its card's parts file (the
+# card itself goes through archive.py --card, 1.11.1); every other command writes nothing.
 WRITE_BOUNDARY_EMIT = ("generated-prompts/**", "tmp/**")
-WRITE_BOUNDARY = {"learn": ("local-rules.md",), "profile": ("generated-prompts/by-repo/**",),
+WRITE_BOUNDARY = {"learn": ("local-rules.md",), "profile": ("tmp/*.card.json",),
                   "humanize": ("tmp/humanize/**",)}
 # 1.11.0: :humanize alone runs tools/genprompt-humanize, by this exact grant, kept here independently
 # of build_shims. The `--file` target is never pre-approved (no write grant outside the home).

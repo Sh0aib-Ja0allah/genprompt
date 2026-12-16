@@ -182,6 +182,12 @@ no subprocess, and the facts check is the same code the command runs. Every text
 - **Reasons.** The eval CLI stores judge votes but no reason. After a run, `run.py` re-checks each
   failing or split humanize rubric once per vote and stores one line per vote in `structural.json`
   (`reasons`). It does this for `--controls --case "control-hz-*"` too, unless `--no-auto-explain`.
+  `--explain-budget` (default $0.30) is a hard cap per re-check: a call starts only when its worst
+  case fits (every prompt byte as an input token at twice the input price, plus the output cap the
+  call carries), and a call that still costs more stops every later one. Prices are per model id;
+  an id the table does not list (an alias such as `opus`, or an older model) is priced at its
+  family's dearest known rate (Opus $15/$75), and a model of no known family is never run. An Opus
+  re-check of a long answer may not fit $0.10; its note then says `skipped: worst case`.
 - **Escalation.** A humanize case gates on all of its own graders (`run.py gated_for`). A failing
   case gets two more runs, and the majority decides.
 
@@ -201,7 +207,7 @@ way. The bare arm's rows say `(without the plugin)` and are stored under `<case>
 ```bash
 python evals/build_cases.py --check          # cases match the spec
 python -m unittest discover -s evals/lint    # graders fail on what they should
-python evals/run.py --validate               # every case loads; no model spend
+python evals/run.py --validate               # every baseline case loads; no model spend
 python evals/run.py --case slice             # one case, one run (smoke)
 python evals/run.py                          # all seven baseline cases
 python evals/run.py --controls               # the negative controls (cheap, haiku)
@@ -276,4 +282,6 @@ the work dir, so a Glob from `C:/` could list top-level folder names (in practic
   Step 0 runs `--where` itself. `evals/stage.py` keeps the stage for a tree that still has the line
   (a v1.6.0 tree: 26 commands; a 1.7.0 tree: none).
 - There is no offline validate flag. `--validate` uses a $0 cost ceiling, so cases load and no run
-  starts.
+  starts. It loads what the other flags select, the baseline tag when none do, so check each suite
+  with its own `--tag`. Its last line names the selection; `OK` needs exit 2 (the ceiling's stop),
+  no `Couldn't load` or `✗` line, and an aggregate.json with no case and no cost.

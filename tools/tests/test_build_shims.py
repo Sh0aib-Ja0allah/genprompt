@@ -20,6 +20,7 @@ LAUNCHER_CALL = 'sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive"'
 LAUNCHER_GRANT = f"Bash({LAUNCHER_CALL}:*)"
 # CP18b (1.10.0): :history and :learn may run --where and nothing else of the archive tool
 WHERE_GRANT = f"Bash({LAUNCHER_CALL} --where:*)"
+CARD_GRANT = f"Bash({LAUNCHER_CALL} --card:*)"
 UTIL_WHERE_STEP0 = (f"Then run `{LAUNCHER_CALL} --where` alone: its `home` row is the absolute home "
                     "for every `~/.genprompt/` path, to Read or Write; if `local-rules` is `present`, "
                     "Read it. Use no other row. If its `home` row says `unavailable` (no Python), run "
@@ -131,8 +132,9 @@ class BuildShims(unittest.TestCase):
         granted = []
         for p in (ROOT / "commands").glob("*.md"):
             fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
-            if p.stem in ("history", "learn"):
-                # CP18b: --where only, for the active home; never the whole tool
+            if p.stem in ("history", "learn", "profile"):
+                # CP18b: --where only, for the active home; never the whole tool. 1.11.1: profile
+                # also --card, which writes the card and nothing else.
                 self.assertIn(WHERE_GRANT, fm, p.name)
                 self.assertNotIn(LAUNCHER_GRANT, fm, p.name)
             elif "tools/genprompt-archive" in fm:
@@ -147,11 +149,14 @@ class BuildShims(unittest.TestCase):
         # shadowed, design-IMP-05-06 L3, L4), so every grant and call names the plugin root.
         for p in (ROOT / "commands").glob("*.md"):
             fm = p.read_text(encoding="utf-8").split("\n---\n", 1)[0]
-            grants = re.findall(r"Bash\(([^)]*genprompt-archive[^)]*)\)", fm)
-            self.assertIn(len(grants), (0, 1), p.name)
-            for g in grants:
-                want = WHERE_GRANT if p.stem in ("history", "learn") else LAUNCHER_GRANT
-                self.assertEqual(f"Bash({g})", want, p.name)
+            grants = [f"Bash({g})" for g in re.findall(r"Bash\(([^)]*genprompt-archive[^)]*)\)", fm)]
+            if p.stem == "profile":
+                self.assertEqual(grants, [WHERE_GRANT, CARD_GRANT], p.name)
+            else:
+                self.assertIn(len(grants), (0, 1), p.name)
+                for g in grants:
+                    want = WHERE_GRANT if p.stem in ("history", "learn") else LAUNCHER_GRANT
+                    self.assertEqual(g, want, p.name)
             body = p.read_text(encoding="utf-8").split("\n---\n", 1)[1]
             for call in re.findall(r"[^\s`]*genprompt-archive[^\s`]*", body):
                 self.assertTrue(call.startswith('"${CLAUDE_PLUGIN_ROOT}/'), (p.name, call))
@@ -673,9 +678,19 @@ class BuildShims(unittest.TestCase):
             for call in calls:
                 for op in ("&&", "||", ";", "|"):
                     self.assertNotIn(op, call, (cmd, op))
+        # 1.11.1: profile ignored GENPROMPT_HOME (`ls -d ~`, KNOWN-ISSUES 1.11.0). It now takes the
+        # home from --where too, and writes the card with `--card` (no `ls -d ~` fallback: with no
+        # Python the launcher cannot write the card, so it says `home unknown` and prints the card).
         shim = (ROOT / "commands" / "profile.md").read_text(encoding="utf-8")
-        self.assertIn("`ls -d ~ ~/.genprompt/local-rules.md` once", shim)
-        self.assertNotIn("archive.py --where", shim)
+        step0 = re.search(r"^Step 0:.*$", shim, re.M).group(0)
+        self.assertNotIn("ls -d ~", shim)
+        self.assertIn(f"Then run `{LAUNCHER_CALL} --where` alone: its `home` row is the absolute home for "
+                      "every `~/.genprompt/` path", step0)
+        self.assertIn("`home unknown`", step0)
+        fm = shim.split("\n---", 1)[0]
+        self.assertIn(WHERE_GRANT, fm)
+        self.assertIn(CARD_GRANT, fm)
+        self.assertNotIn(f"Bash({LAUNCHER_CALL}:*)", fm)            # no archive write, no other option
         # CP18b (1.10.0): with GENPROMPT_HOME on a scratch home, Haiku's :history ran `ls -d ~` and
         # read the real ~/.genprompt (denied, and the reply named the real home). Nothing told it the
         # active home, so :history and :learn now ask --where for it, under a --where-only grant.
@@ -1412,9 +1427,19 @@ class UtilityCore(unittest.TestCase):
             self.assertIn("This utility does not need `PROTOCOL.md`; do not Read it: "
                           "`utilities/core.md` holds the rules it uses.", step0, cmd)
             self.assertIn(UTIL_WHERE_STEP0, step0, cmd)
-        # profile derives and writes the card through Steps 1-2: it keeps the whole protocol.
-        self.assertIn("\n@${CLAUDE_PLUGIN_ROOT}/PROTOCOL.md\n", self.shim("profile"))
-        self.assertNotIn(self.CORE, self.shim("profile"))
+        # profile derives and writes the card through Steps 1-2: it keeps the whole protocol, and
+        # (1.11.1) loads Step 2's own derive.md, not the 25 K guide it excerpts nor the stack matrix,
+        # which derive.md reads only on its triggers.
+        prof = self.shim("profile")
+        self.assertIn("\n@${CLAUDE_PLUGIN_ROOT}/PROTOCOL.md\n", prof)
+        self.assertNotIn(self.CORE, prof)
+        self.assertIn("\n@${CLAUDE_PLUGIN_ROOT}/guide/blocks/derive.md\n", prof)
+        for f in ("guide/01-target-profile.md", "stacks/stack-matrix.md"):
+            self.assertNotIn(f"@${{CLAUDE_PLUGIN_ROOT}}/{f}", prof, f)
+        # R-g P-1: no step cites a section of a file it no longer loads (§1's list is inlined)
+        util = (ROOT / "utilities" / "profile.md").read_text(encoding="utf-8")
+        self.assertNotIn("§1", util)
+        self.assertIn("credentials and third-party account state", util)
         for cmd in ("help", "doctor"):                                       # unchanged
             self.assertNotIn(self.CORE, self.shim(cmd), cmd)
 

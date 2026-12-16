@@ -47,7 +47,7 @@ on genprompt's rule alone. It sends no data off your machine.
   (`~/.genprompt/`, or `GENPROMPT_HOME`). genprompt's rules never name them to the model, and every
   team status table shows `Guard: OFF` while one is on, or while the Prompt Engineer's registration
   is missing.
-- The send turn (`--send`, outside team mode too). The hooks have five entries. A typed command
+- The send turn (`--send`, outside team mode too). The hooks have six entries. A typed command
   with `--send` writes a send record, `<home>/tmp/send/<session id>.json`, that lives 2 hours at
   most; while it lives, Python starts on every prompt in that session. After the command archives
   the prompt and asks `Send to <name> [ref]? (yes/no)`, a plain `yes` gets the exact archived
@@ -77,6 +77,14 @@ on genprompt's rule alone. It sends no data off your machine.
   `~otheruser/...`), Python starts on every prompt, every sent message and every git call of every
   session, because only Python can find the marker there. While the hooks are switched off the rule
   is off and a marker stays on disk, until the first prompt after they are on again.
+- `:learn`'s write (1.11.1). A typed `/genprompt:learn` writes a learn marker,
+  `<home>/tmp/learn/<session id>`; only your next prompt being exactly `yes` keeps it, and any other
+  prompt deletes it (the shell does, before any interpreter starts). In that `yes` turn, for one hour
+  at most, the PermissionRequest[Edit|Write] entry answers allow for the active home's
+  `local-rules.md`, spelled as that home's path and not itself a link or reparse point: any content,
+  in any number of Edit or Write calls, a subagent's included, may then be written to that file
+  without a dialog. Your `yes` to the diff is that permission. The entry never allows another file
+  and never denies; a deny rule still wins, and with the hooks off it allows nothing.
 
 Team mode's `prompt-writer` agent (`agents/prompt-writer.md`) is granted Bash and Write by name,
 because an agent's `tools:` field takes tool names only. Its limits (Bash for the launcher and

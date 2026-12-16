@@ -32,7 +32,7 @@ H = "~/.genprompt"
 EMIT = {f"Edit({H}/generated-prompts/**)", f"Edit({H}/tmp/**)"}         # R7-23: Edit covers the write
 PINNED = {
     "learn": {f"Edit({H}/local-rules.md)"},
-    "profile": {f"Edit({H}/generated-prompts/by-repo/**)"},
+    "profile": {f"Edit({H}/tmp/*.card.json)"},           # 1.11.1: the card goes through --card
     "history": set(), "doctor": set(), "help": set(),
     "humanize": {f"Edit({H}/tmp/humanize/**)"},          # 1.11.0: its run's scratch files only
 }
@@ -103,10 +103,19 @@ class PathsMatch(unittest.TestCase):
     def test_learn_and_profile_paths(self):
         self.assertTrue(any(matches(s, f"{H}/local-rules.md") for s in scopes_of("learn")))
         self.assertFalse(any(matches(s, f"{H}/tmp/x.json") for s in scopes_of("learn")))
+        # 1.11.1: profile writes only derive.md's parts file; archive.py --card writes the card
         prof = scopes_of("profile")
-        self.assertTrue(any(matches(s, f"{H}/generated-prompts/by-repo/acme-api.profile.md") for s in prof))
-        self.assertFalse(any(matches(s, f"{H}/generated-prompts/acme-api/x.md") for s in prof))
-        self.assertFalse(any(matches(s, f"{H}/local-rules.md") for s in prof))
+        self.assertTrue(any(matches(s, f"{H}/tmp/acme-api.card.json") for s in prof))
+        for path in (f"{H}/generated-prompts/by-repo/acme-api.profile.md", f"{H}/generated-prompts/acme-api/x.md",
+                     f"{H}/local-rules.md", f"{H}/tmp/x.json", f"{H}/tmp/humanize/a.card.json"):
+            self.assertFalse(any(matches(s, path) for s in prof), path)
+
+    def test_learns_hook_allows_the_one_file_its_grant_names(self):
+        # 1.11.1: :learn writes in the turn of the owner's yes, which carries no command grant, so the
+        # PermissionRequest hook allows that write; it must name the file the grant names, no other.
+        hook = load(ROOT / "hooks" / "gp_hook.py", "gp_hook_write_grants")
+        self.assertEqual(SHIMS.WRITE_SCOPES["learn"], (hook.LEARN_FILE,))
+        self.assertEqual(hook.LEARN_WRITE_TOOLS, ("Edit", "Write"))
 
     def test_humanize_paths(self):
         hz = scopes_of("humanize")

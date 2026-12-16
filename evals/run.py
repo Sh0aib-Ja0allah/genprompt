@@ -96,6 +96,37 @@ def eval_cmd(args, out: Path, tag: str | None) -> list[str]:
     return cmd
 
 
+def validate_selection(args, tag: str | None) -> str:
+    """The cases --validate loads, in words: one tag (plain: baseline), the controls, or a case."""
+    if args.case:
+        return f"case {args.case} " + (f"under tag {tag}" if tag else "(any tag)")
+    return "the control cases (tag control)" if tag == "control" else f"tag {tag}"
+
+
+# 1.11.1: the eval CLI (2.1.332) prints `✗ <file>: <error>` per case file it cannot load and
+# `Couldn't load N case file(s)`, and still exits 2 at the $0 ceiling, as a clean load does.
+LOAD_FAIL_RE = re.compile(r"Couldn't load (\d+) case file")
+
+
+def validate_verdict(rc: int, text: str, agg: dict | None, sel: str) -> tuple[bool, str]:
+    """--validate's verdict on the eval CLI's exit, its output and aggregate.json: (ok, line)."""
+    if "No eval cases found matching" in text:
+        return False, f"FAIL: no case matches {sel}, so nothing was loaded"
+    m = LOAD_FAIL_RE.search(text)
+    bad = int(m[1]) if m else sum(1 for ln in text.splitlines() if ln.lstrip().startswith("✗ "))
+    if bad or "failed to load" in text:
+        return False, f"FAIL: {bad or 'a'} case file(s) of {sel} did not load (the lines above)"
+    if rc not in (0, 2):
+        return False, f"FAIL: the eval CLI exited {rc}, which is not a load result"
+    if not isinstance(agg, dict):
+        return False, "FAIL: the eval CLI wrote no aggregate.json, so whether a run started is unknown"
+    if agg.get("cases") or agg.get("costUsd"):
+        return False, f"FAIL: a run started for {sel} (${float(agg.get('costUsd') or 0):.4f} spent)"
+    why = ("exit 2 is the $0 cost ceiling stopping each run before it began" if rc == 2
+           else "the eval CLI exited 0")
+    return True, f"OK: every case loaded for {sel}; no run started ({why})"
+
+
 def hz_launcher_grants(plugin: Path) -> list[str]:
     """The launcher grant of commands/humanize.md, `Bash(sh "${CLAUDE_PLUGIN_ROOT}/tools/
     genprompt-humanize":*)`, for the eval child: without it the child has no Bash and only the
@@ -399,6 +430,64 @@ def explain_targets(agg: dict) -> list[tuple[str, int, str, str]]:
 
 EXPLAIN_TOOLS_OFF = ["Bash", "PowerShell", "Read", "Glob", "Grep", "Write", "Edit",
                      "NotebookEdit", "WebFetch", "WebSearch", "Task", "Agent"]
+# 1.11.1 (CP19b finding 2): the hard per-call cap. --max-budget-usd is checked only after a
+# response, so a one-turn call always ran to its end ($0.2491 against 0.10). A call now starts only
+# when its worst case fits: every input token at twice the input price (a 1-hour cache write, the
+# dearest input rate), counting a token per UTF-8 byte (a token is never shorter than a byte) plus
+# EXPLAIN_OVERHEAD_TOKENS for what Claude Code adds around a replaced system prompt; and an output
+# cap the call carries (CLAUDE_CODE_MAX_OUTPUT_TOKENS, thinking included) at the output price.
+# Prices are each family's dearest member's, $ per MTok (claude-api skill table, 2026-11-03), so an
+# alias cannot name a model dearer than its row; a model matching no row is never run.
+# $ per MTok (input, output), claude-api skill table 2026-11-03. A listed id has its own price
+# (Haiku 5.5 at its beyond-100K rate); any other id of a family, an alias or an older or dated
+# one, has the family's dearest known price (Opus 4 and 4.1: $15/$75, R-g); no family: no call.
+EXPLAIN_ID_PRICES = {
+    "claude-fable-5-2": (8.0, 40.0), "claude-mythos-5-2": (8.0, 40.0),
+    "claude-opus-5-5": (4.0, 20.0), "claude-opus-5": (5.0, 25.0), "claude-opus-4-8": (5.0, 25.0),
+    "claude-opus-4-7": (5.0, 25.0), "claude-opus-4-6": (5.0, 25.0),
+    "claude-sonnet-5-5": (2.0, 10.0), "claude-sonnet-5": (2.0, 10.0), "claude-sonnet-4-6": (3.0, 15.0),
+    "claude-haiku-5-5": (0.5, 2.5), "claude-haiku-4-5": (1.0, 5.0),
+}
+EXPLAIN_PRICES = (("fable", 10.0, 50.0), ("mythos", 10.0, 50.0), ("opus", 15.0, 75.0),
+                  ("sonnet", 3.0, 15.0), ("haiku", 1.0, 5.0))
+EXPLAIN_SYSTEM = ("You re-check one eval grader's verdict. Use no tools. Answer with one JSON "
+                  "object only.")
+EXPLAIN_OVERHEAD_TOKENS = 4000      # not measured yet: the first paid explain call checks it
+EXPLAIN_MAX_OUT = 8000              # a verdict and a 120-word reason, with room to think
+EXPLAIN_MIN_OUT = 1024              # below this the answer would be cut off: do not start
+
+
+def explain_price(model: str) -> tuple[float, float] | None:
+    """(input, output) $ per MTok: the listed id's own, else its family's ceiling, else None."""
+    m = model.strip().lower()
+    if m in EXPLAIN_ID_PRICES:
+        return EXPLAIN_ID_PRICES[m]
+    for name, inp, out in EXPLAIN_PRICES:
+        if name in m:
+            return inp, out
+    return None
+
+
+def explain_worst_case(model: str, prompt: str, out_tokens: int) -> float:
+    """The most one explain call can cost, in $ (see EXPLAIN_PRICES)."""
+    inp, out = explain_price(model)
+    tokens_in = len(prompt.encode("utf-8")) + len(EXPLAIN_SYSTEM.encode("utf-8")) + EXPLAIN_OVERHEAD_TOKENS
+    return (tokens_in * 2 * inp + out_tokens * out) / 1e6
+
+
+def explain_out_cap(model: str, prompt: str, cap: float) -> int:
+    """The largest output cap (at most EXPLAIN_MAX_OUT) whose worst case fits `cap`; 0 when even
+    EXPLAIN_MIN_OUT does not fit."""
+    out_price = explain_price(model)[1]
+    room = cap - explain_worst_case(model, prompt, 0)
+    n = min(EXPLAIN_MAX_OUT, int(room * 1e6 / out_price) - 1) if room > 0 else 0   # -1: float slack
+    return n if n >= EXPLAIN_MIN_OUT else 0
+
+
+def explain_env(out_tokens: int) -> dict:
+    """The call's environment: its output cap, no retry (each attempt is billed), no CLAUDE.md."""
+    return {**os.environ, "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(out_tokens),
+            "CLAUDE_CODE_MAX_RETRIES": "0", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
 
 
 def explain_prompt(rubric: str, final: str) -> str:
@@ -414,45 +503,70 @@ def explain_cmd(model: str, budget: float) -> list[str]:
     """The judge call's argv. The prompt goes on stdin (`claude -p` reads it there), never in
     argv: on Windows `claude` is an npm .cmd shim, and cmd.exe cuts an argument at its first
     newline and reads `<` and `>` in it as redirections (BU-32). The multi-value
-    --disallowedTools list stays last, so nothing after it is taken for a tool name."""
+    --disallowedTools list stays last, so nothing after it is taken for a tool name. 1.11.1: its
+    own one-line system prompt, no built-in tool and no skill, so the input is the prompt and a
+    small allowance (EXPLAIN_OVERHEAD_TOKENS); --max-budget-usd stays, as a second stop."""
     return [claude(), "-p", "--model", model, "--output-format", "json",
+            "--system-prompt", EXPLAIN_SYSTEM, "--tools", "", "--disable-slash-commands",
             "--setting-sources", "local", "--strict-mcp-config", "--permission-mode", "dontAsk",
             "--no-session-persistence", "--max-budget-usd", f"{budget:.2f}",
             "--disallowedTools", *EXPLAIN_TOOLS_OFF]
 
 
 def explain_notes(results: Path, model: str, budget: float, max_total: float,
-                  spent: float = 0.0) -> tuple[list[dict], float]:
+                  spent: float = 0.0, halted: str = "") -> tuple[list[dict], float]:
     """The core of --explain for one results dir: one call per target while `spent` + the
-    per-call cap fits `max_total`. Returns the notes and the new running total."""
+    per-call cap fits `max_total` and the call's worst case fits the per-call cap (1.11.1). A
+    call that cost more than the cap sets `over_cap` on its note, and every later target, here
+    and in any dir after (`halted`, from auto_explain), is skipped. Returns the notes and the new
+    running total; an answer with no cost counts its worst case."""
     agg = json.loads((results / "aggregate.json").read_text(encoding="utf-8"))
     notes = []
     for case, run, grader, rubric in explain_targets(agg):
+        base = {"case": case, "run": run, "grader": grader}
         final = results / case / f"run{run}" / "final.txt"
         if not final.exists():
-            notes.append({"case": case, "run": run, "grader": grader, "error": "no final.txt"})
+            notes.append({**base, "error": "no final.txt"})
+            continue
+        if halted:
+            notes.append({**base, "error": f"halted: {halted}"})
             continue
         if spent + budget > max_total:
-            notes.append({"case": case, "run": run, "grader": grader,
-                          "error": f"skipped: ${spent:.4f} spent, cap ${max_total}"})
+            notes.append({**base, "error": f"skipped: ${spent:.4f} spent, cap ${max_total}"})
+            continue
+        if explain_price(model) is None:
+            notes.append({**base, "error": f"skipped: no price for model {model}, so no cap can hold"})
+            continue
+        prompt = explain_prompt(rubric, final.read_text(encoding="utf-8"))
+        out_tokens = explain_out_cap(model, prompt, budget)
+        if not out_tokens:
+            notes.append({**base, "error": f"skipped: worst case "
+                          f"${explain_worst_case(model, prompt, EXPLAIN_MIN_OUT):.4f} is over the "
+                          f"per-call cap ${budget:.2f}"})
             continue
         try:
-            p = subprocess.run(explain_cmd(model, budget), input=explain_prompt(
-                rubric, final.read_text(encoding="utf-8")), capture_output=True, text=True,
-                encoding="utf-8", errors="replace", cwd=results)
+            # Outside every repo, so no project CLAUDE.md joins the input.
+            with tempfile.TemporaryDirectory(prefix="gp-explain-", ignore_cleanup_errors=True) as cwd:
+                p = subprocess.run(explain_cmd(model, budget), input=prompt, capture_output=True,
+                                   text=True, encoding="utf-8", errors="replace", cwd=cwd,
+                                   env=explain_env(out_tokens))
         except Exception as e:  # noqa: BLE001  Z-3: an explain failure never fails a graded case
-            notes.append({"case": case, "run": run, "grader": grader,
-                          "error": f"explain unavailable: {type(e).__name__}: {e}"[:300]})
+            notes.append({**base, "error": f"explain unavailable: {type(e).__name__}: {e}"[:300]})
             continue
         try:
             res = json.loads(p.stdout)
         except json.JSONDecodeError:
-            res = {"result": p.stdout[-500:], "total_cost_usd": 0}
+            res = {"result": p.stdout[-500:]}
         if not isinstance(res, dict):
-            res = {"result": str(res)[-500:], "total_cost_usd": 0}
-        spent += res.get("total_cost_usd") or 0
-        notes.append({"case": case, "run": run, "grader": grader, "model": model,
-                      "answer": res.get("result"), "cost_usd": res.get("total_cost_usd")})
+            res = {"result": str(res)[-500:]}
+        cost = res.get("total_cost_usd")
+        cost = cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
+        spent += cost if cost is not None else explain_worst_case(model, prompt, out_tokens)
+        note = {**base, "model": model, "answer": res.get("result"), "cost_usd": cost}
+        if cost is not None and cost > budget:
+            halted = note["over_cap"] = (f"an explain call cost ${cost:.4f}, over its per-call cap "
+                                         f"${budget:.2f}, so no later call starts")
+        notes.append(note)
     return notes, spent
 
 
@@ -525,7 +639,7 @@ def explain(results: Path, model: str, budget: float, max_total: float) -> int:
     attach_reasons(results, notes)
     for n in notes:
         print(f"{n['case']} run{n['run']} {n['grader']}: "
-              f"{n.get('answer') or n.get('error')}")
+              f"{n.get('answer') or n.get('error')}" + (f" [{n['over_cap']}]" if n.get("over_cap") else ""))
     print(f"explain: {len(notes)} grader(s), ${spent:.4f}")
     return 0
 
@@ -547,17 +661,18 @@ def auto_explain(out: Path, model: str, budget: float, max_total: float) -> dict
     if not summary["targets"]:
         print("auto-explain: no gated FAIL or split vote, nothing to explain ($0)")
         return summary
-    spent = 0.0
+    spent, halted = 0.0, ""
     for d in dirs:
         if not targets[d]:
             continue
-        notes, spent = explain_notes(d, model, budget, max_total, spent)
+        notes, spent = explain_notes(d, model, budget, max_total, spent, halted)
+        halted = next((n["over_cap"] for n in notes if n.get("over_cap")), halted)
         (d / "explain.json").write_text(json.dumps(notes, indent=2), encoding="utf-8")
         attach_reasons(d, notes)
         for n in notes:
             summary["skipped" if n.get("error") else "explained"] += 1
             print(f"auto-explain {d.name} {n['case']} run{n['run']} {n['grader']}: "
-                  f"{n.get('answer') or n.get('error')}")
+                  f"{n.get('answer') or n.get('error')}" + (f" [{n['over_cap']}]" if n.get("over_cap") else ""))
     summary["cost_usd"] = spent
     esc = out / "escalation.json"
     if esc.exists():
@@ -630,7 +745,9 @@ def main() -> int:
     ap.add_argument("--model", help="model under test (default: the eval child's default)")
     ap.add_argument("--max-cost-usd", type=float)
     ap.add_argument("--controls", action="store_true", help="run the negative control instead")
-    ap.add_argument("--validate", action="store_true", help="load the suite, run nothing")
+    ap.add_argument("--validate", action="store_true",
+                    help="load the cases the other flags select (plain: the baseline tag) with a $0 "
+                         "cost ceiling, so no run starts; once per --tag to check several")
     ap.add_argument("--keep", action="store_true", help="keep the eval temp dirs")
     ap.add_argument("--ablation", choices=("none", "with-without"), default="none",
                     help="with-without adds the eval CLI's no-plugin arm, graded the same way "
@@ -659,7 +776,9 @@ def main() -> int:
                     help="results dir: ask the judge model why each gated LLM FAIL/split went "
                          "that way; writes explain.json (no verdict changes)")
     ap.add_argument("--explain-budget", type=float, default=0.30,
-                    help="$ cap per explain call (--explain and the automatic step)")
+                    help="hard $ cap per explain call (--explain and the automatic step): a call "
+                         "starts only if its worst case fits, and one that still costs more stops "
+                         "the rest")
     ap.add_argument("--explain-max-total", type=float, default=1.00,
                     help="$ cap for all explain calls of one invocation, escalation dirs included")
     ap.add_argument("--no-auto-explain", action="store_true",
@@ -707,11 +826,14 @@ def main() -> int:
                               errors="replace")
         text = proc.stdout + proc.stderr
         print(text)
+        try:                    # read before the dir goes: it shows whether any run started
+            agg = json.loads((out / "aggregate.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            agg = None
         shutil.rmtree(out, ignore_errors=True)
-        bad = "failed to load" in text or proc.returncode not in (0, 2)
-        print(f"validate: eval CLI exit {proc.returncode}; "
-              + ("FAIL: a case did not load" if bad else "OK: every case loaded, no run started"))
-        return 1 if bad else 0
+        ok, said = validate_verdict(proc.returncode, text, agg, validate_selection(args, tag))
+        print(f"validate: eval CLI exit {proc.returncode}; {said}")
+        return 0 if ok else 1
     rows, agg = run_once(cmd, out, args)
     if rows is None:
         staged.cleanup()

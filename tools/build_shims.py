@@ -47,7 +47,8 @@ READ_ONLY_GIT = [
 ]
 # Write/Edit scopes under the home, per command, matching PROTOCOL's write boundary (E-22):
 # prompt-emitting commands write the archive and the archive.py parts file; :learn writes only its
-# personal-rules file; :profile writes only the card; the other utilities write nothing.
+# personal-rules file; :profile writes only its card's parts file (archive.py --card writes the
+# card, 1.11.1); the other utilities write nothing.
 # doctor --suite checks every command against its own copy of the boundary (WRITE_BOUNDARY), so
 # widening a scope here alone fails the suite. A GENPROMPT_HOME sandbox is outside these grants by
 # design: a probe grants its own scope.
@@ -57,7 +58,7 @@ EMIT_SCOPES = ("generated-prompts/**", "tmp/**")
 # Claude Code asks again before that Edit, and in bypass mode the user's yes rests on the rule.
 WRITE_SCOPES: dict[str, tuple[str, ...]] = {
     "learn": ("local-rules.md",),
-    "profile": ("generated-prompts/by-repo/**",),
+    "profile": ("tmp/*.card.json",),
     "humanize": ("tmp/humanize/**",),
 }                                                     # any other utility: none
 
@@ -94,6 +95,10 @@ ARCHIVE = f"Bash({LAUNCHER}:*)"
 # CP18b (1.10.0): :history and :learn ask --where for the active home (GENPROMPT_HOME or
 # ~/.genprompt) and may run nothing else of the archive tool: no archive write, no --card.
 WHERE_ONLY = f"Bash({LAUNCHER} --where:*)"
+# 1.11.1: :profile asks --where for the home (GENPROMPT_HOME, which `ls -d ~` ignored) and writes the
+# card the way PROTOCOL Step 2 says, with `--card`, which checks the card and takes its stamps from
+# git; no archive write. Before, it wrote the card by hand under an Edit grant on by-repo/**.
+CARD_ONLY = f"Bash({LAUNCHER} --card:*)"
 # 1.11.0: :humanize's scanner runs through its own launcher, called and granted by its full path
 # through `sh` as the archive's is (IMP-05). Only :humanize carries it (doctor --suite checks it).
 HUMANIZE_LAUNCHER = f'sh "{PLUGIN_ROOT}/tools/genprompt-humanize"'
@@ -113,7 +118,7 @@ EXTRA_TOOLS = {
     "doctor": f", {DOCTOR}",
     "history": f", {WHERE_ONLY}",
     "learn": f", {WHERE_ONLY}",
-    "profile": "",
+    "profile": f", {WHERE_ONLY}, {CARD_ONLY}",
     "humanize": f", {HUMANIZE}",
 }
 # Extra frontmatter lines per command (cmd -> lines, each "key: value"), emitted after allowed-tools.
@@ -313,7 +318,9 @@ UTILITIES = [
          "Save a lesson as a personal genprompt rule in local-rules.md, diff first (no prompt)",
          "<rule or lesson>",
          "save a lesson as a personal rule in ~/.genprompt/local-rules.md (shows the diff first)"),
-    Util("profile", ["utilities/profile.md", "guide/01-target-profile.md", "stacks/stack-matrix.md"],
+    # 1.11.1: Step 2's own derive.md (6 K), not the 25 K guide it excerpts nor the stack matrix:
+    # derive.md names when to read a section of either.
+    Util("profile", ["utilities/profile.md", "guide/blocks/derive.md"],
          "Derive or refresh a repo's genprompt profile card (no prompt)",
          "[repo] [--dry-run]",
          "derive or refresh the profile card; no prompt"),
@@ -363,9 +370,9 @@ def frontmatter(desc: str, hint: str, extra: str = "", cmd: str = "",
 def includes(files: list[str], protocol: bool = True, where: bool = False,
              scratch: bool = False) -> str:
     """where: the shim carries the ARCHIVE grant, so Step 0 asks `archive.py --where` for the
-    home (GENPROMPT_HOME or ~/.genprompt, E-09e). The core's utilities (history, learn) run
-    --where too, under a --where-only grant (CP18b); other shims keep `ls -d ~`. scratch: the
-    utility asks its own launcher's --where for its scratch folder (SCRATCH_UTILS)."""
+    home (GENPROMPT_HOME or ~/.genprompt, E-09e). The core's utilities (history, learn) and
+    :profile run --where too, under a --where-only grant (CP18b; 1.11.1). scratch: the utility
+    asks its own launcher's --where for its scratch folder (SCRATCH_UTILS)."""
     load = ["PROTOCOL.md", *files] if protocol else list(files)
     inc = "\n".join(f"@{PLUGIN_ROOT}/{f}" for f in load)
     reads = ", ".join(f"`{PLUGIN_ROOT}/{f}`" for f in load)
@@ -431,12 +438,17 @@ def includes(files: list[str], protocol: bool = True, where: bool = False,
                 f"look for that file yourself. Read `local-rules` if `present`, then `card` if "
                 f"`present`, before any repo survey or derive.md. Then git and other reads, one "
                 f"per call.\n")
+    # :profile, the one protocol utility. 1.11.1: `ls -d ~` named the default home, never
+    # GENPROMPT_HOME's (as CP18b found for :history), so it asks --where. No `ls -d ~` fallback:
+    # without Python the launcher cannot write the card either, so the run prints it instead.
     return (f"{inc}\n\n{paths}"
             f"Step 0: the files above are already in context (their text follows the `@` lines; "
             f"PROTOCOL's third line says `GENPROMPT-PROTOCOL v3 LOADED`). Don't Read them again "
-            f"unless that marker is absent. Then run "
-            f"`ls -d ~ {USER_HOME}/local-rules.md` once: it prints your absolute home (for every "
-            f"Write); if `local-rules.md` exists, Read it.\n")
+            f"unless that marker is absent. Then run {WHERE_CALL} alone: its `home` row is the "
+            f"absolute home for every `{USER_HOME}/` path, to Read or Write; read `local-rules` if "
+            f"`present`, then `card` if `present`, and copy `user-level` into the card. If its "
+            f"`home` row says `unavailable` (no Python), or it is refused twice, say `home unknown`, "
+            f"print the card and write nothing: never guess `{USER_HOME}`.\n")
 
 
 def archetype_shim(letter, cmd, stem, name, desc, hint, flags: str = FLAGS) -> str:

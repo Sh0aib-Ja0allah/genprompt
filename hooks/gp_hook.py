@@ -1,5 +1,5 @@
 """genprompt hook handler. argv: the event (UserPromptSubmit, PreToolUse, PostToolUse,
-SessionStart).
+SessionStart, PermissionRequest).
 
 stdin: the hook input JSON, read as UTF-8 bytes (a piped stdin on Windows decodes as cp1252
 otherwise, and every prompt holding a non-ASCII character would then fail the guard).
@@ -22,6 +22,9 @@ Files, under the genprompt home (doctor.genprompt_home()):
   tmp/turn/<session id>               the turn marker: a typed where-command's turn runs (B12,
                                       1.8.2); PreToolUse[Bash] runs the git rule only while it exists
                                       and is under TURN_LIFE_S old (B-183)
+  tmp/learn/<session id>              the learn marker: a typed /<plugin>:learn (`asked`), then the
+                                      owner's exact `yes` to it (`yes`), and the one file it may write;
+                                      any other prompt deletes it (1.11.1, learn_permission)
 The carrier, the guard reader, the stop files, the address form and the registration life come
 from tools/team.py, so each has one definition.
 """
@@ -34,6 +37,7 @@ import os
 import re
 import secrets
 import shlex
+import stat
 import sys
 import tempfile
 import threading
@@ -285,6 +289,72 @@ def sweep_turns(folder: Path) -> None:
                 turn_expired(p)
     except OSError as e:
         print(f"genprompt hook: the turn markers were not swept ({type(e).__name__}: {e})", file=sys.stderr)
+
+
+# --- 1.11.1: :learn's write in the turn of the owner's yes --------------------------------------
+# utilities/learn.md step 5 writes local-rules.md after the owner's "yes", and that turn carries none
+# of the command's grants (a plain turn never does: evals/D-handrun.md D1a), so learn's
+# Edit(~/.genprompt/local-rules.md) never covered the write, and with GENPROMPT_HOME set it named
+# the wrong home besides. The learn marker carries the yes; PermissionRequest[Edit|Write] then
+# allows that one file of the active home, in that one turn, and nothing else.
+LEARN_FILE = "local-rules.md"          # build_shims WRITE_SCOPES["learn"] (pinned by test)
+LEARN_WRITE_TOOLS = ("Edit", "Write")
+
+
+def learn_marker(home: Path, sid: str) -> Path | None:
+    """<home>/tmp/learn/<session id>, or None for an id that is not a plain file name."""
+    return home / "tmp" / "learn" / sid if SID_RE.fullmatch(sid) else None
+
+
+def typed_learn(prompt: str) -> bool:
+    """Whether the prompt is a typed `/<this plugin>:learn`."""
+    m = TYPED_CMD.match(prompt.strip())
+    return bool(m) and m[1] == plugin_name() and m[2] == "learn"
+
+
+def learn_file(home: Path) -> str:
+    """The home's rules file, the home's links resolved and the file's own not: a local-rules.md
+    that is a link names another file, so it is never this one."""
+    return os.path.normcase(os.path.join(os.path.realpath(home), LEARN_FILE))
+
+
+def learn_permission(home: Path, data: dict) -> int:
+    """PermissionRequest (a dialog would show): allow an Edit or Write of exactly the active home's
+    local-rules.md while this session's learn marker holds the owner's yes and is under
+    TURN_LIFE_S old. Anything else prints nothing, so Claude Code asks as it would have."""
+    marker = learn_marker(home, str(data.get("session_id", "")))
+    if marker is None or not marker.is_file() or data.get("tool_name") not in LEARN_WRITE_TOOLS:
+        return 0
+    if turn_expired(marker):
+        return 0
+    try:
+        rec = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0
+    path = (data.get("tool_input") or {}).get("file_path")
+    if not isinstance(rec, dict) or rec.get("state") != "yes" or not isinstance(path, str) \
+            or not os.path.isabs(path):
+        return 0
+    want = learn_file(home)
+    if rec.get("file") != want or os.path.normcase(os.path.realpath(path)) != want:
+        return 0
+    # R-g M-1: the dialog names the path as written, so that spelling must name the home's file
+    # too (a link or junction elsewhere, or an 8.3 spelling, keeps the dialog), and the file
+    # itself must not be a link or reparse point, which a Write would follow or replace.
+    literal = os.path.normcase(os.path.abspath(path))
+    if literal not in (want, os.path.normcase(os.path.join(os.path.abspath(home), LEARN_FILE))):
+        return 0
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        st = None
+    except OSError:
+        return 0
+    if st is not None and (stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode)
+                           or getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
+        return 0
+    out({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}})
+    return 0
 
 
 def split_heredocs(command: str) -> tuple[str, list[str]]:
@@ -836,8 +906,9 @@ class Hook:
     # --- UserPromptSubmit: registration and rename --------------------------------------------
     def user_prompt(self) -> int:
         prompt = str(self.data.get("prompt", ""))
+        self.mark_learn(prompt)                       # first: nothing below may keep a yes alive (R-g L-1)
         if prompt.lstrip().startswith("<"):           # a turn nobody typed: never act on it
-            self.mark_turn(prompt)                    # (it is another turn: the marker goes)
+            self.mark_turn(prompt)                    # (it is another turn: the markers go)
             return 0
         send = self.send_turn(prompt)
         self.mark_turn(prompt)
@@ -897,6 +968,29 @@ class Hook:
                 marker.unlink(missing_ok=True)
         except OSError as e:
             print(f"genprompt hook: the turn marker was not updated ({type(e).__name__}: {e})", file=sys.stderr)
+
+    def mark_learn(self, prompt: str) -> None:
+        """A typed /<plugin>:learn writes this session's learn marker (`asked`) and sweeps the
+        expired ones; the owner's `yes`, exactly (as run.sh matches it), right after it turns it
+        to `yes` for that turn; any other prompt deletes it. Errors are said on stderr and never block the prompt."""
+        marker = learn_marker(self.home, self.sid)
+        if marker is None:
+            return
+        typed = not prompt.lstrip().startswith("<")
+        try:
+            if typed and typed_learn(prompt):
+                write_atomic(marker, {"v": 1, "session_id": self.sid, "state": "asked",
+                                      "file": learn_file(self.home), "at": stamp(now())})
+                sweep_turns(marker.parent)
+                return
+            if prompt == "yes" and marker.is_file() and not turn_expired(marker):
+                rec = json.loads(marker.read_text(encoding="utf-8"))
+                if isinstance(rec, dict) and rec.get("state") == "asked":
+                    write_atomic(marker, {**rec, "state": "yes", "at": stamp(now())})
+                    return
+            marker.unlink(missing_ok=True)
+        except (OSError, ValueError) as e:
+            print(f"genprompt hook: the learn marker was not updated ({type(e).__name__}: {e})", file=sys.stderr)
 
     # --- JC-1 (1.8.0): the plain `yes` to `Send to …? (yes/no)` -------------------------------
     def send_turn(self, prompt: str) -> str | None:
@@ -1142,6 +1236,8 @@ def main(argv: list[str]) -> int:
     # here, and the switch counts under the home Python uses (BU-46), as the status tables say.
     if team.guard_off(home):
         return 0
+    if ev == "PermissionRequest":
+        return learn_permission(home, data)           # 1.11.1: only ever allows, never blocks
     hook = Hook(team, home, data)
     return {"UserPromptSubmit": hook.user_prompt, "PreToolUse": hook.pre_tool_use,
             "PostToolUse": hook.post_tool_use, "SessionStart": hook.session_start}.get(ev, lambda: 0)()

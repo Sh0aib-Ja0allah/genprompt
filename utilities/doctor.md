@@ -40,7 +40,7 @@ What doctor checks (the source of truth is the script itself):
   - the command files, frontmatter included, are exactly what `tools/build_shims.py` generates
   - each command's Write/Edit grants match PROTOCOL's write boundary exactly: prompt commands
     `~/.genprompt/generated-prompts/**` and `~/.genprompt/tmp/**`, `:learn` only
-    `local-rules.md`, `:profile` only `generated-prompts/by-repo/**`, `:humanize` only
+    `local-rules.md`, `:profile` only `tmp/*.card.json`, `:humanize` only
     `tmp/humanize/**`, the rest none
   - the dispatch tools (ListAgents, SendMessage, for `--send`, §10.8) sit on the prompt commands
     only, never on a utility
