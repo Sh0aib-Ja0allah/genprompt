@@ -13,9 +13,9 @@
 
 - Capture the incident facts: symptom, since when, who is affected (severity), the user's
   errors/logs, recent deploys/commits (`git log --since`), each known or `[UNVERIFIED]`.
-- The base is what users run: the ref the user names, else the newest tag (`git log --tags
-  --no-walk --date-order --format="%h %D" -5`, ASSUMED in §4.22), because the default branch may
-  hold unreleased work.
+- The base is what users run: the ref the user names, else the newest tag (`git log -5 --tags
+  --no-walk --format="%h %D"`, ASSUMED in §4.22), because the default branch may hold unreleased
+  work.
 - Minimal diff; anything else found is a postmortem follow-up. Mitigation may come first, and a
   revert is one: name the candidate commit if the timing points at it.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
