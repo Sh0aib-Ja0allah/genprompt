@@ -50,22 +50,24 @@ TARGETS (each is a behaviour, not a function):
 2. <vacuous test path:line>: it cannot fail because <reason>. Rewrite it so it fails when <X> breaks.
 3. <flaky test path:line>: nondeterminism from <source>. Remove the source; do not retry-loop it.
 
-PROOF, per new or repaired test: in a throwaway worktree (`git worktree add --detach {tmp} HEAD`)
-break the behaviour it guards (delete the line, flip the condition), run only that test, see it
-go red, then `git worktree remove {tmp}`. Never break the real tree; never stash.
+PROOF, per new or repaired test: in a throwaway worktree (`git worktree add --detach {tmp} HEAD`;
+no worktree allowed: a scratch copy), install from the lockfile, run the test green, break the
+behaviour it guards (delete the line, flip the condition), see it fail on its assertion (not a
+missing module), then `git worktree remove --force {tmp}`. Never break the real tree; never stash.
 MUTATION: <the repo's mutation tool on the target files | 3 hand mutations per target in that
 worktree>; report killed and survived; close each survivor with a test or say why not.
 FLAKE: run each flaky test <N> times before and after (<loop command>); report the failure counts
 before and after; fixed means 0 of N.
-[INSERT §4.20 RECORD, DO NOT ACT: a product bug a test exposes goes to <doc> with its repro, or
- under the contract's known-failure rule if it has one; never a skipped or weakened test]
+[INSERT §4.20 RECORD, DO NOT ACT: a product bug a test exposes goes to <doc> with its repro and
+ that test stays out of the commit, or under the contract's known-failure rule if it has one;
+ never a skipped or weakened test]
 [INSERT §4.24 measurement, if coverage/timing matters]
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 WHAT YOU CANNOT DO (do not attempt or fake; stop and say what you need):
 - a test that reaches a real database, network service, payment sandbox or mail, because it acts
   outside the repo; blocks <target>; unblocked by a fake or my yes.
-<Harness: ⚠ <browser or driver download, e.g. `npx playwright install`>: downloads code; ask first.>
+<A harness or mutation tool to fetch: ⚠ <exact command, e.g. `npx playwright install`>; ask first.>
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <tests/assertions> →
  expected at least <n+k>; DON'T touch production code, weaken assertions, or add a test
