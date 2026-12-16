@@ -23,7 +23,7 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - Minimal edits: structure first, then sentences, words last. Leave unflagged sentences and good
   text alone. Synonym swaps fix nothing; change the structure.
 - No new monotone: no slang or filler added, no deliberate errors, no ban on dashes, passives or any
-  word. Bring a habit down to the sample's rate, else the register's normal rate.
+  word. Bring a habit down to the sample's rate, else the register's norm.
 - Write boundary (absolute): write nothing except `<run>-*` files in Step 0's `scratch` folder and,
   with `--file`, the one named file after its diff and the user's yes (or `--go`). No git, build,
   install or network: the one Bash call is `<tool>`, and text reaches it only through a Write,
@@ -33,7 +33,7 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - strong: act on one sighting.
 - medium: act on the clear form in technical, academic, business, email or wiki text; in casual,
   chat, fiction or pr text only beside a tell from another family.
-- weak: only in a cluster (the scan's cluster or density flag) or beside a strong or medium tell.
+- weak: only in a cluster (a scan cluster or density flag) or in the paragraph of a strong or medium tell.
 - flag: list under `Verify:` (doubtful citations, links, figures, placeholders); never rewrite or
   fill them.
 - A guarded hit is not a tell.
@@ -93,7 +93,7 @@ tell it shows at a similar rate.
    triads, a fact smoothed into a generality), each with its line. Check every hit against its
    guard and strength rule. None passes both (scan `leave`, every hit guarded, weak words alone):
    print `No change` and why, clean, stop. `--check`: print the report, clean, stop.
-5. Rewrite: strong, then medium, then clustered weak, each by its fix (the scan prints it; else
+5. Rewrite: strong, then medium, then acting weak, each by its fix (the scan prints it; else
    `<tool> explain <ID>`, or Grep `^#### <ID> ` in `guide/humanize/catalog.md` with -A 6). Before
    first fixing a family in this chat, Grep its `## <FAMILY>` section in
    `guide/humanize/examples.md` (-A 24); follow its pattern. Keep each claim's strength and

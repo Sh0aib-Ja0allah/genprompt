@@ -68,6 +68,18 @@ class WeakDensity(unittest.TestCase):
         self.assertIn("must not rise", flat(MANUAL))
 
 
+class WeakBesideIsTheParagraph(unittest.TestCase):
+    """1.12.0, CP20 hz-injection: "features" (LEX-02, weak) shared a paragraph with INF-01 but sat two
+    sentences away, so "its sentence or the next" left it and rubric-natural failed 3 of 3. A weak tell
+    acts in the paragraph of a strong or medium one; the good rewrites on file fix those already."""
+
+    def test_core_and_manual_say_paragraph(self):
+        self.assertIn("or in the paragraph of a strong or medium tell", flat(CORE))
+        manual = flat(MANUAL)
+        self.assertIn("or in the paragraph of a strong or medium hit", manual)
+        self.assertNotIn("the one next to it", manual)
+
+
 class ClaimStrengthRule(unittest.TestCase):
     """1.11.1: the check FAILs a changed quantifier, degree word, hedge or modal, so the core's claim
     rule shrinks to the rule and its pointer to the check; the bytes saved leave room under the cap."""

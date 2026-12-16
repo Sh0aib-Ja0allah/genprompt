@@ -1611,8 +1611,14 @@ def _clip(s: str, n: int) -> str:
     return s if len(s) <= n else s[:n - 3].rstrip() + "..."
 
 
+def _block_at(seg: Seg, pos: int) -> int:
+    return next((s[2] for s in seg.sentences if s[0] <= pos < s[1]), -1)
+
+
 def render_hit_lines(seg: Seg, hits: list, limit: int = 30) -> list:
     by = hits_by_id([h for h in hits if not h.voice])
+    # a weak tell acts in the paragraph of a strong or medium one (CP20: two sentences away still counts)
+    big = {_block_at(seg, h.start) for h in hits if not h.voice and h.strength in ("strong", "medium")} - {-1}
     order = sorted(by.items(), key=lambda kv: (-max(RANK[h.strength] for h in kv[1]), kv[0]))
     out = []
     for k, (pid, hs) in enumerate(order):
@@ -1630,7 +1636,9 @@ def render_hit_lines(seg: Seg, hits: list, limit: int = 30) -> list:
                 if t not in terms:
                     terms.append(t)
             where = f"L{min(lines)}" + (f"-L{max(lines)}" if max(lines) != min(lines) else "")
-            out.append(f"{label} {pid} {p.name} ×{len(hs)} ({_clip(', '.join(terms[:5]), 60)}) · {where}")
+            acts = sorted({line_of(seg.line_starts, h.start) for h in hs if _block_at(seg, h.start) in big})
+            act = f" · acts: {', '.join(f'L{n}' for n in acts)} (a strong or medium tell's paragraph)" if acts else ""
+            out.append(f"{label} {pid} {p.name} ×{len(hs)} ({_clip(', '.join(terms[:5]), 60)}) · {where}{act}")
             continue
         spans = " · ".join(f"L{line_of(seg.line_starts, h.start)} \"{quote_of(seg, h, 40)}\"" for h in hs[:2])
         out.append(f"{label} {pid} {p.name} ×{len(hs)} · {spans}")

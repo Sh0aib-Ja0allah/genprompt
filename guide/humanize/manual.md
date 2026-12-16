@@ -13,7 +13,7 @@ The output's status line says `scanner manual`. Write no scratch files.
    text; in casual, chat, fiction and pr text, only beside a hit from another family.
 3. Weak hits count only in a cluster: 3 or more weak hits within about 150 words, from at least 2
    ids, or 4 of one id; or more than 8 weak hits per 1,000 words in a text of 200 words or more;
-   or beside a strong or medium hit (in its sentence or the one next to it), as in the core.
+   or in the paragraph of a strong or medium hit, however far apart, as in the core.
 4. Structure, which no list finds: in pr text (a reply, review or commit) the first sentence says
    what was done and what happens next. The problem, the evidence, agreement or thanks before it
    is an RDR-01 hit.
