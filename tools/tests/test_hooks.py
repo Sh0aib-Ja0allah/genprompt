@@ -2658,7 +2658,7 @@ class Hooks(unittest.TestCase):
         self.setup_log()
         said = self.CP20_REPLY.read_text(encoding="utf-8")
         reason = self.blocked(self.stop(said=said))
-        self.assertIn("setup asks the owner nothing but money, a sign-in, a deletion, his own settings", reason)
+        self.assertIn("setup asks the owner only what is his (money, a sign-in, a deletion, an install, a push", reason)
         self.assertIn("Decided by the Prompt Engineer at HH:MM", reason)
         self.assertIn('ONBOARD to \\"Orchard : Worker A\\" in this turn', reason)        # the NEXT, quoted as data
         self.assertIn('"Needs your decision"', reason)                                   # the reply's line, quoted
@@ -2708,6 +2708,35 @@ class Hooks(unittest.TestCase):
                                                 "\n\ndef setup_hold(st, said):\n    raise RuntimeError('x')\n",
                                                 encoding="utf-8")
         self.assertEqual(self.stop(said=said, CLAUDE_PLUGIN_ROOT=root.as_posix()), (0, "", ""))   # ... a crash not
+
+    def test_stop_setup_hold_gives_one_order_never_both(self):
+        # R-team2 M4: a technical one-line question that is not the last line is both "not last" and "not
+        # setup's to ask"; the block says only "do not ask, take the default", never "keep it last"
+        self.register()
+        self.setup_log()
+        said = "Which helper name? 1. toRow (recommended) 2. parseRow\n\nI'll wait for your answer."
+        reason = self.blocked(self.stop(said=said))
+        self.assertIn("Take the default", reason)
+        self.assertNotIn("last line is that question", reason)
+        self.assertEqual(reason.count("genprompt team:"), 1)
+
+    def test_stop_setup_passes_a_question_recorded_with_an_owner_class(self):
+        # R-team2 H2: the decide class first; the words only back it up
+        self.register()
+        text = "Is the new lockfile fine to commit?"
+        self.setup_log()
+        self.blocked(self.stop(said=text))
+        log = (self.team_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        last = json.loads(log[-1])
+        asked = TEAM.event_line(last["seq"] + 1, "asked", "pe", {
+            "qid": "Q-1", "question": text, "options": ["no", "yes"], "recommended": 0, "source": "plan",
+            "class": "install", "timer": "-", "due": "-"}, (time.time(), "+00:00"))
+        (self.team_dir / "events.jsonl").write_text("\n".join(log + [asked]) + "\n", encoding="utf-8", newline="\n")
+        self.assertEqual(self.stop(said=text + " 1. no (recommended) 2. yes"), (0, "", ""))
+
+    def test_stop_status_row_is_the_same_rule_in_team_py(self):
+        gp = load("gp_hook_status_row", HOOKS / "gp_hook.py")
+        self.assertEqual(gp.STATUS_ROW.pattern, TEAM.STATUS_ROW.pattern)
 
     def test_stop_hooks_json_runs_the_stop_entry_through_run_sh(self):
         spec = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["Stop"]
