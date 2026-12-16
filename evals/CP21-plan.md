@@ -449,3 +449,27 @@ Items 09b and 28 still run as kit checks. They describe the old split and decide
 CP21_PLAN=<this plan's SHA> CP21_FIXES="ddb45aeb 1285a8ae 56471929 fe897bed" CP21_X=4.2410 CP21_CAP=18.00 \
   CP21_RESTART_NOTE="<the PE's words>" sh C:/tmp/genprompt-1112/cp21/kit-r/go21r.sh <GO_SHA, 40 hex>
 ```
+
+## Amendment R2 (after the second go's controls and before any case vote)
+
+**No grader, sample, vote rule or pass rule changed.** GO_SHA stays `05ff19cabf2648b24e3ce324f143bb9608b4b3e0`.
+
+- **The second go** ran under Amendment R from 14:13 to 14:17. Five of the six unnamed controls ran. approve-bad,
+  review-bad, audit-bad and next-plain-bad PASSed. **control-team-dry-run-bad read BROKEN** and J6 halted: no case started.
+  Spent: $0.3142 (8 rows, audit AGREE). The record is in `run-go2/` and `out-go2/`.
+- **R-P21-5, a fault in the kit's control reader.** A plain bad control must fail every grader it can exercise. The one
+  grader that passed was `no-team-tools`, which FAILs when a dry run calls a team tool. The control asks the echo for one
+  ListAgents call, but `claude plugin eval` offers no such tool: the trace shows the search and "No matching deferred tools
+  found". So nothing could trip that grader. Every other grader failed the bad answer, both rubrics 3 of 3.
+  The kit and `evals/run.py` already name three graders a plain control cannot exercise. `no-team-tools` joins them in the
+  kit; `lint/test_structural.py` shows it failing on each of the five team tools. `evals/run.py`'s printed note gets the same
+  entry in the release commit; CP21 does not read that note.
+- **A limit this shows:** in the `team-dry-run` case the same grader can only pass under the eval CLI. CP21 does not run that
+  case. The team run (`team haiku`) uses real sessions, not the eval CLI.
+- **A new free check, step 0 item 14b** (`offline_controls.py`): every plain bad control's canned answer is graded offline,
+  as a real echo would be, before any spend. Without this ruling it reproduces the fault; the other 11 plain controls pass.
+- **The third go** is the same run as Amendment R's, from the start: all 34 controls, then every case. Money: the first two
+  goes booked $4.5552, so the cap is min($18.00, $23.13 - $4.5552) = **$18.00**, and all three goes together can reach
+  $22.56 at most. Step 0 runs again; its items 05, 06, 09, 09b and 22 carry from the second go's step 0, which read 0 FAIL
+  at this same GO_SHA. `CP21_CARRY` names it.
+- Step 0's rehearsals run at 10 lanes, as they were written, while the go itself runs at 4 (the PC is short of RAM).
