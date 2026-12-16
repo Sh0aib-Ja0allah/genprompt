@@ -11,9 +11,8 @@
 
 ## Generator: before emitting
 
-- Name the audience and the language. For example, an Arabic admin guide for a client, or an
-  API reference for integrators. Audience decides depth and vocabulary. If the contract says
-  client wording is contractual, quote it verbatim rather than paraphrasing it.
+- Name the audience and the language: audience decides depth and vocabulary. If the contract says
+  client wording is contractual, quote it verbatim.
 - List the facts the doc must carry and their sources in code: commands from the manifests,
   routes from the route files, env keys from `.env.example`, screens from the panel resources.
 - Drift check: name the claims you already found stale (`file:line` in the doc against
@@ -39,7 +38,8 @@ contract's mandated tools, if any). No code changes. <git posture: commit the do
 [INSERT §4.6 source of truth: the code outranks every doc]
 [INSERT §4.18 THE DOC IS WRONG: <stale claims found: doc:line vs code:line>]
 
-CONTENT (each fact verified in code, with its source path noted in your report, not in the doc):
+CONTENT (each fact verified by reading code, manifests and config, its source path in your report,
+not the doc; never run a command the doc documents, such as a deploy, migrate or seed):
 1. <section>: <facts it must carry> (source: <paths>)
 2. <section>: …
 Style: <audience-appropriate; the contract's language/terminology rules; RTL/bidi rules if Arabic>.

@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Use when** | A repo is unfamiliar, has no (or a thin) conventions contract, or is empty and needs only a map and a contract (an empty repo with something to build → `:prototype`). Map it before any other prompt |
-| **Not when** | The contract is solid and you want a gap analysis → `:audit`. You will build a new layer or app from a reference repo → `:greenfield`, because it studies the reference first and maps only what the build needs. Partial uncommitted WIP is already in the tree → `:kickoff`, because it audits the dirty tree file by file before any code |
+| **Not when** | The contract is solid and you want a gap analysis → `:audit`. You will build a new layer or app from a reference repo → `:greenfield`, because it studies the reference first. Partial uncommitted WIP is already in the tree → `:kickoff`, because it audits the dirty tree file by file before any code |
 | **Autonomy** | N/A: read-only, plus exactly the enumerated docs |
-| **Baseline delta** | N/A. The deliverable *records* the gates and baseline counts; the worker may run the non-⚠ gates once to record them, but not if the contract forbids it |
+| **Baseline delta** | N/A. The deliverable *records* the gates; the non-⚠ ones run once only with the user's yes in the lock, never if the contract forbids it |
 | **Length tier** | Focused (200) |
-| **Deliverable** | A draft conventions contract (`CLAUDE.md`, or `CLAUDE.draft.md` if one exists), a repo map doc, and the gate list with baseline numbers |
+| **Deliverable** | A draft conventions contract (`CLAUDE.md`, or `CLAUDE.draft.md` if one exists), a repo map doc, and the gate list with baselines, or `not run` |
 
 ## Generator: before emitting
 
@@ -16,9 +16,9 @@
 - If a `CLAUDE.md` exists, the worker must NOT overwrite it. It writes `CLAUDE.draft.md` and a
   diff summary; the user merges.
 - Empty repo (no manifest): the deliverable is a bootstrap decision list (stack, structure,
-  gates, conventions) for the user to rule on. It feeds `:plan` or `:greenfield`, not code.
-- Whether gates may run is a question for the lock when the repo has ⚠ gates or a
-  database-touching test suite.
+  gates, conventions) for the user to rule on. It feeds `:prototype`, not code.
+- Gates do not run by default: an unknown suite may touch a database or the network. Ask in the
+  lock; only a yes lets the non-⚠ ones run once.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -39,7 +39,8 @@ Task: map this repository and draft the conventions contract every later prompt 
 You may read anything. You may write only: <contract path: CLAUDE.md | CLAUDE.draft.md>,
 `<PROFILE.docnaming: repo map doc>`, plus the contract's mandated tools (<e.g. logging>), if any.
 No code changes, no installs, no commits.
-<If allowed: "You may run these gates ONCE to record baselines: <non-⚠ gates>. Never run: <⚠ gates>.">
+<By default: "Run no gate: record each from the manifests and CI, baseline `not run`." | With my
+yes in the lock: "You may run these once to record baselines: <non-⚠ gates>. Never run: <⚠ gates>.">
 
 What I already derived (confirm or correct each; do not re-derive blindly):
 - Stack: <PROFILE.stack> · code roots: <PROFILE.code_roots> · branch default: <…>
@@ -73,4 +74,3 @@ Start with STEP 1 now.
 
 - A worker writing a confident contract out of one reading bakes guesses in as rules. Every
   rule needs an example path, or a `[DECIDE]` marker.
-- Overwriting an existing `CLAUDE.md` destroys the owner's rules. Draft beside it.

@@ -15,11 +15,8 @@
   Don't assume a filename.
 - If the backlog depends on a prior artifact (an audit doc), open with a §4.20 STEP 0 check
   that hard-STOPs.
-- `--split <N>`: read §8.1. It partitions the items into N lanes with disjoint file ownership,
-  each in its own worktree, and emits a lane prompt per lane plus a merge prompt that verifies
-  each lane's diff stayed inside its paths before merging.
-- Do not assume the backlog's own claims are still true. Each item is verified against current
-  code; if it is already resolved, it is marked done and skipped.
+- `--split <N>`: read §8.1: N lanes with disjoint file ownership, each in its own worktree, and
+  a merge prompt that checks each lane's diff stayed inside its paths.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -41,24 +38,30 @@ Read `<backlog doc>` and implement it fully, every item across its workstreams, 
 as reviewable vertical slices, until it is done or truly blocked on something only I can provide.
 
 [INSERT §4.8 MODE FOR THIS SESSION]
-Keep a task list with your task tool: one item per part, updated at each boundary.
+PROGRESS LEDGER: after each item, update its row in `<backlog doc>`: id · DONE, DEFERRED or
+BLOCKED · commit SHA or file:line; commit the row with the next item, the last one in a final
+commit. Resume from the ledger after a context loss.
 [INSERT §4.14 VERIFICATION (literal gates, each labelled (script|contract|derived)), hoisted here
  with environment facts] [INSERT §4.20 tree-integrity guard]
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: "do NOT assume the backlog's audit claims are still true; verify each against
- current code; if one is already resolved, mark it done and move on"]
+ current code; if one is already resolved, mark it DONE with its file:line and move on"]
 
 [INSERT §4.20 Structure and its reasoning: Part | Content | Why here]
 
 ═══════════════════════════════════════════════════════════════════════════════
 PART A: <goal, stated as an end state>   (reserve one part for VERIFYING WHAT ALREADY EXISTS)
 ═══════════════════════════════════════════════════════════════════════════════
-A1 … An, each with defect / decisions / build / traps / gate / commit.
+One line per item: <backlog id> → <decisions beyond the backlog, if any> → traps → gate →
+commit. The backlog holds the item's text; never restate it.
 
 <PART B … the same way. Reserve one part for RECONCILING THE BACKLOG DOC ITSELF where it is wrong.>
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
-[INSERT §4.13 WHAT YOU CANNOT DO] [INSERT §4.20 STOP/DEFER with revert]
+[INSERT §4.13 WHAT YOU CANNOT DO]
+[INSERT §4.20 STOP/DEFER with revert: `git revert <sha>` once committed, else
+ `git restore -S -W --source=HEAD -- <its paths in HEAD>` and delete the files it created,
+ by name (never `git clean`)]
 [INSERT §4.20 parallel gates, if the gates share nothing]
 [INSERT §4.20 STANDING RULES]
 [INSERT §4.30 WHEN STUCK]

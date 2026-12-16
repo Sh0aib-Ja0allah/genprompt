@@ -4,16 +4,16 @@
 |---|---|
 | **Use when** | Drive one vertical slice (a feature or change set) through checkpoints |
 | **Not when** | The scope is a list of confirmed defects → `:fix`. A whole backlog → `:roadmap` |
-| **Autonomy** | Code-writing: §4.8 MODE (unattended) or §4.19 gate (attended), one of the two |
-| **Baseline delta** | Up (new behaviour needs new tests); state the expected numbers |
+| **Autonomy** | Code-writing: §4.19 gate by default (its plan: files, tests, risks), §4.8 MODE with `--unattended` |
+| **Baseline delta** | Up (new behaviour, new tests); state the expected numbers |
 | **Length tier** | Slice (260; 320 with several checkpoints) |
 | **Deliverable** | The slice, green at every checkpoint, with a report |
 
 ## Generator: before emitting
 
-- Scope items are outcomes a user can observe, each with how it is accepted. A slice that closes
-  a defect uses a §4.9 defect instead: `file:line`, the causal chain and the consequence. Ground
-  each one.
+- Scope items are observable outcomes, each with how it is accepted. A slice closing a
+  defect uses a §4.9 defect instead: `file:line`, its causal chain and consequence, each
+  grounded.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -34,7 +34,7 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 <Prior-slice disposition, if any: "<prior> approved and closed. Carried forward: first …, second …">
 NOW: <slice id>, which <what it closes>.
 
-[INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
+[INSERT §4.19 approval gate, or §4.8 MODE if unattended; never neither]
 [INSERT §4.32 LOOK FIRST, if the slice builds or reshapes a screen]
 [INSERT §4.22 verify-at-start, if the prompt builds on volatile facts]
 [INSERT §4.6 source of truth]
