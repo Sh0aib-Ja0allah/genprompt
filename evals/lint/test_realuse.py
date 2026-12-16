@@ -19,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "realuse"))
 
+import claude_cli  # noqa: E402
 import run  # noqa: E402
 
 
@@ -1247,6 +1248,123 @@ for n, line in enumerate(sys.stdin, 1):
         self.assertEqual((step0.preload(rows[:2]), step0.preload(rows[2:])), ("hook", "none"))
         self.assertFalse(run.shows_home(text, run.home_marks(Path(h))))
         self.assertIn(run.MASK, rows[0]["stdout"])
+
+
+class IsolatedLoadTest(unittest.TestCase):
+    """CP21 kit: a caller that loads an entry point by path under `python -I` (no script folder,
+    no PYTHONPATH on sys.path) from another folder must not need to add evals/realuse itself.
+    evals/run.py, realuse/run.py, teamrun.py and step0.py import claude_cli; each finds it alone."""
+
+    ENTRY = ("evals/run.py", "evals/realuse/run.py", "evals/realuse/teamrun.py",
+             "evals/realuse/step0.py", "evals/realuse/standin_guard.py", "evals/realuse/claude_cli.py")
+    LOAD = ("import importlib.util, sys\n"
+            "spec = importlib.util.spec_from_file_location('gp_entry', sys.argv[1])\n"
+            "mod = importlib.util.module_from_spec(spec)\n"
+            "sys.modules['gp_entry'] = mod\n"      # the docs' recipe; teamrun's dataclasses need it
+            "spec.loader.exec_module(mod)\n"
+            "print('loaded', sys.argv[1])\n")
+
+    def test_every_entry_point_loads_by_path_under_isolated_mode(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as cwd:
+            for rel in self.ENTRY:
+                with self.subTest(entry=rel):
+                    # -B as well: -I ignores PYTHONDONTWRITEBYTECODE, and G6 writes nothing
+                    p = subprocess.run([sys.executable, "-I", "-B", "-c", self.LOAD, str(root / rel)],
+                                       cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                                       errors="replace")
+                    self.assertEqual(p.returncode, 0, p.stderr[-600:])
+                    self.assertIn("loaded", p.stdout)
+
+
+class ClaudeCmdLineTest(unittest.TestCase):
+    """CP20 ruling 2: compare's command line, 16,326 characters (mostly --disallowedTools), went to
+    the npm claude.cmd shim, where cmd.exe stops at 8,191 ("The command line is too long."), so
+    :profile was NOT MEASURED. The claude.exe behind the shim is called instead (CreateProcess takes
+    32,767), and a line past the launcher's limit is refused before any call."""
+
+    SHIM = ('@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\n'
+            'CALL :find_dp0\r\n"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n')
+
+    def npm(self, d: str, exe: bool = True) -> tuple[Path, Path]:
+        shim = Path(d) / "claude.cmd"
+        shim.write_text(self.SHIM, encoding="utf-8")
+        target = Path(d) / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+        if exe:
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"")
+        return shim, target
+
+    @staticmethod
+    def profile_cmd() -> list[str]:
+        """compare's command for CP20's :profile run (home mode), on a drive with 106 top-level
+        folders, so the line is about as long as on the CP20 host (16,326 characters)."""
+        work = Path("C:/genprompt-e20-profile/probe/genprompt-probe-20261216-070428")
+        dirs = [Path(f"C:/Program Files (x86) folder {i:03d}") for i in range(106)]
+        with mock.patch.object(run, "drive_root_dirs", return_value=dirs):
+            return run.claude_cmd(work, work / "gp-cand", "claude-opus-5-5", "0.40", work / "homes")
+
+    def test_the_npm_shim_resolves_to_the_exe_it_starts(self):
+        with tempfile.TemporaryDirectory() as d:
+            shim, exe = self.npm(d)
+            self.assertEqual(claude_cli.resolve(str(shim)), str(exe))
+            self.assertEqual(claude_cli.resolve(str(exe)), str(exe))
+        with tempfile.TemporaryDirectory() as d:
+            shim, _ = self.npm(d, exe=False)
+            self.assertEqual(claude_cli.resolve(str(shim)), str(shim))   # nothing behind it
+
+    def test_compare_starts_the_exe_so_the_cp20_profile_line_fits(self):
+        with tempfile.TemporaryDirectory() as d:
+            shim, exe = self.npm(d)
+            with mock.patch.object(claude_cli.shutil, "which", return_value=str(shim)), \
+                    mock.patch.object(claude_cli, "WINDOWS", True):
+                cmd = self.profile_cmd()
+                self.assertEqual(cmd[0], str(exe))
+                self.assertGreater(len(subprocess.list2cmdline(cmd)), 16000)  # CP20's failure
+                self.assertIsNone(claude_cli.refusal(cmd))
+                self.assertIn("8,191", claude_cli.refusal([str(shim), *cmd[1:]]))
+
+    def test_a_line_past_the_launchers_limit_is_refused_and_only_on_windows(self):
+        long, longer = ["x" * 99] * 170, ["x" * 99] * 330            # 17,000 and 33,000 characters
+        with mock.patch.object(claude_cli, "WINDOWS", True):
+            why = claude_cli.refusal(["C:/npm/claude.cmd", *long])
+            self.assertIn("17,0", why)
+            self.assertIn("8,000", why)
+            self.assertIn("$0", why)
+            self.assertIsNone(claude_cli.refusal(["C:/npm/claude.CMD", "-p"]))
+            self.assertIsNone(claude_cli.refusal(["C:/npm/claude.exe", *long]))
+            self.assertIn("32,767", claude_cli.refusal(["C:/npm/claude.exe", *longer]))
+        with mock.patch.object(claude_cli, "WINDOWS", False):
+            self.assertIsNone(claude_cli.refusal(["/usr/bin/claude", *longer]))
+
+    def test_run_claude_and_run_turns_refuse_before_claude_starts(self):
+        cmd = ["C:/npm/claude.cmd", "-p", *["x" * 99] * 90]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(claude_cli, "WINDOWS", True), \
+                mock.patch.object(run.subprocess, "run") as sp, \
+                mock.patch.object(run.subprocess, "Popen") as po:
+            with self.assertRaises(SystemExit) as e:
+                run.run_claude(cmd, "/gp-cand:profile x", Path(tmp), Path(tmp) / "t.jsonl")
+            self.assertIn("refused before any claude call", str(e.exception))
+            with self.assertRaises(SystemExit):
+                run.run_turns(cmd, ["/gp-cand:fix x"], Path(tmp), Path(tmp) / "u.jsonl", None,
+                              lambda i: None)
+        sp.assert_not_called()
+        po.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "win32", "cmd.exe's limit is a Windows one")
+    def test_on_windows_a_cmd_shim_cannot_take_the_line_an_exe_can(self):
+        """The host fact the fix stands on, measured with no claude: the same 9,000-character line
+        fails through a .cmd and runs as a native exe's argv."""
+        args = ["x" * 99] * 90
+        with tempfile.TemporaryDirectory() as d:
+            stub = Path(d) / "argv.cmd"
+            stub.write_text("@echo off\r\necho %*\r\n", encoding="utf-8")
+            p = subprocess.run([str(stub), *args], capture_output=True, text=True)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("too long", p.stderr + p.stdout)
+        p = subprocess.run([sys.executable, "-c", "import sys; print(len(sys.argv) - 1)", *args],
+                           capture_output=True, text=True)
+        self.assertEqual(p.stdout.strip(), str(len(args)))
 
 
 class ClaudeStdinTest(unittest.TestCase):

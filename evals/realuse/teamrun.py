@@ -84,6 +84,7 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import claude_cli  # noqa: E402
 import run  # noqa: E402
 import standin_guard  # noqa: E402
 
@@ -130,10 +131,10 @@ def claude_bin() -> list[str]:
     found = shutil.which("claude")
     if not found:
         sys.exit("claude is not on PATH")
-    if not found.lower().endswith(".cmd"):
+    if not found.lower().endswith(claude_cli.SHIM_SUFFIXES):
         return [found]
-    exe = Path(found).parent / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
-    if not exe.is_file():
+    exe = claude_cli.behind_shim(Path(found))
+    if exe is None:
         sys.exit(f"only the npm shim {Path(found).name} was found, not claude.exe behind it: "
                  "a kill would stop cmd.exe and leave claude running")
     return [str(exe)]

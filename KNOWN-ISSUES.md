@@ -40,7 +40,12 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog only when the
   path is the active home's `local-rules.md`, spelled as that home's path. A path that reaches the
   file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`), still
-  gets Claude Code's dialog, and so does every write with the hooks off.
+  gets Claude Code's dialog, and so does every write with the hooks off. The write after `yes` was
+  allowed by the hook in one headless test run (CP20); the case of a path through a link or a
+  junction was not measured in a paid run.
+- `:profile`'s smaller load (25,141 bytes, from 53,444) has no paid-run measure: on Windows the test
+  harness could not start the session, because its command line is longer than cmd.exe accepts
+  (planned for 1.12.x, a harness fix).
 
 ### Sending to another session
 
@@ -88,6 +93,10 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - `check --voice` compares only dashes, semicolons, parentheses and sentence length with your
   sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
   words the bands only inform. Compare the rewrite with your sample.
+- The rules keep a lone weak word, such as "features" in "the programme features", unless a strong
+  or medium sign sits in its sentence or the next. Some readers still hear it as a sign: in CP20 a
+  judge failed such a rewrite in 3 of 3 runs. Read the `Left as is` line and cut the word if it
+  bothers you (planned for 1.12.0).
 
 ### Team mode
 
@@ -99,8 +108,10 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
   contract file the first unit must be `:onboard`. The model can still skip the send or write past
   the question. Before you wait on a worker, check that its session received the prompt, and if
-  not, paste it. <!-- CP20 -->
+  not, paste it. CP20's team run on Haiku 5.5 stopped at setup: the Prompt Engineer's roll call
+  asked what only the owner answers, so no prompt was built or sent.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
-  ends with `NOT SENT`, run `team.py pending` or paste the prompt. No paid run has tested it yet.
-  <!-- CP20 -->
+  ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
+  the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
+  hold has not yet been seen in a paid run.

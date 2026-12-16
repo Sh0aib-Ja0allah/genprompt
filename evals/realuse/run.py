@@ -80,6 +80,10 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+# Its own folder, as teamrun.py does: a caller that loads this file by path under -I has none
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import claude_cli  # noqa: E402
+
 EVALS = Path(__file__).resolve().parents[1]
 ROOT = EVALS.parent
 HOME = Path.home()
@@ -1636,8 +1640,10 @@ def claude_cmd(work: Path, plugin: Path | None, model: str, budget: str,
     """`homes`: home mode; Write/Edit are allowed only under that folder of sandbox homes. The
     prompt is not in argv: run_claude sends it on stdin, because on Windows `claude` is an npm
     .cmd shim whose cmd.exe cuts an argument at a newline and reads `<`, `>` and `%...%` in it
-    (BU-32). The multi-value --disallowedTools list stays last."""
-    cmd = [shutil.which("claude") or "claude", "-p", "--model", model,
+    (BU-32). The claude.exe behind that shim is started instead: the deny list makes this line
+    about 16,000 characters, past cmd.exe's 8,191 (CP20 ruling 2). The multi-value
+    --disallowedTools list stays last."""
+    cmd = [claude_cli.resolve() or "claude", "-p", "--model", model,
            "--output-format", "stream-json", "--verbose", "--include-hook-events",
            "--add-dir", str(work),
            "--setting-sources", "local", "--strict-mcp-config", "--permission-mode", "dontAsk",
@@ -1651,6 +1657,7 @@ def claude_cmd(work: Path, plugin: Path | None, model: str, budget: str,
 
 
 def run_claude(cmd: list[str], prompt: str, cwd: Path, out: Path, env: dict | None = None) -> int:
+    claude_cli.guard(cmd)
     p = subprocess.run(cmd, input=prompt, cwd=cwd, capture_output=True,
                        text=True, encoding="utf-8", errors="replace",
                        env={**os.environ, **env} if env else None)
@@ -2673,6 +2680,7 @@ def run_turns(cmd: list[str], prompts: list[str], cwd: Path, out: Path, env: dic
               between) -> int:
     """One stream-json session, one user turn per prompt; between(i) runs after turn i's result
     row, before the next prompt is sent. Hook rows are masked as run_claude masks them."""
+    claude_cli.guard(cmd)
     marks = home_marks()
     p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",

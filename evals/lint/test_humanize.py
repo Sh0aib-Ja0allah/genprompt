@@ -599,7 +599,7 @@ class CP19Fixes(unittest.TestCase):
         pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
         self.assertTrue(pr.startswith("I've changed the loop bound"))
         self.assertIn("999 rows imported out of 1,000", pr)                  # the facts, after the decision
-        self.assertTrue(pr.rstrip().endswith("Thanks for digging into this."))
+        self.assertTrue(pr.rstrip().endswith("Thanks for finding the cause and digging into it."))
         late = s.hz_text_fences((SAMPLES / "hz-near-pr-late.md").read_text(encoding="utf-8"))[0]
         self.assertTrue(late.startswith("The importer drops the last row"))  # the cause first
         claude = s.hz_text_fences((SAMPLES / "hz-good-claude.md").read_text(encoding="utf-8"))[0]
@@ -626,6 +626,22 @@ class CP19Fixes(unittest.TestCase):
             self.assertNotIn(claim, pr)
         res = grade("hz-pr", (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"), control=True)
         self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+
+    def test_cp20_good_controls_keep_the_input_relations(self):
+        """CP20 rule 2: the Opus judge failed two known-good controls. hz-good-pr turned the input's
+        plain "and" into "which is why" (a stated cause) and cut "As you pointed out" (the reviewer's
+        credit, which may only come back inside the one closing thanks); hz-good-claude kept a "why X
+        matters" frame ("It matters because"); the fix keeps the fact and adds no cause."""
+        pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
+        self.assertIn("stops at len(rows) - 1, and the log you attached shows", pr)
+        self.assertNotIn("which is why", pr)
+        self.assertNotIn("pointed out", pr)
+        last = pr.rstrip().rsplit(". ", 1)[-1]
+        self.assertTrue(last.startswith("Thanks for finding the cause"), last)
+        claude = s.hz_text_fences((SAMPLES / "hz-good-claude.md").read_text(encoding="utf-8"))[0]
+        self.assertNotIn("matters", claude.lower())
+        self.assertIn("weekends. Tired staff make more errors. The ward", claude)
+        self.assertNotIn("because", claude)
 
     def test_an_hz_control_echo_keeps_its_fence(self):
         """The echo, not the graders, broke control-hz-good-pr: the prompt now names the fence and the

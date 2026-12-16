@@ -325,11 +325,11 @@ import importlib.util, io, contextlib, sys, time
 spec = importlib.util.spec_from_file_location("team_writer", sys.argv[1])
 team = importlib.util.module_from_spec(spec); spec.loader.exec_module(team)
 real = team.read_events
-def slow(*a, **k):                     # a slow disk: widens the read-to-write window (BU-26 S-3)
+def slow_roster_read(*a, **k):          # a slow disk: widens the read-to-write window (BU-26 S-3)
     out = real(*a, **k)
     time.sleep(0.02)
     return out
-team.read_events = slow
+team.read_events = slow_roster_read
 bad = 0
 for i in range(int(sys.argv[3])):
     with contextlib.redirect_stdout(io.StringIO()):
@@ -2983,11 +2983,11 @@ import importlib.util, io, contextlib, sys, time
 spec = importlib.util.spec_from_file_location("team_init_race", sys.argv[1])
 team = importlib.util.module_from_spec(spec); spec.loader.exec_module(team)
 real = team.read_events
-def slow(*a, **k):
+def slow_init_read(*a, **k):
     out = real(*a, **k)
     time.sleep(0.3)                    # both PEs read an empty folder before either writes
     return out
-team.read_events = slow
+team.read_events = slow_init_read
 with contextlib.redirect_stdout(io.StringIO()):
     code = team.main(["init", "--team", "Orchard", "--repo", sys.argv[2], "--pe-name", "Orchard : Prompt Engineer",
                       "--pe-nonce", sys.argv[3]])

@@ -59,6 +59,19 @@ class EvalCmdTest(unittest.TestCase):
                 self.assertNotIn("--debug-file", cmd)
                 self.assertNotIn("--verbose", cmd)
 
+    def test_claude_starts_the_exe_behind_the_npm_shim(self):
+        """CP20 ruling 2: cmd.exe stops an npm .cmd shim's line at 8,191 characters; the claude.exe
+        the shim starts takes the same argv with no such limit."""
+        with tempfile.TemporaryDirectory() as d:
+            shim = Path(d) / "claude.cmd"
+            shim.write_text('"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n',
+                            encoding="utf-8")
+            exe = Path(d) / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"")
+            with mock.patch.object(er.claude_cli.shutil, "which", return_value=str(shim)):
+                self.assertEqual(er.claude(), str(exe))
+
     def test_a_case_name_finds_its_case_under_any_tag(self):
         """BU-13: `--case team-dry-run` alone must find an extra case: no --tag then."""
         self.assertIsNone(er.run_tag(args(case="team-dry-run", tag=None, controls=False)))
@@ -277,6 +290,22 @@ class ExplainTest(unittest.TestCase):
         self.assertEqual(notes[0]["answer"], '{"verdict":"FAIL"}')
         self.assertIn("skipped", notes[1]["error"])
 
+
+    def test_a_judge_line_the_host_cannot_start_is_a_note_not_a_call(self):
+        """CP20 ruling 2: a command line past the launcher's limit is refused before any call."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "aggregate.json").write_text(json.dumps(self.AGG), encoding="utf-8")
+            (d / "redesign" / "run1").mkdir(parents=True)
+            (d / "redesign" / "run1" / "final.txt").write_text("out", encoding="utf-8")
+            with mock.patch.object(er.subprocess, "run") as sp, \
+                    mock.patch.object(er, "claude", return_value="C:/npm/claude.cmd"), \
+                    mock.patch.object(er, "EXPLAIN_TOOLS_OFF", ["x" * 99] * 90), \
+                    mock.patch.object(er.claude_cli, "WINDOWS", True):
+                notes, spent = er.explain_notes(d, "claude-opus-5-5", 0.3, 0.3)
+        sp.assert_not_called()
+        self.assertIn("refused before any claude call", notes[0]["error"])
+        self.assertEqual(spent, 0)
 
 class AutoExplainTest(unittest.TestCase):
     """1.4.0 item 5 (5): explain runs by itself after a run, only on gated FAILs or splits,
