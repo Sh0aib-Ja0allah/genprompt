@@ -143,6 +143,12 @@ Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas 
 - Assert the legitimate case still succeeds before concluding a rule works.
 ```
 
+### 4.19 Approval gate (attended mode only)
+
+```text
+Do not start coding until I approve the plan, unless I explicitly say "continue immediately".
+```
+
 ### 4.21 Shape, length and the content floor
 
 - Parts are banner-delimited ALL-CAPS (`PART A…F`, `STEP 1…4`, `CHECKPOINT A…C`) under `═` rules.

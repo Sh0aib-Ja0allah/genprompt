@@ -140,6 +140,12 @@ Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas 
 - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
   `none run`.
 
+### 4.19 Approval gate (attended mode only)
+
+```text
+Do not start coding until I approve the plan, unless I explicitly say "continue immediately".
+```
+
 ### 4.20 Situational blocks (with wording to copy)
 
 | Block | Use when | Wording to copy |

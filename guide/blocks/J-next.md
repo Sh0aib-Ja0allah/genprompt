@@ -60,6 +60,18 @@ Numbers: verified by artifact (<git log / diff / files read>) | reported, not co
 
 A numeric baseline is what lets the next prompt *require movement*, or require *no* movement.
 
+### 4.8 MODE FOR THIS SESSION (the autonomy contract, unattended)
+
+```text
+MODE FOR THIS SESSION
+- You have STANDING APPROVAL for everything in <Parts A–F>. Do not wait for me between parts.
+- Git: <the contract's branching rule, quoted or pointed to>. <commit cadence>. <push: yes, per
+  <unit> | no>.
+- Report at each boundary, then CONTINUE without waiting.
+- Stop and ask only for something in WHAT YOU CANNOT DO or WHEN STUCK, or something that
+  contradicts this prompt or the contract.
+```
+
 ### 4.14 Verification, DO/DON'T, DEFINITION OF DONE, REPORT
 
 ```text
@@ -103,6 +115,12 @@ the reasoning in <place>, because the next reader will see it diverge and assume
 
 This prevents two failures: a worker that deviated correctly re-applying the bad instruction next
 turn, and a worker learning that deviations are unwelcome.
+
+### 4.19 Approval gate (attended mode only)
+
+```text
+Do not start coding until I approve the plan, unless I explicitly say "continue immediately".
+```
 
 ### 4.21 Shape, length and the content floor
 

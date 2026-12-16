@@ -713,10 +713,25 @@ def archetype_text(r: Arch) -> str:
 ON_DEMAND_BLOCKS = {"4.29", "4.31"}
 
 
+# K-1 (1.11.1): a flag whose meaning is a §4 block, not a sentence in PROTOCOL or the archetype.
+# --attended/--unattended force the §4.19 gate or the §4.8 MODE block (guide/08-grammar.md), so
+# every excerpt whose command offers them carries both, whatever the archetype's own text names
+# (1.11.0 offered them on C, G, AA with no §4.8, on I, T, U with no §4.19, on E and J with neither).
+# --short's §4.29 stays on demand: the archetype names it, and that pointer is its instruction.
+FLAG_BLOCKS = {"--attended": "4.19", "--unattended": "4.8", "--short": "4.29"}
+_FLAG = re.compile(r"--[a-z][a-z-]*")
+
+
+def flag_block_ids(r: Arch) -> set[str]:
+    """The §4 blocks the flags on the archetype's argument-hint stand for (FLAG_BLOCKS)."""
+    return {FLAG_BLOCKS[f] for f in _FLAG.findall(arch_flags(r)) if f in FLAG_BLOCKS}
+
+
 def excerpt_ids(r: Arch) -> list[str]:
-    """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose), less the
-    blocks read on demand (ON_DEMAND_BLOCKS)."""
-    ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r)))) - ON_DEMAND_BLOCKS
+    """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose) + the blocks
+    its offered flags stand for, less the blocks read on demand (ON_DEMAND_BLOCKS)."""
+    ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r))) | flag_block_ids(r)) \
+        - ON_DEMAND_BLOCKS
     return sorted(ids, key=_sec_key)
 
 
@@ -863,6 +878,45 @@ def checklist_errors() -> list[str]:
         return [f"CHECK_COMPACT rows {sorted(CHECK_COMPACT)} differ from guide/04-checklist.md "
                 f"rows {full}"]
     return []
+
+
+_INCLUDE = re.compile(r"^@\$\{CLAUDE_PLUGIN_ROOT\}/(\S+)$", re.M)
+_HINT = re.compile(r"^argument-hint: (.*)$", re.M)
+
+
+def flag_errors(exp: dict[Path, str]) -> list[str]:
+    """K-1 (1.11.1): every flag on a command's argument-hint has its instructions in what that
+    command loads (its @-includes, as generated): the flag's name, or, for a FLAG_BLOCKS flag, its
+    block (a pointer to it, if the block is read on demand). The entry point loads the picked
+    archetype's files only after it picks, so its flags are checked through the archetypes."""
+    errors = []
+    for path, text in exp.items():
+        if path.parent != COMMANDS or path.stem == ENTRY:
+            continue
+        rel = path.relative_to(ROOT).as_posix()
+        hint = _HINT.search(text)
+        loaded = []
+        for inc in _INCLUDE.findall(text):
+            src = ROOT / inc
+            if src in exp:
+                loaded.append(exp[src])
+            elif src.is_file():
+                loaded.append(src.read_text(encoding="utf-8"))
+            else:
+                errors.append(f"{rel} includes {inc}, which is missing")
+        body = "".join(loaded)
+        for flag in sorted(set(_FLAG.findall(hint.group(1) if hint else ""))):
+            blk = FLAG_BLOCKS.get(flag)
+            if blk is None:
+                ok, need = flag in body, "its name in no loaded file"
+            elif blk in ON_DEMAND_BLOCKS:
+                ok, need = f"§{blk}" in body, f"no pointer to §{blk} (read on demand)"
+            else:
+                ok, need = re.search(rf"^### {re.escape(blk)} ", body, re.M) is not None, \
+                    f"no §{blk} block loaded"
+            if not ok:
+                errors.append(f"{rel} offers {flag} with no instructions: {need}")
+    return errors
 
 
 def excerpt_errors() -> list[str]:
@@ -1028,11 +1082,12 @@ def main(argv: list[str]) -> int:
         return 2
     check = "--check" in argv
     errors = table_errors() + excerpt_errors() + derive_errors() + picker_errors() + humanize_docs()[1]
+    exp = expected() if not errors else {}
+    errors += flag_errors(exp)
     for e in errors:
         say(f"ERROR {e}")
     if errors:
         return 1
-    exp = expected()
     bad = 0
     for path, text in exp.items():
         cur = path.read_text(encoding="utf-8") if path.exists() else None
