@@ -27,7 +27,8 @@
 
 ## Required blocks
 
-- §4.5, §4.7, §4.12, §4.14, §4.15
+- §4.5, §4.7, §4.12, §4.14
+- falsifiability (inline: PROOF, MUTATION, FLAKE), because a restore-the-fix proof needs a fix
 - §4.20 RECORD, DO NOT ACT
 - §4.24, if coverage or timing is measured
 - §4.8 or §4.19
@@ -49,12 +50,22 @@ TARGETS (each is a behaviour, not a function):
 2. <vacuous test path:line>: it cannot fail because <reason>. Rewrite it so it fails when <X> breaks.
 3. <flaky test path:line>: nondeterminism from <source>. Remove the source; do not retry-loop it.
 
-[INSERT §4.15 falsifiability: every new test must FAIL when the behaviour is removed. Show it]
-[INSERT §4.20 RECORD, DO NOT ACT: a product bug found by a test goes to <doc>, with a failing test
- marked skipped + the reason, or kept as a documented known-failure per the contract]
+PROOF, per new or repaired test: in a throwaway worktree (`git worktree add --detach {tmp} HEAD`)
+break the behaviour it guards (delete the line, flip the condition), run only that test, see it
+go red, then `git worktree remove {tmp}`. Never break the real tree; never stash.
+MUTATION: <the repo's mutation tool on the target files | 3 hand mutations per target in that
+worktree>; report killed and survived; close each survivor with a test or say why not.
+FLAKE: run each flaky test <N> times before and after (<loop command>); report the failure counts
+before and after; fixed means 0 of N.
+[INSERT §4.20 RECORD, DO NOT ACT: a product bug a test exposes goes to <doc> with its repro, or
+ under the contract's known-failure rule if it has one; never a skipped or weakened test]
 [INSERT §4.24 measurement, if coverage/timing matters]
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
+WHAT YOU CANNOT DO (do not attempt or fake; stop and say what you need):
+- a test that reaches a real database, network service, payment sandbox or mail, because it acts
+  outside the repo; blocks <target>; unblocked by a fake or my yes.
+<Harness: ⚠ <browser or driver download, e.g. `npx playwright install`>: downloads code; ask first.>
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 DEFINITION OF DONE + gates <literal, each labelled>; baseline <tests/assertions> →
  expected at least <n+k>; DON'T touch production code, weaken assertions, or add a test

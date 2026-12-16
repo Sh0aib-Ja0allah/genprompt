@@ -88,22 +88,6 @@ MODE FOR THIS SESSION
   contradicts this prompt or the contract.
 ```
 
-### 4.10 Decisions already made: do not re-litigate
-
-```text
-DECISIONS ALREADY MADE: implement exactly these, do not re-litigate:
-- <AREA>: <decision>, because <reason> (read: <file:line | doc:line | archived prompt>).
-- <AREA>: do not <tempting alternative>, because <mechanism> (owner: "<the owner's words>").
-- <AREA>: <decision>, because <reason>. ASSUMED: check <command, file or doc> first; if it is
-  false, stop and report.
-If a `read:` line does not show its reason, stop and report.
-```
-
-Every line, the negative ones too, carries its reason, so the worker can apply it to a case the
-prompt did not foresee, and ends in one of these three forms. `read:` is what you opened this run
-and it shows the reason true; `owner:` is what the user typed here, word for word. How a platform,
-framework or tool behaves, or a claim from a report, is ASSUMED until you read the proof.
-
 ### 4.14 Verification, DO/DON'T, DEFINITION OF DONE, REPORT
 
 ```text
@@ -177,8 +161,9 @@ If any other entry differs, STOP and report the difference. Do not adapt silentl
 ```text
 MEASURE FIRST: before changing anything, record the baseline with the exact command and environment:
 | Metric | Command | Baseline | After | Delta |
-No optimisation or claim without a before/after row. Run each measurement <n> times and report the
-median. Name the machine and build mode.
+No optimisation or claim without a before/after row. Warm up once, then run each measurement <n,
+at least 5> times; report the median and the spread (min-max). A gain inside the baseline's spread
+(or under <stated %>) is noise, not a win. Name the machine, build mode and data size.
 ```
 
 ### 4.30 When stuck (every code-writing prompt)
