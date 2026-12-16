@@ -90,8 +90,8 @@ class ManualVoice(unittest.TestCase):
     def test_the_manual_path_counts_the_voice_band(self):
         manual = flat(MANUAL)
         self.assertIn("With `--voice`, count the sample's dashes, semicolons and parentheses", manual)
-        self.assertIn("half to one and a half times", manual)
-        self.assertIn("or one mark either side", manual)            # R-h M2: the check's count band
+        self.assertIn("at least a third of the expected count and at most twice it plus 1", manual)  # R-h-2 N4
+        self.assertIn("1 to 10 dashes", manual)                     # CP20: the check's band, by hand
         self.assertIn("This counts marks only", manual)             # R-h L3: sentence bands are the check's
 
 

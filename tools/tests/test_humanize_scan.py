@@ -970,13 +970,14 @@ class VoiceBands(unittest.TestCase):
              "own hives. if you want to know what the valley tastes like, go.\n")
 
     def test_a_rewrite_below_the_sample_dash_band_fails(self):
-        nodash = self.CP19B.replace(" — local stalls", ", local stalls")
-        c = check_texts(self.ORIG, nodash, voice=doc(self.DASHY))
+        """R-h-2 N4: CP20's case, the hz-voice input rewritten with no dash at all (85 words against
+        dashy.md's 15 dashes in 278), still FAILs under the wider band."""
+        c = check_texts(self.ORIG, self.ORIG, voice=doc(self.DASHY))
         gaps = [t for t in levels(c) if t.startswith("FAIL voice gap: dashes")]
         self.assertEqual(len(gaps), 1, levels(c))
-        self.assertIn("0 in 45 words", gaps[0])
+        self.assertIn("0 in 85 words", gaps[0])
         self.assertTrue(c.voice and any(not b["ok"] for b in c.voice))
-        # R-h M2: CP19b's 1 dash where 2.4 are expected is inside Poisson noise, so it passes now
+        # CP19b's 1 dash where 2.4 are expected is inside the count noise, so it passes
         ok = check_texts(self.ORIG, self.CP19B, voice=doc(self.DASHY))
         self.assertEqual([t for t in levels(ok) if "voice gap: dashes" in t], [], levels(ok))
 
@@ -984,14 +985,31 @@ class VoiceBands(unittest.TestCase):
         good = self.CP19B.replace("own hives. if", "own hives — if")
         c = check_texts(self.ORIG, good, voice=doc(self.DASHY))
         self.assertEqual([t for t in levels(c) if "voice gap" in t], [])
-        self.assertEqual(HS.count_band(2.43), (1, 3))    # CP19b: 54 per 1,000 over 45 words
-        self.assertEqual(HS.count_band(1.0), (0, 2))     # R-h M2: never a band of exactly one count
-        self.assertEqual(HS.count_band(0.4), (0, 1))
-        self.assertEqual(HS.count_band(10.0), (5, 15))   # half to one and a half times, whole counts
+        # R-h-2 N4: the 95% range of the count, the rewrite's noise and the sample's both
+        # (variance E + E^2/n, a negative binomial), so short same-voice text is not FAILed
+        self.assertEqual(HS.count_band(4.3, 15), (1, 10))    # CP20: dashy.md's 15 dashes over 83 words
+        self.assertEqual(HS.count_band(2.43, 15), (0, 6))    # CP19b: 45 words
+        self.assertEqual(HS.count_band(1.0), (0, 3))         # never a band of exactly one count
+        self.assertEqual(HS.count_band(10.0), (4, 17))
+
+    def test_r_h_2_the_band_has_no_cliff_and_one_sentence_sets_no_length(self):
+        """R-h-2 N4: a sample's 2 uses and 3 uses give bands of the same kind (no cliff where 2 meant
+        no band and 3 a tight one); a one-sentence rewrite has no mean to compare."""
+        filler = "The stall opens early and sells bread to the town before the vans come in."
+        for uses in (2, 3):
+            sample = " ".join([filler] * 20).replace("early and", "early — and", uses)
+            new = " ".join([filler] * 20).replace("early and", "early — and", 5)
+            with self.subTest(uses=uses):
+                bands = HS.voice_bands(HS.make_ctx(doc(sample), None)[0], HS.make_ctx(doc(new), None)[0])
+                dash = [b for b in bands if b["feature"] == "dashes"]
+                self.assertEqual(len(dash), 1, bands)
+                self.assertTrue(dash[0]["ok"], dash)
+        one = HS.voice_bands(HS.make_ctx(doc(self.DASHY), None)[0], HS.make_ctx(doc("Done.\n"), None)[0])
+        self.assertNotIn("mean sentence", [b["feature"] for b in one])
 
     def test_r_h_m2_small_samples_rare_marks_and_flat_rhythm_never_fail(self):
-        """R-h M2: under VOICE_BAND_MIN_WORDS a sample gives bands as WARN only; a mark the sample uses
-        fewer than 3 times has no band; a sample CV under 0.05 sets no spread band."""
+        """R-h M2: under voice_band_min_words a sample gives bands as WARN only; a mark the sample never
+        uses has no band; a sample CV under 0.05 sets no spread band."""
         tiny = doc("i go out early — always — and the dog comes too. " * 2)
         c = check_texts(self.ORIG, self.CP19B.replace(" — local stalls", ", local stalls"), voice=tiny)
         self.assertEqual([t for t in levels(c) if t.startswith("FAIL voice")], [], levels(c))

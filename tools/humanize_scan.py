@@ -1420,14 +1420,29 @@ def style_rates(ctx: Ctx) -> dict:
     }
 
 
-def count_band(expected: float) -> tuple:
-    """Whole counts from half to one and a half times `expected`, or within its count noise (one
-    standard deviation, at least one mark) where that is wider: a short rewrite expecting 1 dash may
-    hold 0 to 2 (R-h M2), and one expecting 2.4 may hold 1 to 3."""
-    w = max(1.0, math.sqrt(expected))
-    lo = min(math.ceil(0.5 * expected - 1e-9), math.ceil(expected - w - 1e-9))
-    hi = max(math.floor(1.5 * expected + 1e-9), math.floor(expected + w + 1e-9))
-    return max(0, lo), hi
+def count_band(expected: float, sample_count: int | None = None) -> tuple:
+    """The whole counts in the central 95% of what a writer at the sample's rate puts in the rewrite
+    (R-h-2 N4). The count varies with the rewrite (Poisson) and with the sample's own rate, read from
+    `sample_count` marks: together a negative binomial, variance E + E^2/n. Its exact tails, not
+    E +/- 2 sd, so a band near zero stays honest: CP20's 4.3 expected dashes from 15 gives 1-10 (no
+    dash FAILs), CP19b's 2.4 gives 0-6, and 1 expected gives 0-3, never one count alone. Fewer
+    sample marks widen the band smoothly; there is no cut-off count."""
+    if sample_count is None:
+        pk, step = math.exp(-expected), (lambda k: expected / (k + 1))
+    else:
+        r = float(sample_count)
+        q = expected / (r + expected)
+        pk, step = (1 - q) ** r, (lambda k: (k + r) / (k + 1) * q)
+    cdf, k, lo = 0.0, 0, None
+    while k < 100_000:
+        cdf += pk
+        if lo is None and cdf > 0.025:
+            lo = k
+        if cdf >= 0.975:
+            break
+        pk *= step(k)
+        k += 1
+    return lo or 0, k
 
 
 VOICE_MARKS = (("dashes", DASH_RE), ("semicolons", re.compile(";")), ("parentheses", re.compile(r"\(")))
@@ -1437,21 +1452,22 @@ def voice_bands(vctx: Ctx, nctx: Ctx) -> list:
     """The rewrite against the voice sample (1.11.1, the voice FAIL): each mark's count in the band
     the sample's rate gives at the rewrite's length, and mean sentence length and its spread (CV)
     within half of the sample's. One list for check's FAIL lines and the eval's hz-voice-rates.
-    A mark the sample uses under 3 times has no rate to hold to, and a sample's spread under 0.05
-    no band a person could hit; under voice_band_min_words every band is marked inform-only."""
+    A mark the sample never uses sets no band (it cannot forbid one), a one- or two-sentence rewrite
+    has no mean to compare, a sample's spread under 0.05 sets no band a person could hit, and under
+    voice_band_min_words every band is marked inform-only."""
     if not vctx.prose_words or not nctx.prose_words:
         return []
     tv, tn = prose_text(vctx), prose_text(nctx)
     out = []
     for name, rx in VOICE_MARKS:
         nv, nn = len(rx.findall(tv)), len(rx.findall(tn))
-        if nv < 3:
+        if not nv:
             continue
-        lo, hi = count_band(nv * nctx.prose_words / vctx.prose_words)
+        lo, hi = count_band(nv * nctx.prose_words / vctx.prose_words, nv)
         out.append({"feature": name, "value": nn, "lo": lo, "hi": hi, "ok": lo <= nn <= hi,
                     "sample": round(_rate(nv, vctx.prose_words), 1), "words": nctx.prose_words})
     lv, ln = sentence_lengths(vctx), sentence_lengths(nctx)
-    if lv and ln:
+    if lv and len(ln) >= 3:
         mv, mn = sum(lv) / len(lv), sum(ln) / len(ln)
         out.append({"feature": "mean sentence", "value": round(mn, 1), "lo": round(0.5 * mv, 1),
                     "hi": round(1.5 * mv, 1), "ok": 0.5 * mv <= mn <= 1.5 * mv, "sample": round(mv, 1)})

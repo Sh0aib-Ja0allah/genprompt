@@ -353,9 +353,11 @@ class Graders(unittest.TestCase):
         cp19b = ("the Riverside farmers market is on every Sunday morning, 8:00 till 12:30 — local stalls, local "
                  "people. there's artisanal bread, fresh produce, and a local beekeeper who sells honey from his "
                  "own hives. if you want to know what the valley tastes like, go.")
-        r = {x.name: x for x in grade("hz-voice", fence(cp19b.replace(" — local", ", local")))}["hz-voice-rates"]
+        # R-h-2 N4: CP20's case, the input kept with no dash (85 words), still FAILs the wider band
+        plain = (HZ / "inputs" / "hz-voice.txt").read_text(encoding="utf-8")
+        r = {x.name: x for x in grade("hz-voice", fence(plain))}["hz-voice-rates"]
         self.assertEqual(r.status, s.FAIL)
-        self.assertIn("voice gap: dashes 0 in 45 words", r.detail)
+        self.assertIn("voice gap: dashes 0 in 85 words", r.detail)
         # R-h M2: CP19b's 1 dash where 2.4 are expected is count noise (rubric-voice passed it too)
         r = {x.name: x for x in grade("hz-voice", fence(cp19b))}
         self.assertEqual(r["hz-voice-rates"].status, s.PASS, r["hz-voice-rates"].detail)
