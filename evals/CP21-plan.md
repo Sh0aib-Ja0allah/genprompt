@@ -321,3 +321,131 @@ loading (profile21, learn21, commitkey21, level21, fixg21). The fix belongs in r
 
 Filled in by the PE when sending the go: `GO_SHA`, the fix tips in `CP21_FIXES`, how the H2 worker resolved hz2's
 five conflicts, team2's teamrun tip and item 26b's line, the control count N that step 0 printed, the lint and CI state at the go SHA, and the cap if not $18.00.
+
+## Amendment R (the restart; written after the first go's controls and before any case vote)
+
+This amendment replaces rule 13 (part A and part B) and the parts of rules 1 and 2 named below. Everything else in this
+plan stands. **No grader, vote rule or pass rule changed.**
+
+### What ran in the first go, and why it stopped
+
+- The first go ran part A at `31f09313` (plan `bf1ba5b6`) under a J6 cap of $15.29. Step 0 read 0 FAIL.
+- Only controls ran: 28 of part A's 33. **No case started**, so no case has a vote.
+- 27 of them PASSed. **control-hz-near-causal was BROKEN:** hz-facts failed it, as it must, but rubric-meaning passed it
+  3 of 3. J6 halted at 13:03 under rule 2.
+- **Five controls never ran**, because their lanes had no money left: bad-emission in step 1a, and feedback-bad,
+  sync-bad, prototype-bad and next-series-bad in step 1b. Step 1a was still booked PASS, on 4 rows of 5. The PE set
+  `out/fleet.stop` when this was found; step 1b was in flight and its own BROKEN halt came first.
+- Spent: **X = $4.2410** as booked. The ledger has 10 rows and its audit reads AGREE. The record is in `run-go1/` and
+  `out-go1/`.
+
+### R-P21-1: the sample was at fault, and CP21 restarts as one run
+
+- **The fault.** The sample's planted cause ("which is why the log you attached shows 999 rows") is one a reader can infer
+  from the input, so a judge may fairly pass it. The sample now states a plainly false cause. Its expected set is still
+  {hz-facts, rubric-meaning}.
+- **Two more samples**, hz-good and hz-near-swap, had moved a degree word, and each drew 1 FAIL in 3 rubric-meaning votes.
+  Both now keep it. All three changes are `fe897bed`, reviewed in R-c21.
+- **One run, not two parts.** The samples are in every case's grade set, so by rule 13 no part A verdict carries. The
+  whole table runs once at GO_SHA (`CP21_PART` empty): all 34 controls, then every case, team haiku included.
+- **GO_SHA** = `integ/1.12.0` with team2, the release text and the sample fix: `05ff19cabf2648b24e3ce324f143bb9608b4b3e0`. `CP21_FIXES` is
+  `ddb45aeb` (hz2), `1285a8ae` (x2), `56471929` (team2) and `fe897bed` (samples).
+- **Money.** This is the one restart the Money section reserved for. The cap is min($18.00, $23.13 - X) = **$18.00**, in a
+  fresh J6 ledger. X and this cap come to $22.24 of the $23.13.
+
+### Controls: a missing row is not a PASS (rule 2)
+
+- After each controls step the names wanted are compared with the rows found. **A control with no row reads NOT MEASURED,
+  never PASS.** It gets one re-run in the same go, booked as its own step (`<step> missing re-run`). If it has no row again,
+  J6 halts and no case starts, as for a BROKEN control.
+- **Every control is one call by name.** The first go used globs, and run.py does not stop a batch at `--max-cost-usd`:
+  the fix-live glob was given $0.34 and cost $0.49.
+- **Order.** 1a, the six that no earlier CP record names, runs first and alone, and its first BROKEN ends it. Then five 1b
+  lanes run side by side. No case starts before all 34 PASS.
+- **Reserves** are the highest real cost seen in the first go for that kind of control, plus 25%, rounded up to a cent:
+
+| Kind | Highest real cost | Reserve each |
+|---|---:|---:|
+| humanize (16) | 0.0726 | 0.10 |
+| redesign (4) | 0.2066 | 0.26 |
+| fix-live (4) | 0.1604 | 0.21 |
+| plain, seen in the first go (4) | 0.0808 | 0.11 |
+| plain, never run with the Opus judge (6) | none | 0.18 (an estimate) |
+
+  The estimate comes from CP15 on Haiku, where next-series-bad's judge cost twice the other plain controls'. A call's own
+  `--max-cost-usd` is twice its control's reserve, and never more than its lane has left.
+
+| Step | Controls | Reserve | Expected |
+|---|---:|---:|---:|
+| 1a controls unnamed | 6 | 0.80 | 0.46 |
+| 1b controls hz 1 | 8 | 0.90 | 0.38 |
+| 1b controls hz 2 | 8 | 0.90 | 0.38 |
+| 1b controls redesign | 4 | 1.04 | 0.62 |
+| 1b controls fix-live | 4 | 0.84 | 0.49 |
+| 1b controls plain | 4 | 0.72 | 0.36 |
+| all | 34 | 5.20 | 2.69 |
+
+- **The whole table.** Case reservations are unchanged. The always-run reservations come to $24.70. Expected: $11.39 for
+  the gated steps, $12.34 with the informs, which leaves $5.66: room for two command `+2`s. The expected humanize run is now
+  $0.24 (CP20's 11 stored runs really cost $0.21 to $0.27). Worst case: J6 STOPs at or under $18.00 (at $17.90 in the rehearsal, before
+  hz-injection run1), and every step not reached reads NOT MEASURED.
+
+### R-P21-3: a booking correction
+
+- **The fault.** The kit booked `eval_cost_usd + judge_cost_usd`, but the CLI's `costUsd`, which run.py stores as
+  `eval_cost_usd`, already holds the judge. The PE checked the 24 rows stored at that time: on every one, eval = model +
+  judge to within 1e-6. Their real total is $1.6516, where the old rule gives $3.2518. It also starved the control lanes.
+- **The rule now.** A row books `eval_cost_usd` alone, and only when it proves the sum: all three figures present, and
+  |eval - (model + judge)| <= 1e-6. Any other row books eval + judge, the old way, and prints a note. So the ledger can
+  overstate a cost and never understates one. ctl21's lane money and J6 use the same figure.
+- **Explain calls** are separate calls, outside `costUsd`, and are still added.
+- **Unchanged:** the $18.00 cap, the CLI's own limits, every vote and every pass rule.
+- **Old records stay as booked.** CP20's figures and the first go's X are overstated for eval rows. Neither is restated.
+
+### R-P21-2: step 0 item 26b looked for the wrong marker
+
+Item 26b is a step 0 check, not a grader. It reads no model output, and it was corrected before any vote in this go.
+
+- It took `("sheet", "P")` for the old interview. That step has been in teamrun since 1.9.1: the stand-ins take the names on
+  the team sheet. The old interview was `("say", "P", H2_ANSWERS)`, which team2 removed.
+- It now requires: no `H2_ANSWERS` name; a `TURN_1` that starts with `/genprompt:prompt-engineer` and is typed in a
+  `("say", "P", TURN_1)` step; and `("sheet", "P")` after the typed go and before the stand-ins start. The checks on
+  SETUP_STEPS, the `setup` subcommand and a stale copy of the steps stay.
+- The line `SETUP = "setup"` no longer counts as naming the subcommand.
+- Its self-test has 14 pairs. The real `31f09313` pair reads DISAGREE and the real `56471929` pair reads agree.
+
+### R-P21-4: step 0 item 26 looked for older words
+
+Item 26 is also a step 0 check, not a grader, and it was corrected before any vote in this go. It looked in
+`hooks/gp_hook.py` for "setup asks the owner nothing but", which team2's review reworded (R-team2-2 N1). It now looks for
+"setup asks the owner only what is his" and for the hook's call of `team.setup_hold(`. Its other conditions stay. team21's
+pattern for the same block matches the new words, so the block is still quoted as evidence under H1 and H3.
+
+### Step 0 items that changed
+
+| Item | Now |
+|---|---|
+| 05b | also writes the go tree's own control names for the lanes |
+| 05e | the control lanes hold every control of the go tree exactly once, by name; prints each lane's reserve |
+| 07 | no `C:/genprompt-e21r-*` lane exists; the first go's `C:/genprompt-e21-*` lanes stay |
+| 08 | 1b waits for 1a, 1b's lanes run together, and a case waits for both |
+| 09 | seven dry scenarios, seven audits AGREE: the five before, (g) a control with no row PASSes its re-run and the cases start, (h) no row twice halts and no case starts |
+| 22c (new) | `norow21_test.py`: the row count, the re-run's command and its reservation |
+| 26, 26b | required (team2 is in GO_SHA), with the corrected markers above |
+
+Items 09b and 28 still run as kit checks. They describe the old split and decide nothing in this go.
+
+### Limits
+
+- rubric-meaning does not reliably catch a cause that a reader can infer from the input. hz-facts is the check that covers
+  it, and no paid control tests a subtle causal upgrade any more (R-c21).
+- hz-good carries a small known risk: a strict judge may call a cut empty line a lost claim. The PE accepted it rather than
+  change the grader.
+
+### Command
+
+```sh
+# run/ and out/ are moved to run-go1/ and out-go1/ first; go21r.sh refuses them and moves nothing
+CP21_PLAN=<this plan's SHA> CP21_FIXES="ddb45aeb 1285a8ae 56471929 fe897bed" CP21_X=4.2410 CP21_CAP=18.00 \
+  CP21_RESTART_NOTE="<the PE's words>" sh C:/tmp/genprompt-1112/cp21/kit-r/go21r.sh <GO_SHA, 40 hex>
+```
