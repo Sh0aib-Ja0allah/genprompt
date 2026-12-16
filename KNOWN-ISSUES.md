@@ -55,9 +55,12 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   seven; in 1.12.0's release test it named five and left out credentials and switched-off features,
   which the test repo has none of.
 - Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:design`, `:docs`, `:onboard`,
-  `:security`, `:cleanup`, `:test` and `:perf`, and `:commit`'s secret scan stopping a commit. In
-  the release test of that scan, the prompt had already told the worker to unstage the key, so the
-  scan had nothing to find; the key was in no commit.
+  `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`, `:perf`,
+  `:feedback`, `:sync` and `:investigate`, and `:commit`'s secret scan stopping a commit. In the
+  release test Claude Code refused that scan's `sk-` command outside bypass permission mode; no key
+  was committed, since the prompt had already told the worker to unstage it. The command is fixed,
+  and in a separate check it named a staged key, but no full `:commit` run has repeated it. Check in
+  the worker's report that each secret scan ran.
 
 ### Sending to another session
 
@@ -98,7 +101,8 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - The check reads "as", "since", "now that" and "thanks to" as words that may state a cause, so one
   that takes the place of "because" passes, and so does a time "as" made "because" ("As the deploy
   ran, alerts fired" made "Because the deploy ran, alerts fired"). A cause dropped with the facts
-  left side by side, and a vague source added ("studies show"), are WARNs, not FAILs.
+  left side by side, and some vague sources added ("according to researchers"), are WARNs, not
+  FAILs.
 - The check does not measure lexical density or repeated phrasing (n-grams): on the test texts
   neither told machine-written from human text apart consistently, so 1.12.0 leaves them out.
 - One filler word such as "some", "a few" or "slightly", cut or added with no other word of its
@@ -132,19 +136,21 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to queue
   a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
   Nothing was sent. The hook that holds such questions works only once `team.py init` has run. If it
-  asks them, answer them in one message and say `go`. 1.11.1 answers CP18's failures in the tool:
-  `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the
-  status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
-  contract file the first unit must be `:onboard`. The model can still skip the send or write past
-  the question. Before you wait on a worker, check that its session received the prompt, and if not,
+  asks them, answer them in one message that starts with `/genprompt:prompt-engineer --go`, the form
+  it asked for; no test has run that yet. 1.11.1 answers CP18's failures in the tool: `team.py
+  message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status
+  table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no contract
+  file the first unit must be `:onboard`. The model can still skip the send or write past the
+  question. Before you wait on a worker, check that its session received the prompt, and if not,
   paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
   ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
   the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
   hold has not yet been seen in a paid run.
-- Since 1.12.0 setup asks you only about money, sign-in, a deletion, your settings, the go for the
-  roster and a missing goal, and the same hook holds a setup reply that asks you anything else. It
-  tells the two apart by their words. A doubtful line passes, so a reply may still ask you what
-  setup could decide; a question that is yours may be held once, which costs the Prompt Engineer
-  one turn.
+- Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an install, a
+  push, merge, publish, release or deploy, your settings, a change of scope, goal or roster, the go
+  for the roster and a missing goal. Once `team.py init` has run, the same hook holds a setup reply
+  that asks you anything else. It tells the two apart by their words. A doubtful line passes, so a
+  reply may still ask you what setup could decide; a question that is yours may be held once, which
+  costs the Prompt Engineer one turn.

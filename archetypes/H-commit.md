@@ -63,7 +63,7 @@ THEN
 - Stage by explicit path. Do not use `git add -A` or `git add .`.
 - Before each commit, check what is staged. These two print nothing (file names only):
   `git diff --cached --name-only -G"BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}"`
-  `git diff --cached --name-only -G"(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|xox[abprs]-"`
+  `git diff --cached --name-only -G"(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20}|xox[abprs]-"`
   No `password`/`api_key` set to a literal (an env lookup is fine), no `*.pem`/`*.key`/`.env*`
   but `.env.example`, no binary (`-` in `git diff --cached --numstat`) or file over 1 MB
   (`git cat-file -s :<path>`) without a reason. A hit: unstage it, stop, name the file and

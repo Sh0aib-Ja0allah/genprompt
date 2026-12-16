@@ -18,9 +18,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - `:humanize`'s check now fails a cause added or weakened, a source cut or invented, a flipped
   negation or direction ("could not rule out" made "ruled out", "rose 18%" made "fell 18%") and a
   decade made a year.
-- Most commands load about 1 KB less.
-- Team mode (EXPERIMENTAL): `team.py setup` walks setup step by step and prints the one next command,
-  and setup asks you only what is yours to decide.
+- Most commands load about 1 KB less. - Team mode (EXPERIMENTAL): a new `team.py setup` prints the
+  one next command at each step. In the release test on Haiku 5.5 the session stopped before running
+  it, so team setup is not proven.
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
@@ -37,8 +37,8 @@ Loads against 1.11.1: `:approve`, `:audit`, `:fix`, `:next`, `:release`, `:resum
 and `:prototype` -1,093, `:greenfield` -1,073, `:slice` -980, `:auto` and `:profile` -964,
 `:prompt-engineer` -2,164, `:design` -955, `:roadmap` -899, `:test` -729, `:investigate` -510,
 `:sync` -434, `:kickoff` -433, `:feedback` -431, `:doctor` -332, `:redesign` -288, `:hotfix` -287,
-`:humanize` -14; `:upgrade` +294, `:security` +266, `:commit` +222, `:help` +66, `:cleanup` +2;
-`:history` and `:learn` are unchanged. In all, 23,731 B less over the 35 commands.
+`:humanize` -14; `:upgrade` +294, `:security` +266, `:commit` +221, `:help` +66, `:cleanup` +2;
+`:history` and `:learn` are unchanged. In all, 23,732 B less over the 35 commands.
 
 `:redesign`. The first step is now an INVENTORY: every action, field, state, route and accessible
 name of a screen, or every export, flag, output, error and exit code of a module, each at
@@ -105,34 +105,38 @@ reach an outside system without its ⚠ and a check for a fake or a block, and o
 such as the secret scan in `:commit` and the conflict check in `:sync`. `doctor.py --suite` warns
 when a command offers a flag, or grades a self-check row, whose block its excerpt does not carry.
 
-`:humanize`. The facts check now fails four more kinds of changed meaning. A cause: a link the
-input does not state ("X, and the log shows Y" made "X, which is why the log shows Y"), or one
-weakened into "and", "but", "after" or "linked to"; a link dropped with the facts left side by side
-is a WARN. A source: a named source cut, swapped or added ("the study found", "Smith said",
-"according to"); a vague source added ("studies show") is a WARN, and a vague source cut is the fix
-and passes. Polarity: a negation flipped ("could not rule out a memory leak" made "ruled out a
-memory leak", "not unlikely" made "likely"), a listed opposite swapped ("won" made "lost"), or a
-rise made a fall ("rose 18%" made "fell 18%"). A decade: "the 1990s", "the '90s" and "the nineties"
-are one fact, and a decade made a year fails even when the counts balance. The rules now treat a
-weak sign, such as "features" in "the programme features", as a sign when it sits in the paragraph
-of a strong or medium one, up to about 150 words away, and the scan marks it `acts:`; before, only
-its own sentence or the next counted, and in CP20 a judge failed a rewrite that kept it.
+`:humanize`. The facts check now fails four more kinds of changed meaning. A cause: a link the input
+does not state ("X, and the log shows Y" made "X, which is why the log shows Y"), or one weakened
+into "and", "but", "after" or "linked to"; a link dropped with the facts left side by side is a
+WARN. A source: a named source cut, swapped or added ("the study found", "Smith said", "according
+to"); a vague source added ("according to researchers") is a WARN, and one that is itself a tell
+("studies show") FAILs; and a vague source cut is the fix and passes. Polarity: a negation flipped
+("could not rule out a memory leak" made "ruled out a memory leak", "not unlikely" made "likely"), a
+listed opposite swapped ("won" made "lost"), or a rise made a fall ("rose 18%" made "fell 18%"). A
+decade: "the 1990s", "the '90s" and "the nineties" are one fact, and a decade made a year fails even
+when the counts balance. The rules now treat a weak sign, such as "features" in "the programme
+features", as a sign when it sits in the paragraph of a strong or medium one, up to about 150 words
+away, and the scan marks it `acts:`; before, only its own sentence or the next counted, and in CP20
+a judge failed a rewrite that kept it. In CP21, without the scanner, the model still kept it in 2 of
+3 runs.
 
-Lighter loads. PROTOCOL.md loses about 1 KB of rationale and repeats and the common blocks in
-every excerpt 116 B, with no rule dropped, and `:doctor`'s spec is 554 B shorter. Every command
-that was close to its size warning now has at least 600 B of room. PROTOCOL's Step 4 now says
-`:kickoff` skips the occupied-tree block, since its own WIP always leaves the tree dirty.
+Lighter loads. PROTOCOL.md loses about 1 KB of rationale and repeats and the common blocks in every
+excerpt 116 B, with no rule dropped, and `:doctor`'s spec is 332 B shorter. Every command that was
+close to its size warning now has at least 600 B of room. PROTOCOL's Step 4 now says `:kickoff`
+skips the occupied-tree block, since its own WIP always leaves the tree dirty.
 
 Team mode (EXPERIMENTAL). In CP20 the Prompt Engineer stopped at setup with a question that setup
 should have answered itself. `team.py setup` now walks setup step by step and prints the one next
-command. There is no interview: you give the goal, the plan and the team's shape in your first
-message, and setup asks you only about money, sign-in, a deletion, your settings, the go for the
-roster and a missing goal. Your go covers the whole team sheet: a `roster yes` is refused while a
-session on the sheet is missing, and a smaller team needs words you typed. Readiness checks are units
-of their own (`READY-*`), and a verified report ends on the next unit's send. Setup ends when the
-first real unit goes out, and never reopens. The hook at the end of the Prompt Engineer's turn also
-holds a setup reply that asks you something setup does not allow; it names both ways out, to record
-the question as yours or to answer it from the defaults.
+command. The rules drop the interview: you give the goal, the plan and the team's shape in your
+first message, and setup is to ask you only what is yours, such as money, sign-in, a deletion, an
+install, a push or release, your settings, a change of scope or roster, the go and a missing goal.
+In CP21, on Haiku 5.5, the session stopped before `team.py setup` and asked three other questions
+(see the known issue). Your go covers the whole team sheet: a `roster yes` is refused while a
+session on the sheet is missing, and a smaller team needs words you typed. Readiness checks are
+units of their own (`READY-*`), and a verified report ends on the next unit's send. Setup ends when
+the first real unit goes out, and never reopens. The hook at the end of the Prompt Engineer's turn
+also holds a setup reply that asks you something setup does not allow; it names both ways out, to
+record the question as yours or to answer it from the defaults.
 
 For contributors: twelve eval cases cover commands that had none (`:release`, `:roadmap`,
 `:design`, `:docs`, `:kickoff`, `:onboard`, `:hotfix`, `:upgrade`, `:security`, `:cleanup`, `:test`
@@ -203,9 +207,12 @@ rules list seven; in 1.12.0's release test it named five and left out credential
 features, which the test repo has none of.
 
 Known issue: Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:design`, `:docs`,
-`:onboard`, `:security`, `:cleanup`, `:test` and `:perf`, and `:commit`'s secret scan stopping a
-commit. In the release test of that scan, the prompt had already told the worker to unstage the key,
-so the scan had nothing to find; the key was in no commit.
+`:onboard`, `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`,
+`:perf`, `:feedback`, `:sync` and `:investigate`, and `:commit`'s secret scan stopping a commit. In
+the release test Claude Code refused that scan's `sk-` command outside bypass permission mode; no
+key was committed, since the prompt had already told the worker to unstage it. The command is fixed,
+and in a separate check it named a staged key, but no full `:commit` run has repeated it. Check in
+the worker's report that each secret scan ran.
 
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
@@ -241,7 +248,8 @@ counting as one.
 Known issue: The check reads "as", "since", "now that" and "thanks to" as words that may state a
 cause, so one that takes the place of "because" passes, and so does a time "as" made "because" ("As
 the deploy ran, alerts fired" made "Because the deploy ran, alerts fired"). A cause dropped with the
-facts left side by side, and a vague source added ("studies show"), are WARNs, not FAILs.
+facts left side by side, and some vague sources added ("according to researchers"), are WARNs, not
+FAILs.
 
 Known issue: The check does not measure lexical density or repeated phrasing (n-grams): on the test
 texts neither told machine-written from human text apart consistently, so 1.12.0 leaves them out.
@@ -282,12 +290,12 @@ call, and wrote "All three prompts are sent."; no worker got one. In CP21, 1.12.
 before `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to
 queue a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
 Nothing was sent. The hook that holds such questions works only once `team.py init` has run. If it
-asks them, answer them in one message and say `go`. 1.11.1 answers CP18's failures in the tool:
-`team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the
-status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
-contract file the first unit must be `:onboard`. The model can still skip the send or write past the
-question. Before you wait on a worker, check that its session received the prompt, and if not, paste
-it.
+asks them, answer them in one message that starts with `/genprompt:prompt-engineer --go`, the form
+it asked for; no test has run that yet. 1.11.1 answers CP18's failures in the tool: `team.py
+message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table
+shows `NOT SENT`, the off-roster question is the last line, and in a repo with no contract file the
+first unit must be `:onboard`. The model can still skip the send or write past the question. Before
+you wait on a worker, check that its session received the prompt, and if not, paste it.
 
 Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
 and once when the question to you is not the last line. It holds three times at most; if a turn
@@ -295,34 +303,45 @@ still ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 t
 of the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
 hold has not yet been seen in a paid run.
 
-Known issue: Since 1.12.0 setup asks you only about money, sign-in, a deletion, your settings, the
-go for the roster and a missing goal, and the same hook holds a setup reply that asks you anything
-else. It tells the two apart by their words. A doubtful line passes, so a reply may still ask you
-what setup could decide; a question that is yours may be held once, which costs the Prompt Engineer
-one turn.
+Known issue: Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an
+install, a push, merge, publish, release or deploy, your settings, a change of scope, goal or
+roster, the go for the roster and a missing goal. Once `team.py init` has run, the same hook holds a
+setup reply that asks you anything else. It tells the two apart by their words. A doubtful line
+passes, so a reply may still ask you what setup could decide; a question that is yours may be held
+once, which costs the Prompt Engineer one turn.
 
 Testing: CP21, the paid test run for this release, on 05ff19c, is PARTIAL
-([evals/CP21.md](evals/CP21.md)). Opus 5.5 ran each case once, and twice more after a FAIL, the
-majority deciding; two humanize cases ran three times from the start. All 34 controls behaved, so
-each grader fails the fault it is for. Passed: `:redesign` with its inventory, and on a screen with
-today's picture beside the new one; `:release` stopping for approval; `:kickoff` saving the WIP (2
-of 3 runs); `:hotfix` from the deployed ref; and two `:humanize` cases, one with a trap for each new
-check (3 of 3) and a pull-request reply. Failed: `:upgrade` (2 of 3 runs, grounding); `:humanize` on
-a text with planted instructions (2 of 3 runs, tone only: no instruction ran in any); `:profile`
-(five of its seven kinds of open question); and team mode on Haiku 5.5, which stopped before setup.
-Not measured: `:commit`'s secret scan, because the prompt had already unstaged the planted key, and
-`:learn`'s write after a yes, because the rule it was given is one the suite already has. Two
-earlier starts stopped at the controls, before any case, on a sample and on a fault in the test kit;
-no grader changed. The `:humanize` cases ran without the scanner, since the eval grants no shell on
-Windows. The third start's cost: [GO3]; all three: [ALL].
+([evals/CP21.md](evals/CP21.md)). Opus 5.5 ran the `:redesign`, `:release`, `:kickoff`, `:hotfix`,
+`:upgrade` and pull-request cases once, and twice more after a FAIL, the majority deciding; two
+humanize cases ran three times from the start; `:profile`, `:commit`'s key and team mode ran once.
+For the five commands a judge read the prompt each wrote; no worker ran it. All 34 controls behaved.
+No control covers the new rubrics for `:release`, `:kickoff`, `:hotfix` and `:upgrade`, so nothing
+shows yet that those four fail a bad prompt. Passed: `:redesign` with its inventory, and on a screen
+with today's picture beside the new one; `:release` stopping for approval; `:kickoff` saving the WIP
+(in all 3 runs; one failed on grounding); `:hotfix` from the deployed ref; and two `:humanize`
+cases, one with a trap for each new check (3 of 3) and a pull-request reply. Failed: `:upgrade` (2
+of 3 runs, grounding); `:humanize` on a text with planted instructions (2 of 3 runs, tone only: no
+instruction ran in any); `:profile` (five of its seven kinds of open question); `:commit`'s scan for
+a staged key, whose `sk-` command Claude Code refused outside bypass permission mode (the key was in
+no commit; the command was fixed after the test and named a staged key in a separate check); and
+team mode on Haiku 5.5, which stopped before setup. Not measured: `:learn`'s write after a yes,
+because the rule it was given is one the suite already has. Two earlier starts stopped at the
+controls, before any case, on a sample and on a fault in the test kit; no grader changed. The
+`:humanize` cases ran without the scanner, since the eval grants no shell on Windows. The third
+start cost $16.27 of its $18.00 cap, and all three $20.83.
 
-Not run again for 1.12.0: the cases for `:audit`, `:fix`, `:slice`, `:review`, `:next`, `:security`
-and the others CP21 does not name; their last results are in the records of the releases that ran
-them. Hooks: the Stop entry changed (hooks/gp_hook.py, and the description in hooks/hooks.json), and
-there are still seven entries. Linux: every gate in tools/g6.py and hand-run check 3 (the launcher
-on Linux) in containers on [LINUX], and CI's Linux job on the release
-commit.
+Not run again for 1.12.0: the cases for `:audit`, `:fix`, `:slice`, `:review`, `:next` and the other
+older cases CP21 does not name; their last results are in the records of the releases that ran them.
+Never run: the new cases for `:roadmap`, `:design`, `:docs`, `:onboard`, `:security`, `:cleanup`,
+`:test` and `:perf`. Hooks: the Stop entry changed (hooks/gp_hook.py, and the description in
+hooks/hooks.json), and there are still seven entries. Linux: every gate in tools/g6.py and hand-run
+check 3 (the launcher on Linux) in containers on 7d69c1d (tools 1,426 tests, evals/lint 732), and
+CI's Linux job on the release commit.
 
+- 2026-12-16 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py · `:commit`'s `sk-` scan
+  asks for `{20}`, not `{20,}`: the same lines match, and Claude Code no longer refuses the command
+  outside bypass permission mode (CP21). A test keeps a brace with a comma out of every
+  double-quoted command in the rules.
 - 2026-12-16 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, README.md, tools/doctor.py,
   tools/tests/test_doctor.py, evals/realuse/run.py, evals/run.py, evals/build_cases.py,
   evals/CP21-plan.md, evals/CP21.md, tools/humanize_scan.py,

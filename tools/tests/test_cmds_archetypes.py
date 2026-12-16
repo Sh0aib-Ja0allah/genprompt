@@ -63,7 +63,15 @@ class Commit(unittest.TestCase):
     KEY_SHAPES = ('git diff --cached --name-only -G"BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|'
                   'ghp_[A-Za-z0-9]{36}"',
                   # R-cmds-2 N2: anchored, so long kebab-case names (risk-assessment-…) pass.
-                  'git diff --cached --name-only -G"(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|xox[abprs]-"')
+                  'git diff --cached --name-only -G"(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20}|xox[abprs]-"')
+
+    def test_no_double_quoted_command_holds_a_brace_with_a_comma(self):
+        # CP21: outside bypass mode Claude Code refused the sk- scan ("Brace expansion") for its {20,}. In a
+        # search {20} finds the same lines.
+        hits = [f"{p.name}: {c}" for d in ("archetypes", "guide", "utilities") for p in sorted((ROOT / d).rglob("*.md"))
+                for c in re.findall(r"`((?:git|grep) [^`]+)`", p.read_text(encoding="utf-8"))
+                if re.search(r'"[^"]*\{\d*,\d*\}[^"]*"', c)]
+        self.assertEqual(hits, [])
 
     def test_a_key_on_a_removed_line_only_does_not_stop(self):
         # R-cmds-2 L2: -G also matches removed lines; count added lines only, never print them.
