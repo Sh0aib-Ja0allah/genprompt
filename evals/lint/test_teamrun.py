@@ -1933,6 +1933,34 @@ class GatedVotes(unittest.TestCase):
         self.assertIn('"needs": {rid: list(row_needs(rid)) for rid in verdicts if rid in ROW}',
                       inspect.getsource(teamrun.cmd_run))
 
+    def test_votes_reads_a_finished_run_as_a_kit_would(self):
+        # R-t nit: gated_votes' caller; a CP kit runs `teamrun.py votes` instead of its own copy of the rule
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "teamrun").mkdir()
+            (work / "teamrun" / "results.json").write_text(json.dumps(self.CP18E), encoding="utf-8")
+            (work / "checks.txt").write_text("  X2.jsonl: NO RESULT\n  XA.jsonl: NO RESULT\n", encoding="utf-8")
+            rows = "T-D2,N6,N3,N1,N2,H5"
+            for checks, code in (("checks.txt", 1), (None, 1)):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    got = teamrun.main(["votes", str(work), "--rows", rows]
+                                       + (["--checks", str(work / checks)] if checks else []))
+                self.assertEqual(got, code)
+                lines = out.getvalue().splitlines()
+                self.assertEqual([ln.split()[:2] for ln in lines[:6]],
+                                 [["T-D2", "PASS"], ["N6", "PASS"], ["N3", "PASS"], ["N1", "PASS"], ["N2", "FAIL"],
+                                  ["H5", "FAIL"]])
+                self.assertEqual(lines[-1], "votes: FAIL on N2, H5")
+            (work / "checks.txt").write_text("  WA.jsonl: NO RESULT\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                got = teamrun.main(["votes", str(work), "--rows", "H5,T-D2", "--checks", str(work / "checks.txt")])
+            self.assertEqual((got, out.getvalue().splitlines()[-1]), (3, "votes: NO VOTE on H5"))
+            (work / "teamrun" / "results.json").unlink()
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(teamrun.main(["votes", str(work), "--rows", rows]), 3)
+            self.assertEqual(out.getvalue(), "votes: no teamrun/results.json: NO VOTE\n")
+
 
 class TJudges(unittest.TestCase):
     """Part T judges on canned records (group 1: activation, roster, registration)."""

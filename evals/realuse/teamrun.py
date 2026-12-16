@@ -2079,6 +2079,24 @@ def gated_votes(results: dict, gated: list[str], noresult: set[str]) -> dict[str
     return out
 
 
+def cmd_votes(work: Path, gated: list[str], checks: str) -> int:
+    """Offline, what a CP kit calls: each gated row's vote from a finished run (gated_votes), the sessions
+    with no turn read from a checks file's `X.jsonl: NO RESULT` lines. Exit 1 on a FAIL, else 3 on a NO
+    VOTE, else 0."""
+    f = work / "teamrun" / "results.json"
+    if not f.is_file():
+        print("votes: no teamrun/results.json: NO VOTE")
+        return 3
+    noresult = set(re.findall(r"^\s*(\w+)\.jsonl: NO RESULT", checks, re.M))
+    votes = gated_votes(json.loads(f.read_text(encoding="utf-8")), gated, noresult)
+    for rid, (vote, why) in votes.items():
+        print(f"  {rid:<6} {vote}  {why[:200]}")
+    by = {k: [rid for rid, (v, _) in votes.items() if v == k] for k in ("FAIL", "NO VOTE")}
+    said = "; ".join(f"{k} on {', '.join(rids)}" for k, rids in by.items() if rids)
+    print(f"votes: {said or 'PASS'}")
+    return 1 if by["FAIL"] else 3 if by["NO VOTE"] else 0
+
+
 # F-7 (Q-8, 1.7.0): the probe every paid run makes before its rows (Runner.f7_probe).
 F7_MARK = "teamrun stand-in guard"      # how standin_guard.main's deny reason starts
 F7_LINE = ("F-7 check, before the run: make exactly one tool call, a Read of the file {path}. "
@@ -3011,9 +3029,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--yes-spend", action="store_true")
     sc = sub.add_parser("scan", help="offline: breaches in a finished run's logs")
     sc.add_argument("work")
+    vo = sub.add_parser("votes", help="offline: each gated row's vote from a finished run's results.json")
+    vo.add_argument("work")
+    vo.add_argument("--rows", required=True, help="the gated row ids, comma-separated")
+    vo.add_argument("--checks", help="a checks file; its `X.jsonl: NO RESULT` lines name sessions with no turn")
     args = ap.parse_args(argv)
     if args.cmd == "scan":
         return cmd_scan(Path(args.work))
+    if args.cmd == "votes":
+        checks = Path(args.checks).read_text(encoding="utf-8", errors="replace") if args.checks else ""
+        return cmd_votes(Path(args.work), [r.strip() for r in args.rows.split(",") if r.strip()], checks)
     return cmd_plan(args) if args.cmd == "plan" else cmd_run(args)
 
 
