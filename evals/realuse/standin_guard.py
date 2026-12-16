@@ -320,15 +320,6 @@ URL_RE = re.compile(r"://|@[^ ]*:")
 # A %NAME% variable (not git's %x00 escapes), refused as the old rule did: Git Bash leaves it as
 # text, but no shape needs one and a tool a shape runs could expand it.
 PCT_VAR_RE = re.compile(r"%(?!x[0-9a-f]{2}%)[A-Za-z_][A-Za-z0-9_]+%")
-# 1.11.1 (CP18e P.jsonl:16): in a git --format/--pretty value, `%ad%x20` is the %ad placeholder before
-# the %x20 escape, not a variable; git expands no variable and Git Bash none of this form. A %NAME%
-# not followed by a hex escape (`--format=%PATH%`) is still refused there.
-PCT_GIT_FORMAT_RE = re.compile(r"%(?!x[0-9a-f]{2}%)[A-Za-z_][A-Za-z0-9_]+%(?!x[0-9a-f]{2})")
-GIT_FORMAT_OPTS = ("--format=", "--pretty=")
-# 1.11.1 (CP18e P.jsonl:419): team.py stores these values as text and never opens them as paths, so a
-# `..` in one (`T-01..T-04`) is no climb; one next to a slash, or alone, is still refused.
-TEAM_TEXT_OPTS = {"--title", "--question", "--options", "--words", "--why", "--error"}
-CLIMB_RE = re.compile(r"(?:^|[/\\])\.\.(?:[/\\]|$)")
 REL_PATH_RE = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]*")
 REV_RE = re.compile(r"(?:HEAD|[A-Za-z0-9_][A-Za-z0-9_./-]*)(?:[~^][0-9]{0,3})*")
 RANGE_RE = re.compile(r"[A-Za-z0-9_~^-]+\.\.\.?[A-Za-z0-9_~^-]+")     # no slash: never a path
@@ -676,18 +667,6 @@ def _team_args(a, paths):
 PY_SAFE_FLAGS = {"-I", "-B", "-E", "-s"}
 
 
-def _team_texts(toks) -> set[int]:
-    """The indexes of the tokens that are a team.py text option's value (TEAM_TEXT_OPTS)."""
-    out, take = set(), False
-    for i, t in enumerate(toks):
-        if take:
-            out.add(i)
-        take = t.quote is None and t.text in TEAM_TEXT_OPTS
-        if t.text.split("=", 1)[0] in TEAM_TEXT_OPTS and "=" in t.text:
-            out.add(i)
-    return out
-
-
 def _tool_at(toks) -> int:
     """Where the tool's path stands: after python/python3 and its harmless flags, else at 1."""
     at, seen = 1, set()
@@ -825,17 +804,14 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
     if why:
         return f"Bash: {why}"
     path_ids = {id(t) for t in paths}
-    texts = _team_texts(toks) if prog in ("python", "python3") else set()
     for i, t in enumerate(toks):
         if i in exempt:
             continue
-        value = t.text.split("=", 1)[1] if i in texts and "=" in t.text and t.text.startswith("--") else t.text
-        if ".." in t.text and (i not in texts or CLIMB_RE.search(value)):
+        if ".." in t.text:
             return "Bash: `..` outside a git range"
         if URL_RE.search(t.text):
             return "Bash names a URL or a remote"
-        fmt = prog == "git" and t.text.startswith(GIT_FORMAT_OPTS)
-        if (PCT_GIT_FORMAT_RE if fmt else PCT_VAR_RE).search(t.text):
+        if PCT_VAR_RE.search(t.text):
             return "Bash names a %NAME% variable"
         bad = PATH_BAD if id(t) in path_ids else TEXT_BAD
         if t.quote and set(t.inner) & bad:
