@@ -91,7 +91,7 @@ TARGET LOCK: confirm or correct
 
 Repo        <Name> · <absolute path>
             branch <current> (default <default>) · tree <clean | N files dirty> · via <argument|continuation|cwd|ask>
-Occupancy   <free | OCCUPIED: <evidence>; see §4.27>
+Occupancy   <free | OCCUPIED: <evidence>; see §4.27 (not kickoff)>
 Scope       <single root | monorepo: apps/x IN, apps/y + services/ OUT>
 Stack       <stack + versions read from the manifest/lockfile> · role <role label> · card <Nd, stamps fresh | Nd, stale: <file> moved | new | not written (--dry-run)>
 Contract    <path to CLAUDE.md / AGENTS.md, or "none in-repo"> · hard rules: <branching / deploy / push / logging, quoted short with line numbers>
@@ -156,7 +156,8 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
   leaves a false register: the lock's `landed:`, with evidence (a `git log` SHA or
   `git show HEAD:<path>`). With no prior prompt, omit it.
 - Occupancy: a clean tree with no open MODE or roadmap prompt in the shard is `free`. Read §4.27
-  only when the tree is dirty or the latest shard row is such a prompt with no commit after it.
+  only when the tree is dirty or the latest shard row is such a prompt with no commit after it
+  (kickoff: its archetype rules occupancy; skip §4.27).
 - Never assert volatile facts bare (SHAs you build on, quotas, daily counts, remote
   reachability): put them in a §4.22 verify-at-start block, each with its re-check command.
 
