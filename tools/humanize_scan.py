@@ -2512,8 +2512,17 @@ def link_groups(sa: list, sb: list, deadline: float | None = None) -> list:
     Returns the linked groups, each a sorted list of ("a", i) and ("b", j). A sentence with no
     partner was cut or is new: the facts check judges that, not the per-claim checks."""
     def stems(s: str) -> set:
-        # a negation prefix does not unlink a sentence ("is unencrypted" / "is encrypted")
-        ws = {re.sub(r"^(?:un|non|dis)(?=[a-z]{5})", "", w) for w in content_words(s)}
+        # a negation prefix does not unlink a sentence ("is unencrypted" / "is encrypted"), and a
+        # direction verb or a listed opposite is one shared word, so "Sales fell 5%." / "Sales rose 5%."
+        # link (R-hz2-3)
+        ws = set()
+        for w in content_words(s):
+            if w in _UP or w in _DOWN:
+                ws.add("<dir>")
+                continue
+            if w in _IN_OPPOSITES:
+                w = w[3:] if w.startswith("dis") else w[2:]
+            ws.add(_OPPOSITE_KEY.get(_lemma(w), re.sub(r"^(?:un|non|dis)(?=[a-z]{5})", "", w)))
         return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in ws}
     ca, cb = [stems(s) for s in sa], [stems(s) for s in sb]
     parent = {("a", i): ("a", i) for i in range(len(sa))} | {("b", j): ("b", j) for j in range(len(sb))}
@@ -2990,6 +2999,7 @@ def _pstem(w: str) -> str:
     return w[:-1] if w.endswith("e") and len(w) > 3 else w
 
 
+@functools.lru_cache(maxsize=16384)
 def _lemma(w: str) -> str:
     """A word's form for the antonym list: irregular forms by table ("won" -> "win"), then _pstem with a
     final "y" as "i" ("deny" and "denied" -> "deni")."""
@@ -3001,6 +3011,21 @@ def _lemma(w: str) -> str:
 
 
 _ANTONYM_LEMMAS = frozenset(frozenset((_lemma(a), _lemma(b))) for a, b in _ANTONYM_BASES)
+
+
+def _opposite_keys() -> dict:
+    key: dict = {}
+    for a, b in _ANTONYM_BASES:
+        a, b = _lemma(a), _lemma(b)
+        ka, kb = key.get(a, "<opp:" + a + ">"), key.get(b, "<opp:" + b + ">")
+        for w, k in list(key.items()):
+            if k == kb:
+                key[w] = ka
+        key[a] = key[b] = ka
+    return key
+
+
+_OPPOSITE_KEY = _opposite_keys()
 _ANTONYM_HINT = re.compile(r"\b(?:(?:un|non)[a-z-]{4,40}|[a-z]{3,30}less|" + "|".join(sorted(_IN_OPPOSITES)) +
                            r"|admit\w{0,5}|den(?:y|ies|ied|ying)|confirm\w{0,4}|enabl\w{0,3}|disabl\w{0,3}|includ\w{0,3}|"
                            r"exclud\w{0,3}|increas\w{0,3}|decreas\w{0,3}|accept\w{0,4}|reject\w{0,4}|declin\w{0,3}|"
@@ -3009,9 +3034,12 @@ _ANTONYM_HINT = re.compile(r"\b(?:(?:un|non)[a-z-]{4,40}|[a-z]{3,30}less|" + "|"
 # rise and fall (R-hz2-2): a direction verb counts only with a number after it ("rose 18%", "fell to 95",
 # "was down 4%"), never "fell asleep", "Rose" the name or "a rose"
 _UP = frozenset("rose rise rises risen rising increased increases increase increasing climbed climbs climb "
-                "grew grows grow gained gains jumped jumps soared soars".split())
+                "climbing grew grows grow grown growing gained gains gain gaining jumped jumps jump jumping "
+                "soared soars soar soaring surged surges surge surging rallied rallies rally rallying".split())
 _DOWN = frozenset("fell fall falls fallen falling decreased decreases decrease decreasing dropped drops drop "
-                  "declined declines shrank shrinks slumped plunged plunges".split())
+                  "dropping declined declines decline declining shrank shrinks shrunk shrinking slumped slumps "
+                  "slumping plunged plunges plunge plunging sank sink sinks sunk sinking slid slide slides "
+                  "sliding tumbled tumbles tumble tumbling".split())
 _DIR_RX = re.compile(r"(?<![\w'-])(?:(?P<be>(?i:is|was|are|were|been))\s{1,3}(?P<ud>(?i:up|down))|"
                      r"(?P<go>(?i:went|go|goes|going|gone))\s{1,3}(?P<gud>(?i:up|down))|(?P<verb>[A-Za-z]{3,12}))")
 _DIR_NOT = re.compile(r"\s{1,3}(?:asleep|ill|sick|silent|quiet|apart|behind|short|through|victim|prey|in\s{1,3}love|"

@@ -1536,6 +1536,33 @@ class Antonyms(unittest.TestCase):
         c = check_texts("Each rose cost 2 dollars in May.", "In May each rose cost 2 dollars.")
         self.assertEqual(meaning_fails(c, "polarity"), [], levels(c))
 
+    def test_a_short_sentence_flipped_is_still_compared(self):
+        """R-hz2-3 N1: two sentences that share one content word plus a direction verb or the two sides
+        of a listed pair are linked, so the flip is checked."""
+        self.assertTrue(HS.link_groups(["Sales fell by 5% in May."], ["Sales rose by 5% in May."]))
+        self.assertTrue(HS.link_groups(["The team won."], ["The team lost."]))
+        self.assertTrue(HS.link_groups(["The token is invalid."], ["The token is valid."]))
+        for a, b in (("Sales fell by 5% in May.", "Sales rose by 5% in May."),
+                     ("The team won.", "The team lost."),
+                     ("He admitted it.", "He denied it.")):
+            with self.subTest(b=b):
+                self.assertTrue(meaning_fails(check_texts(a, b), "polarity changed"), levels(check_texts(a, b)))
+
+    def test_every_direction_verb_form_counts(self):
+        """R-hz2-3 N2: the irregular and less common direction verbs, in their forms."""
+        for w in ("sank", "sinks", "sunk", "slid", "slides", "dropped", "dropping", "plunged", "plunging",
+                  "tumbled", "tumbles"):
+            with self.subTest(w=w):
+                self.assertEqual(HS.direction_marks(f"Shares {w} 4% on Monday."), ("down",))
+        for w in ("climbed", "climbing", "jumped", "jumping", "soared", "soaring", "surged", "surges",
+                  "rallied", "rallies"):
+            with self.subTest(w=w):
+                self.assertEqual(HS.direction_marks(f"Shares {w} 4% on Monday."), ("up",))
+        for a, b in (("Shares sank 4% on Monday.", "Shares rose 4% on Monday."),
+                     ("Shares slid 4% on Monday.", "Shares climbed 4% on Monday.")):
+            with self.subTest(a=a):
+                self.assertTrue(meaning_fails(check_texts(a, b), "polarity changed"), levels(check_texts(a, b)))
+
     def test_given_that_after_two_sentences_is_an_added_cause(self):
         c = check_texts("Sales fell in May. The price went up.", "Sales fell in May, given that the price went up.")
         self.assertTrue(meaning_fails(c, "causal link added"), levels(c))
