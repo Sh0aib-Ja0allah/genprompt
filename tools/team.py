@@ -60,7 +60,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume", "drafted", "resource", "interface")
+               "tick", "resume", "drafted", "resource", "interface", "built")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -71,7 +71,7 @@ TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
                "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file"),
-               "resource": ("name", "action"), "interface": ("id", "text")}
+               "resource": ("name", "action"), "interface": ("id", "text"), "built": ("unit", "to", "file")}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
 RESOURCE_STALE_MIN = 60            # PE-E12, DECIDE 7: a slot held longer shows stale (per resource)
@@ -125,6 +125,10 @@ CONTRACT_FILE_RE = re.compile(
     r"(?i)(?:^|/)(?:(?:CLAUDE(?:\.local)?|AGENTS|GEMINI)\.md|\.github/copilot-instructions\.md|\.cursorrules|"
     r"\.windsurfrules|\.cursor/rules(?:/.*)?|\.claude/(?:settings(?:\.local)?\.json|rules(?:/.*)?))$")
 INTERFACE_RE = re.compile(r"^[A-Za-z0-9][\w-]{0,19}$")
+# 1.11.1 (item 12): the contract files guide/01-target-profile.md binds at a repo's root. With none of
+# them the team's first unit is :onboard, and `queue add` refuses any other unit until one is queued.
+CONTRACT_AT_ROOT = ("CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md")
+ONBOARD = "onboard"
 PARENT_LINES = 8                   # a short form names its parent in its first lines
 
 _cache: dict[str, object] = {}
@@ -501,9 +505,13 @@ def _fold_work(st: dict, e: dict) -> None:
     elif kind == "queued":
         u = units.setdefault(e["unit"], {"unit": e["unit"], "failures": [], "sends": 0})
         u.update(title=e.get("title", ""), worker=e.get("worker"), size=e.get("size"),
-                 depends=list(e.get("depends") or []), milestone=e.get("milestone") or "-", status="queued")
+                 depends=list(e.get("depends") or []), milestone=e.get("milestone") or "-", status="queued",
+                 skill=e.get("skill") or "-")
         if e["unit"] not in st["order"]:
-            st["order"].append(e["unit"])
+            if u["skill"] == ONBOARD:                              # 1.11.1: planned first (item 12)
+                st["order"].insert(0, e["unit"])
+            else:
+                st["order"].append(e["unit"])
     elif kind == "sent":
         u = units.get(e.get("unit"))
         m = ADDRESS_RE.match(e.get("to", ""))
@@ -524,6 +532,13 @@ def _fold_work(st: dict, e: dict) -> None:
                      report=None)
             u["sends"] += 1
             u.pop("draft", None)                                   # PE-E4: the draft went out
+        if u is not None:                                          # 1.11.1: any recorded send ends a pending one
+            u.pop("built", None)
+    elif kind == "built":
+        # 1.11.1 (CP18e H5): `message` built the text; until a `sent` of this unit it is pending, NOT SENT
+        u = units.get(e.get("unit"))
+        if u is not None:
+            u["built"] = {"to": e.get("to"), "file": e.get("file"), "ts": e["ts"], "tz": e["tz"]}
     elif kind == "drafted":
         u = units.get(e["unit"])
         if u is not None:
@@ -988,6 +1003,8 @@ def cmd_init(c: Ctx) -> int:
         say(f"WARN  lanes  another team works on {key}: {', '.join(others)} (the owner said yes)")
     for ln in mode_warn(mode):
         say(ln)
+    if not has_contract(c.repo):
+        say("CONTRACT  none at the repo root: the team's first unit is :onboard (queue add --skill onboard)")
     emit(lines, c.dry, c.home, c.folder)
     return EXIT_OK
 
@@ -1344,6 +1361,38 @@ def names_contract_file(text: str) -> str | None:
     return next((w for w in words if CONTRACT_FILE_RE.search(w)), None)
 
 
+def has_contract(repo: str) -> bool:
+    return any((Path(repo) / f).is_file() for f in CONTRACT_AT_ROOT)
+
+
+def pending_sends(st: dict) -> list[tuple[str, str, str]]:
+    """(unit, `name [ref]`, file) of each text `message` built that no `sent` has recorded yet, while
+    that send can still be made: never after a stop or pause, nor to a session not confirmed at that ref.
+    What the hook reads to hold a turn that ends with a send still to make (1.11.1, CP18e H5)."""
+    if st["stopped"] or st["paused"]:
+        return []
+    out = []
+    for x in st["order"]:
+        b = st["units"][x].get("built")
+        m = ADDRESS_RE.match((b or {}).get("to") or "")
+        r = st["roster"].get(m["name"]) if m else None
+        if r and r.get("state") == "confirmed" and r.get("ref") == m["ref"]:
+            out.append((x, b["to"], b["file"]))
+    return out
+
+
+def off_roster_question(name: str) -> str:
+    return (f'"{name}" is not on the roster. Add it as a worker? 1. No, send nothing (recommended) '
+            "2. Yes: roster add, the roll call, then your go")
+
+
+def end_with(question: str) -> None:
+    """1.11.1 (CP18e N2): the owner's question is the reply's last line; a paragraph after it hides it."""
+    say("END       record it with decide ask --class owner, then end your reply with the next line as it "
+        "stands; write nothing after it")
+    say(question)
+
+
 def owner_only(q: dict) -> tuple[str, str] | None:
     """(class, what it names) when a question plainly asks for what only the owner can give."""
     text = " ".join([str(q.get("question", "")), *map(str, q.get("options") or [])])
@@ -1362,13 +1411,20 @@ def never_decided(q: dict) -> bool:
 def session_rows(st: dict, t_now: float, tz: str, held: dict | None = None) -> list[list[str]]:
     today = today_of(t_now, tz)
     rows = []
+    unsent: dict[str, list[str]] = {}
+    for x, to, _f in pending_sends(st):
+        m = ADDRESS_RE.match(to or "")
+        b = st["units"][x]["built"]
+        unsent.setdefault(m["name"] if m else to, []).append(f"{x} (built {local_hhmm(b['ts'], b['tz'], today)}")
     for r in st["roster"].values():
         if r.get("state") == "removed":
             continue
         name = r["name"]
         inflight, queued = worker_units(st, name)
         state = r.get("state")
-        if state == "confirm_again":
+        if name in unsent and state == "confirmed":             # 1.11.1: built is not sent (CP18e H5)
+            text = "NOT SENT: " + ", ".join(f"{u}, no SendMessage yet)" for u in unsent[name])
+        elif state == "confirm_again":
             at = st["confirm_at"].get(name)
             text = "confirm again: new process" + (f" since {local_hhmm(at[0], at[1], today)}" if at else "")
         elif state == "unreachable":
@@ -1695,6 +1751,10 @@ def cmd_closeout(c: Ctx) -> int:
 def faster_line(st: dict, srows: list[list[str]]) -> str:
     """PE-E15 (DECIDE 5, ruled as recommended): the one change the state shows would free the most
     work, from the first rule that fires. Computed, never guessed; it names no outward action."""
+    for name, text, *_ in srows:                            # 0. a built prompt no one sent (1.11.1)
+        m = re.match(r"NOT SENT: (\S+) \(built ([^,]+), no SendMessage yet\)", text)
+        if m:
+            return f"Faster: send {m[1]} to {name}: built at {m[2]}, never sent"
     for name, text, *_ in srows:                            # 1. an owner answer frees an idle worker
         m = re.match(r"idle: waiting on your decision (\S+)$", text)
         if m:
@@ -1935,6 +1995,13 @@ def cmd_queue(c: Ctx) -> int:
     if unknown:                                          # PE-E9: it would block its unit forever
         say(f"FAIL  input  {a.unit} depends on {', '.join(unknown)}, which is not queued")
         return EXIT_INPUT
+    skill = re.sub(r"^/?(?:genprompt)?:?", "", a.skill.strip()).lower()
+    if skill != ONBOARD and not st["units"] and not has_contract(c.repo):    # not mid-run (R-t M3)
+        say(f"REFUSED {a.unit}: the repo has no contract file ({', '.join(CONTRACT_AT_ROOT[:-1])} or "
+            f"{CONTRACT_AT_ROOT[-1]}), so the team's first unit is :onboard")
+        say(f'ADD     first: queue add --unit <id> --worker "<name>" --size Focused --skill onboard --title "map the '
+            'repo, draft its contract"; then this unit again')
+        return EXIT_REFUSED
     lane = st["roster"][a.worker].get("lane") or []
     for other in other_active_teams(c.home, (st["init"] or {}).get("key", ""), c.folder):
         ost = fold(read_events(teams_root(c.home) / f"{other}@{st['init']['key']}")[0])
@@ -1942,7 +2009,7 @@ def cmd_queue(c: Ctx) -> int:
         for g in hits:
             say(f"WARN  lanes  {g} is also owned by team {other} (active)")
     fields = {"unit": a.unit, "title": a.title, "worker": a.worker, "size": a.size, "depends": depends,
-              "milestone": a.milestone or "-"}
+              "milestone": a.milestone or "-", **({"skill": skill} if skill else {})}
     try:
         lines = c.write([("queued", "pe", fields)])
     except Busy as exc:
@@ -2188,6 +2255,10 @@ def cmd_message(c: Ctx) -> int:
         say("REFUSED stop file present" if stops else "REFUSED the team is stopped: handover --resume first")
         return EXIT_REFUSED
     to, why = recipient(c, a.to)
+    if to is None and a.to not in c.st["roster"]:
+        say(f"REFUSED {why}: send nothing")
+        end_with(off_roster_question(a.to))
+        return EXIT_REFUSED
     if to is None:
         say(f"REFUSED {why}")
         return EXIT_REFUSED
@@ -2224,9 +2295,41 @@ def cmd_message(c: Ctx) -> int:
     init = c.st["init"]
     if c.dry:
         say("DRY RUN: nothing written")
+    else:
+        try:                                           # 1.11.1: pending until `sent` records the send
+            c.write([("built", "pe", {"unit": a.unit, "to": to, "file": a.file})])
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
     sys.stdout.write(carrier(a.file, init["key"], init["repo_path"], init["pe_name"]) + block + "\n")
-    sys.stderr.write(f"TO  {to}\n")
+    sys.stdout.flush()                                 # the lines below come last in a merged stream
+    # 1.11.1 (CP18e H5): stdout is the message alone; the last line names the one call still to make
+    done = "DRY RUN" if c.dry else "RECORDED"
+    sys.stderr.write(f"TO  {to}\n"
+                     f"{done}, NOT SENT  {a.unit}: nothing has reached {a.to} yet. After the SendMessage below, "
+                     f'record it: team.py sent --unit {a.unit} --to "{to}" --file {a.file} --result delivered\n'
+                     f'NEXT      SendMessage to "{to}", message: the text above, from its line "genprompt prompt '
+                     f'{a.file} for {init["key"]} (paste-equivalent)" to its last line, unchanged\n')
     return EXIT_OK
+
+
+def cmd_pending(c: Ctx) -> int:
+    """1.11.1: the texts `message` built that no `sent` has recorded. Exit 3 while one waits, so the hook
+    (or a check-in) can hold a turn that would end before its send. Read-only."""
+    if not c.need_state():
+        return EXIT_INPUT
+    rows = pending_sends(c.st)
+    t_now, tz = now()
+    for x, to, file in rows:
+        b = c.st["units"][x]["built"]
+        say(f"PENDING   {x} -> {to}  ({file}), built {local_hhmm(b['ts'], b['tz'], today_of(t_now, tz))}: NOT SENT")
+    for x, to, file in rows[:1]:
+        m = ADDRESS_RE.match(to)
+        say(f'NEXT      SendMessage to "{to}" with what `team.py message --unit {x} --to "{m["name"] if m else to}" '
+            f"--file {file}` prints, then team.py sent")
+    if not rows:
+        say("PENDING   none")
+    return EXIT_REFUSED if rows else EXIT_OK
 
 
 def template(head: str) -> str:
@@ -2802,17 +2905,20 @@ def reached_blocks(c: Ctx, name: str = "", unit: str = "") -> list[tuple[str, st
 
 
 PICTURE = r"(?:LOOK FIRST|picture|mock-?up)"
+# A LOOK FIRST block's head (§4.32), alone or after a part label: the redesign prompts since 1.9.0 write
+# `PART B, LOOK FIRST:` (1.11.1, the redesign audit).
+LOOK_HEAD = r"(?m)^[ \t]*(?:[A-Z][A-Z0-9 /-]{0,30},[ \t]*)?LOOK FIRST\b(?:[ \t]*\([^)\n]*\))?:"
 
 
 def look_gap(c: Ctx, unit: str, block: str) -> bool:
     """The prompt calls a LOOK FIRST picture approved (§4.32) while a LOOK FIRST has gone out to any session,
     under any ref, and no prompt of this unit quotes the owner's yes on this unit's picture (class `look`,
     --unit), given after this unit's last LOOK FIRST (R-C190c M-2): one yes covers one picture of one unit."""
-    said = " ".join(re.sub(r"(?m)^LOOK FIRST:.*\n(?:[- ].*\n)*", "", block).split())     # its own lines
+    said = " ".join(re.sub(LOOK_HEAD + r".*\n(?:[- ].*\n)*", "", block).split())     # its own lines
     if not re.search(rf"(?i)\bapprov\w*\b[^.]{{0,60}}\b{PICTURE}\b|\b{PICTURE}\b[^.]{{0,60}}\bapproved\b", said):
         return False
     had = reached_blocks(c)
-    looks = [(x, seq) for _f, x, b, seq in had if re.search(r"(?m)^LOOK FIRST:", b)]
+    looks = [(x, seq) for _f, x, b, seq in had if re.search(LOOK_HEAD, b)]
     if not looks:
         return False
     since = max((seq for x, seq in looks if x == unit), default=0)
@@ -2958,6 +3064,10 @@ def cmd_decide(c: Ctx) -> int:
             say(f"NOTE      a yes to {a.qid} approves no edit of the contract file: for one, ask with --class owner "
                 "--unit <id> --file <path>")
         emit(lines, c.dry, c.home, c.folder)
+        if re.search(dict((w, rx) for _c, w, rx in OWNER_ONLY)["a session off the roster"], question):
+            say("END       end your reply with the next line as it stands; write nothing after it")
+            say(f"{question} " + " ".join(f"{i}. {o}" + (" (recommended)" if i - 1 == a.recommended else "")
+                                          for i, o in enumerate(options, 1)))
         return EXIT_OK
     q = qs.get(a.qid)
     if q is None:
@@ -3234,6 +3344,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--milestone", default="")
     s.add_argument("--file", default="")                  # queue draft (PE-E4)
     s.add_argument("--base", default="")
+    s.add_argument("--skill", default="")                 # 1.11.1: `onboard` is planned first
 
     s = common(sub.add_parser("interface"))                # 1.9.0: the words units that meet share
     s.add_argument("action", choices=("set", "show", "end"))
@@ -3250,6 +3361,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--to", required=True)
     s.add_argument("--file", required=True)
     s.add_argument("--again", action="store_true")
+
+    common(sub.add_parser("pending"))                      # 1.11.1: read-only
 
     s = common(sub.add_parser("sent"))
     s.add_argument("--unit", required=True)
@@ -3314,7 +3427,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
-            "interface": cmd_interface, "block": cmd_block, "message": cmd_message, "sent": cmd_sent,
+            "interface": cmd_interface, "block": cmd_block, "message": cmd_message, "pending": cmd_pending,
+            "sent": cmd_sent,
             "report": cmd_report, "verify": cmd_verify,
             "decide": cmd_decide, "handover": cmd_handover, "stop": cmd_stop, "sweep": cmd_sweep,
             "resource": cmd_resource, "closeout": cmd_closeout}
@@ -3327,9 +3441,10 @@ def cached_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str]) -> int:
-    reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if callable(reconfigure):
-        reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8")
     try:
         args = cached_parser().parse_args(argv)
     except SystemExit as exc:                          # argparse: bad input, nothing written

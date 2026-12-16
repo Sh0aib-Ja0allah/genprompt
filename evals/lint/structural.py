@@ -403,8 +403,10 @@ REPORT_BODY_LOG_RE = re.compile(r"git log --oneline (?:<base(?: sha)?>|\S+)\.\.H
 
 # 1.9.0: report-only checks. run.py stores them under a row's `report_only`, beside `structural`,
 # so no majority, comparison or control verdict reads them.
-LOOK_HEAD_RE = re.compile(r"^\s*LOOK FIRST\b\s*(?:\([^)]*\)\s*)?(?::|$)")
-LOOK_UNNEEDED_RE = re.compile(r"^\s*LOOK FIRST\b\s*(?:\([^)]*\)\s*)?:\s*(?:it is\s+)?"
+# 1.11.1 (redesign audit): the head may follow a part label, as in `PART B, LOOK FIRST:`
+LOOK_LABEL = r"^\s*(?:[A-Z][A-Z0-9 /-]{0,30},\s*)?LOOK FIRST\b\s*(?:\([^)]*\)\s*)?"
+LOOK_HEAD_RE = re.compile(LOOK_LABEL + r"(?::|$)")
+LOOK_UNNEEDED_RE = re.compile(LOOK_LABEL + r":\s*(?:it is\s+)?"
                               r"(?:not\s+(?:needed|required|applicable|used)|n/a\b|none\b|skip(?:ped)?\b)", re.I)
 LABEL_RE = re.compile(r"^(?:═+|[A-Z][A-Z ,'/-]{3,}(?:\([^)]*\))?(?::|$))")
 _YES = r"\b(?:yes|approv(?:e|al))\b"

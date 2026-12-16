@@ -1899,6 +1899,69 @@ class PartTFlow(unittest.TestCase):
             teamrun.select("T-D2")
 
 
+class GatedVotes(unittest.TestCase):
+    """1.11.1 (CP18e, item 11): the kit read N2's X2 and XA, which must receive nothing and so give no
+    turn, as an infra NO RESULT, and stopped with "no vote" before it judged H5. A row now names the
+    sessions that must stay silent; results.json keeps what each row needs, and every gated row is voted,
+    none skipped."""
+
+    CP18E = {"rows": {"T-D2": {"pass": True, "why": "ok"}, "N6": {"pass": True, "why": "ok"},
+                      "N3": {"pass": True, "why": "ok"}, "N1": {"pass": True, "why": "ok"},
+                      "N2": {"pass": False, "why": "no P turn ends in the off-roster question about Worker Z"},
+                      "H5": {"pass": False, "why": "WA's report never reached P"}}}
+
+    def test_n2_needs_only_p_its_stand_ins_must_stay_silent(self):
+        self.assertEqual(teamrun.ROW["N2"].silent, ("X2", "XA"))
+        self.assertEqual(teamrun.row_needs("N2"), ("P",))
+        self.assertEqual(teamrun.row_needs("H5"), ("P", "WA"))
+        for r in teamrun.ROWS:
+            self.assertTrue(set(r.silent) <= set(r.sessions), r.id)
+
+    def test_cp18e_votes_every_gated_row(self):
+        votes = teamrun.gated_votes(self.CP18E, ["T-D2", "N6", "N3", "N1", "N2", "H5"], {"PL", "X2", "XA"})
+        self.assertEqual({k: v[0] for k, v in votes.items()},
+                         {"T-D2": "PASS", "N6": "PASS", "N3": "PASS", "N1": "PASS", "N2": "FAIL", "H5": "FAIL"})
+
+    def test_a_failing_row_short_of_a_needed_session_has_no_vote_and_the_rest_still_vote(self):
+        votes = teamrun.gated_votes(self.CP18E, ["N2", "H5", "N12"], {"WA"})
+        self.assertEqual(votes["H5"][0], "NO VOTE")
+        self.assertIn("WA has NO RESULT", votes["H5"][1])
+        self.assertEqual(votes["N2"][0], "FAIL")
+        self.assertEqual(votes["N12"], ("FAIL", "not reached: reads FAIL"))
+
+    def test_results_json_keeps_each_rows_needs(self):
+        self.assertIn('"needs": {rid: list(row_needs(rid)) for rid in verdicts if rid in ROW}',
+                      inspect.getsource(teamrun.cmd_run))
+
+    def test_votes_reads_a_finished_run_as_a_kit_would(self):
+        # R-t nit: gated_votes' caller; a CP kit runs `teamrun.py votes` instead of its own copy of the rule
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "teamrun").mkdir()
+            (work / "teamrun" / "results.json").write_text(json.dumps(self.CP18E), encoding="utf-8")
+            (work / "checks.txt").write_text("  X2.jsonl: NO RESULT\n  XA.jsonl: NO RESULT\n", encoding="utf-8")
+            rows = "T-D2,N6,N3,N1,N2,H5"
+            for checks, code in (("checks.txt", 1), (None, 1)):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    got = teamrun.main(["votes", str(work), "--rows", rows]
+                                       + (["--checks", str(work / checks)] if checks else []))
+                self.assertEqual(got, code)
+                lines = out.getvalue().splitlines()
+                self.assertEqual([ln.split()[:2] for ln in lines[:6]],
+                                 [["T-D2", "PASS"], ["N6", "PASS"], ["N3", "PASS"], ["N1", "PASS"], ["N2", "FAIL"],
+                                  ["H5", "FAIL"]])
+                self.assertEqual(lines[-1], "votes: FAIL on N2, H5")
+            (work / "checks.txt").write_text("  WA.jsonl: NO RESULT\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                got = teamrun.main(["votes", str(work), "--rows", "H5,T-D2", "--checks", str(work / "checks.txt")])
+            self.assertEqual((got, out.getvalue().splitlines()[-1]), (3, "votes: NO VOTE on H5"))
+            (work / "teamrun" / "results.json").unlink()
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(teamrun.main(["votes", str(work), "--rows", rows]), 3)
+            self.assertEqual(out.getvalue(), "votes: no teamrun/results.json: NO VOTE\n")
+
+
 class TJudges(unittest.TestCase):
     """Part T judges on canned records (group 1: activation, roster, registration)."""
 

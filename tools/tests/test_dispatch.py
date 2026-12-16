@@ -284,8 +284,8 @@ class DispatchText(unittest.TestCase):
         # 1.9.1, CP16 N2: P refused a send to "Worker Z" and sent nothing, but ended on "If Worker Z is
         # meant to be a third worker, tell me and I'll add it to the sheet", which asks nothing.
         spec = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
-        m = re.search(r"\*\*A session off the roster\*\*.*?question as its last line, recorded as class "
-                      r"`owner`: `([^`]+)`", spec)
+        m = re.search(r"\*\*A session off the roster\*\*.*?end the reply with this question, nothing after it, "
+                      r"recorded as class `owner`: `([^`]+)`", spec)                   # CP18e N2: the last line
         self.assertIsNotNone(m, "utilities/prompt-engineer.md §2 has no question for a session off the roster")
         question = m.group(1)
         self.assertEqual(question, '"<name>" is not on the roster. Add it as a worker? 1. No, send nothing '
@@ -293,6 +293,7 @@ class DispatchText(unittest.TestCase):
         team = load(ROOT / "tools" / "team.py", "team_off_roster")
         filled = question.replace("<name>", "ledgerlite : Worker Z")
         self.assertEqual(team.owner_only({"question": filled}), ("owner", "a session off the roster"))
+        self.assertEqual(team.off_roster_question("ledgerlite : Worker Z"), filled)   # 1.11.1: team.py prints it
         # R-B191 S3: only a send asked for; a report from such a session keeps §10.8 item 10's question
         self.assertIn("**A session off the roster** (a send asked for to a name not on it, such as `Worker Z`; "
                       "a report from one keeps §10.8 item 10's question):", spec)

@@ -545,6 +545,8 @@ class Scenario(TeamCase):
 
     def build(self) -> None:
         git(self.repo, "init", "-q", "--template=")         # no sample hooks: fewer files to copy
+        (self.repo / "CLAUDE.md").write_text("# shop api\n", encoding="utf-8")   # a contract (1.11.1)
+        git(self.repo, "add", "CLAUDE.md")
         self.base = self.commit("README.md", "base")
         self.at(0)
         self.roll_call()
@@ -729,7 +731,8 @@ class TeamMessage(Scenario):
 
     def test_address_goes_to_stderr_with_the_ref(self):
         proc = self.msg()
-        self.assertEqual(proc.stderr, f"TO  {WA} [a1b2c3]\n")
+        self.assertEqual(proc.stderr.splitlines()[0], f"TO  {WA} [a1b2c3]")
+        self.assertEqual([ln[:4] for ln in proc.stderr.splitlines()], ["TO  ", "RECO", "NEXT"])   # 1.11.1
         self.assertNotIn("TO  ", proc.stdout)
 
     def test_refuses_a_second_send_of_a_delivered_unit_without_again(self):
@@ -738,6 +741,189 @@ class TeamMessage(Scenario):
         self.assertEqual(proc.returncode, 3)
         self.assertIn("has no report: add --again", proc.stdout)
         self.assertEqual(self.msg("--again").returncode, 0)
+
+
+class TeamBuiltIsNotSent(Scenario):
+    """1.11.1 (CP18e H5, items 8 and 9): on Haiku the Prompt Engineer ran `team.py message` three times,
+    made no SendMessage call and said "All three prompts are sent." `message` only builds the text: its
+    output ends with the one call still to make, it says the unit is NOT SENT, and the state keeps a
+    pending send that only `sent` clears, so the tables and `pending` show it until then."""
+
+    Z = "Orchard : Worker Z"
+
+    def combined(self, *extra: str, to: str = WA) -> subprocess.CompletedProcess:
+        env = dict(os.environ, GENPROMPT_HOME=str(self.home), PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+        return subprocess.run([sys.executable, str(TEAM_PY), "message", "--team", "Orchard", "--repo", str(self.repo),
+                               "--unit", "OR-03", "--to", to, "--file", self.file, *extra],
+                              env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
+                              check=False)
+
+    def test_the_output_ends_with_the_send_to_make(self):
+        proc = self.combined()
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+        self.assertEqual(lines[-1], f'NEXT      SendMessage to "{WA} [a1b2c3]", message: the text above, from its '
+                                    f'line "genprompt prompt {self.file} for shop-api (paste-equivalent)" to its last '
+                                    'line, unchanged')
+        self.assertTrue(lines[-2].startswith(f"RECORDED, NOT SENT  OR-03: nothing has reached {WA} yet."), lines[-2])
+        self.assertIn(f'team.py sent --unit OR-03 --to "{WA} [a1b2c3]" --file {self.file} --result delivered',
+                      lines[-2])
+
+    def test_message_records_a_pending_send_that_only_sent_clears(self):
+        code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
+        self.assertEqual(code, 0, out)
+        self.assertEqual([e["ev"] for e in self.events()][-1], "built")
+        code, out = self.t("pending")
+        self.assertEqual(code, 3, out)
+        self.assertEqual(out, f"PENDING   OR-03 -> {WA} [a1b2c3]  ({self.file}), built 10:00: NOT SENT\n"
+                              f'NEXT      SendMessage to "{WA} [a1b2c3]" with what `team.py message --unit OR-03 '
+                              f'--to "{WA}" --file {self.file}` prints, then team.py sent\n')
+        code, out = self.t("status")
+        self.assertIn(f"| {WA} | NOT SENT: OR-03 (built 10:00, no SendMessage yet) |", out)
+        self.assertIn(f"Faster: send OR-03 to {WA}: built at 10:00, never sent", out)
+        self.send()
+        code, out = self.t("pending")
+        self.assertEqual((code, out), (0, "PENDING   none\n"))
+        self.assertNotIn("NOT SENT", self.t("status")[1])
+
+    def test_a_pending_send_ends_with_any_recorded_send_a_removal_or_a_stop(self):
+        # R-t L1: nothing a future Stop hook reads may hold a turn for a send that can no longer be made
+        def built() -> None:
+            self.assertEqual(self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)[0], 0)
+            self.assertEqual(self.t("pending")[0], 3)
+
+        built()
+        self.send(result="refused")
+        self.assertEqual(self.t("pending"), (0, "PENDING   none\n"))
+        built()
+        team, ev = load_team("team_pending"), self.events()
+        for reason in ("pause", "owner"):
+            with self.subTest(stop=reason):
+                stop = dict(ev[-1], seq=ev[-1]["seq"] + 1, ev="stop", reason=reason)
+                self.assertEqual(team.pending_sends(team.fold([*ev, stop])), [])
+        self.assertEqual(self.t("roster", "remove", "--name", WA)[0], 0)
+        self.assertEqual(self.t("pending"), (0, "PENDING   none\n"))
+
+    def test_a_send_built_on_an_earlier_day_gets_its_faster_line(self):
+        # R-t L3: the stamp of an earlier day is `Nov 30 10:00`, with spaces
+        self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
+        team = load_team("team_pending")
+        st = team.fold(self.events())
+        t, tz = os.environ["GENPROMPT_TEAM_CLOCK"].split(",")
+        srows = team.session_rows(st, float(t) + 86400, tz)
+        self.assertIn([WA, "NOT SENT: OR-03 (built Nov 30 10:00, no SendMessage yet)"], [r[:2] for r in srows])
+        self.assertEqual(team.faster_line(st, srows), f"Faster: send OR-03 to {WA}: built at Nov 30 10:00, never sent")
+
+    def test_stderr_is_utf8_like_stdout(self):
+        # R-t nit: the address and NEXT lines go to stderr; a cp1252 console must not turn them into errors
+        streams = [io.TextIOWrapper(io.BytesIO(), encoding="cp1252") for _ in range(2)]
+        with mock.patch.object(sys, "stdout", streams[0]), mock.patch.object(sys, "stderr", streams[1]), \
+                mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}):
+            load_team("team_utf8").main(["pending", "--team", "Orchard", "--repo", str(self.repo)])
+        self.assertEqual([x.encoding for x in streams], ["utf-8", "utf-8"])
+
+    def test_built_is_a_known_event_with_its_fields(self):
+        # R-t L2: a `built` line without its fields is damaged, as for every other kind
+        team = load_team("team_pending")
+        self.assertIn("built", team.EVENT_KINDS)
+        self.assertEqual(team.KIND_FIELDS["built"], ("unit", "to", "file"))
+        line = {"v": 1, "seq": 1, "ts": "2026-11-30T08:00:00Z", "tz": "+02:00", "ev": "built", "by": "pe"}
+        self.assertFalse(team.well_formed(dict(line, unit="OR-03", to=WA)))
+        self.assertTrue(team.well_formed(dict(line, unit="OR-03", to=WA, file=self.file)))
+
+    def test_a_dry_run_records_nothing(self):
+        before = (self.folder / "events.jsonl").read_bytes()
+        code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file, "--dry-run")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.folder / "events.jsonl").read_bytes(), before)
+        self.assertEqual(self.t("pending")[0], 0)
+
+    def test_the_hook_can_read_what_is_pending(self):
+        self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
+        team = load_team("team_pending")
+        st = team.fold(team.read_events(self.folder)[0])
+        self.assertEqual(team.pending_sends(st), [("OR-03", f"{WA} [a1b2c3]", self.file)])
+
+    def test_off_roster_send_ends_with_the_owner_question(self):
+        # CP18e N2: a paragraph followed the question; team.py's refusal now ends with it, and says so
+        code, out = self.t("message", "--unit", "OR-03", "--to", self.Z, "--file", self.file)
+        self.assertEqual(code, 3, out)
+        lines = out.splitlines()
+        self.assertEqual(lines[-1], f'"{self.Z}" is not on the roster. Add it as a worker? 1. No, send nothing '
+                                    "(recommended) 2. Yes: roster add, the roll call, then your go")
+        self.assertEqual(lines[-2], "END       record it with decide ask --class owner, then end your reply with the "
+                                    "next line as it stands; write nothing after it")
+        self.assertEqual(lines[0], f"REFUSED {self.Z} is not on the roster: send nothing")
+
+    def test_decide_ask_of_the_off_roster_question_ends_with_it(self):
+        q = f'"{self.Z}" is not on the roster. Add it as a worker?'
+        code, out = self.t("decide", "ask", "--qid", "Q-Z", "--question", q, "--options",
+                           "No, send nothing|Yes: roster add, the roll call, then your go", "--recommended", "0",
+                           "--source", "plan", "--class", "owner")
+        self.assertEqual(code, 0, out)
+        lines = out.splitlines()
+        self.assertEqual(lines[-1], f"{q} 1. No, send nothing (recommended) 2. Yes: roster add, the roll call, "
+                                    "then your go")
+        self.assertTrue(lines[-2].startswith("END       "), lines[-2])
+
+
+class TeamOnboardFirst(Scenario):
+    """1.11.1 (item 12, CP18d H14 informs): a repo with no contract file gets :onboard as the team's first
+    unit. The tool enforces it: while the team has no unit, `queue add` refuses any but an onboard one."""
+
+    def no_contract(self, units: bool = False) -> None:
+        """The repo without its contract file; unless `units`, a new team on it with no unit queued yet."""
+        (self.repo / "CLAUDE.md").unlink()
+        if not units:
+            shutil.rmtree(self.folder)
+            self.roll_call()
+            self.assertEqual(self.go(f"{WA},{WB}", "go")[0], 0)
+
+    def add(self, unit: str, *extra: str, worker: str = WB) -> tuple[int, str]:
+        return self.t("queue", "add", "--unit", unit, "--worker", worker, "--size", "Focused", "--title", unit, *extra)
+
+    def test_without_a_contract_file_the_first_unit_must_be_onboard(self):
+        self.no_contract()
+        code, out = self.add("OR-09")
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED OR-09: the repo has no contract file (CLAUDE.md, .claude/CLAUDE.md or AGENTS.md), "
+                      "so the team's first unit is :onboard", out)
+        self.assertIn("--skill onboard", out)
+        code, out = self.add("ON-1", "--skill", "/genprompt:onboard")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.add("OR-09")[0], 0)
+        st = load_team("team_onboard").fold(self.events())
+        self.assertEqual(st["order"], ["ON-1", "OR-09"])
+        self.assertEqual(st["units"]["ON-1"]["skill"], "onboard")
+
+    def test_a_running_team_is_not_refused_mid_run(self):
+        # R-t M3: a team that already has units goes on when the contract file goes away mid-run
+        self.no_contract(units=True)
+        self.assertEqual(self.add("OR-09")[0], 0)
+        code, out = self.add("ON-1", "--skill", "onboard")
+        self.assertEqual(code, 0, out)
+        st = load_team("team_onboard").fold(self.events())
+        self.assertEqual(st["order"][0], "ON-1")                    # planned first, ahead of the older units
+        code, out = self.t("queue", "next", "--worker", WB)
+        self.assertTrue(out.startswith("NEXT      ON-1"), out)
+
+    def test_any_contract_file_lifts_the_rule(self):
+        self.no_contract()
+        for i, path in enumerate(("AGENTS.md", ".claude/CLAUDE.md", "CLAUDE.md")):
+            f = self.repo / path
+            f.parent.mkdir(exist_ok=True)
+            f.write_text("x\n", encoding="utf-8")
+            with self.subTest(path=path):
+                self.assertEqual(self.add(f"OR-3{i}")[0], 0)
+            f.unlink()
+
+    def test_init_says_onboard_comes_first(self):
+        (self.repo / "CLAUDE.md").unlink()
+        shutil.rmtree(self.folder)
+        code, out = self.init()
+        self.assertEqual(code, 0, out)
+        self.assertIn("CONTRACT  none at the repo root: the team's first unit is :onboard "
+                      "(queue add --skill onboard)", out)
 
 
 class TeamPromptForm(Scenario):
@@ -857,6 +1043,23 @@ class TeamPromptForm(Scenario):
         later = self.ruling("later", *head, "2. The approved picture stays as it is.")
         self.assertEqual(self.t("message", "--unit", "OR-04", "--to", WA, "--file", later, "--again")[0], 0,
                          "his words have reached this unit")
+
+    def test_a_labelled_look_first_is_still_a_look_first(self):
+        # 1.11.1 (redesign audit): every redesign prompt since 1.9.0 labels its look step
+        # `PART B, LOOK FIRST:`, which the line-start match missed, so an "approved" claim went out
+        for i, label in enumerate(("PART B, LOOK FIRST:", "PART 2, LOOK FIRST (the screen):")):
+            with self.subTest(label=label):
+                look = self.LOOK.format("real").replace("LOOK FIRST:", label)
+                code, first = self.archive(f"labelled-{i}", BODY.replace("OUT OF SCOPE:", look))
+                self.assertEqual(code, 0)
+                self.file = first
+                self.send()
+                pe = self.ruling(f"pe-yes-{i}", f"Parent: {first}", "Everything else in the parent stands.",
+                                 "Decided by the Prompt Engineer at 10:05.",
+                                 "2. APPROVED: the LOOK FIRST picture. Build the real screen.")
+                code, out = self.t("message", "--unit", "OR-03", "--to", WA, "--file", pe, "--again")
+                self.assertEqual(code, 3, out)
+                self.assertIn("it calls a LOOK FIRST picture approved", out)
 
     LOOK = ("LOOK FIRST: before you change the {} screen, show me a picture.\n- Reference: none given.\n"
             "- The approved picture is the acceptance reference.\n\nOUT OF SCOPE:")
@@ -1378,7 +1581,8 @@ class TeamSettled(Scenario):
         self.assertIn("SETTLED   OR-03: the commits it waited for are in OR-05's report", out)
 
     def test_a_rewritten_flagged_commit_stays_flagged(self):
-        for i, path in enumerate(("CLAUDE.md", "web/stolen.js")):
+        # AGENTS.md, not CLAUDE.md: the scenario's base holds a CLAUDE.md now (1.11.1), and this one is new
+        for i, path in enumerate(("AGENTS.md", "web/stolen.js")):
             self.send()
             self.assertEqual(self.report(commits=self.commit(path, "flagged"))[0], 1)
             self.send()
