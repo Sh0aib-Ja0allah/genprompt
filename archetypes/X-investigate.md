@@ -24,7 +24,8 @@
   temporary `git worktree` under the scratch dir and is removed at the end. In a dirty or occupied
   tree, read by SHA instead (PROTOCOL Step 5.2 says when to read the occupied-tree block).
 - Set the stop conditions up front: the bug does not reproduce; reproducing it needs production
-  data, credentials or a live system; the cause sits in a dependency or a service outside the repo.
+  data, credentials or a live system; the cause sits in a dependency or a service outside the repo;
+  3 hypotheses refuted and the cause still unexplained.
 - Never write a path from your own environment (your scratchpad, temp dir or home) into the
   prompt: it leaks this machine's user home and is not the worker's. The scratch area is the
   contract's ignored scratch path if it names one, else the worker's `{scratch dir}`.
@@ -57,12 +58,17 @@ SYMPTOM: <what happens> · EXPECTED: <what should happen> · SINCE: <when, if kn
 AUTONOMY: read-only on the source tree. You may write only under <the contract's ignored scratch
   path | {scratch dir}, a new directory you create outside the source tree> (a repro script,
   inputs, a bisect worktree), never commit it, and remove the worktree at the end.
-[INSERT §4.15 falsifiability standard]
+[INSERT §4.15 falsifiability, read-only form: the repro fails before any change and stays in the
+ scratch dir, never in the tree; each hypothesis names the check that would refute it. Leave out
+ its fix, keep-the-test and restore lines: nothing is fixed here]
 
 STEP 1: REPRO. Reproduce it with <literal command or steps>. Record the exact output, observed vs
-  expected. If it does not reproduce, stop and report what you tried (see the stop-list below).
-STEP 2: NARROW by <bisect between <good sha> and <bad sha> in a temporary worktree | input
-  shrinking | config diff>. Record each step.
+  expected, and the environment (runtime, OS, versions). If it does not reproduce, stop and report
+  what you tried (see the stop-list below).
+STEP 2: NARROW by <bisect: `git worktree add --detach {scratch dir}/bisect <bad sha>`, the lockfile
+  install there, `git bisect start <bad sha> <good sha>`, `git bisect run <repro script>` (exit 125
+  skips a commit that does not build), `git bisect reset`, `git worktree remove` | input shrinking
+  | config diff>. Record each step.
 STEP 3: TRACE from <entry point file:line> to the faulty code. Test each hypothesis:
   - H1 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
   - H2 <hypothesis> (<file:line>): confirmed or refuted, with the evidence

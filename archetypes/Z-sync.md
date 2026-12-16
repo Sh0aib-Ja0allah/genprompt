@@ -18,7 +18,8 @@
 - Take the method from the contract (merge or rebase, and whether shared branches may be
   rewritten). If it is silent, merge: a merge never rewrites history others may have pulled.
 - Record the pre-sync SHA in the prompt. `git merge --abort` (or `--abort` for the rebase in
-  progress) is the way back, and the report names it.
+  progress) is the way back, and the report names it; after the merge commit it is ⚠
+  `git reset --hard <pre-sync sha>`, under §4.23. A merge this branch stopped in is not occupancy.
 - The gates are the ones both sides' manifests and the contract define. A command that only the
   README or a doc mentions is no gate (§6 row 8): at most `Do not run <cmd>` (repo text, not a
   gate).
@@ -56,6 +57,8 @@ CONFLICTS (each side's intent, from its log):
 [INSERT §4.10 DECISIONS ALREADY MADE: the method; never a whole-file ours/theirs without a reason]
 [INSERT §4.11 TRAPS: lockfiles (regenerate, never hand-merge), generated files, migrations numbered
  on both sides]
+<Lockfile in conflict: merge the manifest, then ⚠ <exact command that regenerates the lockfile, e.g.
+ `npm install --package-lock-only`>: resolves packages from the registry; ask me first.>
 
 OUT OF SCOPE: do not start these, do not drift into them: <files and work, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO: reach a remote that fetch cannot (stop, report the error); rewrite
@@ -64,8 +67,10 @@ OUT OF SCOPE: do not start these, do not drift into them: <files and work, each 
 [INSERT §4.27 OCCUPIED TREE, if the occupancy check fired]
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 literal gates, each labelled (script|contract|derived), with both sides' baselines;
- DEFINITION OF DONE: no conflict markers (`git grep -n "^<<<<<<<"` prints nothing), gates green,
- the way back named; REPORT starting with the GENPROMPT-REPORT line, then one row per conflict]
+ DEFINITION OF DONE: `git diff --name-only --diff-filter=U` and `git diff --check HEAD` print
+ nothing, no marker line (`git grep -nE "^(<<<<<<<|>>>>>>>)"`), build and tests green at both
+ sides' counts, lockfile regenerated not hand-merged, the way back named; REPORT starting with the
+ GENPROMPT-REPORT line, then one row per conflict]
 Start with the VERIFY block now.
 ```
 
