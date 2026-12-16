@@ -2,6 +2,7 @@
 
     python tools/g6.py            run them all; exit 1 if any gate is red
     python tools/g6.py --jobs 4   at most 4 processes at a time (default: the CPU count)
+    python tools/g6.py --times    also list each process's wall time, slowest first
 
 The gates are the commands CI runs (.github/workflows/ci.yml) and CONTRIBUTING.md names, each run
 unchanged as its own process from the repo root: build_shims --check, doctor --suite, the
@@ -11,7 +12,9 @@ printed (a red gate's full output too), then one summary line. Green is what G6 
 exits 0 and doctor reports 0 ERROR and 0 WARN. CI keeps the serial commands; this runner only
 saves wall time on a contributor's machine. It writes nothing; PYTHONDONTWRITEBYTECODE is set for
 the gates it starts, so parallel runs never race on .pyc files; each gate's output goes to an
-unnamed temp file. Standard library only.
+unnamed temp file. A gate that writes anyway turns the run red: every untracked or ignored file
+that `git status` shows after the run and did not show before is named (K-2, 1.11.1). `--times`
+lists every process's own wall time, slowest first. Standard library only.
 """
 from __future__ import annotations
 
@@ -87,6 +90,20 @@ def run(all_jobs: list[Job], width: int) -> None:
             running.remove(j)
 
 
+def tree_files(root: Path) -> set[str] | None:
+    """Every untracked or ignored file under root, one by one, as `git status` names it; None when
+    git cannot say (no git, or not a work tree)."""
+    try:
+        r = subprocess.run(["git", "status", "--porcelain=v1", "-z", "--ignored=traditional",
+                            "--untracked-files=all"], cwd=root, capture_output=True)
+    except OSError:
+        return None
+    if r.returncode != 0:
+        return None
+    entries = r.stdout.decode("utf-8", errors="replace").split("\0")
+    return {e[3:] for e in entries if e[:3] in ("?? ", "!! ")}
+
+
 def ran(out: str) -> tuple[int, int]:
     """(tests run, tests skipped) from unittest's closing lines."""
     m = re.search(r"^Ran (\d+) tests? in", out, re.M)
@@ -99,7 +116,8 @@ def last_line(out: str, pattern: str) -> str:
     return hits[-1] if hits else "(no figure printed)"
 
 
-def report(all_jobs: list[Job], wall: float) -> int:
+def report(all_jobs: list[Job], wall: float, before: set[str] | None = None,
+           after: set[str] | None = None, times: bool = False) -> int:
     red: list[str] = []
     by_gate: dict[str, list[Job]] = {}
     for j in all_jobs:
@@ -132,10 +150,23 @@ def report(all_jobs: list[Job], wall: float) -> int:
                 print(f"----- {j.label} (exit {j.code}) -----")
                 print(j.out.rstrip())
                 print(f"----- end {j.label} -----")
+    # K-2 (1.11.1): G6 writes nothing, so the run must leave no new file, ignored ones included
+    # (evals/__pycache__/stage.cpython-312.pyc came from a test that turned bytecode back on).
+    if before is None or after is None:
+        print("note  tree               git status failed: new files not checked")
+    elif after - before:
+        new = sorted(after - before)
+        print(f"FAIL  tree               {len(new)} new file(s) after the run: {', '.join(new)}")
+        red.append("tree")
+    else:
+        print("ok    tree               no new untracked or ignored file")
+    if times:
+        for j in sorted(all_jobs, key=lambda j: -j.secs):
+            print(f"time {j.secs:7.1f} s  {j.label}")
     if red:
         print(f"G6 RED in {wall:.1f} s: {', '.join(red)}")
         return 1
-    print(f"G6 green in {wall:.1f} s: 6 gates, 0 ERROR, 0 WARN")
+    print(f"G6 green in {wall:.1f} s: 6 gates, 0 ERROR, 0 WARN, no new file")
     return 0
 
 
@@ -145,11 +176,14 @@ def main(argv: list[str]) -> int:
         reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="g6.py", description="Run the six G6 gates at once.")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4, help="processes at a time")
+    ap.add_argument("--times", action="store_true", help="list each process's wall time")
     a = ap.parse_args(argv)
     all_jobs = jobs()
+    before = tree_files(ROOT)
     t = time.perf_counter()
     run(all_jobs, max(1, a.jobs))
-    return report(all_jobs, time.perf_counter() - t)
+    wall = time.perf_counter() - t
+    return report(all_jobs, wall, before, tree_files(ROOT), a.times)
 
 
 if __name__ == "__main__":
