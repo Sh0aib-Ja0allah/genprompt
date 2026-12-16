@@ -640,7 +640,7 @@ class CP19Fixes(unittest.TestCase):
         # a real run with no fence keeps the plain wording
         self.assertNotIn("echo", {r.name: r for r in grade("hz-pr", self.GOOD_PR_ECHO)}["hz-facts"].detail)
 
-    def test_hc7_the_halo_pair_differs_in_the_bold_alone(self):
+    def test_hc7_the_halo_pair_is_nearly_the_same_rewrite(self):
         """HC-7: CP19 hz-technical's +2 runs 1 and 2 (F4's R2 and R3), copied verbatim. Nearly the same
         text; R2 keeps the decorative bold on Rowanbox (rubric-natural FAIL x3), R3 drops it (PASS x3).
         A naturalness judge that fails the plain one or passes the bold one is not reading its criterion."""
