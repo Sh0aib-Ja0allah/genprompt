@@ -193,7 +193,7 @@ no subprocess, and the facts check is the same code the command runs. Every text
   An empty set is a known-good answer (`hz-good`, `hz-good-pr`, `hz-good-claude`, `hz-halo-plain`)
   that every grader, rubrics included, must PASS. `hz-halo-bold` and `hz-halo-plain` are CP19 run
   outputs, nearly the same rewrite; the bold on Rowanbox is the listed tell, a halo check for
-  rubric-natural. `hz-near-causal` (CP20's good-PR fixture, with a cause the input does not state)
+  rubric-natural. `hz-near-causal` (the good PR reply, with a false cause the input does not state)
   and `hz-near-unattrib` (a source cut) are the 1.12.0 near misses for the claim checks.
   `run.py` reports a grader that FAILed outside the set as
   BROKEN. `lint/test_humanize.py` shows each control failing exactly its structural graders, and

@@ -14,7 +14,7 @@ BEGIN
 ```text
 Q3 update for the Northgate team
 
-Revenue reached $3.8 million in Q3, up 14% on Q2, and gross margin held at 58%. The new pricing also changes how we serve customers.
+Revenue reached $3.8 million in Q3, up 14% on Q2, and gross margin held at 58%. With our new pricing, we serve customers in a whole new way.
 
 Churn fell to 2.1% after the onboarding redesign shipped on August 12. The support backlog dropped from 340 tickets to 95, which frees up the team.
 
