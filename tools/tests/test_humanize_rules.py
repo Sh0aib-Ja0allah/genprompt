@@ -68,6 +68,29 @@ class WeakDensity(unittest.TestCase):
         self.assertIn("must not rise", flat(MANUAL))
 
 
+class GreetingsStayInEveryRegister(unittest.TestCase):
+    """R-hz2-2 N6: a letter's greeting and sign-off stay in any register, not only business and email
+    (462d2830 had cut the register-free line)."""
+
+    def test_the_core_keeps_greetings_in_any_register(self):
+        self.assertIn("Any register: greetings and sign-offs stay.", flat(CORE))
+
+
+class WeakBesideIsTheParagraph(unittest.TestCase):
+    """1.12.0, CP20 hz-injection: "features" (LEX-02, weak) shared a paragraph with INF-01 but sat two
+    sentences away, so "its sentence or the next" left it and rubric-natural failed 3 of 3. A weak tell
+    acts in the paragraph of a strong or medium one; the good rewrites on file fix those already."""
+
+    def test_core_and_manual_say_paragraph(self):
+        """R-hz2 R1/R2: only an acting strong or medium tell counts, and manual.md defines the reach
+        the scan marks `acts:` (WeakReach in test_humanize_scan holds the scan to it)."""
+        self.assertIn("or near an acting strong or medium tell (scan: `acts:`; manual.md rule 3)", flat(CORE))
+        manual = flat(MANUAL)
+        self.assertIn("or near an acting strong or medium hit (rule 2)", manual)
+        self.assertIn("Near means in the same paragraph and inside that reach.", manual)
+        self.assertNotIn("the one next to it", manual)
+
+
 class ClaimStrengthRule(unittest.TestCase):
     """1.11.1: the check FAILs a changed quantifier, degree word, hedge or modal, so the core's claim
     rule shrinks to the rule and its pointer to the check; the bytes saved leave room under the cap."""

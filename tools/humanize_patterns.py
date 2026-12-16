@@ -1793,7 +1793,8 @@ def render_catalog() -> str:
              "Each entry: the id and name; strength, how the scanner finds it, scope and registers; the tell; "
              "the guard (when it is not a tell); the fix; the sources and model tags. Strength: strong acts on one "
              "sighting; medium on the clear form in formal registers, else beside a tell from another family; "
-             "weak only in a cluster; flag is listed for the user and never rewritten; keep and info are never acted on.",
+             "weak only in a cluster or near an acting strong or medium tell (manual.md rule 3); flag is listed "
+             "for the user and never rewritten; keep and info are never acted on.",
              "",
              "Register norms (dash, colon, semicolon, parenthesis and exclamation rates) are calibration constants "
              "set from our own test texts, not research figures.", ""]

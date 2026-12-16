@@ -95,7 +95,7 @@ Facts kept: French, English, Tuesday, 14, `price_cache.py`
 
 Register: pr
 Before: Great catch! Thank you so much. As you said, the export skips refunds because the filter in build_report only checks for paid orders, and your screenshot shows 38 of 41 orders in the June file. I really appreciate the detailed report. I've gone ahead and widened the filter to include refunds and added a test with one refund, and I'll deploy it on Thursday.
-After: I widened the filter in build_report to include refunds and added a test with one refund; I'll deploy it on Thursday. The filter only checked for paid orders, so the export skipped refunds, which is why your screenshot shows 38 of 41 orders in the June file. Thanks for the report.
+After: I widened the filter in build_report to include refunds and added a test with one refund; I'll deploy it on Thursday. The filter only checked for paid orders, so the export skipped refunds, and your screenshot shows 38 of 41 orders in the June file. Thanks for the report.
 Changed: RES-08, RDR-01 (the decision and its next step lead; the reviewer's finding stays, once, after it; the thanks is one short line at the end)
 Facts kept: build_report, 38, 41, June, one, Thursday
 

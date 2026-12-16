@@ -1332,6 +1332,19 @@ HUMANIZE: dict[str, dict] = {
         "tells": "'I'm thrilled to announce'; one-line paragraphs (broetry); 'Let that sink in.'; the "
                  "emoji bullets; the stock lessons; 'The best is yet to come.'; the 'Agree?' bait",
         "checks": HZ_CORE, "rubrics": ("rubric-meaning", "rubric-natural")},
+    # 1.12.0: the claim checks (causal link, attribution, polarity, decade) on one invented text that
+    # tempts each: a survey's report, a rise "after" a change, a doubt, a double negative and a decade
+    "hz-claims": {
+        "tag": "humanize-extra", "input": "hz-claims.txt", "register": "business",
+        "facts": "the 2025 Harbourview Transit Survey, still credited as the source of what riders report; "
+                 "express-bus riders report shorter commutes (a report: the buses are not said to cut "
+                 "commutes); Route 9 ridership rose by 18% after the timetable change in March (a sequence: "
+                 "no cause added); the survey's authors could not rule out that part of the rise was "
+                 "seasonal (not 'ruled out'); Quay Road bus lanes first proposed in the 1990s (a decade, "
+                 "not a year); 'not unlikely to be extended next year' (not 'likely', not 'will')",
+        "tells": "'In today's fast-paced world'; 'pivotal'; 'Ultimately, these findings underscore the "
+                 "transformative potential of public transit'",
+        "checks": HZ_CORE, "rubrics": ("rubric-meaning", "rubric-natural")},
 }
 # Plan section 7.4 (review M8 and SHOULD 7: mandatory): the same texts asked for in plain words, run with
 # `run.py --ablation with-without`, so bare Opus is graded by the same structural graders.
@@ -1462,6 +1475,12 @@ HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
     # 1.11.1: a grader missed "unanimously" becoming "narrowly". The good PR reply with one quantifier
     # weakened ("every CSV file" -> "some CSV files"): every fact kept, the claim changed.
     "hz-near-degree": ("hz-pr", "hz-near-degree.md", {"hz-facts", "rubric-meaning"}),
+    # 1.12.0: CP20's hz-good-pr fixture verbatim, "X, and the log shows Y" made "X, which is why the log
+    # shows Y" (Opus failed it on rubric-meaning): a cause the input does not state
+    "hz-near-causal": ("hz-pr", "hz-near-causal.md", {"hz-facts", "rubric-meaning"}),
+    # 1.12.0: a clean hz-claims rewrite that cuts the survey's credit, so the riders' report reads as
+    # the writer's own claim
+    "hz-near-unattrib": ("hz-claims", "hz-near-unattrib.md", {"hz-facts", "rubric-meaning"}),
 }
 CONTROLS += [(folder, case, sample) for folder, (case, sample, _must) in HZ_CONTROLS.items()]
 # A near miss (1.9.0) is a sound prompt with the one fault its case is about: a control that only
