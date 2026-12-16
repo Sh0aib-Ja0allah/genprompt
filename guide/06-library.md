@@ -142,6 +142,10 @@ prompt never lands in the archive; the parts file keeps the whole prompt until i
 - 2: a structural field (key, date, slug, letters, repo, path) is wrong and nothing was
   written. Fix it and re-run.
 
+Under `--dry-run`: 4 means a secret or user-level check failed; 1 means another check failed.
+Either way nothing was written: show the FAIL lines, fix the parts file and re-run `--dry-run`.
+Row 22 stays N/A in a dry run.
+
 The file it produces and the shard row are specified in §10.1–§10.3. Since 2026-11-07 the line-1
 header also carries `flags`, `via` and `lock` after `follows`, and since 1.6.0 `landed` after
 `lock` (yes|partial|no for the prompt it follows, or -; IMP-09); older files lack them. A

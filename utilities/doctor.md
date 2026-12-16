@@ -20,7 +20,7 @@ Emits no worker prompt. Writes nothing.
    - the live library statistics the script prints (prompts per repo, per archetype, latest dates)
 3. For each ERROR, say the fix:
    - a suite error means the installed plugin is damaged or out of date: suggest updating or
-     reinstalling it (`/plugin`), or reporting the error as an issue on the genprompt repository.
+     reinstalling it (`/plugin`), or filing an issue on the genprompt repository.
      Never edit the genprompt root.
    - an archive error means a shard fix; show the exact row change. Never edit a prompt file.
 4. The exit code is non-zero only on ERROR. Report it.
@@ -34,7 +34,7 @@ Emits no worker prompt. Writes nothing.
 6. `--outcomes [--since <date>] [--repo <name>]`: run step 1 as `doctor.py --archive --outcomes`
    with those flags; relay its lines as printed.
 
-What doctor checks (the source of truth is the script itself):
+What doctor checks (the script is the source of truth):
 - Suite:
   - every archetype has a command file in `commands/`, and every command file has an archetype
   - the command files, frontmatter included, are exactly what `tools/build_shims.py` generates
@@ -45,11 +45,12 @@ What doctor checks (the source of truth is the script itself):
   - the dispatch tools (ListAgents, SendMessage, for `--send`, §10.8) sit on the prompt commands
     only, never on a utility
   - § references resolve
+  - each §6 row graded and mode flag offered has its block in the excerpt (known gaps: INFO)
   - the help table lists every command
   - letters are unique
   - stale strings are banned, and no rule file names one user's absolute home path
   - every command file loads the protocol, except the protocol-free utilities (`help`, `doctor`,
-    `history`, `learn`, `humanize`) listed in `PROTOCOL_FREE` in `tools/build_shims.py` (enforced by the generator comparison)
+    `history`, `learn`, `humanize`) listed in `PROTOCOL_FREE` in `tools/build_shims.py`
   - the Agensi bundle that `tools/build_skill_bundle.py` would build is current (in memory)
 - Archive:
   - shard rows point to files that exist
@@ -58,3 +59,5 @@ What doctor checks (the source of truth is the script itself):
   - keys are lowercase
   - profile staleness
   - `follows` links resolve
+- Prompt lint (`--prompt`, run by archive.py): look-first, live-mark, per-command rules and a
+  likely secret, all WARN; archive.py refuses a secret (exit 4, nothing written).
