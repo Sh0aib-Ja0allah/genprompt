@@ -18,7 +18,7 @@
   mechanism (CI job, script, Envoy/Forge, EAS, Docker), migrations pending, and smoke tests.
 - Secrets never go in the prompt, the repo or the chat. The prompt names *which* keys are
   needed and where they are set (an action for the user).
-- Rollback is written before deploy: no rollback path, no PART B (A5 stops the worker).
+- Rollback is written before deploy. A step with none waits for a yes that names it (A5).
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -47,7 +47,8 @@ PART A: PREPARE (no outward action; a standing approval covers PART A only):
      never its value; mark each present / missing for me to set.
   A4 migrations pending: <list>. The dry-run output, if the stack supports it.
   A5 ROLLBACK PLAN in `<PROFILE.docnaming: runbook>`: how to go back, and the data implications.
-     If there is no rollback path (an irreversible migration, a store build), stop after PART A.
+     If there is no rollback path (an irreversible migration, a store build), stop after PART A
+     and say so: PART B runs only after my explicit yes that names the missing rollback.
   A6 smoke plan: the exact URLs/flows/commands that prove the release works.
 
 [INSERT §4.23 APPROVAL PER ACTION: each of the following needs my "yes" at the moment you run it:

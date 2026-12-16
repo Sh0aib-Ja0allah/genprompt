@@ -50,9 +50,9 @@ Phase 2: write `<docs path per §2.7: target blueprint>`, defining the full targ
   generic list gets a generic build.
 Phase 3: present the concrete file/folder plan.
 [INSERT §4.19 approval gate]
-Phase 4: one CHECKPOINT per slice of the approved plan: its files and traps, GATE <literal
-  commands> (baseline <n> → expected <n+k>), a commit per the contract; then report, and
-  wait for my yes before the next slice. Last, write `<docs path per §2.7: implementation report>`.
+Phase 4: one CHECKPOINT per slice of the approved plan: its {files} and {traps},
+  GATE <literal commands> ({baseline} → {expected}, from that plan), a commit per the contract;
+  then report, and wait for my yes before the next slice. Last, write `<docs path per §2.7: implementation report>`.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]

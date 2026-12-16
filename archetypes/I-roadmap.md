@@ -39,7 +39,8 @@ as reviewable vertical slices, until it is done or truly blocked on something on
 
 [INSERT §4.8 MODE FOR THIS SESSION]
 PROGRESS LEDGER: after each item, update its row in `<backlog doc>`: id · DONE, DEFERRED or
-BLOCKED · commit SHA or file:line. After a context loss, resume from the ledger.
+BLOCKED · commit SHA or file:line; commit the row with the next item. After a context loss,
+resume from the ledger.
 [INSERT §4.14 VERIFICATION (literal gates, each labelled (script|contract|derived)), hoisted here
  with environment facts] [INSERT §4.20 tree-integrity guard]
 [INSERT §4.6 source of truth]
@@ -51,15 +52,16 @@ BLOCKED · commit SHA or file:line. After a context loss, resume from the ledger
 ═══════════════════════════════════════════════════════════════════════════════
 PART A: <goal, stated as an end state>   (reserve one part for VERIFYING WHAT ALREADY EXISTS)
 ═══════════════════════════════════════════════════════════════════════════════
-One line per item: <backlog id> → traps → gate → commit. The backlog holds the item's text;
-never restate it.
+One line per item: <backlog id> → <decisions beyond the backlog, if any> → traps → gate →
+commit. The backlog holds the item's text; never restate it.
 
 <PART B … the same way. Reserve one part for RECONCILING THE BACKLOG DOC ITSELF where it is wrong.>
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO]
 [INSERT §4.20 STOP/DEFER with revert: `git revert <sha>` once committed, else
- `git restore -- <the item's paths>`]
+ `git restore --source=HEAD --staged --worktree -- <its paths>` and delete the files it created,
+ by name (never `git clean`)]
 [INSERT §4.20 parallel gates, if the gates share nothing]
 [INSERT §4.20 STANDING RULES]
 [INSERT §4.30 WHEN STUCK]

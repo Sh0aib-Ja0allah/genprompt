@@ -13,8 +13,10 @@
 
 - Read the real tree (`git status --porcelain -uall`, `git diff --stat`); put its file counts in
   the prompt.
-- The WIP is this unit's: a dirty tree is no occupancy signal here. Only a live session is (an
-  open MODE or roadmap row with no commit after it, or the user says so); then emit nothing.
+- The WIP is this unit's, so a dirty tree alone is no occupancy signal. Files changed in the
+  last ~30 minutes go in the lock's Unknown: "Is another session editing these files?". An open
+  MODE or roadmap row with no commit after it, or a yes to that question, is OCCUPIED:
+  print `Occupancy OCCUPIED: <evidence>`, emit no prompt, and stop.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
@@ -35,19 +37,25 @@ Current state (read by me: <N> modified, <M> untracked; <git diff --stat summary
 
 WORKING-TREE RULES
 - Classify every change as: (1) committed prior work, (2) uncommitted WIP for this unit,
-  (3) missing work, (4) unrelated local/editor/tooling files.
+  (3) missing work, (4) unrelated editor/tooling files.
 - Do not clean up, revert or discard existing work unless I ask.
 
-Phase 1: restate the exact scope from the docs (requirements, entities/routes/screens,
-         dependencies and whether they exist, deferrals).
+Phase 1: restate the exact scope from the docs (requirements, entities, dependencies and
+         whether they exist, deferrals).
 Phase 2: audit the codebase and the working tree. Write `<PROFILE.docnaming: gap audit>`, including
          a WIP disposition per file (keep / revise / partially discard), each with a reason.
 Phase 3: present the slice plan in chat.
 [INSERT §4.19 approval gate]
-Phase 4: first SNAPSHOT the WIP to `{snapshot dir}` outside the repo: `git diff --binary HEAD`
-  into wip.patch, plus a copy of each untracked file; check it with `git apply --check -R`. If
-  the snapshot or its check fails, stop. Then per approved slice: its files, the gate below
-  green, a commit per slice per the contract.
+Phase 4: first SNAPSHOT the WIP into `{snapshot dir}`, a new folder outside the repo:
+  1. Write the patch with `--output`, never a shell redirect, as one command with every flag:
+     `git diff --binary --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/`
+     followed by `HEAD --output={snapshot dir}/wip.patch` on the same command line.
+  2. Only if wip.patch is non-empty: `git apply --check -R {snapshot dir}/wip.patch`.
+  3. Copy each file `git ls-files --others --exclude-standard` lists into
+     `{snapshot dir}/untracked/`, keeping its path; the copy count must equal the list's.
+  If the snapshot or its check fails, stop. Report `{snapshot dir}` and the restore: on a
+  clean HEAD, `git apply --binary {snapshot dir}/wip.patch`, then copy `untracked/` back.
+  Then per approved slice: its files, the gate below green, a commit per slice per the contract.
 Phase 5: update the docs the slices changed, then report.
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.

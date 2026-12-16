@@ -7,7 +7,7 @@
 | **Autonomy** | N/A: read-only, plus exactly the enumerated docs |
 | **Baseline delta** | N/A. The deliverable *records* the gates; the non-⚠ ones run once only with the user's yes in the lock, never if the contract forbids it |
 | **Length tier** | Focused (200) |
-| **Deliverable** | A draft conventions contract (`CLAUDE.md`, or `CLAUDE.draft.md` if one exists), a repo map doc, and the gate list with baseline numbers |
+| **Deliverable** | A draft conventions contract (`CLAUDE.md`, or `CLAUDE.draft.md` if one exists), a repo map doc, and the gate list with baselines, or `not run` |
 
 ## Generator: before emitting
 

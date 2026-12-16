@@ -45,8 +45,9 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.5 contract precedence]
 Task: design <decision>. You write ONE doc: `<PROFILE.docnaming: design doc>`.
 <Spike only: "You may create throwaway code only under `<the contract's ignored scratch path |
-{scratch dir}>`, and add a dependency only inside the spike's scratch folder, named in the doc;
-delete the folder at the end. Production code never imports it.">
+{scratch dir}>`. Before any install, give the spike its own manifest or environment there
+(`npm init -y`, `python -m venv .venv`, `composer init`): dependencies go only into it, named
+in the doc. Delete the folder at the end. Production code never imports it.">
 No production code or repo dependency changes. <git posture: commit only the doc | no commits>.
 The contract's mandated tools (<e.g. logging>) are allowed.
 
@@ -65,7 +66,7 @@ STEP 5: list the [DECIDE] items, each with your recommendation.
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.14 DEFINITION OF DONE + report header line: GENPROMPT-REPORT · Repo · Branch · HEAD ·
  Prompt · Gates · Status]
-REPORT: the doc path, the recommendation in one line, the [DECIDE] list. Confirm that no
-production file changed (`git status`).
+REPORT: the doc path, the recommendation in one line, the [DECIDE] list, and `git status`
+showing no production file, manifest or lockfile change.
 Start with STEP 1 now.
 ```

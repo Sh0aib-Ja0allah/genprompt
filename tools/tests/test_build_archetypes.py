@@ -64,7 +64,7 @@ class Roadmap(unittest.TestCase):
     def test_items_point_to_the_backlog_by_id(self):
         tpl = template("I-roadmap")
         self.assertNotIn("each with defect / decisions / build / traps / gate / commit", tpl)
-        self.assertIn("<backlog id> → traps → gate → commit", tpl)
+        self.assertIn("<backlog id> → <decisions beyond the backlog, if any> → traps → gate →", tpl)
         self.assertIn("never restate", tpl)
 
     def test_a_progress_ledger_lives_in_the_backlog_doc(self):
@@ -89,7 +89,7 @@ class Kickoff(unittest.TestCase):
         tpl = template("C-kickoff")
         snap = tpl.index("SNAPSHOT")
         self.assertLess(tpl.index("Phase 4:"), snap)
-        self.assertIn("git diff --binary HEAD", tpl)
+        self.assertIn("git diff --binary", tpl)
         self.assertIn("git apply --check -R", tpl)
         self.assertIn("the snapshot or its check fails, stop", tpl)
         self.assertIn("outside the repo", tpl[snap:])
@@ -137,8 +137,8 @@ class Design(unittest.TestCase):
     def test_a_spike_may_add_a_dependency_in_its_scratch_folder_then_deletes_it(self):
         tpl = template("N-design")
         self.assertNotIn("No dependency changes.", tpl)
-        self.assertIn("only inside the spike's scratch folder", tpl)
-        self.assertIn("delete the folder at the end", tpl)
+        self.assertIn("dependencies go only into it", tpl)
+        self.assertIn("Delete the folder at the end", tpl)
 
 
 class Prototype(unittest.TestCase):
@@ -169,6 +169,83 @@ class Slice(unittest.TestCase):
         self.assertIn("by default", autonomy)
         self.assertIn("`--unattended`", autonomy)
         self.assertIn("[INSERT §4.19 approval gate, or §4.8 MODE if unattended", template("D-slice"))
+
+
+class ReviewFixes(unittest.TestCase):
+    """R-build (1.12.0 review): rules that must hold in meaning, not only as a phrase."""
+
+    def test_release_no_rollback_step_is_reachable_after_a_named_yes(self):
+        # H2: every §4.23 action stays reachable; a step with no rollback waits for a yes naming it
+        tpl = template("T-release")
+        approvals = tpl[tpl.index("[INSERT §4.23"):tpl.index("PART B: EXECUTE")]
+        for action in ("tag", "deploy branch", "migrations", "store submission"):
+            self.assertIn(action, approvals)
+        a5 = tpl[tpl.index("A5 "):tpl.index("A6 ")]
+        self.assertIn("store build", a5)
+        self.assertRegex(a5, r"PART B runs only after my explicit yes that\s+names the missing rollback")
+        self.assertNotIn("no rollback path, no PART B (A5 stops the worker)", text("T-release"))
+
+    def test_kickoff_snapshot_is_one_safe_sequence(self):
+        tpl = template("C-kickoff")
+        phase4 = tpl[tpl.index("Phase 4:"):tpl.index("Phase 5:")]
+        # the command spans two 100-column lines; read it from `git diff` to the patch path
+        diff = phase4[phase4.index("`git diff"):phase4.index("wip.patch`") + len("wip.patch")]
+        self.assertIn("one command with every flag", phase4)
+        for flag in ("--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/",
+                     "--dst-prefix=b/", "HEAD", "--output={snapshot dir}/wip.patch"):
+            self.assertIn(flag, diff)
+        # no shell redirect anywhere in the snapshot: PowerShell 5.1 writes UTF-16
+        self.assertNotRegex(re.sub(r"→", "", phase4), r"`[^`]*>[^`]*`")
+        # every git apply names the patch file (a bare `git apply` reads stdin)
+        applies = re.findall(r"`git apply[^`]*`", phase4)
+        self.assertTrue(applies)
+        for a in applies:
+            self.assertIn("{snapshot dir}/wip.patch", a)
+        check = phase4.index("git apply --check -R")
+        self.assertIn("Only if wip.patch is non-empty", phase4[:check])
+        self.assertIn("git ls-files --others --exclude-standard", phase4)
+        self.assertIn("keeping its path", phase4)
+        self.assertIn("count must equal", phase4)
+        self.assertIn("outside the repo", phase4)
+        self.assertRegex(phase4, r"Report\s+`\{snapshot dir\}`")
+        self.assertIn("git apply --binary {snapshot dir}/wip.patch", phase4)
+
+    def test_kickoff_keeps_a_recent_changes_signal_and_names_the_occupied_output(self):
+        gen = generator("C-kickoff")
+        self.assertIn("last ~30 minutes", gen)
+        self.assertIn("Unknown", gen)
+        self.assertIn("print `Occupancy OCCUPIED: <evidence>`, emit no prompt, and stop", gen)
+
+    def test_design_spike_has_its_own_manifest_and_proves_the_repo_untouched(self):
+        tpl = template("N-design")
+        spike = tpl[tpl.index("<Spike only:"):tpl.index("No production code")]
+        self.assertIn("own manifest or environment", spike)
+        self.assertIn("`npm init -y`", spike)
+        self.assertIn("`python -m venv .venv`", spike)
+        self.assertLess(spike.index("own manifest"), spike.index("dependencies go only into it"))
+        self.assertIn("Production code never imports it", spike)
+        report = tpl[tpl.index("REPORT:"):]
+        self.assertRegex(report, r"`git status`[^.]*no production file, manifest or\s+lockfile change")
+
+    def test_roadmap_revert_drops_staged_edits_and_new_files(self):
+        tpl = template("I-roadmap")
+        self.assertIn("git restore --source=HEAD --staged --worktree -- <its paths>", tpl)
+        # a restore from the index keeps staged edits: never the bare form
+        self.assertNotRegex(tpl, r"git restore -- ")
+        self.assertIn("by name (never `git clean`)", tpl)
+        self.assertIn("<decisions beyond the backlog, if any>", tpl)
+        self.assertIn("commit the row with the next item", tpl)
+
+    def test_greenfield_slice_counts_are_the_workers_not_invented(self):
+        tpl = template("G-greenfield")
+        phase4 = tpl[tpl.index("Phase 4:"):tpl.index("OUT OF SCOPE")]
+        slots = re.findall(r"<[^<>]*>", phase4)
+        self.assertEqual(slots, ["<literal commands>", "<docs path per §2.7: implementation report>"])
+        for var in ("{files}", "{traps}", "{baseline}", "{expected}"):
+            self.assertIn(var, phase4)
+
+    def test_onboard_deliverable_allows_not_run(self):
+        self.assertIn("or `not run`", row("M-onboard", "Deliverable"))
 
 
 class EvalCases(unittest.TestCase):
