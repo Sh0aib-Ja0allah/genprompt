@@ -442,7 +442,8 @@ class BuildShims(unittest.TestCase):
 
     # R-k M1: the excerpt says which flag picks which block, that the flag wins over the
     # archetype's own default (C, G and AA require §4.19), and that a block loaded only for a flag
-    # is used only with it (E and J name neither block; I, T, U have no §4.19 of their own).
+    # is used only with it (E and J name neither block; I and T have no §4.19 of their own; U names
+    # it from 1.12.0).
     def test_the_excerpt_maps_each_mode_flag_to_its_block(self):
         bs = load_build_shims()
         for r in bs.ARCHETYPES:
@@ -482,7 +483,7 @@ class BuildShims(unittest.TestCase):
         self.assertNotIn("### 4.23", (ROOT / "guide" / "blocks" / "H-commit.md").read_text(encoding="utf-8"))
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         sec = grammar.split("### 8.2 `--pr`", 1)[1]
-        self.assertIn("read §4.23", sec)
+        self.assertIn("<--pr only: APPROVAL PER ACTION", sec)
         self.assertIn("[INSERT §4.23 APPROVAL PER ACTION", sec)
         body = sec.split("PR BODY (", 1)[1].split("Do not merge the PR", 1)[0]
         for line in body.splitlines():

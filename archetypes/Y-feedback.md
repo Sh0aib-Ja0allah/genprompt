@@ -13,9 +13,13 @@
 
 - Pin the PR: number, head branch, head SHA and base branch. Read what is pasted. If nothing is
   pasted and the worker may use `gh` (the contract or the user says so), the prompt tells it to
-  read, read-only: `gh api repos/{owner}/{repo}/pulls/<n>/comments` (the line threads),
-  `gh pr view <n> --comments` (the conversation) and `gh pr checks <n>`; otherwise it lists the
-  threads you were given and nothing more.
+  read, read-only: `gh api repos/{owner}/{repo}/pulls/<n>/comments` with `--paginate` (the line
+  threads; without it the API stops at 30; single-quote the path in PowerShell), `gh pr view <n>
+  --comments` (the conversation), `gh pr checks <n>`, and resolved and outdated state with this
+  line, copied as is (a line break inside its quotes is safe):
+  `gh api graphql --paginate -F owner='{owner}' -F name='{repo}' -F n=<n> -f query='query($owner:String!,$name:String!,$n:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}nodes{isResolved isOutdated path line comments(first:20){nodes{author{login}body}}}}}}}'`.
+  Otherwise it lists the threads you were given and nothing more. A resolved thread is listed
+  and skipped; an outdated one is checked at the head first.
 - Quote each thread verbatim (§4.17), with its file and line at the PR head. A paraphrase changes
   what the reviewer asked for.
 - Sort the threads: a defect (fix, with a test, §4.15), a question (answer, no code), a style

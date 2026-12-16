@@ -319,8 +319,9 @@ Prepare everything up to the action, show me the exact command and what it will 
 ```text
 MEASURE FIRST: before changing anything, record the baseline with the exact command and environment:
 | Metric | Command | Baseline | After | Delta |
-No optimisation or claim without a before/after row. Run each measurement <n> times and report the
-median. Name the machine and build mode.
+No optimisation or claim without a before/after row. Warm up once, then run each measurement <n,
+at least 5> times; report the median and the spread (min-max). A gain inside the baseline's spread
+(or under <stated %>) is noise, not a win. Name the machine, build mode and data size.
 ```
 
 ### 4.25 Findings register (review, security, audit)
