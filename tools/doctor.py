@@ -467,7 +467,8 @@ def check_agent_grants(agents: Path = HOME / "agents") -> None:
 # re-pin of the floors leaves the budgets alone: R5 at v1.8.4 would raise 26 of the 34, and a
 # ceiling does not rise because a load did. 1.10.0 sets auto, history, learn and doctor, which
 # U2, U5 and U4 moved, to their load + 2,000 B, rounded up to 500 (doctor's stays); the rest stay.
-# 1.11.0: humanize's is R5 on its first measured load (review M9); it has no floor until the next tag.
+# 1.11.0: humanize's is R5 on its first measured load (review M9). 1.11.1's re-pin gives it its
+# first floor and leaves every budget alone.
 COMMAND_BUDGETS = {
     "approve": 35000, "audit": 36000, "auto": 22500, "cleanup": 35500, "commit": 33500,
     "design": 35500, "docs": 33500, "doctor": 7500, "feedback": 40000, "fix": 38500,
@@ -480,15 +481,16 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged; the step was
-# missed at v1.8.0 to v1.8.3. 1.11.0: measured at v1.10.0, the tagged commit (a49c5f05), with
+# missed at v1.8.0 to v1.8.3. 1.11.1: measured at v1.11.0, the tagged commit (f5d44e06), with
 # static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
-FLOOR_BASE_REF = "v1.10.0"
+FLOOR_BASE_REF = "v1.11.0"
 FLOOR_BASE = {
-    "approve": 32829, "audit": 33447, "auto": 20162, "cleanup": 33467, "commit": 31422,
-    "design": 33753, "docs": 31155, "doctor": 5458, "feedback": 38253, "fix": 36317,
-    "greenfield": 32095, "help": 20060, "history": 5687, "hotfix": 33361, "investigate": 37400,
+    "approve": 32829, "audit": 33447, "auto": 20308, "cleanup": 33467, "commit": 31422,
+    "design": 33753, "docs": 31155, "doctor": 5510, "feedback": 38253, "fix": 36317,
+    "greenfield": 32095, "help": 20654, "history": 5687, "hotfix": 33361, "humanize": 11965,
+    "investigate": 37400,
     "kickoff": 31882, "learn": 9661, "next": 33407, "onboard": 34026, "perf": 33149, "plan": 31938,
     "profile": 53444, "prompt-engineer": 41598, "prototype": 33234, "redesign": 35752,
     "release": 33667, "resume": 30476, "review": 40839, "roadmap": 35118, "security": 35948,

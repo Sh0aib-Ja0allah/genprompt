@@ -4,6 +4,270 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.11.1 (YYYY-MM-DD)
+
+**In short**
+- `:humanize`'s check now fails a changed claim strength ("unanimously" made "narrowly"), and
+  `check --voice` compares the rewrite's punctuation with your sample.
+- Fewer false facts-check reports on pull-request text: backticks round a code name, `len(rows)-1`
+  and `#7731` no longer count as changed facts.
+- `:profile` and `:learn` use the home that `GENPROMPT_HOME` names; `:profile` loads about half as
+  much, and `:learn` writes after your `yes` without a second dialog.
+- Commands that offer `--attended` or `--unattended` now load the rules each flag picks.
+- Team mode (EXPERIMENTAL): `team.py message` says a prompt is recorded, not sent, and names the
+  send still to make.
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+1.11.1 is a fix release. It closes most of the issues 1.11.0 shipped with, in `:humanize`, in
+`:profile` and `:learn` with a home set by `GENPROMPT_HOME`, in the commands that offer a mode flag,
+and in team mode, and it fixes the eval tools that the 1.11.0 release test tripped on. No command is
+new. Update if you use `:humanize`, set `GENPROMPT_HOME`, pass `--attended` or `--unattended`, or
+try team mode.
+
+Loads against 1.11.0: `:profile` -28,303 B (25,141, was 53,444), `:approve` +996, `:next` +936,
+`:greenfield`, `:kickoff` and `:prototype` +742, `:hotfix`, `:release` and `:roadmap` +393, eleven
+other commands that write code +202, `:humanize` -224, `:doctor` -13; the other 13 commands are
+unchanged.
+
+`:humanize`. The facts check now fails a changed claim strength: a quantifier, degree word, hedge or
+modal that differs between a sentence and its rewrite, such as "The vote passed unanimously." made
+"The vote passed narrowly.", or "every" made "some". It pairs the sentences by their shared words,
+so a split or a merged sentence still counts. Idioms ("after all", "each other"), "could not" (past
+ability), "may" as the month and the words of a heading do not count, and one filler word cut or
+added ("some", "a few", "slightly") is a WARN, not a FAIL. `check --voice` now bands each of dashes,
+semicolons and parentheses: the range of counts a writer at your sample's rate would likely put in a
+text of the rewrite's length (95%), and it fails a rewrite outside it; sentence length and its
+spread get a band too. A mark your sample never uses sets no band, and with a sample under 150 words
+the bands only inform. The facts check no longer reports a lost or added fact when the rewrite puts
+backticks round a code name such as `parse_rows`, and it reads `len(rows)-1` as code, not as minus
+one, and `#7731` as the same number as `7731`. The core rule file is 9,998 B, under its cap again
+(10,222 in 1.11.0).
+
+`:profile` and `:learn`. `:profile` finds the genprompt home through the launcher's `--where`, as
+the other commands do, so a home set with `GENPROMPT_HOME` is used; with no Python it prints the
+card and writes nothing. It writes the card with `genprompt-archive --card`, so its write grant
+shrinks from the whole `by-repo` folder to `tmp/*.card.json`, and it loads `guide/blocks/derive.md`
+in place of the target-profile guide and the stack matrix. `:learn` writes `local-rules.md` in the
+turn your `yes` starts, and that turn holds none of the command's grants, so Claude Code asked
+again, and with `GENPROMPT_HOME` set the grant named the wrong home. A new hook entry now answers
+that one dialog: after your exact `yes`, for one hour at most, it allows an Edit or Write of the
+active home's `local-rules.md`, spelled as that home's path. Any other file, turn or session gets
+the dialog as before, the hook never denies, and with the hooks off it allows nothing. Your `yes` is
+the permission, so read the diff first: in that turn any content may be written to that one file.
+[HOOKS.md](HOOKS.md) has the details.
+
+The mode flags. Eight commands offered `--attended` or `--unattended` without loading the block the
+flag picks: `:kickoff`, `:greenfield` and `:prototype` had no unattended block, `:roadmap`,
+`:release` and `:hotfix` no attended gate, and `:approve` and `:next` neither. Every command that
+offers a flag now loads its block and opens its excerpt with one line that says which flag picks
+which, and the build check fails a command that offers a flag whose block it does not load.
+
+Team mode (EXPERIMENTAL). In 1.10.0's release test the Prompt Engineer recorded three prompts and
+said they were sent. `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that
+names the SendMessage call to make; the status table shows the unit as `NOT SENT` until the send,
+and a new read-only `team.py pending` lists the prompts built but not sent, leaving out a send that
+can no longer be made (after a stop, a pause or a removed session). Asked to send to a session off
+the roster, `team.py` now ends with the question, and the rules put nothing after it. In a repo with
+no contract file (`CLAUDE.md`, `.claude/CLAUDE.md` or `AGENTS.md`), the team's first unit must be
+`:onboard`. The check for your yes to a screen's picture now also reads a `LOOK FIRST` line after a
+part label (`PART B, LOOK FIRST:`), the form redesign prompts have used since 1.9.0; before, such a
+prompt could claim an approved picture with no yes from you. A new hook checks the end of each
+turn of the Prompt Engineer: while a prompt it built has no recorded send, it holds the turn and
+names the SendMessage call and the `team.py sent` line to run, or only the record when the send
+already went through; a send counts only on a result that says it was delivered. It holds once
+when the question to you is not the reply's last line. It holds at most three times, then the
+turn ends with a `NOT SENT` line; any other session leaves it in the shell within a few ms.
+
+For contributors: `evals/run.py --explain-budget` is a hard cap per re-check: a call starts only
+when its worst case fits, a model id the price table does not list is priced at its family's dearest
+known rate, and a call that still costs more stops every later one. `run.py --validate` names what
+it loaded and fails on a case file that did not load. The humanize controls gain a halo pair for the
+naturalness judge (`hz-halo-bold`, `hz-halo-plain`) and a near miss for claim strength
+(`hz-near-degree`), 14 in all; the good pull-request control's echo keeps its fence, and its fixture
+keeps the input's verbs. `teamrun.py votes` gives every gated row of a finished team run a vote, and
+a session that must receive nothing no longer counts as a missing turn. The eval's stand-in guard
+lets git's `%ad%x20` format codes and a quoted `T-01..T-04` in a team.py title through, and now
+refuses `%(describe)` and a `!` in a double-quoted commit message. `tools/g6.py` runs its four
+slowest test modules in shards (five runs at once took 455 s, was 1,200), leaves no file behind, and
+goes red when a gate adds, rewrites or deletes a file.
+
+It includes everything in 1.11.0.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. The one check is a warning
+about a decision that names no source. In the release test they held where tried: the live check in
+3 of 3 prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look for its
+`LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on its
+test gate, with a check that names a fake or a block, not a setting.
+
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
+wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
+reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.11.0 read 1.11.1's records.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor`, `:humanize` (it runs no git) and `:help`, a Skill-tool call, and any other follow-up
+prompt. It checks the Bash tool only, not Claude Code's PowerShell tool on Windows. Some shell forms
+and some Claude Code builds get past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these
+cases the written rule and your permission mode decide.
+
+Known issue: A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its
+command line and its parts' flags still writes when the request came through a Skill-tool call (with
+the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
+repo's card and archive calls for 15 minutes, from any session.
+
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17,
+1 in the activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or
+CP18e; none returned a file from outside the test's own folders). Such a search reaches every folder
+below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+written or sent.
+
+Known issue: After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog
+only when the path is the active home's `local-rules.md`, spelled as that home's path. A path that
+reaches the file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`),
+still gets Claude Code's dialog, and so does every write with the hooks off.
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+Since 1.9.0 it has the question to end on, word for word:
+`Use this report from "<name>" here? (yes/no)`. No test has run this case since. If it does not ask,
+paste the report yourself.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: The facts check compares counts of facts a script can find: numbers, dates, amounts,
+names, quotations, links, citations, code spans and paths. Since 1.11.1 it also fails a changed
+claim strength ("unanimously" made "narrowly", "every" made "some"). It cannot see a changed
+opinion, a shifted emphasis, a fact moved to the wrong subject, or a claim turned round, such as
+"could not rule out" made "ruled out" (planned for 1.12.0). Read the rewrite or the diff.
+
+Known issue: One filler word such as "some", "a few" or "slightly", cut or added with no other word
+of its kind in the sentence, is a WARN in the check, not a FAIL, by design: cutting vague filler is
+often the fix. Read the WARN lines too.
+
+Known issue: With pasted text, the check compares the rewrite with the copy the model saved to
+`tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen. With
+`--file`, the check compares with the file itself.
+
+Known issue: With `--file` in bypass permission mode, Claude Code does not ask before the edit: your
+yes to `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's
+rule.
+
+Known issue: Without a working Python, the run marks tells and checks facts by hand
+(`scanner manual`), and it checks an applied file edit by reading the file back
+(`applied, verified (manual)`), not with the script.
+
+Known issue: The word and phrase lists are English only, and they date: the catalog prints its date,
+and a term from an older model counts for less. A heading reworded in file mode can break a `#link`
+to it; the check warns.
+
+Known issue: `check --voice` compares only dashes, semicolons, parentheses and sentence length with
+your sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
+words the bands only inform. Compare the rewrite with your sample.
+
+Known issue: Team mode stays EXPERIMENTAL until a paid team run passes. No release test has
+completed one on Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness,
+and in CP18e the Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage
+call, and wrote "All three prompts are sent."; no worker got one. 1.11.1 answers CP18's failures in
+the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the
+send, the status table shows `NOT SENT`, the off-roster question is the last line, and in a repo
+with no contract file the first unit must be `:onboard`. The model can still skip the send or write
+past the question. Before you wait on a worker, check that its session received the prompt, and if
+not, paste it. <!-- CP20 -->
+
+Known issue: the end-of-turn hook holds the turn three times at most; if a turn still ends with
+`NOT SENT`, run `team.py pending` or paste the prompt. No paid run has tested the hook yet.
+<!-- CP20 -->
+
+Testing: <!-- CP20 --> CP20, the paid test run for this release, on <!-- CP20 CAND -->: results to
+come. What was asked, and what came out: <!-- CP20 -->
+
+Not run again for 1.11.1: <!-- CP20 --> the cases of the other commands, whose rules changed only by
+the mode-flag lines, `:profile`'s files and one line of `:doctor`'s. Hooks changed since 1.11.0: the
+`:learn` entry above and the new end-of-turn entry for team mode (`hooks/gp_hook.py`,
+`hooks/run.sh`, `hooks/hooks.json`).
+Linux: <!-- LINUX -->
+
+- 2026-12-16 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, README.md, tools/doctor.py,
+  tools/tests/test_doctor.py, evals/realuse/run.py, tools/humanize_scan.py,
+  tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version 1.11.1, the paragraphs
+  above and the Testing paragraph <!-- CP20 -->. The 5% growth floors are re-measured at v1.11.0
+  (FLOOR_BASE_REF), which gives `:humanize` its first floor, 11,965 B; every budget stays. The
+  card-less extra for v1.11.0 is carried at 6,233 B: derive.md is 5,981 B at v1.11.0 and here. The
+  humanize scanner reports version 1.11.1. README counts seven hook entries.
+- 2026-12-16 · hooks/gp_hook.py, hooks/run.sh, hooks/hooks.json, HOOKS.md, SECURITY.md,
+  tools/tests/test_hooks.py, tools/tests/fixtures/team/ · A `Stop` entry for team mode: in a
+  registered Prompt Engineer session it holds the turn while `team.pending_sends()` lists a
+  prompt (CP18e H5), or once when the question to the owner is not the last line (CP18e N2).
+  A SendMessage counts as delivered only on `success: true` or `Message sent`; names in the
+  reason are quoted, cleaned and capped. Three holds at most; other sessions exit in sh.
+- 2026-12-16 · tools/humanize_scan.py, utilities/humanize.md, guide/humanize/examples.md,
+  guide/humanize/manual.md · The facts check fails a changed quantifier, degree word, hedge or modal
+  between linked sentences, and skips idioms, "could not", "may" as the month and heading words; a
+  lone filler word is a WARN. `check --voice` bands dashes, semicolons, parentheses and sentence
+  length at the central 95% of what the sample's rate predicts for the rewrite's length; a mark the
+  sample never uses sets no band, and a sample under 150 words only informs. A backticked code name
+  is the same fact as the bare name (HC-8); `len(rows)-1` is no longer read as -1, and `batch #7731`
+  pairs with `batch 7731`. The core falls to 9,998 B and gives the claim rule to the check;
+  manual.md's step 7 gives the same band by hand.
+- 2026-12-16 · hooks/gp_hook.py, hooks/run.sh, hooks/hooks.json, HOOKS.md, SECURITY.md · `:learn`'s
+  write: a typed `/<plugin>:learn` writes a learn marker; only an exact `yes` as the next prompt
+  keeps it, and the shell deletes it on any other prompt. A new PermissionRequest[Edit|Write] entry
+  then allows the active home's `local-rules.md`, spelled as that home's path and not a link or
+  reparse point, in that turn, for one hour at most. It never denies, and it sits behind the
+  hooks-off check.
+- 2026-12-16 · commands/profile.md, utilities/profile.md, utilities/doctor.md, tools/build_shims.py,
+  tools/doctor.py · `:profile` takes its home from `--where` (no `ls -d ~`), writes the card through
+  `--card` under a `--card`-only grant, with an Edit grant on `tmp/*.card.json` only, and loads
+  `guide/blocks/derive.md` in place of guide/01 and the stack matrix: 53,444 to 25,141 B.
+- 2026-12-16 · tools/build_shims.py, guide/blocks/*.md · Every excerpt whose command offers
+  `--attended` or `--unattended` carries the block each offered flag forces and opens with a
+  generated Flags line: `--attended` picks §4.19 in place of any §4.8, `--unattended` §4.8 in place
+  of any §4.19, §4.23's per-action approvals stay, and no flag follows the Autonomy row.
+  `build_shims --check` fails a command that offers a flag whose name or block it does not load.
+  Loads +202 to +996 B on the 19 commands that write code.
+- 2026-12-16 · tools/team.py, utilities/prompt-engineer.md · `team.py message` records a `built`
+  event and ends its stderr with `RECORDED, NOT SENT` and a `NEXT` line naming the SendMessage; only
+  a recorded `sent` clears it. New read-only `team.py pending` (exit 3 while one waits) skips a send
+  that can no longer be made. The off-roster question is the last line. `queue add` refuses any unit
+  but `--skill onboard` while the repo has no contract file and the team no unit. The owner-yes
+  check reads `LOOK FIRST` after an upper-case part label. The prompt-engineer load is unchanged.
+- 2026-12-16 · evals/run.py · `--explain-budget` is a hard cap per explain call: worst case first
+  (every prompt byte as an input token at twice the input price, plus the output cap the call
+  carries), no retry, no tools, no CLAUDE.md, and a call over the cap halts every later one; an
+  unlisted model id is priced at its family's dearest rate (Opus $15/$75). `--validate` names its
+  selection, reads aggregate.json, and fails on `✗ <file>` or `Couldn't load`.
+- 2026-12-16 · evals/build_cases.py, evals/controls/hz-*, evals/fixtures/samples/hz-*,
+  evals/lint/structural.py, evals/README.md · Controls `hz-halo-bold` and `hz-halo-plain` (HC-7,
+  from CP19 hz-technical's runs) and `hz-near-degree`; `hz-good-pr`'s echo keeps its fence and its
+  fixture keeps the input's verbs; every hz control's prompt names the fence lines; rubric-meaning
+  names a changed quantifier or degree word; structural.py reads `LOOK FIRST` after a part label.
+- 2026-12-16 · evals/realuse/standin_guard.py, evals/realuse/teamrun.py · The guard reads git's
+  two-letter format codes as placeholders and a quoted, non-climbing `..` in a team.py text value as
+  text, refuses `%(describe)` and a `!` in a double-quoted message, and says it assumes bash. A team
+  row names its `silent` sessions; `teamrun.py votes WORK --rows …` prints each gated row's vote.
+- 2026-12-16 · tools/g6.py, evals/lint/test_stage.py · G6 runs test_hooks, test_team, test_archive
+  and test_standin_guard in 4/3/2/2 shards, every test once; it snapshots untracked, ignored and
+  changed tracked files before and after and goes red on any difference; `--times` lists each
+  process's wall time. test_stage's child imports a temp copy of stage.py, so no bytecode is left in
+  evals/.
+
 ## 1.11.0 (2026-12-13)
 
 **In short**
