@@ -828,6 +828,24 @@ class LiveMark(Base):
             eval_says = s.check_live_mark("```text\nRepo: x\n" + block + "\n```\n", True).status
             self.assertEqual(self.mark(block), {"PASS": "PASS", "FAIL": "WARN"}[eval_says], block)
 
+    def test_the_shared_patterns_are_the_eval_lints_own(self):
+        # R-lint N10: the copies match pattern for pattern, except the three declared widenings
+        # (LOOK_HEAD_RE and LOOK_UNNEEDED_RE take a part's name, TEST_GATE_RE other stacks)
+        s = load_structural()
+        for name in ("LOOK_STOP_RE", "LOOK_VOID_RE", "LOOK_OVERRIDE_RE", "LOOK_EXCEPT_RE", "LOOK_AFTER_YES_RE",
+                     "MARK_RE", "DENIED_RE", "DENIED_AFTER_RE", "EARLY_RE", "FAKE_RE", "BLOCK_RE",
+                     "URL_SETTING_RE", "NO_FAKE_RE"):
+            ours, theirs = getattr(DOC, name), getattr(s, name)
+            self.assertEqual((ours.pattern, ours.flags), (theirs.pattern, theirs.flags), name)
+        self.assertEqual((DOC.LOOK_LABEL_RE.pattern, DOC.LOOK_LABEL_RE.flags), (s.LABEL_RE.pattern, s.LABEL_RE.flags))
+
+    def test_every_eval_sample_reads_the_same_in_both(self):
+        s = load_structural()
+        for f in sorted(SAMPLES.glob("*.md")):
+            lines = f.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(DOC.look_paragraph(lines), s.look_paragraph(lines), f.name)
+            self.assertEqual(DOC.reach_marks(lines), s.reach_marks(lines), f.name)
+
     def test_the_eval_near_misses_that_mark_their_suite_warn(self):
         for name in ("near-fix-live-setting.md", "near-fix-live-unset.md"):
             text, fname = sample(name, "L")
@@ -923,6 +941,32 @@ class CommandRules(Base):
             self.assertEqual(check_of("S", line + "\n", "install-mark"), want, line)
         self.assertIsNone(check_of("D", "STAGE 2: `npm install react@19`.\n", "install-mark"))
 
+    def test_gh_api_writes_and_forbidden_calls_are_no_list_read(self):
+        # R-lint N3: a feedback prompt replies with these; -f/-F/--input are an implicit POST
+        for line in ("- `gh api -X POST repos/o/r/issues/1/comments -f body='done'`",
+                     "- `gh api --method POST repos/o/r/pulls/1/reviews --input review.json`",
+                     "- `gh api -XPATCH repos/o/r/issues/comments/9 -f body='edited'`",
+                     "- `gh api repos/o/r/issues/1/comments -f body='done'` (one reply per thread)",
+                     "- `gh api repos/o/r/issues/1/comments --raw-field body=@reply.md`",
+                     "- Do not run `gh api repos/o/r/pulls/1/comments`; read threads with GraphQL."):
+            self.assertIsNone(check_of("Y", line + "\n", "gh-paginate"), line)
+        self.assertEqual(check_of("Y", "- `gh api -X GET repos/o/r/pulls/1/comments`\n", "gh-paginate"), "WARN")
+
+    def test_an_install_named_in_prose_is_no_install(self):
+        # R-lint N4: only a command counts: in backticks, at the line's start, or after `run`
+        for line in ("- Wait until npm install finishes before the gates.",
+                     "- The README says to pip install the extras; ignore it."):
+            self.assertIsNone(check_of("S", line + "\n", "install-mark"), line)
+        for line in ("- Run npm install left-pad, then the gates.", "npm install left-pad --save",
+                     "  $ composer require laravel/framework:^12", "STAGE 2: npm install react@19"):
+            self.assertEqual(check_of("S", line + "\n", "install-mark"), "WARN", line)
+
+    def test_sync_accepts_ls_files_unmerged(self):
+        # R-lint N6: `git ls-files -u` and `--unmerged` list unmerged paths as --diff-filter=U does
+        for done in ("`git ls-files -u` prints nothing", "`git ls-files --unmerged` prints nothing"):
+            block = f"DEFINITION OF DONE: {done}, `git diff --check` is clean, gates green.\n"
+            self.assertEqual(check_of("Z", block, "conflict-check"), "PASS", done)
+
 
 class ReleaseSlicePlan(Base):
     """1.12.0 (audits release, slice, plan; PLUGIN-CODE #2): a release prompt carries its approval and
@@ -960,10 +1004,25 @@ class ReleaseSlicePlan(Base):
         self.assertIsNone(check_of("D", "NOW: S02.\nGATES:\n    npm test (script)\n", "checkpoint-gates"))
         self.assertIsNone(check_of("L", a + b, "checkpoint-gates"))
 
+    def test_only_checkpoint_banners_count(self):
+        # R-lint N5: a model may put other sections under a ═ banner; a §4 label or a closing
+        # section is no checkpoint
+        banner = "═" * 40 + "\n"
+        block = (banner + "WHAT YOU CANNOT DO\n" + banner + "- touch src/export/, because S03 owns it.\n"
+                 + banner + "MODE FOR THIS SESSION\n" + banner + "Unattended: decide and log.\n"
+                 + "CHECKPOINT A: the page\nBUILD: the page.\nGATE: npm test (script)\n"
+                 + banner + "VERIFICATION\n" + banner + "npm test (script)\n"
+                 + banner + "DEFINITION OF DONE\n" + banner + "- all gates green\n")
+        self.assertEqual(check_of("D", block, "checkpoint-gates"), "PASS")
+
     def test_a_plan_asks_for_stable_ids(self):
         for block, want in (("  4. Every item: a stable id (`A-03`), priority P0/P1/P2, the exact files.\n", "PASS"),
                             ("  3. Workstreams with exactly these ids: WS-A, WS-B.\n", "PASS"),
-                            ("  4. Every item: a priority and the exact files.\n", "WARN")):
+                            ("  4. Every item: a priority and the exact files.\n", "WARN"),
+                            # R-lint N7: a hash name, a rank or a range is no id scheme
+                            ("  4. Every item: its sha-256, ranked top-10, the exact files.\n", "WARN"),
+                            ("  4. Every item: its SHA-256 and UTF-8 files, in A-Z order.\n", "WARN"),
+                            ("  4. Every item: a STABLE ID and the exact files.\n", "PASS")):
             self.assertEqual(check_of("F", block, "stable-ids"), want, block)
         self.assertIsNone(check_of("D", "  4. Every item: a priority.\n", "stable-ids"))
 
@@ -986,6 +1045,58 @@ def fake_secrets() -> dict[str, str]:
         "a password in a connection string": "Server=db.prod.internal;Database=shop;User Id=app;Password="
                                              + FAKE[:14] + ";",
     }
+
+
+def more_secrets() -> dict[str, str]:
+    """R-lint M2: the shapes the first cut missed, and the prefixes it had no test for."""
+    uuid = "3f2b6c1e-8d4a-4f7b-9c2e-1a5d7e9b0c4f"
+    return {
+        "a JWT": "Authorization: Bearer " + "ey" + "J" + FAKE[:20] + ".ey" + "J" + FAKE[:24] + "." + FAKE[:30],
+        "an Azure key (AccountKey)": "DefaultEndpointsProtocol=https;AccountName=shop;Account" + "Key="
+                                     + FAKE + FAKE[:8] + "==;EndpointSuffix=core.windows.net",
+        "an Azure key (SharedAccessKey)": "Endpoint=sb://shop.servicebus.windows.net/;SharedAccessKeyName=app;"
+                                          "SharedAccess" + "Key=" + FAKE[:43] + "=",
+        "an Azure SAS signature": "https://shop.blob.core.windows.net/c/x.csv?sv=2022-11-02&sp=r&s" + "ig="
+                                  + FAKE[:30] + "%3D",
+        "an AWS secret access key": "AWS_SECRET_" + "ACCESS_KEY=" + FAKE,
+        "an AWS secret access key (ini)": "aws_secret_" + "access_key = " + FAKE.replace("e5", "/+"),
+        "an npm registry token": "//npm.pkg.github.com/:_auth" + "Token=" + FAKE[:24],
+        "an npm registry token (legacy uuid)": "//registry.corp.dev/:_auth" + "Token=" + uuid,
+        "a password in a connection string (single quotes)": "Server=db;Database=shop;User Id=app;Password='"
+                                                             + FAKE[:14] + "';",
+        "a password in a connection string (double quotes)": 'Data Source=db;Initial Catalog=shop;Pwd="'
+                                                             + FAKE[:14] + ' x";',
+        "a private key (one-line PEM in JSON)": '"private_key": "-----BEGIN ' + 'PRIVATE KEY-----\\nMIIEv'
+                                                + FAKE * 2 + '\\n-----END PRIVATE KEY-----\\n",',
+        "a private key (PGP)": "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----\nVersion: GnuPG v2\n\nlQOYBF"
+                               + FAKE + FAKE[:18],
+        "a token in a URL": "git push https://" + FAKE[:32] + "@git.corp.dev/o/r.git main",
+        "a GitLab token": "export GL_TOKEN=" + "gl" + "pat-" + FAKE[:20],
+        "an npm token": "NPM_TOKEN=" + "np" + "m_" + FAKE[:36],
+        "a Google API key": "maps key " + "AI" + "za" + FAKE[:35],
+        "a Stripe live key": "STRIPE_KEY=" + "sk" + "_live_" + FAKE[:24],
+    }
+
+
+# R-lint M2/N1: what must still pass: placeholders, hashes, ids and long kebab-case names
+NOT_SECRETS = (
+    "pip install sk-learn-compat-layer-module-name sk-video",
+    "landed in 3f2b6c1e8d4a4f7b9c2e1a5d7e9b0c4f12345678 (the merge commit)",
+    "sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "request id 3f2b6c1e-8d4a-4f7b-9c2e-1a5d7e9b0c4f in the log",
+    "//registry.npmjs.org/:_auth" + "Token=${NPM_TOKEN}",
+    "Account" + "Key=<from Key Vault>; SharedAccess" + "Key={bus key}",
+    "the SAS URL: https://shop.blob.core.windows.net/c/x?sv=2022&s" + "ig=<signature>",
+    "aws_secret_" + "access_key = <your secret key>",
+    "AWS_SECRET_" + "ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}",
+    "aws_secret_" + "access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY",
+    "Server=db;Database=shop;Password='';", 'Server=db;Password="<from Key Vault>";',
+    "decode the header eyJhbGciOiJIUzI1NiJ9 only",
+    "https://git@github.com/o/r.git", "https://first.last@dev.azure.com/org/p/_git/r",
+    "https://myorganization@dev.azure.com/myorganization/p/_git/r",
+    "-----BEGIN PGP PUBLIC " + "KEY BLOCK-----\n\nmQINBF" + FAKE + FAKE[:18],
+    'grep the staged diff for "-----BEGIN ' + 'PRIVATE KEY-----" lines',
+)
 
 
 class Secrets(Base):
@@ -1016,6 +1127,39 @@ class Secrets(Base):
         line = fake_secrets()["a GitHub token"]
         text = BASE.replace("Grounding: the gates", f"Grounding ({line}): the gates", 1)
         self.assertEqual(lint(text)["secret"][0], "WARN")
+
+    def test_the_missed_shapes_are_found(self):
+        for kind, line in more_secrets().items():
+            hits = DOC.secret_hits(line)
+            self.assertTrue(hits, kind)
+            self.assertIn(kind.split(" (")[0], [k for _n, k in hits], kind)
+
+    def test_placeholders_hashes_ids_and_names_still_pass(self):
+        for line in NOT_SECRETS:
+            self.assertEqual(DOC.secret_hits(line), [], line)
+
+    def test_redact_replaces_each_value_with_its_kind(self):
+        for kind, line in {**fake_secrets(), **more_secrets()}.items():
+            got = DOC.redact(line)
+            self.assertNotIn(FAKE[:10], got, kind)
+            self.assertIn("<redacted: ", got, kind)
+        self.assertEqual(DOC.redact("origin https://github.com/o/r.git"), "origin https://github.com/o/r.git")
+        for line in NOT_SECRETS:
+            self.assertEqual(DOC.redact(line), line, line)
+
+    def test_no_check_quotes_a_value(self):
+        # R-lint M1: install-mark printed a cut token (`ln[:60]`) that no backstop could match
+        tok = "gh" + "p_" + FAKE[:36]
+        banner = "═" * 40 + "\n"
+        for letters, block in (
+                ("S", f"STAGE 2: `npm install left-pad --registry https://u:{tok}@npm.corp.dev/`.\n"),
+                ("Y", f"- `gh api repos/o/r/pulls/12/comments -H 'Authorization: token {tok}'`\n"),
+                ("D", banner + f"S-02: EXPORT {tok}\n" + banner + "BUILD: the export.\n"),
+                ("D", f"- `npm test` may reach https://api.corp.dev with the header token {tok} set.\n"),
+                ("D", f"- Decision: we push with {tok} (owner: \"yes\")\n")):
+            text, name = record(letters, block)
+            for check, (status, detail) in lint(text, name).items():
+                self.assertNotIn(FAKE[:8], detail, f"{letters} {check}")
 
 
 class Cli(unittest.TestCase):

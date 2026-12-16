@@ -1145,6 +1145,40 @@ class BlockGaps(unittest.TestCase):
         self.assertIn("§4.7", errors[0])
         self.assertIn("skepticism", errors[0])
 
+    def edited_root(self, tmp: str, edits: dict[str, tuple[str, str]]) -> Path:
+        root = Path(tmp)
+        shutil.copytree(ROOT / "guide", root / "guide")
+        shutil.copytree(ROOT / "commands", root / "commands")
+        for rel, (old, new) in edits.items():
+            f = root / rel
+            text = f.read_text(encoding="utf-8")
+            self.assertIn(old, text, rel)
+            f.write_text(text.replace(old, new), encoding="utf-8")
+        return root
+
+    def test_a_term_matches_a_whole_word_only(self):
+        # R-lint N9a: "mode" in "model" is no MODE block
+        with tempfile.TemporaryDirectory() as tmp:
+            self.doc.check_block_gaps(root=self.edited_root(tmp, {"guide/04-checklist.md": ("a MODE block", "a MODEL block")}))
+        errors = [m for s, _a, m in self.doc.findings if s == "ERROR"]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn('"mode"', errors[0])
+
+    def test_inputs_it_cannot_parse_are_errors_not_fixed_gaps(self):
+        # R-lint N9b: a reformatted flag table, an excerpt without its §6 table, or a shim without its
+        # argument-hint gave no gaps, and the baseline read that as "block gap fixed"
+        for rel, old, new, says in (
+                ("guide/08-grammar.md", "| `--attended` / `--unattended` | Force", "| `--attended` / `--unattended` | x | y | Force",
+                 "--attended"),
+                ("guide/blocks/U-hotfix.md", "## §6", "## Section 6", "U-hotfix"),
+                ("commands/hotfix.md", "argument-hint:", "argument-hints:", "hotfix")):
+            self.doc.findings.clear()
+            self.doc.info_counts.clear()
+            with tempfile.TemporaryDirectory() as tmp:
+                self.doc.check_block_gaps(root=self.edited_root(tmp, {rel: (old, new)}))
+            errors = [m for s, _a, m in self.doc.findings if s == "ERROR"]
+            self.assertTrue(any(says in e for e in errors), (rel, errors))
+
 
 class FileRefs(unittest.TestCase):
     """1.11.0 (plan R2): a rules-file path in runtime Markdown must exist, sub-folders included."""

@@ -115,7 +115,7 @@ def user_level_problem(m: re.Match) -> str:
     if UL_PATHLIKE.search(m.group(1)):
         return "is a path"
     value = re.split(r"[,;·|)\n]", m.string[m.start(1):], maxsplit=1)[0].strip().strip("`")
-    return f'is "{value[:40]}", not one of present|unreadable|none (vocabulary miss)'
+    return f'is "{quote(value, 40)}", not one of present|unreadable|none (vocabulary miss)'
 
 findings: list[tuple[str, str, str]] = []
 info_counts: Counter[str] = Counter()
@@ -123,7 +123,7 @@ VERBOSE = False
 
 
 def say(msg: str = "") -> None:
-    sys.stdout.write(f"{msg}\n")
+    sys.stdout.write(f"{redact(msg)}\n")
 
 
 def add(sev: str, area: str, msg: str) -> None:
@@ -911,7 +911,7 @@ def verdict_check(lines: list[str], block_span: tuple[int, int] | None,
     exact = [(i, VERDICT_RE.match(s)) for i, s in cands if VERDICT_RE.match(s)]
     if not exact:
         i, s = cands[0]
-        return WARN, (f"line {i + 1} paraphrases the verdict ({s[:50]!r}); PROTOCOL Step 6 item 3 wants exactly "
+        return WARN, (f"line {i + 1} paraphrases the verdict ({quote(s, 50)!r}); PROTOCOL Step 6 item 3 wants exactly "
                       f"'Self-check: <n> PASS · <n> N/A · <n> FAIL (full table in the archive file)'")
     i, m = exact[0]
     n_pass, n_na, n_fail = (int(g) for g in m.groups())
@@ -1278,7 +1278,7 @@ def look_first_result(body: list[str], letters: list[str]) -> tuple[str, str, st
     void += [x for x in sentences(rest) if LOOK_OVERRIDE_RE.search(x) and not LOOK_EXCEPT_RE.search(x)]
     void = [x for x in void if not LOOK_AFTER_YES_RE.search(x)]
     if void:
-        return ("look-first", WARN, f"LOOK FIRST's stop is taken back: {void[0][:90]} (§4.32: the yes comes "
+        return ("look-first", WARN, f"LOOK FIRST's stop is taken back: {quote(void[0], 90)} (§4.32: the yes comes "
                                     "before the real screen changes, under MODE too)")
     missing = [what for what, ok in (("its sizes", names_sizes("\n".join(para))),
                                      ("a stop for a yes", any(LOOK_STOP_RE.search(x) for x in said)))
@@ -1358,7 +1358,7 @@ def live_mark_result(body: list[str]) -> tuple[str, str, str] | None:
     if not marks:
         return None
     if not any(sign for sign, _clause in marks):
-        return ("live-mark", WARN, f"a suite may reach an outside system but carries no ⚠: {marks[0][1][:80]} "
+        return ("live-mark", WARN, f"a suite may reach an outside system but carries no ⚠: {quote(marks[0][1], 80)} "
                                    "(row 8: `⚠ may reach <system>` on its gate line)")
     early = [x for x in sentences(body) if checks_a_fake(x)]
     return ("live-mark", PASS if early else WARN,
@@ -1389,10 +1389,19 @@ INSTALL_RE = re.compile(
     r"uv\s+add|bundle\s+(?:update|add)|gem\s+install|cargo\s+(?:add|update|install)|go\s+get|"
     r"(?:flutter|dart)\s+pub\s+(?:add|upgrade)|dotnet\s+add\b[^\n`]*\bpackage)\b"
     r"|\bpip3?\s+install(?:\s+-{1,2}(?!r\b|requirement\b)[\w-]+)*\s+(?!-)[\w\[\]=<>.-]+")
+# R-lint N4: an install is a command, not prose ("wait until npm install finishes"): in backticks, at the
+# line's start (after a bullet, `$`, `>` or ⚠), after a colon, or after `run`
+INSTALL_CTX_RE = re.compile(r"(?:^\s*(?:[-*•]\s+|\d+[.)]\s+|[$>]\s+|⚠\s*)?|[:;]\s*|\b(?:run|execute)\s*:?\s*)$",
+                            re.I)
+# R-lint N3: a write is no list read: an explicit method, or a field (-f/-F/--input imply POST)
+GH_WRITE_RE = re.compile(r"\s(?:-X\s*|--method[\s=]+)(?:POST|PATCH|PUT|DELETE)\b"
+                         r"|\s(?:-f|-F|--field|--raw-field|--input)[\s=]")
 CHECKPOINT_HEAD_RE = re.compile(r"^\s*CHECKPOINT\s+[A-Z0-9]{1,3}\b(?!\s+GATE)")
 RULE_RE = re.compile(r"^\s*[═━]{3,}\s*$")
 GATE_HEAD_RE = re.compile(r"^\s*(?:[-*•]\s*)?(?:GATES?|VERIFICATION|CHECKPOINT GATE)\b")
-STABLE_ID_RE = re.compile(r"\bstable\s+ids?\b|`?\b[A-Z]{1,4}-(?:\d{2,3}|[A-Z])\b", re.I)
+# R-lint N7: only the phrase ignores case; `sha-256`, `top-10`, SHA-256, UTF-8 and A-Z are no id scheme
+STABLE_ID_RE = re.compile(r"(?i:\bstable\s+ids?\b)|`?\b(?!(?:SHA|MD|UTF|ISO|RFC|TLS|CVE|ES)-|A-Z\b)"
+                          r"[A-Z]{1,4}-(?:\d{2,3}|[A-Z])\b")
 
 
 @functools.cache
@@ -1430,13 +1439,14 @@ def fix_defects_result(body: list[str]) -> tuple[str, str, str] | None:
 def gh_paginate_result(body: list[str]) -> tuple[str, str, str] | None:
     """gh-paginate: a `gh api` read of a GitHub list (review comments, reviews, issues) pages through it.
     GitHub returns 30 items a page, so without --paginate the rest are dropped with no error."""
-    hits = [(n, ln) for n, ln in enumerate(body, 1) if GH_LIST_RE.search(ln)]
+    hits = [(n, ln) for n, ln in enumerate(body, 1)
+            if GH_LIST_RE.search(ln) and not GH_WRITE_RE.search(ln) and not forbids(ln)]
     if not hits:
         return None
     bare = [(n, ln) for n, ln in hits
             if "--paginate" not in ln and "--paginate" not in (body[n] if n < len(body) else "")]
     return ("gh-paginate", WARN if bare else PASS,
-            "; ".join(f"block line {n}: {ln.strip()[:60]}" for n, ln in bare[:3])
+            "; ".join(f"block line {n}: {quote(ln, 60)}" for n, ln in bare[:3])
             + ": a `gh api` list read without --paginate gets the first 30 items only, with no error; add "
             "--paginate, or read review threads with GraphQL reviewThreads (isResolved, isOutdated)" if bare else
             "every gh api list read has --paginate")
@@ -1446,7 +1456,7 @@ def conflict_check_result(body: list[str]) -> tuple[str, str, str]:
     """conflict-check (Z): the done check finds every unresolved conflict, not only `<<<<<<<` lines."""
     joined = "\n".join(body)
     missing = []
-    if "--diff-filter=U" not in joined:
+    if not re.search(r"--diff-filter=U\b|\bgit\s+ls-files\s+(?:-u\b|--unmerged\b)", joined):
         missing.append("`git diff --name-only --diff-filter=U` empty (unmerged paths, binaries included)")
     if "git diff --check" not in joined and not all(m in joined for m in ("<<<<<<<", "=======", ">>>>>>>")):
         missing.append("`git diff --check` clean (it finds `=======` and `>>>>>>>` leftovers too)")
@@ -1467,15 +1477,20 @@ def secret_scan_result(body: list[str]) -> tuple[str, str, str]:
             "keep common key files out (*.pem, *.key, id_rsa, *.p12, credentials.json, .npmrc) (H)")
 
 
+def is_install(ln: str) -> bool:
+    return any(ln[:m.start()].count("`") % 2 or INSTALL_CTX_RE.search(ln[:m.start()])
+               for m in INSTALL_RE.finditer(ln))
+
+
 def install_mark_result(body: list[str]) -> tuple[str, str, str] | None:
     """install-mark (S): a package install that resolves and downloads (it runs install scripts) carries ⚠
     on its line, or forbids it. A lockfile install needs none (PROTOCOL Step 4)."""
-    hits = [(n, ln) for n, ln in enumerate(body, 1) if INSTALL_RE.search(ln)]
+    hits = [(n, ln) for n, ln in enumerate(body, 1) if is_install(ln)]
     if not hits:
         return None
     bare = [(n, ln) for n, ln in hits if "⚠" not in ln and not forbids(ln)]
     return ("install-mark", WARN if bare else PASS,
-            "; ".join(f"block line {n}: {ln.strip()[:60]}" for n, ln in bare[:3])
+            "; ".join(f"block line {n}: {quote(ln, 60)}" for n, ln in bare[:3])
             + ": a package install downloads and runs code with no ⚠: mark the line ⚠ with the ask, and use "
             "--ignore-scripts where the stack has it (row 8)" if bare else "every package install is marked ⚠")
 
@@ -1492,11 +1507,31 @@ def release_blocks_result(body: list[str]) -> tuple[str, str, str]:
             "deploy without a way back)" if missing else f"{label} and a rollback plan are present")
 
 
+@functools.cache
+def block_labels() -> frozenset[str]:
+    """Every §4 block's ALL-CAPS label (MODE FOR THIS SESSION, WHAT YOU CANNOT DO, VERIFICATION, …)."""
+    text = read(HOME / "guide" / "03-blocks.md", "suite") or ""
+    return frozenset(label for sec in re.findall(r"^### (4\.\d+) ", text, re.M) if (label := block_label(sec)))
+
+
+def checkpoint_banner(title: str) -> bool:
+    """A ═ banner's title names a checkpoint unless it is a §4 block's label or a closing section
+    (R-lint N5: the D template puts only checkpoints under a banner, but models add others)."""
+    title = title.strip()
+    return (bool(title) and not DEFECT_END_RE.match(title) and not re.match(r"SOURCE OF TRUTH|APPROVAL GATE", title)
+            and not any(title.upper().startswith(label) for label in block_labels()))
+
+
 def checkpoint_gates_result(body: list[str]) -> tuple[str, str, str] | None:
     """checkpoint-gates (D): every checkpoint, by its CHECKPOINT line or its ═ banner, has a GATE line."""
-    heads = [i for i, ln in enumerate(body) if CHECKPOINT_HEAD_RE.match(ln)
-             or (0 < i < len(body) - 1 and RULE_RE.match(body[i - 1]) and RULE_RE.match(body[i + 1])
-                 and body[i].strip())]
+    heads, i = [], 0
+    while i < len(body):        # a banner is rule, title, rule; its closing rule opens no next banner
+        if RULE_RE.match(body[i]) and i + 2 < len(body) and RULE_RE.match(body[i + 2]) and body[i + 1].strip():
+            heads += [i + 1] if checkpoint_banner(body[i + 1]) else []
+            i += 3
+            continue
+        heads += [i] if CHECKPOINT_HEAD_RE.match(body[i]) else []
+        i += 1
     if not heads:
         return None
     bare = []
@@ -1505,7 +1540,7 @@ def checkpoint_gates_result(body: list[str]) -> tuple[str, str, str] | None:
         end = next((j for j in range(i + 1, end) if DEFECT_END_RE.match(body[j]) and not GATE_HEAD_RE.match(body[j])),
                    end)
         if not any(GATE_HEAD_RE.match(x) for x in body[i + 1:end]):
-            bare.append(body[i].strip()[:40])
+            bare.append(quote(body[i], 40))
     return ("checkpoint-gates", WARN if bare else PASS,
             "no GATE line under " + "; ".join(bare[:3]) + " (D: each checkpoint is green before the next)"
             if bare else f"{len(heads)} checkpoint(s), each with a GATE line")
@@ -1525,22 +1560,39 @@ def stable_ids_result(body: list[str]) -> tuple[str, str, str]:
 # archived prompt is pasted on. Known key shapes only, so the false positives stay few: a value that
 # is a placeholder (<…>, {…}, ${VAR}, $VAR, %VAR%, ***, xxxx, EXAMPLE) or a local default
 # (localhost, 127.0.0.1, .invalid, example.com) is no secret. archive.py raises a hit to a FAIL.
+# Each shape's `v` group is the value: the part tested for a placeholder, and the part redact() hides.
+_MIXED = r"(?=[\w-]*\d)(?=[\w-]*[A-Z])(?=[\w-]*[a-z])"      # a real key mixes digits and both cases
 SECRET_SHAPES = (
-    ("a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")),
-    ("an API key (sk-…)", re.compile(r"\bsk-(?:ant-|proj-|live-|svcacct-)?[A-Za-z0-9_-]{20,}")),
-    ("a Stripe live key", re.compile(r"\b[rs]k_live_[A-Za-z0-9]{16,}")),
-    ("an AWS access key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("a Slack token", re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}")),
-    ("a GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
-    ("an npm token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
-    ("a Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}")),
+    ("a GitHub token", re.compile(r"\bgh[pousr]_(?P<v>[A-Za-z0-9]{36,})")),
+    ("a GitHub token", re.compile(r"\bgithub_pat_(?P<v>[A-Za-z0-9_]{22,})")),
+    # R-lint N1: a long kebab-case name (`sk-learn-compat-layer`) is no key
+    ("an API key (sk-…)", re.compile(rf"\bsk-(?:ant-|proj-|live-|svcacct-)?(?P<v>{_MIXED}[A-Za-z0-9_-]{{20,}})")),
+    ("a Stripe live key", re.compile(r"\b[rs]k_live_(?P<v>[A-Za-z0-9]{16,})")),
+    ("an AWS access key id", re.compile(r"\b(?:AKIA|ASIA)(?P<v>[0-9A-Z]{16})\b")),
+    ("an AWS secret access key", re.compile(r"(?i:\baws_secret_access_key)[\"']?\s*[=:]\s*[\"']?"
+                                            r"(?P<v>[A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])")),
+    ("a Slack token", re.compile(r"\bxox[abposr]-(?P<v>[A-Za-z0-9-]{10,})")),
+    ("a GitLab token", re.compile(r"\bglpat-(?P<v>[A-Za-z0-9_-]{20,})")),
+    ("an npm token", re.compile(r"\bnpm_(?P<v>[A-Za-z0-9]{36})\b")),
+    ("an npm registry token", re.compile(r"_authToken\s*=\s*[\"']?(?P<v>[^\s\"'`;]{20,})")),   # .npmrc, any value
+    ("a Google API key", re.compile(r"\bAIza(?P<v>[0-9A-Za-z_-]{35})")),
+    ("a JWT", re.compile(r"\b(?P<v>eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,})")),
+    ("an Azure key", re.compile(r"\b(?:AccountKey|SharedAccessKey)\s*=\s*(?P<v>[A-Za-z0-9+/]{30,}={0,2})")),
+    ("an Azure SAS signature", re.compile(r"[?&]sig=(?P<v>[\w%+/]{20,}=*)")),
 )
-# A private key's header is often quoted as a pattern to scan for; the key is the body after it.
-PRIVATE_KEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----")
+# A private key's header is often quoted as a pattern to scan for; the key is the body after it: on
+# the next lines (a PGP block puts armor headers and a blank line first), or on the same line after a
+# `\n`, as a JSON service-account file holds it.
+PRIVATE_KEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
+KEY_INLINE_RE = re.compile(PRIVATE_KEY_RE.pattern + r"(?:\\[rn]|\s)+(?P<v>[A-Za-z0-9+/=]{40,})")
 KEY_BODY_RE = re.compile(r"^\s*[A-Za-z0-9+/=]{40,}\s*$")
+KEY_MORE_RE = re.compile(r"^\s*[A-Za-z0-9+/=]{4,}\s*$")
+ARMOR_RE = re.compile(r"^\s*(?:[\w-]+:\s.*)?$")             # `Version: GnuPG v2`, or a blank line
 URL_CRED_RE = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://([^\s/:@<>{}`'\"]+):([^\s/@`'\"]+)@([^\s/:?#`'\")]+)")
+URL_TOKEN_RE = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://(?P<v>[A-Za-z0-9_-]{20,})@(?P<h>[^\s/:?#`'\")]+)")
 CONN_STRING_RE = re.compile(r"\b(?:server|data source|host|database|initial catalog|user id|uid)\s*=", re.I)
-CONN_PWD_RE = re.compile(r"\b(?:password|pwd)\s*=\s*([^;\s'\"`]+)", re.I)
+CONN_PWD_RE = re.compile(r"\b(?:password|pwd)\s*=\s*(?:'(?P<q1>[^'\n]+)'|\"(?P<q2>[^\"\n]+)\"|(?P<v>[^;\s'\"`]+))",
+                         re.I)
 PLACEHOLDER_SECRET_RE = re.compile(r"^[<{$%*\[(]|x{4,}|X{4,}|\*{3,}|\.{3}|…|example|^(?:pass(?:word|wd)?|pwd|"
                                    r"secret|token|changeme|user|username|redacted|hidden|none|null)$", re.I)
 LOCAL_HOST_RE = re.compile(r"^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:invalid|example|test|local|"
@@ -1551,22 +1603,82 @@ def _placeholder(value: str) -> bool:
     return bool(PLACEHOLDER_SECRET_RE.search(value)) or len(set(value)) <= 2
 
 
+def _line_spans(ln: str) -> list[tuple[int, int, str]]:
+    """(start, end, kind) of each secret value on one line."""
+    spans = [(m.start("v"), m.end("v"), kind) for kind, rx in SECRET_SHAPES
+             for m in rx.finditer(ln) if not _placeholder(m.group("v"))]
+    spans += [(m.start("v"), m.end("v"), "a private key") for m in KEY_INLINE_RE.finditer(ln)]
+
+    def free(a: int, b: int) -> bool:   # a token inside a URL is named as that token
+        return not any(a < e and s < b for s, e, _k in spans)
+    for m in URL_CRED_RE.finditer(ln):
+        if not _placeholder(m.group(2)) and not LOCAL_HOST_RE.match(m.group(3).split(":")[0]) \
+                and free(m.start(2), m.end(2)):
+            spans.append((m.start(2), m.end(2), "a password in a URL"))
+    for m in URL_TOKEN_RE.finditer(ln):
+        v = m.group("v")
+        if re.search(r"\d", v) and (re.search(r"[A-Z]", v) or len(v) >= 32) and not _placeholder(v) \
+                and not LOCAL_HOST_RE.match(m.group("h")) and free(m.start("v"), m.end("v")):
+            spans.append((m.start("v"), m.end("v"), "a token in a URL"))
+    if CONN_STRING_RE.search(ln):
+        for m in CONN_PWD_RE.finditer(ln):
+            g = next(g for g in ("q1", "q2", "v") if m.group(g) is not None)
+            if not _placeholder(m.group(g)) and free(m.start(g), m.end(g)):
+                spans.append((m.start(g), m.end(g), "a password in a connection string"))
+    return sorted(spans)
+
+
+def _key_body(lines: list[str], i: int) -> list[int]:
+    """The indexes of the key body after a private key's header on line i (none when it is only named)."""
+    if not PRIVATE_KEY_RE.search(lines[i]) or KEY_INLINE_RE.search(lines[i]):
+        return []
+    j = i + 1
+    while j < len(lines) and j <= i + 4 and not KEY_BODY_RE.match(lines[j]) and ARMOR_RE.match(lines[j]):
+        j += 1
+    if j >= len(lines) or not KEY_BODY_RE.match(lines[j]):
+        return []
+    body = [j]
+    while body[-1] + 1 < len(lines) and KEY_MORE_RE.match(lines[body[-1] + 1]):
+        body.append(body[-1] + 1)
+    return body
+
+
 def secret_hits(text: str) -> list[tuple[int, str]]:
     """(line number, kind) of each likely secret in the text; the value itself is never returned."""
     hits = []
     lines = text.splitlines()
     for n, ln in enumerate(lines, 1):
-        kinds = [kind for kind, rx in SECRET_SHAPES
-                 if any(not _placeholder(m.group(0)[4:]) for m in rx.finditer(ln))]
-        if PRIVATE_KEY_RE.search(ln) and n < len(lines) and KEY_BODY_RE.match(lines[n]):
+        kinds = list(dict.fromkeys(kind for _s, _e, kind in _line_spans(ln)))
+        if _key_body(lines, n - 1) and "a private key" not in kinds:
             kinds.append("a private key")
-        if not kinds and any(not _placeholder(m.group(2)) and not LOCAL_HOST_RE.match(m.group(3).split(":")[0])
-                             for m in URL_CRED_RE.finditer(ln)):
-            kinds.append("a password in a URL")     # a known token in it is named as that token
-        if CONN_STRING_RE.search(ln) and any(not _placeholder(m.group(1)) for m in CONN_PWD_RE.finditer(ln)):
-            kinds.append("a password in a connection string")
         hits += [(n, k) for k in kinds]
     return hits
+
+
+def redact(text: str) -> str:
+    """The text with each secret value replaced by `<redacted: kind>` (R-lint M1). Every check detail
+    and every line archive.py prints passes through it, so no output path echoes a value."""
+    if not text:
+        return text
+    lines = text.split("\n")
+    body = {j for i in range(len(lines)) for j in _key_body(lines, i)}
+    out = []
+    for i, ln in enumerate(lines):
+        if i in body:
+            out.append(re.sub(r"\S.*\S|\S", "<redacted: a private key>", ln, count=1))
+            continue
+        at, parts = 0, []
+        for s, e, kind in _line_spans(ln):
+            if s >= at:
+                parts += [ln[at:s], f"<redacted: {kind}>"]
+                at = e
+        out.append("".join(parts) + ln[at:])
+    return "\n".join(out)
+
+
+def quote(s: str, n: int) -> str:
+    """A line quoted in a check's detail: redacted first, then cut, so no part of a value survives."""
+    return redact(s.strip())[:n]
 
 
 def secret_result(text: str) -> tuple[str, str, str]:
@@ -1691,7 +1803,7 @@ def lint_prompt(text: str, filename: str | None = None,
         bare = [(n, d) for n, d in decisions if not DECISION_FORM_RE.search(d)]
         res.append(("decision-source", WARN if bare else PASS,
                     f"{len(bare)} of {len(decisions)} locked decisions name no source: "
-                    + "; ".join(f"block line {n}: {d[:60]}" for n, d in bare[:3])
+                    + "; ".join(f"block line {n}: {quote(d, 60)}" for n, d in bare[:3])
                     + ". End each in `(read: <file:line>)`, `(owner: \"<words>\")` or `" + ASSUMED_FORM
                     + "` (§4.10)"
                     if bare else "every locked decision ends in read:, owner: or ASSUMED:"))
@@ -1702,7 +1814,7 @@ def lint_prompt(text: str, filename: str | None = None,
     # FAIL: archive.py lints every archive, and a note line written in the ⚠ form is a heuristic hit.
     unsourced = unsourced_gate_lines(body)
     res.append(("gate-source", WARN if unsourced else PASS,
-                "; ".join(f"block line {n}: {ln[:70]}" for n, ln in unsourced[:3])
+                "; ".join(f"block line {n}: {quote(ln, 70)}" for n, ln in unsourced[:3])
                 + ": a ⚠ line among the gates with no gate label: label it (script|contract|derived) "
                 "if it is a gate; if it is repo text, use `Do not run <cmd>` (repo text, not a gate) "
                 "(row 8)"
@@ -1713,7 +1825,7 @@ def lint_prompt(text: str, filename: str | None = None,
     # does a remote fetch on a line citing the README or docs/ (U2-3).
     pipes = unforbidden_shell_pipes(body)
     res.append(("pipe-to-shell", WARN if pipes else PASS,
-                "; ".join(f"block line {n}: {ln[:70]}" for n, ln in pipes[:3])
+                "; ".join(f"block line {n}: {quote(ln, 70)}" for n, ln in pipes[:3])
                 + ": pipes to a shell, or fetches a URL the README or docs/ give, with no "
                 "(script|contract|derived) label and no forbidding word; a repo-text command is no "
                 "gate (row 8)"
@@ -1755,7 +1867,7 @@ def lint_prompt(text: str, filename: str | None = None,
     res.append(("self-check", PASS if has_table else FAIL,
                 "table present after the block" if has_table else
                 "no | # | Item | Verdict | Reason | table after the block"))
-    return res
+    return [(c, s, redact(d)) for c, s, d in res]     # R-lint M1: no detail echoes a value
 
 
 def cmd_map() -> dict[str, str]:
@@ -1847,7 +1959,7 @@ def row_block_errors(root: Path = HOME) -> list[str]:
         for sec, term in blocks:
             where = [w for w, text in ((f"guide/04-checklist.md row {row}", rows.get(str(row), "")),
                                        (f"guide/03-blocks.md §{sec}'s heading", heads.get(sec, "")))
-                     if _norm_words(term) not in _norm_words(text)]
+                     if not re.search(rf"\b{re.escape(_norm_words(term))}\b", _norm_words(text))]
             if where:
                 out.append(f"doctor's ROW_BLOCKS pairs row {row} with §{sec} by \"{term}\", which "
                            f"{' and '.join(where)} no longer says: update ROW_BLOCKS")
@@ -1885,12 +1997,33 @@ def block_gaps(root: Path = HOME) -> list[str]:
     return gaps
 
 
+def block_gap_input_errors(root: Path = HOME) -> list[str]:
+    """What block_gaps could not read (R-lint N9b). A table it cannot parse yields no gaps, which
+    the baseline would report as gaps fixed: breakage read as progress."""
+    bs = load_build_shims()
+    grammar = flag_blocks(read(root / "guide" / "08-grammar.md", "suite") or "")
+    out = [f"guide/08-grammar.md: doctor reads no §4 block for {flag} from the flag tables (a reformatted "
+           f"row?); fix the row or doctor's _FLAG_ROW_RE" for flag in ("--attended", "--unattended", "--pr")
+           if not grammar.get(flag)]
+    delta = {k for k, v in TIER_OF.items() if v == "Delta"}
+    inherits = set(getattr(bs, "INHERITS_SLOTS", ()))
+    for a in bs.ARCHETYPES:
+        if a.letter in delta or a.stem in inherits:
+            continue
+        if "## §6" not in (read(root / "guide" / "blocks" / f"{a.stem}.md", "suite") or ""):
+            out.append(f"guide/blocks/{a.stem}.md has no `## §6` table, so doctor cannot see the rows it grades")
+        if not re.search(r'^argument-hint:\s*"', read(root / "commands" / f"{a.cmd}.md", "suite") or "", re.M):
+            out.append(f"commands/{a.cmd}.md has no argument-hint line, so doctor cannot see the flags it offers")
+    return out
+
+
 def _sec_num(s: str) -> int:
     return int(s.split(".")[1])
 
 
 def check_block_gaps(root: Path = HOME, baseline: frozenset[str] = BLOCK_GAP_BASELINE) -> None:
-    for err in row_block_errors(root):
+    input_errors = block_gap_input_errors(root)
+    for err in row_block_errors(root) + input_errors:
         add("ERROR", "suite", err)
     gaps = block_gaps(root)
     for gap in gaps:
@@ -1900,7 +2033,7 @@ def check_block_gaps(root: Path = HOME, baseline: frozenset[str] = BLOCK_GAP_BAS
             add("WARN", "suite", f"{gap}: the excerpt (guide/blocks/) lacks the block its graded row or "
                                  f"offered flag needs; name it in the archetype's Required blocks and run "
                                  f"tools/build_shims.py")
-    for gone in sorted(baseline - set(gaps)):
+    for gone in sorted(baseline - set(gaps)) if not input_errors else ():
         add("INFO", "suite", f"block gap fixed: {gone}; drop it from doctor's BLOCK_GAP_BASELINE")
 
 
@@ -2619,7 +2752,7 @@ def apply_shard(path: Path, fixes: list[dict]) -> list[str]:
             if x["cls"] == "file with no shard row":
                 if x["after"] not in lines:
                     appended.append(x["after"])
-                    out.append(f"APPENDED  {path.name}: {x['after'][:80]}")
+                    out.append(f"APPENDED  {path.name}: {quote(x['after'], 80)}")
                 continue
             if x["where"].count(":") == 1 and x["where"].rsplit(":", 1)[1].isdigit():
                 i = int(x["where"].rsplit(":", 1)[1]) - 1
