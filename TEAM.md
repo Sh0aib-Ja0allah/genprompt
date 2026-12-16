@@ -30,8 +30,13 @@ about another session reaches that worker as an archived genprompt prompt, with 
    with an activation summary and a TARGET LOCK. With `--dry-run` it prints what it would do and
    the team sheet, then stops: it sends nothing, lists no sessions, writes no profile card, and
    does not register or rename the session.
-2. It asks three questions in one dialog: the team name, whether you want a Planner session, and
-   how many workers. Each comes with a recommended answer.
+2. It asks no setup questions. `team.py setup` walks it through each step and prints the next
+   command, with a default for each choice: the team name (`--team`, else the repo folder's
+   name), whether there is a Planner, and how many workers. The team sheet shows those choices,
+   and you correct them by typing. During setup it asks you only about money, a sign-in, a deletion
+   or your own settings (the contract file, the hooks, the permission mode). It also asks for your
+   go on the roster, and for a goal if you gave none. Anything else it decides itself and reports
+   as `Decided by the Prompt Engineer at HH:MM: …`.
 3. The session renames itself to `<team> : Prompt Engineer` on your next typed message (or at once
    with `--team`). If the rename did not take, it prints the `/rename` line to type and waits.
    Workers send their reports to that name, so nothing is sent before it is right.
@@ -43,9 +48,10 @@ about another session reaches that worker as an archived genprompt prompt, with 
    yes for sends to those sessions. No work starts before it. A `go` typed before the roll call has
    found every session does not count, because the yes must come after the last session joined the
    roster: the Prompt Engineer shows the roster and asks again, which costs you one more message.
-6. Each session's first prompt is a read-only readiness check of its own paths. Its report states
-   its repo, branch, HEAD, permission mode and model, because the session list shows none of them.
-   The Prompt Engineer compares them with its own before any work starts.
+6. Each session's first prompt is a read-only readiness check of its own paths, a unit of its own
+   (`READY-…`), so the check never counts as one of the plan's units. Its report states its repo,
+   branch, HEAD, permission mode and model, because the session list shows none of them. The Prompt
+   Engineer compares them with its own, then sends that worker its first unit in the same turn.
 7. Then it shows two tables, and waits for your instructions if you gave it no goal:
 
 ```text
