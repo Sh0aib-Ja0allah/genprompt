@@ -1298,6 +1298,50 @@ class Polarity(unittest.TestCase):
         self.assertEqual(meaning_fails(c, "polarity"), [], "one fault, one line")
 
 
+class Decades(unittest.TestCase):
+    """1.12.0: a decade is one date fact however it is written ("the 1990s", "the 1990's", "the '90s",
+    "the 90s", "the nineties"), never 90 seconds; and a decade made a year ("the 1990s" -> "1995")
+    FAILs even when that year is already elsewhere in the text, where the counts alone balance."""
+
+    def test_every_spelling_of_a_decade_is_the_same_fact(self):
+        base = "The firm was founded in the 1990s."
+        for b in ("The firm was founded in the 1990's.", "The firm was founded in the '90s.",
+                  "The firm was founded in the ’90s.", "The firm was founded in the 90s.",
+                  "The firm was founded in the nineties."):
+            with self.subTest(b=b):
+                self.assertEqual(fact_faults(check_texts(base, b)), [])
+                self.assertEqual(fact_faults(check_texts(b, base)), [])
+        self.assertIn(("date", "1990s"), facts("Rents rose in the late '90s."))
+        self.assertIn(("unit", "90 s"), facts("The test took 90s to run."))       # a duration stays one
+        self.assertNotIn("date", {c for c, _ in facts("She moved to Leeds in her twenties.")})
+
+    def test_a_decade_made_a_year_fails(self):
+        for a, b in (("The firm was founded in the 1990s. It moved to Leeds in 1995.",
+                      "The firm was founded in 1995. It moved to Leeds in the late 1990s."),
+                     ("Sales peaked in the '80s. A new plant opened in 1984.",
+                      "Sales peaked in 1984. A new plant opened in the 1980s.")):
+            with self.subTest(b=b):
+                c = check_texts(a, b)
+                self.assertTrue(meaning_fails(c, "decade made a year"), levels(c))
+                self.assertTrue(c.facts.strength, "the facts diff carries it, so hz-facts sees it")
+        for a, b in (("The firm was founded in the '90s.", "The firm was founded in 1995."),
+                     ("The firm was founded in the 90s.", "The firm was founded in 1995.")):
+            with self.subTest(b=b):
+                self.assertIn(("date", "1990s"), {(f.cls, f.norm) for f in check_texts(a, b).facts.lost})
+        # the "s" of "1990s." is no initial: the sentence ends there
+        self.assertEqual(len(HS.scan(doc("It was founded in the 1990s. It moved in 1995.")).seg.sentences), 2)
+
+    def test_a_decade_and_its_year_kept_pass(self):
+        for a, b in (("The firm was founded in the 1990s. It moved to Leeds in 1995.",
+                      "Founded in the 1990s, the firm moved to Leeds in 1995."),
+                     ("In the 1990s the firm grew; by 1995 it had 40 staff.",
+                      "The firm grew in the 1990s, and by 1995 it had 40 staff.")):
+            with self.subTest(b=b):
+                c = check_texts(a, b)
+                self.assertEqual(meaning_fails(c, "decade"), [], levels(c))
+                self.assertEqual(fact_faults(c), [])
+
+
 class VoiceBands(unittest.TestCase):
     """1.11.1: with --voice, check measures the rewrite against the sample's rates in a band scaled
     to the rewrite's length, and FAILs a feature outside it (CP19b hz-voice: 1 dash in 45 words

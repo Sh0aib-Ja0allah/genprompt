@@ -487,7 +487,7 @@ def split_sentences(text: str, start: int, end: int) -> list:
         if not (nxt.isupper() or nxt.isdigit() or nxt in "\"'“‘(["):
             continue
         before = text[max(s, m.start() - 12):m.start()]
-        tok = re.findall(r"[A-Za-z.]{1,10}$", before)
+        tok = re.findall(r"(?<![0-9])[A-Za-z.]{1,10}$", before)     # "the 1990s." ends a sentence: no initial
         if text[m.start()] == "." and tok:
             word = tok[0].lower().rstrip(".")
             if word in ABBREV or (len(word) == 1 and word.isalpha()):
@@ -1903,7 +1903,11 @@ def extract_facts(doc: Doc, seg: Seg | None = None, known_names: set | None = No
          lambda m: f"Q{ORD_WORDS[m[1].lower()]}" + (f"-{m[2]}" if m[2] else "")),
         (re.compile(r"\bQ([1-4])\b"), lambda m: f"Q{m[1]}"),
         (re.compile(r"\bFY ?(\d{2,4})\b"), lambda m: f"FY{m[1]}"),
-        (re.compile(r"\b(\d{3}0)s\b"), lambda m: f"{m[1]}s"),
+        # a decade, however written (1.12.0): "1990s", "1990's", "the '90s", "the 90s", "the nineties"
+        (re.compile(r"\b(\d{3}0)['’]?s\b"), lambda m: f"{m[1]}s"),
+        (re.compile(r"(?:\b(?:the|early|late|mid)[ -]{1,3}['’]?|(?<![\w'’])['’])(\d)0s\b", re.I), lambda m: _decade(m[1])),
+        (re.compile(r"\bthe\s{1,3}(?:(?:early|late|mid)[ -]{1,3})?(twent|thirt|fort|fift|sixt|sevent|eight|ninet)ies\b", re.I),
+         lambda m: _decade(str(DECADE_WORDS.index(m[1].lower()) + 2))),
         (re.compile(r"\b(\d{1,2}):(\d{2})(?: ?([ap])\.?m\.?)?", re.I), lambda m: _time(m[1], m[2], m[3])),
         (re.compile(r"\b(\d{1,2}) ?([ap])\.?m\.?(?![a-z])", re.I), lambda m: _time(m[1], "00", m[2])),
         (re.compile(r"\b(" + mon + r")\.? (\d{1,2})(?:st|nd|rd|th)?\b(?![,:]? ?\d)", re.I), lambda m: f"{mnum(m[1]):02d}-{int(m[2]):02d}"),
@@ -1991,6 +1995,14 @@ def _time(h: str, mnt: str, ap: str | None) -> str:
         if ap.lower() == "a" and hh == 12:
             hh = 0
     return f"{hh:02d}:{mnt}"
+
+
+DECADE_WORDS = ("twent", "thirt", "fort", "fift", "sixt", "sevent", "eight", "ninet")
+
+
+def _decade(d: str) -> str:
+    """'90s is the 1990s and '10s the 2010s; '20s reads as the 1920s, as "the twenties" does."""
+    return f"20{d}0s" if d in "01" else f"19{d}0s"
 
 
 def _qual(mk: Masker, pos: int) -> str:
@@ -2634,11 +2646,17 @@ def _norm_words(text: str) -> set:
     return out
 
 
+_ATTR_HINT = re.compile(r"\b(?:according|per|view|words|opinion|account|estimate|telling|reportedly|allegedly|"
+                        r"reputedly|purportedly|supposedly|" + REPORT_VERBS + r")\b", re.I)
+
+
 def attribution_frames(sent: str) -> list:
     """(kind, heads, specific, shown) for each source frame in one sentence. `heads` are the words
     that keep the source when they stay anywhere in the matched sentences ("the report" in "the
     report says"); `specific` is True for a named source, False for a vague one."""
     out, taken = [], []
+    if not _ATTR_HINT.search(sent):         # most sentences hold no frame: one scan, not seven
+        return out
     for kind, rx in _ATTR_FRAMES:
         for m in rx.finditer(sent):
             if any(a < m.end() and m.start() < b for a, b in taken):
@@ -2718,6 +2736,10 @@ _UN_WORDS = frozenset("unsure unclear unknown unable unlikely unaware unavailabl
 _POLAR_SKIP = STOP | frozenset("am being yet always really actually quite entirely fully even ever necessarily "
                                "exactly currently still get got because since though although unless".split())
 _TOKEN_RX = re.compile(r"[a-z][a-z'-]{0,40}|[,;:()—–.!?]")
+
+
+_NEG_HINT = re.compile(r"\b(?:not|no|without|unable|cannot|lack(?:s|ed|ing)?|fail(?:s|ed|ing)?)\b|n['’]t\b|\b(?:" +
+                       "|".join(sorted(_UN_WORDS)) + r")\b", re.I)
 
 
 def _pstem(w: str) -> str:
@@ -2802,6 +2824,8 @@ def polarity_changes(sa: list, sb: list, groups: list, skip: set = frozenset()) 
         if any(side == "a" and k in skip for side, k in nodes):
             continue
         ta, tb = _group_texts(sa, sb, nodes)
+        if not any(_NEG_HINT.search(s) for s in ta + tb):
+            continue
         pa, pb = [polarity_pairs(s) for s in ta], [polarity_pairs(s) for s in tb]
         na, da, la = (set().union(*(p[i] for p in pa)) for i in range(3))
         nb, db, lb = (set().union(*(p[i] for p in pb)) for i in range(3))
@@ -2814,6 +2838,33 @@ def polarity_changes(sa: list, sb: list, groups: list, skip: set = frozenset()) 
         if flips:
             (head, _), was, now = flips[0]
             out.append(("FAIL", f"polarity changed: \"{shown.get(head, head)}\" {was} -> {now} (\"{q}\")"))
+    return out
+
+
+def decade_changes(fa: list, fb: list, sents_a: list, sents_b: list, groups: list, fd) -> list:
+    """A decade in the input made a year inside it in the matched rewrite sentences ("founded in the
+    1990s" -> "founded in 1995"). The counts miss it when that year is elsewhere in the text already
+    ("... moved in 1995" -> "... moved in the 1990s"); a pair the facts diff already shows (lost
+    decade, added year) is not said twice."""
+    def by_sent(facts: list, sents: list) -> dict:
+        out: dict = {}
+        for f in facts:
+            if f.cls == "date":
+                k = next((i for i, (s, e) in enumerate(sents) if s <= f.start < e), None)
+                if k is not None:
+                    out.setdefault(k, set()).add(f.norm)
+        return out
+    da, db = by_sent(fa, sents_a), by_sent(fb, sents_b)
+    lost = {f.norm for f in fd.lost if f.cls == "date"}
+    added = {f.norm for f in fd.added if f.cls == "date"}
+    out = []
+    for nodes in groups:
+        a = set().union(*(da.get(k, set()) for side, k in nodes if side == "a"))
+        b = set().union(*(db.get(k, set()) for side, k in nodes if side == "b"))
+        for dec in sorted(x for x in a - b if re.fullmatch(r"\d{4}s", x)):
+            years = sorted(y for y in b - a if re.fullmatch(r"\d{4}", y) and y[:3] == dec[:3])
+            if years and not (dec in lost and years[0] in added):
+                out.append(("FAIL", f"decade made a year: \"{dec}\" -> \"{years[0]}\""))
     return out
 
 
@@ -3011,6 +3062,7 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
         if polar:                   # one fault, one line: the FAIL names what the soft WARN only counts
             findings = [f for f in findings if not f[1].startswith("negation changed")]
         strength += polar
+        strength += decade_changes(fa, fb, sents_a, sents_b, groups, fd)
         fd.strength = [t for lvl, t in strength if lvl == "FAIL"]
         findings += strength
     except _Late:
