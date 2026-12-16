@@ -223,7 +223,7 @@ def scan_banned(text: str, where: str, area: str, extra: tuple = ()) -> None:
     for rx, why in [*BANNED, *extra]:
         for m in rx.finditer(text):
             line = text.count("\n", 0, m.start()) + 1
-            add("ERROR", area, f"{where}:{line}: banned string ({why}): {m.group(0)!r}")
+            add("ERROR", area, f"{where}:{line}: banned string ({why}): {shown(m.group(0))}")
 
 
 def check_suite() -> None:
@@ -918,7 +918,7 @@ def verdict_check(lines: list[str], block_span: tuple[int, int] | None,
     exact = [(i, VERDICT_RE.match(s)) for i, s in cands if VERDICT_RE.match(s)]
     if not exact:
         i, s = cands[0]
-        return WARN, (f"line {i + 1} paraphrases the verdict ({quote(s, 50)!r}); PROTOCOL Step 6 item 3 wants exactly "
+        return WARN, (f"line {i + 1} paraphrases the verdict ({shown(quote(s, 50))}); PROTOCOL Step 6 item 3 wants exactly "
                       f"'Self-check: <n> PASS · <n> N/A · <n> FAIL (full table in the archive file)'")
     i, m = exact[0]
     n_pass, n_na, n_fail = (int(g) for g in m.groups())
@@ -929,19 +929,19 @@ def verdict_check(lines: list[str], block_span: tuple[int, int] | None,
     outside = [ln for j, ln in enumerate(lines) if not (lo <= j <= hi)]
     short = short or any(SHORT_ROW_RE.match(ln) for ln in outside)
     row_re = SHORT_ROW_RE if short else re.compile(r"^\|\s*\d+\s*\|")
-    shown = sum(1 for ln in outside if row_re.match(ln))
+    in_chat = sum(1 for ln in outside if row_re.match(ln))
     want = SHORT_CHECK_ROWS if short else checklist_rows()
     if want and total != want:
         where = ("a short ruling's check has 7 rows (guide/03-blocks.md §4.29)" if short else
                  f"the §6 checklist has {want} rows (guide/04-checklist.md)")
         return WARN, f"line {i + 1}: the verdict counts add up to {total}, but {where}"
-    if shown and shown not in (n_na + n_fail, total):
-        return WARN, (f"line {i + 1}: {shown} self-check rows are shown, but the verdict has "
+    if in_chat and in_chat not in (n_na + n_fail, total):
+        return WARN, (f"line {i + 1}: {in_chat} self-check rows are shown, but the verdict has "
                       f"{n_na} N/A + {n_fail} FAIL = {n_na + n_fail} (the chat shows only those rows)")
     kind = "short-check" if short else "checklist"
     detail = f"line {i + 1}: exact verdict line" + (f", counts cover the {want} {kind} rows" if want else "")
-    if shown:
-        detail += f", {shown} shown row(s) match " + ("N/A + FAIL" if shown == n_na + n_fail else "the full table")
+    if in_chat:
+        detail += f", {in_chat} shown row(s) match " + ("N/A + FAIL" if in_chat == n_na + n_fail else "the full table")
     return PASS, detail
 
 
@@ -1006,7 +1006,7 @@ def parse_header(line: str) -> tuple[dict[str, str] | None, list[str]]:
         problems.append(f"date={meta['date']} is not YYYY-MM-DD")
     arch = meta.get("archetype", "")
     if not re.fullmatch(rf"{LETTER}(\+{LETTER})*", arch):
-        problems.append(f"archetype={arch!r} is not letters joined by +")
+        problems.append(f"archetype={shown(arch)} is not letters joined by +")
     if any(not meta.get(k) for k in HEADER_KEYS):
         problems.append("empty value in " + ", ".join(k for k in HEADER_KEYS if not meta.get(k)))
     return meta, problems
@@ -1593,7 +1593,8 @@ SECRET_SHAPES = (
 # the next lines (a PGP block puts armor headers and a blank line first), or on the same line after a
 # `\n`, as a JSON service-account file holds it.
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
-KEY_INLINE_RE = re.compile(PRIVATE_KEY_RE.pattern + r"(?:\\[rn]|\s)+(?P<v>[A-Za-z0-9+/=]{40,})")
+KEY_INLINE_RE = re.compile(PRIVATE_KEY_RE.pattern
+                           + r"(?:\\[rn]|\s)+(?P<v>[A-Za-z0-9+/=]{40,}(?:(?:\\[rn]|\s)+[A-Za-z0-9+/=]{4,})*)")
 KEY_BODY_RE = re.compile(r"^\s*[A-Za-z0-9+/=]{40,}\s*$")
 KEY_MORE_RE = re.compile(r"^\s*[A-Za-z0-9+/=]{4,}\s*$")
 ARMOR_RE = re.compile(r"^\s*(?:[\w-]+:\s.*)?$")             # `Version: GnuPG v2`, or a blank line
@@ -1602,27 +1603,44 @@ URL_TOKEN_RE = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://(?P<v>[A-Za-z0-9_-]{20,})
 CONN_STRING_RE = re.compile(r"\b(?:server|data source|host|database|initial catalog|user id|uid)\s*=", re.I)
 CONN_PWD_RE = re.compile(r"\b(?:password|pwd)\s*=\s*(?:'(?P<q1>[^'\n]+)'|\"(?P<q2>[^\"\n]+)\"|(?P<v>[^;\s'\"`]+))",
                          re.I)
-PLACEHOLDER_SECRET_RE = re.compile(r"^[<{$%*\[(]|x{4,}|X{4,}|\*{3,}|\.{3}|…|example|^(?:pass(?:word|wd)?|pwd|"
+# R-lint-3 N16: a placeholder word marks a value only when words make up the whole of it
+# (`YOUR_KEY_HERE_1234567890`), never as a suffix after a random run (`<real>-your`); and an
+# environment variable is `$NAME`, `${NAME}` or `%NAME%` in capitals, never `$<anything>`.
+PLACEHOLDER_SECRET_RE = re.compile(r"^[<{\[(]|x{4,}|X{4,}|\*{3,}|\.{3}|…|example|^(?:pass(?:word|wd)?|pwd|"
                                    r"secret|token|changeme|user|username|redacted|hidden|none|null)$|"
-                                   r"(?:^|[_-])(?:your|here|placeholder|replace|insert)(?:[_-]|$)", re.I)
+                                   r"^(?:[a-z0-9]{1,12}[_-])*(?:your|here|placeholder|replace|insert)"
+                                   r"(?:[_-][a-z0-9]{1,12})*$", re.I)
+PLACEHOLDER_VAR_RE = re.compile(r"^\$\{?[A-Z_][A-Z0-9_]*\}?$|^\$\(|^%[A-Z_][A-Z0-9_]*%$")
 # Public samples that are no secret, by their SHA-256 so no key-shaped literal sits in the source: the
-# Azurite storage emulator's documented dev key, and the jwt.io sample token's signature. Exact values
-# only: one character off is a key again.
+# Azurite storage emulator's documented dev key, and the jwt.io sample token. A whole value only (R-lint-3
+# N15): one character off, or the sample's signature on another token or password, is a key again.
 KNOWN_PUBLIC = frozenset({
     "0011cc25eb4320717494d2703e8cba85743e71b500283c21c8b88147992f9059",     # Azurite AccountKey
-    "051d093c4bdedbf23f905ad01d9c6111414d54e2170e1d7f76657c4e76e3e65b",     # jwt.io sample signature
+    "7f75367e7881255134e1375e723d1dea8ad5f6a4fdb79d938df1f1754a830606",     # the jwt.io sample token
 })
-LOCAL_HOST_RE = re.compile(r"^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:invalid|example|test|local|"
+LOCAL_HOST_RE = re.compile(r"^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:invalid|example|test|"
                            r"localhost)|example\.(?:com|org|net))$", re.I)
 
 
 def _placeholder(value: str) -> bool:
-    return bool(PLACEHOLDER_SECRET_RE.search(value)) or len(set(value)) <= 2 or any(
-        hashlib.sha256(part.encode()).hexdigest() in KNOWN_PUBLIC for part in {value, value.rsplit(".", 1)[-1]})
+    return (bool(PLACEHOLDER_SECRET_RE.search(value) or PLACEHOLDER_VAR_RE.match(value)) or len(set(value)) <= 2
+            or hashlib.sha256(value.encode()).hexdigest() in KNOWN_PUBLIC)
+
+
+# R-lint-3 M4: repr() and JSON write a tab, NBSP or zero-width space as `\t`, `\xa0`, `\u200b`, which
+# leaves a word character touching a key's prefix. Each escape is read as the boundary it stands for:
+# the shapes run on a copy with every escape blanked to spaces of the same length, so the spans still
+# index the text as it is.
+ESCAPE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|N\{[^}\n]*\}|[tnrfvab0])")
+
+
+def _unescaped(ln: str) -> str:
+    return ESCAPE_RE.sub(lambda m: " " * len(m.group(0)), ln) if "\\" in ln else ln
 
 
 def _line_spans(ln: str) -> list[tuple[int, int, str]]:
-    """(start, end, kind) of each secret value on one line."""
+    """(start, end, kind) of each secret value on one line, an escaped separator read as one."""
+    ln = _unescaped(ln)
     spans = [(m.start("v"), m.end("v"), kind) for kind, rx in SECRET_SHAPES
              for m in rx.finditer(ln) if not _placeholder(m.group("v"))]
     spans += [(m.start("v"), m.end("v"), "a private key") for m in KEY_INLINE_RE.finditer(ln)]
@@ -1648,7 +1666,7 @@ def _line_spans(ln: str) -> list[tuple[int, int, str]]:
 
 def _key_body(lines: list[str], i: int) -> list[int]:
     """The indexes of the key body after a private key's header on line i (none when it is only named)."""
-    if not PRIVATE_KEY_RE.search(lines[i]) or KEY_INLINE_RE.search(lines[i]):
+    if not PRIVATE_KEY_RE.search(lines[i]) or KEY_INLINE_RE.search(_unescaped(lines[i])):
         return []
     j = i + 1
     while j < len(lines) and j <= i + 4 and not KEY_BODY_RE.match(lines[j]) and ARMOR_RE.match(lines[j]):
@@ -1675,23 +1693,39 @@ def secret_hits(text: str) -> list[tuple[int, str]]:
 
 def redact(text: str) -> str:
     """The text with each secret value replaced by `<redacted: kind>` (R-lint M1). Every check detail
-    and every line archive.py prints passes through it, so no output path echoes a value."""
+    and every line archive.py prints passes through it, so no output path echoes a value. Lines are
+    split as secret_hits() splits them (R-lint-3 M6: a carriage return and U+2028 end a line too),
+    and spans that overlap are merged (N17), so no tail of a value survives."""
     if not text:
         return text
-    lines = text.split("\n")
+    raw = text.splitlines(keepends=True)
+    lines = [x.rstrip("\r\n\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029") for x in raw]
     body = {j for i in range(len(lines)) for j in _key_body(lines, i)}
     out = []
     for i, ln in enumerate(lines):
+        end = raw[i][len(ln):]
         if i in body:
-            out.append(re.sub(r"\S.*\S|\S", "<redacted: a private key>", ln, count=1))
+            out.append(re.sub(r"\S.*\S|\S", "<redacted: a private key>", ln, count=1) + end)
             continue
-        at, parts = 0, []
+        merged: list[list] = []
         for s, e, kind in _line_spans(ln):
-            if s >= at:
-                parts += [ln[at:s], f"<redacted: {kind}>"]
-                at = e
-        out.append("".join(parts) + ln[at:])
-    return "\n".join(out)
+            if merged and s < merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], e)
+            else:
+                merged.append([s, e, kind])
+        at, parts = 0, []
+        for s, e, kind in merged:
+            parts += [ln[at:s], f"<redacted: {kind}>"]
+            at = e
+        out.append("".join(parts) + ln[at:] + end)
+    return "".join(out)
+
+
+def shown(value: object) -> str:
+    """A value quoted in a message, as repr() shows it, redacted first (R-lint-3 M4): repr() writes a
+    separator as an escape, which a shape after it cannot see. The one way archive.py and doctor.py
+    show a value with its quotes; tools/tests/test_doctor.py OneWriter fails on any other repr()."""
+    return repr(redact(value if isinstance(value, str) else str(value)))
 
 
 def quote(s: str, n: int) -> str:
@@ -2250,15 +2284,15 @@ def check_archive(letters_by_word: dict[str, str]) -> dict:
                 continue
             label, slug, fref = fields[1], fields[2], fields[3]
             if not DATE_RE.match(date):
-                add("ERROR", "archive", f"{where}: date {date!r} is not YYYY-MM-DD")
+                add("ERROR", "archive", f"{where}: date {shown(date)} is not YYYY-MM-DD")
             if not LABEL_RE.match(label):
-                add("ERROR", "archive", f"{where}: archetype label {label!r} is not letters joined by + (or 'none')")
+                add("ERROR", "archive", f"{where}: archetype label {shown(label)} is not letters joined by + (or 'none')")
             if not SLUG_RE.match(slug):
-                add("ERROR", "archive", f"{where}: slug {slug!r} is not lowercase kebab-case (max 60)")
+                add("ERROR", "archive", f"{where}: slug {shown(slug)} is not lowercase kebab-case (max 60)")
             if label == "none" and fref != "-":
                 add("ERROR", "archive", f"{where}: a status row must have file '-'")
             if label != "none" and not FILE_RE.match(fref):
-                add("ERROR", "archive", f"{where}: file {fref!r} is not <date>-<cmd>[+<cmd>]-<slug>.md")
+                add("ERROR", "archive", f"{where}: file {shown(fref)} is not <date>-<cmd>[+<cmd>]-<slug>.md")
             if not task:
                 add("ERROR", "archive", f"{where}: empty task")
             if "|" in task:

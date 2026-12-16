@@ -1162,6 +1162,64 @@ class Secrets(Base):
         self.assertEqual(DOC.secret_hits(other), [(1, "a JWT")])
         self.assertEqual(DOC.secret_hits("Bearer " + "sk" + "-" + "Abc123def456ghi789jkl0"), [(1, "an API key (sk-…)")])
 
+    def test_an_escaped_separator_is_a_boundary(self):
+        # R-lint-3 M4: repr() writes a tab, NBSP or zero-width space as an escape, which leaves a word
+        # character touching the key's prefix; raw or escaped, the separator is a boundary
+        tok = "gh" + "p_" + FAKE[:36]
+        for sep in ("\t", " ", "​", "\\t", "\\xa0", "\\u200b", "\\U0000200b", "\\N{NO-BREAK SPACE}"):
+            line = "key 'x" + sep + tok + "' is not lowercase kebab-case"
+            self.assertEqual([k for _n, k in DOC.secret_hits(line)], ["a GitHub token"], repr(sep))
+            self.assertNotIn(FAKE[:8], DOC.redact(line), repr(sep))
+            self.assertNotIn(FAKE[:8], DOC.shown("x" + sep + tok), repr(sep))
+            self.assertIn("<redacted: a GitHub token>", DOC.shown("x" + sep + tok), repr(sep))
+
+    def test_every_chunk_of_a_one_line_key_is_hidden(self):
+        # R-lint-3 M6: a GCP service-account key is one line of chunks joined by `\n`; and a key split
+        # on a carriage return or U+2028 is split the way secret_hits() splits it
+        chunks = [(FAKE * 2)[i:i + 64].replace("e5", "+/") for i in range(4)]
+        line = ('via={"private_key": "-----BEGIN ' + 'PRIVATE KEY-----\\n' + "\\n".join(chunks)
+                + '\\n-----END PRIVATE KEY-----\\n"}')
+        self.assertNotIn("a1B2c3D4", DOC.redact(line))
+        self.assertNotIn("a1B2c3D4", DOC.shown(line))
+        for nl in ("\r", " ", "\r\n"):
+            text = "-----BEGIN RSA " + "PRIVATE KEY-----" + nl + nl.join(chunks) + nl + "-----END RSA PRIVATE KEY-----"
+            self.assertTrue(DOC.secret_hits(text), repr(nl))
+            self.assertNotIn("a1B2c3D4", DOC.redact(text), repr(nl))
+            self.assertEqual(DOC.redact(text).count(nl), text.count(nl), repr(nl))      # the lines stay
+
+    def test_the_allowlist_takes_a_whole_value_only(self):
+        # R-lint-3 N15: the jwt.io signature on another token, a password or an npm token is no sample
+        sig = "SflKxwRJSMeKKF2QT4fw" + "pMeJf36POk6yJV_adQssw5c"
+        for line in ("https://deploy:" + FAKE[:20] + "." + sig + "@git.corp.dev/o/r",
+                     "Server=db;Database=app;Pass" + "word=" + FAKE[:20] + "." + sig + ";",
+                     "//r.corp.dev/:_auth" + "Token=" + FAKE[:20] + "." + sig,
+                     "ey" + "J" + FAKE[:20] + ".ey" + "J" + FAKE[:24] + "." + sig):
+            self.assertTrue(DOC.secret_hits(line), line)
+            self.assertNotIn(FAKE[:8], DOC.redact(line), line)
+
+    def test_a_placeholder_word_after_a_random_run_is_a_key(self):
+        # R-lint-3 N16: the words mark a placeholder only when they make up the value; `$` alone too
+        for line in ("github" + "_pat_" + FAKE[:30] + "_here", "sk" + "-proj-" + FAKE[:32] + "-your",
+                     "gl" + "pat-" + FAKE[:20] + "_placeholder", "xo" + "xb-" + FAKE[:20] + "-here",
+                     "https://u:" + FAKE[:20] + "-insert@git.corp.dev/x",
+                     "Server=db;Database=app;Password=$" + FAKE[:16] + ";"):
+            self.assertTrue(DOC.secret_hits(line), line)
+        for line in ("Server=db;Password=$DB_PASSWORD;", "Server=db;Password=${DB_PASSWORD};",
+                     "Server=db;Password=%DB_PASS%;", "https://u:your-password-here@git.corp.dev/x"):
+            self.assertEqual(DOC.secret_hits(line), [], line)
+
+    def test_overlapping_values_hide_the_longer_tail(self):
+        # R-lint-3 N17: an sk- value that starts inside a Slack token's span ran on past it
+        tail = "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2"
+        line = "xo" + "xb-" + "1234567890ab-" + "sk" + "-" + FAKE[:24] + "_" + tail
+        self.assertNotIn(tail[:8], DOC.redact(line))
+        self.assertNotIn(FAKE[:8], DOC.redact(line))
+
+    def test_a_local_intranet_host_is_no_default(self):
+        # R-lint-3 N18: `.local` names real intranet hosts; `.test` and `.invalid` stay reserved
+        self.assertTrue(DOC.secret_hits("https://svc:" + FAKE[:16] + "@nexus.corp.local/repo"))
+        self.assertEqual(DOC.secret_hits("https://svc:" + FAKE[:16] + "@nexus.corp.test/repo"), [])
+
     def test_redact_replaces_each_value_with_its_kind(self):
         for kind, line in {**fake_secrets(), **more_secrets()}.items():
             got = DOC.redact(line)

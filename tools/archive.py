@@ -460,7 +460,7 @@ def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list
     same = one_reason(text)
     if same:
         n, total, why = same
-        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {doctor.quote(why, 60)!r}: name what in the "
+        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {doctor.shown(doctor.quote(why, 60))}: name what in the "
                                   f"prompt meets each row; {mend}"))
     # after the write, the record's own mtime is the folder's clock (a share may run on another one)
     copied = copied_from(text, target, None if dry else target.stat().st_mtime)
@@ -559,6 +559,8 @@ def cwd_key(home: Path, cwd: Path | None = None) -> str | None:
             return None
         top = here
     if users_own(top) or any(top == x or x in top.parents for x in (root, home.resolve())):
+        return None
+    if doctor.secret_hits(top.name):            # R-lint-3 M5: its lowercased key would show most of it
         return None
     return re.sub(r"[_ ]", "-", top.name.lower())
 
@@ -677,24 +679,45 @@ def parse_parts(raw: str) -> dict:
             for k, v in data.items()}
 
 
+def field_secrets(p: dict) -> list[str]:
+    """Where a likely secret sits in the parts, by field, never by value. The prompt's own parts
+    (body, prompt, grounding, …) are left to the lint, which names the line; any other field, or a
+    field's name, is refused here whatever its type."""
+    out = []
+    for k, v in p.items():
+        if doctor.secret_hits(str(k)):
+            out.append("a field's name holds a likely secret")
+            continue
+        if k in (*BODY_PARTS, "body") and isinstance(v, str):
+            continue
+        hits = doctor.secret_hits(v if isinstance(v, str) else json.dumps(v))
+        if hits:
+            out.append(f"{'the task (the shard row)' if k == 'task' else f'the {k} field'} holds {hits[0][1]}")
+    return out
+
+
 def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
     """Problems that make it impossible to name or place the record. Nothing is written."""
     out = []
     status = p.get("archetype") == "none"
     need = ["key", "date", "archetype", "slug", "task"] + ([] if status else ["repo", "path"])
     out += [f"missing field: {k}" for k in need if not p.get(k)]
+    # R-lint-3 N19: a list or a number where a string goes is bad input (exit 2), not a traceback
+    out += [f"{k} must be a string" for k in (*need, "repo", "path", "follows", "flags", "via", "lock", "sent",
+                                              "landed", "body", *BODY_PARTS)
+            if k in p and p[k] is not None and not isinstance(p[k], str)]
     if out:
         return out
     if not KEY_RE.match(p["key"]):
-        out.append(f"key {p['key']!r} is not lowercase kebab-case (§10.1)")
+        out.append(f"key {doctor.shown(p['key'])} is not lowercase kebab-case (§10.1)")
     if not doctor.DATE_RE.match(p["date"]):
-        out.append(f"date {p['date']!r} is not YYYY-MM-DD")
+        out.append(f"date {doctor.shown(p['date'])} is not YYYY-MM-DD")
     if not doctor.SLUG_RE.match(p["slug"]):
-        out.append(f"slug {p['slug']!r} is not lowercase kebab-case, 60 characters at most")
+        out.append(f"slug {doctor.shown(p['slug'])} is not lowercase kebab-case, 60 characters at most")
     if not status:
         letters = p["archetype"].split("+")
         if not doctor.LABEL_RE.match(p["archetype"]) or any(x not in cmd_by_letter for x in letters):
-            out.append(f"archetype {p['archetype']!r} is not known letters joined by +")
+            out.append(f"archetype {doctor.shown(p['archetype'])} is not known letters joined by +")
         if not (p.get("body") or p.get("prompt")):
             out.append("missing the body: give 'body', or the parts with at least 'prompt'")
     elif not p["task"].startswith("status:"):
@@ -710,7 +733,7 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
     # its ", "-joined names, each a bare session name.
     if sent != doctor.SENT_COPY and (p.get("send_request") or (send and not team)):
         why = "a send_request" if p.get("send_request") else "--send"
-        got = "sent missing" if sent is None else f"sent={sent!r}"
+        got = "sent missing" if sent is None else f"sent={doctor.shown(sent)}"
         out.append(f"{got} with {why}: sent must be copy; the hook writes "
                    "the name after the yes and the send (§10.8 item 5)")
     elif send and team and sent is None:
@@ -723,13 +746,13 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
         # ending in "," and checks each name alone; the team list also needs distinct names.
         dup = next((n for i, n in enumerate(names) if n in names[:i]), None)
         if not all(doctor.SENT_NAME_RE.match(n) for n in names):
-            out.append(f"sent={sent!r} with --send --team: each name must be a bare session name "
+            out.append(f"sent={doctor.shown(sent)} with --send --team: each name must be a bare session name "
                        "(no [ref]), joined by \", \", or copy (§10.9 item 4)")
         elif any(n.endswith(",") for n in names):
-            out.append(f"sent={sent!r} with --send --team: a name ends in ','; names are joined "
+            out.append(f"sent={doctor.shown(sent)} with --send --team: a name ends in ','; names are joined "
                        "by \", \" with none after the last (§10.9 item 4)")
         elif dup is not None:
-            out.append(f"sent={sent!r} with --send --team: {dup!r} is named twice; each session "
+            out.append(f"sent={doctor.shown(sent)} with --send --team: {doctor.shown(dup)} is named twice; each session "
                        "is named once (§10.9 item 4)")
     return out
 
@@ -867,14 +890,14 @@ def stamp_file_problem(f: str) -> str | None:
     folder. None when it does; else the one line that says why not. M1c-2: a control character
     (a NUL crashed the git call) is refused before anything else."""
     if any(ord(ch) < 32 for ch in f):
-        return (f"card: stamp_files entry {f!r} holds a control character: a stamp file is a "
+        return (f"card: stamp_files entry {doctor.shown(f)} holds a control character: a stamp file is a "
                 f"repo-relative file name inside the card's folder")
     f = f.strip()
     kind = ("a UNC or device path" if UNC_RE.match(f) else
             "an absolute path" if f[:1] in ("/", "\\") else
             "a drive-letter path" if DRIVE_RE.match(f) else
             "a path with a `..` part" if DOTDOT_RE.search(f) else None)
-    return kind and (f"card: stamp_files entry {f!r} is {kind}: a stamp file is a repo-relative "
+    return kind and (f"card: stamp_files entry {doctor.shown(f)} is {kind}: a stamp file is a repo-relative "
                      f"file name inside the card's folder")
 
 
@@ -883,8 +906,11 @@ def card_secrets(c: dict) -> list[str]:
     into every prompt for the repo. 1.12.0: `repo` may be a remote URL that `git remote -v` printed."""
     out = []
     for k, v in c.items():
-        for name, s in ([(f"{k} entry", x) for x in v if isinstance(x, str)] if isinstance(v, list) else [(k, v)]):
-            if isinstance(s, str) and (hits := doctor.secret_hits(s)):
+        if doctor.secret_hits(str(k)):
+            out.append("card: a field's name holds a likely secret; drop it")
+            continue
+        for name, s in [(f"{k} entry", x) for x in v] if isinstance(v, list) else [(k, v)]:
+            if hits := doctor.secret_hits(s if isinstance(s, str) else json.dumps(s)):
                 out.append(f"card: {name} holds {hits[0][1]}; a card is read into every prompt for the repo: "
                            f"drop it (a remote URL without its user:token@ part)")
     return out
@@ -894,6 +920,8 @@ def card_problems(c) -> list[str]:
     """Why a card section cannot be written (nothing is written then)."""
     if not isinstance(c, dict):
         return ["the parts file has no `card` object"]
+    if secrets := card_secrets(c):       # R-lint-3 M4/M5: nothing else is said, so no field is shown
+        return secrets
     out = [f"card: missing field: {k}" for k in CARD_REQUIRED if not c.get(k)]
     if isinstance(c.get("path"), str) and UNC_RE.match(c["path"]):
         out.append("card: path is a UNC or device path (//, \\\\, \\\\?\\, \\\\.\\ or \\??\\): a card "
@@ -901,18 +929,18 @@ def card_problems(c) -> list[str]:
     ul = c.get("user_level")
     if ul and ul not in USER_LEVELS:
         out.append(f"card: user_level must be present, unreadable or none, never a path or other "
-                   f"value (LOCK-UL); got {ul!r}")
+                   f"value (LOCK-UL); got {doctor.shown(ul)}")
     files = c.get("stamp_files")
     if files and (not isinstance(files, list) or not all(isinstance(f, str) and f.strip() for f in files)):
         out.append("card: stamp_files must be a list of repo-relative file names")
     elif files:
         out += [p for p in map(stamp_file_problem, files) if p]
     if c.get("derived") and not doctor.DATE_RE.match(str(c["derived"])):
-        out.append(f"card: derived {c['derived']!r} is not YYYY-MM-DD")
+        out.append(f"card: derived {doctor.shown(c['derived'])} is not YYYY-MM-DD")
     out += card_secrets(c)
     key = c.get("key") or card_key(str(c.get("path") or ""))
     if not KEY_RE.match(key):
-        out.append(f"card: key {key!r} is not lowercase kebab-case (§10.1)")
+        out.append(f"card: key {doctor.shown(key)} is not lowercase kebab-case (§10.1)")
     for k, v in c.items():
         if k != "stamp_files" and not isinstance(v, str):
             out.append(f"card: {k} must be a string")
@@ -1160,6 +1188,16 @@ def main(argv: list[str]) -> int:
         say("dry-run request recorded by the hook: not written")
         dry, replace = True, False
 
+    # R-lint H1/N2 and R-lint-3 M4/M5: every field is checked whole, before any is shown, cut to 200
+    # characters (the task), lowercased into a card key (the path) or written: a status row has no
+    # record for archive_checks to read, and a changed value is one redact() cannot see.
+    secrets = field_secrets(p)
+    if secrets:
+        for msg in secrets:
+            say(f"FAIL  secret               {msg}: remove it (a remote URL without its user:token@ part), "
+                f"and rotate it if it was real")
+        say("NOT ARCHIVED: a likely secret; nothing was written. Fix the parts file and re-run.")
+        return EXIT_REFUSED
     cmd_by_letter = doctor.cmd_map()
     if not cmd_by_letter:
         say("FAIL  setup  cannot load the archetype table from tools/build_shims.py")
@@ -1170,15 +1208,6 @@ def main(argv: list[str]) -> int:
     if problems:
         say("NOT ARCHIVED: these fields name the record, so nothing could be written. Fix them and re-run.")
         return EXIT_INPUT
-    # R-lint H1/N2: the task goes into the shard row for every record, a status row included, which
-    # has no record for archive_checks to read; and it is checked whole, before normalise_task cuts it
-    # to 200 characters, which could leave a token too short for its shape.
-    task_hits = doctor.secret_hits(str(p["task"]))
-    if task_hits:
-        say(f"FAIL  secret               the task (the shard row) holds {task_hits[0][1]}: remove it (a remote "
-            f"URL without its user:token@ part), and rotate it if it was real")
-        say("NOT ARCHIVED: a likely secret; nothing was written. Fix the parts file and re-run.")
-        return EXIT_REFUSED
     p["task"], notes = normalise_task(p["task"])
     for note in notes:
         say(f"WARN  task  {note}")
@@ -1280,7 +1309,7 @@ def main(argv: list[str]) -> int:
     sep = doctor.shard_separator(shard_lines)
     rows = [doctor.split_row(ln, sep) for ln in shard_lines if ln.strip() and not ln.startswith("#")]
     if row_fields not in rows:
-        say(f"FAIL  shard-row            the row does not parse back as {row_fields!r}")
+        say(f"FAIL  shard-row            the row does not parse back as {doctor.shown(row_fields)}")
         fails += 1
     elif target is not None and sum(1 for r in rows if len(r) >= 4 and r[3] == target.name) != 1:
         say(f"FAIL  shard-row            {target.name} has more than one row in {shard.name}")

@@ -1314,9 +1314,11 @@ class SecretRefused(unittest.TestCase):
             _code, out = self.run_archive(data, *flags)
             self.assertIn("install-mark", out)
             self.assertNotIn("a1B2c3D4", out)
-        _code, out = self.run_archive(parts(repo=TOKEN_URL), "--dry-run")
-        self.assertIn("line 1", out)
-        self.assertIn("<redacted: a GitHub token>", out)
+        # R-lint-3: a parts field is now refused by name before line 1 is ever composed or shown
+        code, out = self.run_archive(parts(repo=TOKEN_URL), "--dry-run")
+        self.assertEqual(code, 4, out)
+        self.assertIn("the repo field holds a GitHub token", out)
+        self.assertNotIn("line 1", out)
         self.assertNotIn("a1B2c3D4", out)
 
     def test_a_clean_record_archives(self):
@@ -1354,6 +1356,16 @@ class SecretRefused(unittest.TestCase):
         for flags in ((), ("--dry-run",)):
             self.assert_card_refused(*self.run_card(*flags, stamp_files=["package.json", FAKE_TOKEN]),
                                      "stamp_files entry")
+
+    def test_a_folder_named_with_a_token_keys_no_card(self):
+        # R-lint-3 M5: --where printed the folder's key, lowercased with `_` as `-`, which redact() cannot
+        # read and which still shows most of the token
+        repo = Path(self._tmp.name) / FAKE_TOKEN
+        repo.mkdir()
+        (repo / "package.json").write_text("{}\n", encoding="utf-8")
+        arc = _load_archive()
+        self.assertIsNone(arc.cwd_key(self.home, repo))
+        self.assertEqual(arc.cwd_card(self.home, repo), "card none")
 
     def test_a_secret_in_the_record_refuses_the_dry_run_too(self):
         # R-lint-2 N12: a dry run with a secret exits 4, as the real run does, not 1 ("archived")

@@ -1207,9 +1207,29 @@ class OneWriter(unittest.TestCase):
                     if direct and not (path.name == "doctor.py" and func == "write") \
                             and (path.name, what, func) not in self.EXEMPT:
                         out.append(f"{path.name}:{child.lineno} {what} in {func}")
+                    # R-lint-3 M4: repr() writes a separator as an escape a shape cannot see past
+                    if what in ("repr", "doctor.repr") and func != "shown":
+                        out.append(f"{path.name}:{child.lineno} repr() in {func}: use shown()")
+                # an f-string's !r is repr() too, unless it shows a constant
+                if isinstance(child, ast.FormattedValue) and child.conversion == ord("r") \
+                        and not isinstance(child.value, ast.Constant):
+                    out.append(f"{path.name}:{child.lineno} !r in {func}: use shown()")
+                if isinstance(child, ast.Raise) and isinstance(child.exc, ast.Call) \
+                        and ast.unparse(child.exc.func) == "SystemExit" and child.exc.args \
+                        and not (isinstance(child.exc.args[0], ast.Constant) and isinstance(child.exc.args[0].value, int)):
+                    out.append(f"{path.name}:{child.lineno} SystemExit(<message>) in {func}")
                 walk(child, name)
         walk(tree, None)
         return out
+
+    def test_the_guard_finds_each_form(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "archive.py"
+            f.write_text("import sys\ndef f(x):\n    print(x)\n    sys.stderr.write(x)\n    y = f'{x!r}'\n"
+                         "    z = repr(x)\n    w = f'{\"c\"!r}'\n    raise SystemExit(f'bad {x}')\n", encoding="utf-8")
+            got = self.direct_writes(f)
+        self.assertEqual([g.split(" ", 1)[1].split(" in ")[0] for g in got],
+                         ["print", "sys.stderr.write", "!r", "repr()", "SystemExit(<message>)"])
 
     def test_no_direct_print_or_stream_write(self):
         self.assertEqual([w for f in ("archive.py", "doctor.py") for w in self.direct_writes(ROOT / "tools" / f)], [])
