@@ -2736,6 +2736,7 @@ _UN_WORDS = frozenset("unsure unclear unknown unable unlikely unaware unavailabl
 _POLAR_SKIP = STOP | frozenset("am being yet always really actually quite entirely fully even ever necessarily "
                                "exactly currently still get got because since though although unless".split())
 _TOKEN_RX = re.compile(r"[a-z][a-z'-]{0,40}|[,;:()—–.!?]")
+_PARTICLES = frozenset("out up down off back away over".split())
 
 
 _NEG_HINT = re.compile(r"\b(?:not|no|without|unable|cannot|lack(?:s|ed|ing)?|fail(?:s|ed|ing)?)\b|n['’]t\b|\b(?:" +
@@ -2778,8 +2779,14 @@ def polarity_pairs(sent: str) -> tuple:
         return out
 
     def pair(pos: list, base: str | None = None) -> tuple:
-        head = _pstem(base if base is not None else toks[pos[0]])
-        shown[head] = base if base is not None else toks[pos[0]]
+        word = base if base is not None else toks[pos[0]]
+        head = _pstem(word)
+        shown[head] = word
+        k = pos[0] + 1
+        if base is None and k < n and toks[k] in _PARTICLES:
+            # a phrasal verb keeps its sense whatever follows ("rule out that part" = "ruled out a rise")
+            shown[head + " " + toks[k]] = word + " " + toks[k]
+            return head + " " + toks[k], "*"
         return head, (_pstem(toks[pos[1]]) if len(pos) > 1 else None)
 
     negated, doubled, used, shown = set(), set(), set(), {}

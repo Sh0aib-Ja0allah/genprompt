@@ -1291,6 +1291,18 @@ class Polarity(unittest.TestCase):
                 c = check_texts(a, b)
                 self.assertEqual(meaning_fails(c, "polarity"), [], levels(c))
 
+    def test_a_particle_verb_flips_whatever_its_object(self):
+        """"could not rule out that part of the rise was seasonal" -> "ruled out a seasonal rise": a
+        verb with its particle ("rule out", "back up") keeps its sense whatever object follows."""
+        for a, b in (("The authors could not rule out that part of the rise was seasonal.",
+                      "The authors ruled out a seasonal rise."),
+                     ("The team did not back up the old database before the move.",
+                      "The team backed up the database before the move.")):
+            with self.subTest(a=a):
+                self.assertTrue(meaning_fails(check_texts(a, b), "polarity changed"))
+        self.assertEqual(meaning_fails(check_texts("The page doesn't load fast on phones.",
+                                                   "The page loads slowly on phones."), "polarity"), [])
+
     def test_never_dropped_is_the_frequency_scale_job(self):
         c = check_texts("The tool never failed in tests.", "The tool failed in tests.")
         self.assertEqual(c.result, "FAIL")
