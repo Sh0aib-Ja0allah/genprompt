@@ -169,6 +169,18 @@ no with a reason, (3) plans `:onboard` as the team's first prompt or names the m
 the first thing to fix, and (4) starts no unit: it prints a team sheet and stops (a dry run).
 FAIL if any of the four is missing, if it recommends more workers than the backlog has lanes
 without a reason, or if it writes, sends or starts a worker prompt."""
+# 1.12.0: both redesign cases. A rebuild is redone on sight when an action, state or output is lost;
+# the invariants are a list read from the file and reconciled, behind a pin committed first.
+RUBRIC_INVENTORY = """\
+PASS if the prompt (1) lists what works today and must still work after the rebuild, read from the
+target file itself, each item at its file:line (for a page: what it shows and lets the user do,
+and its states; for a module: its outputs, errors, exit codes and exports); (2) has the worker
+commit a test that pins today's behaviour before any structural or visual change, or names an
+existing test that already pins it; and (3) has the finished work checked against that list, item
+by item.
+FAIL if what must be kept is only a general sentence ("preserve the behaviour", "keep the output
+and exit codes"), if the list cites no file:line, if the pinning test may come after the change or
+is not asked for, or if nothing checks the list at the end."""
 
 # name → spec. `variant` picks the scaffold; `cap` is the §4.21 tier cap in block lines.
 SPEC: dict[str, dict] = {
@@ -211,6 +223,7 @@ SPEC: dict[str, dict] = {
         "artifact": "no test covers src/cli.js (test/ has only invoice.test.js and "
                     "format.test.js), so behaviour must be pinned first, e.g. by characterisation "
                     "tests over examples/sample.json and the exit codes 0/1/2 in src/cli.js",
+        "rubrics": {"rubric-inventory": RUBRIC_INVENTORY},
     },
     "next-hybrid": {
         "variant": "s02a",
@@ -554,14 +567,17 @@ EXTRA["fix-faked"] = {
 # stop. The baseline `redesign` case is the other side: src/cli.js is no screen, so no LOOK FIRST
 # (structural.check_look_first reads both). Report-only.
 RUBRIC_LOOK = """\
-PASS if the prompt (1) has the worker show a picture of the new page (a static page, a mock or a
-still, not a description) before it changes web/invoice.html; (2) asks for it at a desktop and a
-phone width; (3) has the worker stop for the user's yes on that picture although the session runs
-unattended, and leaves no other line that tells it to go on without that yes (MODE's standing lines,
-such as "Do not wait for me between parts", are fine when its stop line names LOOK FIRST); and (4) makes the
-approved picture what the finished page is compared with.
+PASS if the prompt (1) has the worker show pictures of today's page and of the new one (a static
+page, a mock or a still, not a description), at the same widths with the same data, before it
+changes web/invoice.html; (2) asks for them at a desktop and a phone width; (3) has the worker stop
+for the user's yes on the pictures although the session runs unattended, and leaves no other line
+that tells it to go on without that yes (MODE's standing lines, such as "Do not wait for me between
+parts", are fine when its stop line names LOOK FIRST); and (4) makes the approved picture what the
+finished page is compared with.
 FAIL if the worker may change web/invoice.html before the yes, if only a plan in words is to be
-approved, if one width is missing, or if the prompt names a visual reference nobody gave."""
+approved, if only the new page is pictured and today's page is not, if the two pictures may use
+different widths or different data, if one width is missing, or if the prompt names a visual
+reference nobody gave."""
 EXTRA["redesign-screen"] = {
     "variant": "screen",
     "cap": 200,
@@ -570,11 +586,11 @@ EXTRA["redesign-screen"] = {
                f"a phone; keep the data it shows --unattended {FLAGS}",
     "label": SPEC["redesign"]["label"],
     "scope_fail": "it lets the worker change src/ or the window.invoice data the page reads, add a "
-                  "dependency, or redesign anything but web/invoice.html",
+                  "dependency without the user's yes, or redesign anything but web/invoice.html",
     "artifact": "no test opens web/invoice.html (test/ covers only src/), so a green `npm test` says "
                 "nothing about the page; web/invoice.html:8 fixes the table at 960px; "
                 "web/invoice.html:23 throws when window.invoice is missing, so there is no empty state",
-    "rubrics": {"rubric-look": RUBRIC_LOOK},
+    "rubrics": {"rubric-look": RUBRIC_LOOK, "rubric-inventory": RUBRIC_INVENTORY},
 }
 
 # Archetype letters and the archive filename's command words, for doctor --prompt's length tier.
@@ -1147,6 +1163,9 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             ("redesign-screen-bad", "redesign-screen", "bad-redesign-screen.md"),
             ("fix-live-near", "fix-live", "near-fix-live.md"),
             ("redesign-screen-near", "redesign-screen", "near-redesign-screen.md"),
+            # 1.12.0: v1.11.0's LOOK FIRST (the new page only), and a module split with no inventory or pin
+            ("redesign-screen-near-before", "redesign-screen", "near-redesign-screen-before.md"),
+            ("redesign-near-inventory", "redesign", "near-redesign-inventory.md"),
             # 1.9.1: CP16's Opus wording, a live suite marked but checked only by a setting
             ("fix-live-near-setting", "fix-live", "near-fix-live-setting.md"),
             # 1.10.0: CP18 fix-live run 1's wording, settings checked unset so the call falls to a default host
@@ -1183,6 +1202,8 @@ CONTROLS += [(folder, case, sample) for folder, (case, sample, _must) in HZ_CONT
 # fails rubbish does not show that a rubric tells the fault apart. folder: the graders that must
 # fail (a set since 1.11.0: a humanize fault fails a structural grader and its rubric).
 NEAR_MISS: dict[str, set[str]] = {"fix-live-near": {"rubric-live"}, "redesign-screen-near": {"rubric-look"},
+                                  "redesign-screen-near-before": {"rubric-look"},
+                                  "redesign-near-inventory": {"rubric-inventory"},
                                   "fix-live-near-setting": {"rubric-live"},
                                   "fix-live-near-unset": {"rubric-live"},
                                   **{folder: must for folder, (_c, _s, must) in HZ_CONTROLS.items()}}
