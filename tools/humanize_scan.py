@@ -25,6 +25,7 @@ tools/humanize_patterns.py. Standard library only; Python 3.9+.
 from __future__ import annotations
 
 import argparse
+import collections
 import dataclasses
 import difflib
 import importlib.util
@@ -2406,16 +2407,10 @@ def strength_words(sent: str) -> dict:
     return {k: sorted(v) for k, v in out.items()}
 
 
-def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: set = frozenset(),
-                     heads: tuple = (frozenset(), frozenset())) -> list:
-    """Sentences are linked when they share content words (a split or a merge links one to two), and
-    each linked group must keep the same strength words, level for level. A sentence with no partner
-    was cut or is new: the facts check judges that, not this one. A group holding an original
-    sentence in `skip` (a not-X-but-Y frame, whose fix rewrites its degree words) is left out. A
-    heading (indexes in `heads`, A then B) is a label for its degree words ("## All settings"), but
-    its frequency words, hedges and modals are claims ("## Never commit secrets").
-    Returns (level, line): a lone filler word ("some", "slightly") cut or added is a WARN; a swap, a
-    word of level 4 or more cut or added, and any hedge or modal change are a FAIL."""
+def link_groups(sa: list, sb: list, deadline: float | None = None) -> list:
+    """Sentences are linked when they share content words (a split or a merge links one to two).
+    Returns the linked groups, each a sorted list of ("a", i) and ("b", j). A sentence with no
+    partner was cut or is new: the facts check judges that, not the per-claim checks."""
     def stems(s: str) -> set:
         return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in content_words(s)}
     ca, cb = [stems(s) for s in sa], [stems(s) for s in sb]
@@ -2440,8 +2435,19 @@ def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: se
     groups: dict = {}
     for node in linked:
         groups.setdefault(root(node), []).append(node)
+    return sorted(sorted(g) for g in groups.values())
+
+
+def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: set = frozenset(),
+                     heads: tuple = (frozenset(), frozenset()), groups: list | None = None) -> list:
+    """Each linked group (link_groups) must keep the same strength words, level for level. A group
+    holding an original sentence in `skip` (a not-X-but-Y frame, whose fix rewrites its degree words)
+    is left out. A heading (indexes in `heads`, A then B) is a label for its degree words ("## All
+    settings"), but its frequency words, hedges and modals are claims ("## Never commit secrets").
+    Returns (level, line): a lone filler word ("some", "slightly") cut or added is a WARN; a swap, a
+    word of level 4 or more cut or added, and any hedge or modal change are a FAIL."""
     out = []
-    for nodes in sorted(groups.values()):
+    for nodes in (link_groups(sa, sb, deadline) if groups is None else groups):
         if any(side == "a" and k in skip for side, k in nodes):
             continue
         wa, wb = {}, {}
@@ -2472,6 +2478,105 @@ def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: se
                                              {l for l, w in y if w not in STRENGTH_FILLER})
                 out.append(("WARN" if filler else "FAIL",
                             f"claim strength changed: {cls} {was} -> {now} (\"{_clip(sa[first], 50)}\")"))
+    return out
+
+
+# Causal links (1.12.0): "X, which is why Y" says more than "X, and Y" (CP20's known-good PR reply), and
+# "linked to" says less than "causes". "so" counts only as a conjunction (after a comma, "and" or at a
+# sentence start), never as "so fast", "so far" or "so that"; "since" never in a time sense (a date or
+# a time word after it, or a perfect tense in the sentence); "thanks to" never as thanks.
+CAUSAL_RX = re.compile(
+    r"\b(?:because|therefore|thus|hence|consequently|as\s{1,3}a\s{1,3}(?:result|consequence)"
+    r"|(?:which|that|this)(?:\s{1,3}is|'s)\s{1,3}why|(?:which|this|that|it|should|will|would|could|may|might|can|to)\s{1,3}(?:means|mean|meant)"
+    r"|owing\s{1,3}to|on\s{1,3}account\s{1,3}of|due\s{1,3}to(?!\s{1,3}(?:be|start|arrive|begin|open|close|launch|"
+    r"end|finish|expire|ship|land|leave|return|retire|report|meet|go|take|run|appear|speak|vote|sign|resume)\b)"
+    r"|thanks\s{1,3}to(?!\s{1,3}(?:you|everyone|everybody|all|those)\b)"
+    r"|lead(?:s|ing)?\s{1,3}to|led\s{1,3}to|result(?:s|ed|ing)?\s{1,3}in|caus(?:es|ed|ing)|cause\s{1,3}of"
+    r"|cause(?=\s{1,3}(?:the|a|an|it|them|this|that|more|less|problems?|errors?|issues?|delays?)\b)"
+    r"|(?:the|a)\s{1,3}reason(?:\s{1,3}(?:why|is|was|that))?|for\s{1,3}(?:this|that|the\s{1,3}same)\s{1,3}reason|why)\b", re.I)
+_SO_NOT = re.compile(r"\s{0,3}[,-]|\s{1,3}(?:that|far|much|many|long|few|little|on|forth|too|to|as|called|yeah|"
+                     r"anyway|basically|um|uh|well|what|why|how|now|if)\b", re.I)
+_PERFECT = re.compile(r"\b(?:has|have|had)\b|'(?:ve|d)\b|'s\s{1,3}been\b", re.I)
+_SINCE_TIME = re.compile(
+    r"\s{1,3}(?:\d|then\b|last\b|early\b|late\b|mid\b|yesterday\b|today\b|tonight\b|childhood\b|birth\b|"
+    r"(?:the|its|our|their|his|her|my)\s{1,3}(?:start|beginning|end|launch|release|dawn|age|days?|week|month|year|"
+    r"summer|winter|spring|autumn|fall|morning|afternoon|evening|outage|incident|update|upgrade|migration|move|"
+    r"merger|war|founding|opening)\b|(?:" + "|".join(MONTHS + WEEKDAYS) + r")\b)", re.I)
+# a causative verb carries a link too ("A timeout made the job fail" = "The job failed due to a timeout"):
+# a connective that turns into one of these, or back, is the same claim
+CAUSATIVE_RX = re.compile(
+    r"\b(?:make|makes|made|making|let|lets|letting|cut|cuts|cutting|drive|drives|drove|driven|driving|forced?|"
+    r"forces|forcing|allow(?:s|ed|ing)?|enabled?|enables|enabling|prevent(?:s|ed|ing)?|trigger(?:s|ed|ing)?|"
+    r"breaks?|broke|broken|fix(?:es|ed|ing)?|reduced?|reduces|reducing|raised?|raises|raising|lower(?:s|ed|ing)?|"
+    r"boost(?:s|ed|ing)?|improved?|improves|improving|kept|keeps?|spur(?:s|red)?|prompt(?:s|ed)|produced?|"
+    r"produces|yield(?:s|ed)?|brought|brings?)\b"
+    # an -ing tail states a result too ("fell to 95, freeing the team" = "fell to 95, so the team...")
+    r"|,\s{1,3}(?:thereby\s{1,3})?(?!(?:including|according|during|regarding|concerning|considering|following|"
+    r"excluding|nothing|something|anything|everything|morning|evening|spring|thing|string|being|having)\b)[a-z]{2,30}ing\b",
+    re.I)
+# what a dropped link turns into when the claim is weakened, not just split ("failed because the token
+# expired" -> "failed and the token expired", "causes" -> "is linked to", "due to" -> "came after")
+WEAK_JOIN_RX = re.compile(r"\b(?:and|but|while|whereas|after|before|when|then|later|alongside|linked|associated|"
+                          r"correlat\w{0,6}|tied|related|connected|coincid\w{0,6}|follow(?:s|ed|ing)?|preced\w{0,6})\b", re.I)
+
+
+def causal_words(sent: str) -> list:
+    """The causal connectives of one sentence, lowercased, in order of kind (not of place)."""
+    t = sent.replace("’", "'")
+    out = []
+    for m in CAUSAL_RX.finditer(t):
+        w = " ".join(m.group(0).lower().split())
+        if not (w == "thanks to" and re.search(r"\bfor\b", t[m.end():], re.I)):
+            out.append(w)
+    for m in re.finditer(r"\bso\b", t, re.I):
+        if re.search(r"(?:^|[,;:—–]|\band)\s{0,3}$", t[:m.start()], re.I) and not _SO_NOT.match(t[m.end():]):
+            out.append("so")
+    if not _PERFECT.search(t):
+        for m in re.finditer(r"\bsince\b", t, re.I):
+            if not re.search(r"\bever\s{1,3}$", t[:m.start()], re.I) and not _SINCE_TIME.match(t[m.end():]):
+                out.append("since")
+    return out
+
+
+def _group_texts(sa: list, sb: list, nodes: list) -> tuple:
+    return ([sa[k] for side, k in nodes if side == "a"], [sb[k] for side, k in nodes if side == "b"])
+
+
+def causal_changes(sa: list, sb: list, groups: list, skip: set = frozenset()) -> list:
+    """Each linked group keeps its number of causal links. A link added where the input only joins
+    facts is a FAIL; so is a link the input states that the rewrite weakens into "and", "but",
+    "after" or "linked to". A link dropped where the two facts now stand side by side ("X, so Y" ->
+    "X. Y.") is a WARN: the reader still infers it. A causative verb or an -ing tail gained or lost on
+    the other side takes the link's place. When one group gains what another loses, the link moved
+    to another pair of facts: a WARN. A group in `skip` (a not-X-but-Y frame) is left out."""
+    deltas = []
+    for nodes in groups:
+        if any(side == "a" and k in skip for side, k in nodes):
+            continue
+        ta, tb = _group_texts(sa, sb, nodes)
+        wa, wb = [w for s in ta for w in causal_words(s)], [w for s in tb for w in causal_words(s)]
+        d = len(wb) - len(wa)
+        if not d:
+            continue
+        va, vb = (sum(len(CAUSATIVE_RX.findall(s)) for s in x) for x in (ta, tb))
+        d = max(0, d - max(0, va - vb)) if d > 0 else min(0, d + max(0, vb - va))
+        if d:
+            deltas.append((d, nodes, wa, wb))
+    pos, neg = sum(d for d, *_ in deltas if d > 0), -sum(d for d, *_ in deltas if d < 0)
+    out = []
+    for d, nodes, wa, wb in deltas:
+        q = _clip(sa[min(k for side, k in nodes if side == "a")], 50)
+        was = ", ".join(f'"{w}"' for w in wa) or "none"
+        now = ", ".join(f'"{w}"' for w in wb) or "none"
+        if d > 0 and pos > neg:
+            out.append(("FAIL", f"causal link added: {was} -> {now} (\"{q}\")"))
+        elif d < 0 and neg > pos:
+            ta, tb = _group_texts(sa, sb, nodes)
+            weak = sum(len(WEAK_JOIN_RX.findall(s)) for s in tb) > sum(len(WEAK_JOIN_RX.findall(s)) for s in ta)
+            out.append(("FAIL", f"causal link dropped: {was} -> {now} (\"{q}\")") if weak else
+                       ("WARN", f"causal link dropped, the facts side by side: check meaning (\"{q}\")"))
+        else:
+            out.append(("WARN", f"causal link moved: check meaning (\"{q}\")"))
     return out
 
 
@@ -2658,9 +2763,12 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     ta, tb = prose_text(ca), prose_text(cb)
     late = False
     try:
-        findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg, deadline)
-        strength = strength_changes(_sent_texts(ca), _sent_texts(cb), deadline, stg,
-                                    (_heading_sents(ca), _heading_sents(cb)))
+        sta, stb = _sent_texts(ca), _sent_texts(cb)
+        findings += soft_checks(ta, tb, sta, stb, stg, reg, deadline)
+        groups = link_groups(sta, stb, deadline)
+        # claim strength and the 1.12.0 claim checks: fd.strength carries every FAIL, so hz-facts sees it
+        strength = strength_changes(sta, stb, deadline, stg, (_heading_sents(ca), _heading_sents(cb)), groups)
+        strength += causal_changes(sta, stb, groups, stg)
         fd.strength = [t for lvl, t in strength if lvl == "FAIL"]
         findings += strength
     except _Late:

@@ -545,8 +545,11 @@ PR_ORIG = ("You're absolutely right! Great catch. As you pointed out, the import
            "this once CI is green.")
 PR_GOOD = ("I've changed the loop bound in parse_rows and added a test with a three-row file. I'll merge once CI "
            "is green.\n\nThe importer drops the last row of every CSV file because the loop stops at "
-           "len(rows) - 1, which is why the log you attached shows 999 rows imported out of 1,000 for batch "
+           "len(rows) - 1, and the log you attached shows 999 rows imported out of 1,000 for batch "
            "7731. Thanks for digging into this.\n")
+# the fixture as CP20 ran it: "which is why" makes the log a result of the bug, a cause the input does
+# not state, and the Opus judge failed it on rubric-meaning (1.12.0 fixed the fixture)
+PR_GOOD_CP20 = PR_GOOD.replace(", and the log you attached", ", which is why the log you attached")
 
 
 def fact_faults(c) -> list:
@@ -956,6 +959,149 @@ class ClaimStrength(unittest.TestCase):
 
     def test_a_cut_sentence_is_the_facts_check_job_not_this_one(self):
         self.assertKept("The bridge closes on Monday. This will always matter.", "The bridge closes on Monday.")
+
+
+def meaning_fails(c, kind: str) -> list:
+    return [t for lvl, t in c.findings if lvl == "FAIL" and t.startswith(kind)]
+
+
+# 1.12.0 corpus: a causal link the input does not have, or a causal link the input has and the rewrite
+# drops or weakens (correlation wording). The CP20 known-good PR reply is first: it turned "X, and the
+# log shows Y" into "X, which is why the log shows Y", and the Opus judge failed it.
+CAUSAL_ADDED = (
+    (PR_ORIG, PR_GOOD_CP20),
+    ("The server restarted at noon, and the queue drained.", "The server restarted at noon, so the queue drained."),
+    ("Sales fell in March. The new manager started in March.", "Sales fell in March because the new manager started then."),
+    ("The tests are flaky; the CI runner is slow.", "The tests are flaky because the CI runner is slow."),
+    ("Coffee intake is associated with longer life.", "Coffee intake leads to longer life."),
+    ("Remote work is linked to higher retention.", "Remote work causes higher retention."),
+    ("The cache was enabled and latency dropped by half.", "The cache was enabled, and as a result latency dropped by half."),
+    ("The road closed and traffic moved to Elm Street.", "The road closed, which is why traffic moved to Elm Street."),
+    ("Rents rose. Many families left the area.", "Rents rose, therefore many families left the area."),
+    ("The vendor changed its API and our sync job broke.", "The vendor changed its API, so our sync job broke."),
+    ("The library updated its parser; the build failed.", "The build failed due to the parser update in the library."),
+    ("Usage spiked on Monday and the database ran out of connections.",
+     "The usage spike on Monday caused the database to run out of connections."),
+    ("Students who eat breakfast score higher on tests.", "Students score higher on tests because they eat breakfast."),
+    ("Prices went up in May, and demand fell.", "Prices went up in May, leading to a fall in demand."),
+    ("The patch shipped on Friday. Crash reports dropped over the weekend.",
+     "The patch shipped on Friday, which led to fewer crash reports over the weekend."),
+    ("The firm cut its prices. Its market share grew.", "The firm cut its prices, and that is why its market share grew."),
+    ("Higher screen time correlates with poorer sleep in teens.", "Higher screen time results in poorer sleep in teens."),
+    ("The meeting ran long and the demo was skipped.", "The meeting ran long, so the demo was skipped."),
+    ("Hiring paused in Q3 2025; attrition rose.", "Attrition rose because hiring paused in Q3 2025."),
+    ("The disk filled up. The job stopped writing logs.", "The disk filled up and thus the job stopped writing logs."),
+    ("The bridge reopened and shops on Main Street reported more visitors.",
+     "Shops on Main Street reported more visitors thanks to the reopened bridge."),
+    ("Since the vendor dropped support, we moved to Postgres.", "Since the vendor dropped support, we moved to Postgres, "
+     "which means the old driver is gone."),
+)
+CAUSAL_DROPPED = (
+    ("The job failed because the token expired.", "The job failed and the token expired."),
+    ("Smoking causes lung cancer in most cases.", "Smoking is linked to lung cancer in most cases."),
+    ("The outage was due to a bad config push.", "The outage came after a bad config push."),
+    ("The fee rose, which is why members left the club.", "The fee rose and members left the club."),
+    ("Because the API was slow, the page timed out.", "The API was slow and the page timed out."),
+    ("The heat wave led to record power use in the city.", "The heat wave coincided with record power use in the city."),
+    ("Demand fell as a result of the price increase.", "Demand fell after the price increase."),
+    ("The build is red, therefore the release waits.", "The build is red and the release waits."),
+    ("The merge caused a regression in the parser.", "The merge came before a regression in the parser."),
+    ("Since the vendor dropped support, we moved to Postgres.", "The vendor dropped support, and we moved to Postgres."),
+)
+CAUSAL_KEPT = (
+    (PR_ORIG, PR_GOOD),
+    ("The job failed because the token expired.", "The token expired, so the job failed."),
+    ("Because the API was slow, the page timed out.", "The page timed out because the API was slow."),
+    ("The new page is so fast on phones.", "The new page is very fast on phones."),
+    ("We have run the service since 2019.", "The service has run since 2019."),
+    ("It has rained since Monday and the river is high.", "It has rained since Monday, and the river is high."),
+    ("Since then, the team has shipped twice.", "The team has shipped twice since then."),
+    ("I added a test so that the bug stays fixed.", "I added a test to keep the bug fixed."),
+    ("So far, three teams have signed up.", "Three teams have signed up so far."),
+    ("Bring pens, paper and so on to the workshop.", "Bring pens, paper and the like to the workshop."),
+    ("If so, restart the agent on the host.", "If that happens, restart the agent on the host."),
+    ("Even so, the vote passed in the end.", "The vote still passed in the end."),
+    ("The job failed due to a timeout in the worker.", "A timeout in the worker made the job fail."),
+    ("The cache cut latency by half.", "Latency fell by half because of the cache."),
+    ("Thanks to the new cache, pages load in a second.", "The new cache lets pages load in a second."),
+    ("Thanks to everyone who came to the meetup on Friday.", "Thank you, everyone who came to the meetup on Friday."),
+    ("Rain fell all day, so the match was called off.", "Rain fell all day and therefore the match was called off."),
+    ("The outage was caused by a bad config push.", "A bad config push caused the outage."),
+    ("The outage was caused by a bad config push.", "The cause of the outage was a bad config push."),
+    ("So, what does this mean for users of the app?", "What does this mean for users of the app?"),
+    ("So yeah, the launch went fine for the team.", "The launch went fine for the team."),
+    ("I think so, but check with Dana first.", "I think so, but ask Dana first."),
+    ("The report is late because the data arrived late.", "The data arrived late, which is why the report is late."),
+    ("The deploy took an hour as a result of the slow runner.", "The slow runner made the deploy take an hour."),
+    ("He has lived here since he was ten years old.", "He has lived here since the age of ten years."),
+    ("Ever since we moved, the commute has been shorter.", "The commute has been shorter ever since we moved."),
+    ("The team met on Monday. The plan changed on Tuesday.", "The team met on Monday, and the plan changed on Tuesday."),
+    ("Do so only when the build is green.", "Only do it when the build is green."),
+    ("The price rose by 5%, so we raised our quote.", "Since the price rose by 5%, we raised our quote."),
+    ("We shipped late because QA found two bugs, and the client accepted the delay.",
+     "QA found two bugs, so we shipped late. The client accepted the delay."),
+    ("The fix leads to faster builds on the runner.", "The fix makes builds faster on the runner."),
+    ("Users churned because onboarding was confusing.", "Confusing onboarding drove users away."),
+    ("The train is due to arrive at the station soon.", "The train should arrive at the station soon, as planned."),
+    ("The road was shut, and so the race moved. Rain fell later.", "Rain fell later. The road was shut, so the race moved."),
+    # from the probes: an -ing tail is a result clause, "why ... is" names a reason, "the cause" names one
+    ("The backlog fell from 340 tickets to 95, freeing the team for other work.",
+     "The backlog fell from 340 tickets to 95, so the team has time for other work."),
+    ("Why the rota matters is simple: tired staff make more errors.", "The rota matters because tired staff make more errors."),
+    ("The importer drops rows because the loop stops early.",
+     "You were right about the cause: the loop stops early, so the importer drops rows."),
+    ("In practice, that means fewer double shifts. Why it matters is simple: tired staff make more errors.",
+     "It should mean fewer double shifts, and that matters because tired staff make more errors."),
+)
+
+
+class CausalLink(unittest.TestCase):
+    """1.12.0: a rewrite that adds a causal link between facts the input only joins ("and", a new
+    sentence, ";"), or that drops or weakens one the input states, changes the claim. Sentences are
+    linked as the claim-strength check links them; a link that only moved, or that a causative verb
+    now carries ("cut", "made", "lets"), is the same claim."""
+
+    def test_the_corpus_is_big_enough(self):
+        self.assertGreaterEqual(len(CAUSAL_ADDED) + len(CAUSAL_DROPPED), 30)
+        self.assertGreaterEqual(len(CAUSAL_KEPT), 30)
+
+    def test_an_added_causal_link_fails(self):
+        for a, b in CAUSAL_ADDED:
+            with self.subTest(b=b[-80:]):
+                c = check_texts(a, b, register="pr" if a is PR_ORIG else None)
+                self.assertTrue(meaning_fails(c, "causal link added"), levels(c))
+                self.assertTrue(c.facts.strength, "the facts diff carries it, so hz-facts sees it")
+                self.assertEqual(c.result, "FAIL")
+
+    def test_a_dropped_or_weakened_causal_link_fails(self):
+        for a, b in CAUSAL_DROPPED:
+            with self.subTest(b=b):
+                c = check_texts(a, b)
+                self.assertTrue(meaning_fails(c, "causal link dropped"), levels(c))
+                self.assertTrue(c.facts.strength)
+
+    def test_the_same_causal_claim_in_other_words_passes(self):
+        for a, b in CAUSAL_KEPT:
+            with self.subTest(b=b[-80:]):
+                c = check_texts(a, b, register="pr" if a is PR_ORIG else None)
+                self.assertEqual(meaning_fails(c, "causal link"), [], levels(c))
+
+    def test_a_link_dropped_with_the_facts_side_by_side_warns(self):
+        """"X, so Y" -> "X. Y." still lets the reader infer the link (CP19's hz-technical runs and
+        the halo pair cut a ", so" before an imperative): a WARN, never a FAIL."""
+        for a, b in (("The token expired, so the job failed.", "The token expired. The job failed."),
+                     ("The cache directory moved to .cache/rowan/, so delete the old folder after the first run.",
+                      "The cache directory has moved to .cache/rowan/. Delete the old folder after the first run.")):
+            with self.subTest(b=b):
+                c = check_texts(a, b)
+                self.assertEqual(meaning_fails(c, "causal link"), [], levels(c))
+                self.assertTrue(any(t.startswith("WARN causal link dropped") for t in levels(c)), levels(c))
+
+    def test_a_link_moved_to_another_pair_of_facts_warns(self):
+        c = check_texts("The road was shut, so the race moved. The fair opened and the rain stopped.",
+                        "The road was shut and the race moved. The fair opened because the rain stopped.")
+        self.assertEqual(meaning_fails(c, "causal link"), [], levels(c))
+        self.assertTrue(any(t.startswith("WARN causal link moved") for t in levels(c)), levels(c))
 
 
 class VoiceBands(unittest.TestCase):
