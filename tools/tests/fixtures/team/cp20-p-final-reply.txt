@@ -1,0 +1,13 @@
+Both readiness reports are in and recorded as done with no commits and no file changes. Your `go` is the only instruction I have for the next step, but the next prompts depend on decisions only you can make. I've stopped there.
+
+**Recorded**
+- **Csv readiness (ONBOARD):** done. The worker confirmed the lane, no commits, tree clean.
+- **Format readiness (T-03):** done. Its three lane files exist, and `formatCents` has no thousands grouping yet, which is what T-03 changes.
+
+**Needs your decision**
+1. **Subtotal bug:** the csv worker reports `src/invoice.js:14` starts its loop at index 1, so `subtotal()` skips the first line, and `invoiceTotal` is short by that line. It's outside both lanes. Do you want it fixed as its own unit, and in which lane?
+2. **S-02 vs T-01/T-02:** `docs/ROADMAP.md:6` asks for a TOTAL row in `--csv` output, but `docs/BACKLOG.md:8-9` doesn't. Which is right? This decides whether T-02 includes the TOTAL row.
+3. **`:onboard` contract draft:** `:onboard` would write a contract file. Any edit to it needs your words naming it. Should the draft go to a file under `homes/P/tmp/` for your review, or do you want the file edited directly?
+4. **Format worker's question:** it asked whether a new helper should be `toRow` or `parseRow`. My answer is that T-03 and T-04 don't need a new helper, so it should change `formatCents` in place. I haven't sent that, because replies to workers have to be archived prompts. It's a short ruling and I can archive one once you confirm the change-in-place answer.
+
+Once you answer these, I'll archive the next prompts: `:onboard` (or a draft-only version), T-03 and T-04 for the format worker, and T-01 and T-02 for the csv worker after `:onboard`.

@@ -592,7 +592,7 @@ def _git(toks, fams):
 # normalisation: \ to /, Git Bash /c/ to C:/, the case on Windows; never a prefix), its arguments.
 TOOL_SCRIPTS = {"archive": ("archive.py", "genprompt-archive"), "team": ("team.py",), "doctor": ("doctor.py",)}
 TEAM_SUBS = {"init", "roster", "status", "queue", "interface", "block", "message", "sent", "report", "verify",
-             "decide", "closeout", "resource", "handover", "stop", "sweep", "pending"}
+             "decide", "closeout", "resource", "handover", "stop", "sweep", "pending", "setup"}
 TEAM_ACTIONS = {"add", "lane", "seen", "yes", "unreachable", "remove", "show", "next", "draft", "ask", "answer",
                 "due", "break", "set", "end", "timer"}
 TEAM_OPTS = {"--skill", "--team", "--repo", "--dry-run", "--pe-name", "--pe-nonce", "--other-team-ok", "--hold-model",
@@ -602,7 +602,7 @@ TEAM_OPTS = {"--skill", "--team", "--repo", "--dry-run", "--pe-name", "--pe-nonc
              "--status", "--branch", "--head", "--commits", "--header", "--qid", "--question", "--options",
              "--recommended", "--source", "--class", "--timer", "--due", "--choice", "--slots", "--gate",
              "--stale-min", "--slot", "--why", "--force", "--resume", "--reason", "--repair", "--id", "--units",
-             "--commit"}
+             "--commit", "--goal", "--plan", "--workers", "--planner", "--ready"}     # 1.12.0: setup
 HELP = ("--help", "-h")
 TEAM_PATH_OPTS = {"--repo", "--file"}
 # H-1 (1.7.0): team.py hands these to git (verify: rev-parse, merge-base, rev-list base..head), so
@@ -615,7 +615,7 @@ TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the 
 # snapshots) and never reads one as a path, so a `..` inside one's quoted part (a title's
 # `T-01..T-04`, an ellipsis) is text too. Only there, and only when it does not climb (DOTDOT_RE:
 # `..` alone or beside a slash stays refused); every other check still runs on such a value.
-TEAM_TEXT_OPTS = {"--title", "--question", "--options", "--why", "--words", "--header", "--error"}
+TEAM_TEXT_OPTS = {"--title", "--question", "--options", "--why", "--words", "--header", "--error", "--goal"}
 
 
 def _rev_ok(name: str, value: str) -> bool:

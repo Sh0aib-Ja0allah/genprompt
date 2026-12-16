@@ -60,7 +60,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume", "drafted", "resource", "interface", "built")
+               "tick", "resume", "drafted", "resource", "interface", "built", "setup")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -71,7 +71,8 @@ TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
                "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file"),
-               "resource": ("name", "action"), "interface": ("id", "text"), "built": ("unit", "to", "file")}
+               "resource": ("name", "action"), "interface": ("id", "text"), "built": ("unit", "to", "file"),
+               "setup": ("goal",)}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
 RESOURCE_STALE_MIN = 60            # PE-E12, DECIDE 7: a slot held longer shows stale (per resource)
@@ -129,6 +130,9 @@ INTERFACE_RE = re.compile(r"^[A-Za-z0-9][\w-]{0,19}$")
 # them the team's first unit is :onboard, and `queue add` refuses any other unit until one is queued.
 CONTRACT_AT_ROOT = ("CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md")
 ONBOARD = "onboard"
+# 1.12.0 (CP20 team haiku): a readiness check is a unit of its own, queued by `setup --ready` ahead of the
+# plan's units, so its report never closes a real unit (CP20 P recorded them as ONBOARD and T-03).
+READINESS = "readiness"
 PARENT_LINES = 8                   # a short form names its parent in its first lines
 
 _cache: dict[str, object] = {}
@@ -396,7 +400,7 @@ def fold(events: list[dict]) -> dict:
                 "last_event": None, "seq": 0, "yes_at": None, "last_send": None, "units": {}, "order": [],
                 "questions": {}, "since": {}, "confirm_at": {}, "last_tick": None, "last_tables": None,
                 "resources": {}, "reached": {}, "briefed": set(), "interfaces": {}, "holds": {}, "used_turns": set(),
-                "events": events}
+                "setup": None, "events": events}
     for e in sorted(events, key=lambda x: x.get("seq", 0)):
         st["seq"] = max(st["seq"], e.get("seq", 0))
         st["last_event"] = e
@@ -407,6 +411,8 @@ def fold(events: list[dict]) -> dict:
             st["stopped"] = False
         elif kind == "registration":
             st["registration"] = e
+        elif kind == "setup":                           # 1.12.0: the defaults the PE took; a later one updates
+            st["setup"] = {**(st["setup"] or {}), **{k: e[k] for k in ("goal", "plan", "workers", "planner") if k in e}}
         elif kind == "roster":
             r = st["roster"].setdefault(e["name"], {"name": e["name"]})
             new_process(st, e["name"], e.get("ref"))
@@ -508,8 +514,12 @@ def _fold_work(st: dict, e: dict) -> None:
                  depends=list(e.get("depends") or []), milestone=e.get("milestone") or "-", status="queued",
                  skill=e.get("skill") or "-")
         if e["unit"] not in st["order"]:
-            if u["skill"] == ONBOARD:                              # 1.11.1: planned first (item 12)
-                st["order"].insert(0, e["unit"])
+            # 1.12.0: readiness checks first, then :onboard (1.11.1, item 12), then the rest in turn
+            lead = sum(1 for x in st["order"] if units[x].get("skill") == READINESS)
+            if u["skill"] == READINESS:
+                st["order"].insert(lead, e["unit"])
+            elif u["skill"] == ONBOARD:
+                st["order"].insert(lead, e["unit"])
             else:
                 st["order"].append(e["unit"])
     elif kind == "sent":
@@ -1006,6 +1016,8 @@ def cmd_init(c: Ctx) -> int:
     if not has_contract(c.repo):
         say("CONTRACT  none at the repo root: the team's first unit is :onboard (queue add --skill onboard)")
     emit(lines, c.dry, c.home, c.folder)
+    if not c.dry:
+        say_setup(c, ask=True, always=True)                # 1.12.0: the next step, never a question
     return EXIT_OK
 
 
@@ -1018,6 +1030,275 @@ def mode_warn(mode: str) -> list[str]:
         return [f"WARN  mode   team mode is supported in bypass mode only (this session: {mode}); "
                 "it falls back to copy/paste"]
     return []
+
+
+# --- setup (1.12.0, CP20 team haiku): one NEXT line per step ------------------------------------
+# CP20's Haiku P groped through setup (3 --help calls, 4 refused calls) and, after both readiness
+# reports, asked the owner four questions none of which was his to answer (P.jsonl:658). Setup is now
+# a state computed from the log: each call prints its step, the defaults that replace questions, and
+# the one command to run next. Only a team that recorded `setup` defaults is held to it.
+
+SETUP_STEPS = ("init", "defaults", "roll call", "the go", "queue", "readiness prompts", "first units")
+SETUP_ASK = ("ASK       the owner nothing at setup but money, a sign-in, a deletion or his own settings (his contract "
+             "file, the hooks, the permission mode), the go on the roster, and a goal when none was given; every "
+             "other choice takes its default, reported as `Decided by the Prompt Engineer at HH:MM: …`")
+GOAL_ASK = "What should the team work on? (a goal in words, or the plan doc that drives the queue)"
+PLAN_SKILL = "plan"
+
+
+def tcmd(team: str, repo: str, sub: str, *rest: str) -> str:
+    """A team.py call as the Prompt Engineer types it, the team and repo filled in."""
+    return " ".join([f'team.py {sub} --team "{team}" --repo "{Path(repo).as_posix()}"', *rest])
+
+
+def given(value: object) -> str | None:
+    return value if isinstance(value, str) and value.strip() not in ("", "-") else None
+
+
+def first_unit(st: dict, name: str) -> dict | None:
+    """A session's setup unit: the readiness check of a worker, the plan of the Planner."""
+    want = PLAN_SKILL if st["roster"].get(name, {}).get("role") == "planner" else READINESS
+    return next((st["units"][x] for x in st["order"]
+                 if st["units"][x].get("worker") == name and st["units"][x].get("skill") == want), None)
+
+
+def send_line(team: str, repo: str, u: dict, w: str) -> str:
+    x, to = u["unit"], f'"{w}"'
+    what = {READINESS: "a read-only readiness check of its lane (archetype B; its report states repo, branch, "
+                       "HEAD, permission mode and model)",
+            PLAN_SKILL: "the Planner's :plan for the goal (archetype F)",
+            ONBOARD: ":onboard, which drafts the contract to a file for review"}.get(
+        u.get("skill"), "its prompt with the skill that fits (archetypes/README.md)")
+    return (f"{x} to {to} in this turn: {tcmd(team, repo, 'block', '--unit', x, '--to', to)} prints its team block; "
+            f"write {what}, archive it, then {tcmd(team, repo, 'message', '--unit', x, '--to', to, '--file <the archive file>')}"
+            " and make the SendMessage its NEXT names")
+
+
+def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], list[str]]:
+    """(the step, 0 once setup is done; the NEXT line's text; the DEFAULT lines of that step; WAITS lines)."""
+    def T(sub: str, *rest: str) -> str:
+        return tcmd(team, repo, sub, *rest)
+
+    if st["init"] is None:
+        return 1, T("init", f'--pe-name "{team} : Prompt Engineer"',
+                    "--pe-nonce <the nonce in the hook's registration line>"), [
+            "DEFAULT   the team name: --team if the owner gave it, else the repo's folder name; no interview"], []
+    s = st["setup"]
+    if s is None:
+        return 2, T("setup", "--goal \"<the owner's goal as he typed it, or ->\"",
+                    '--plan "<the doc that drives the queue, or ->"', "--workers <n>", "--planner yes|no"), [
+            "DEFAULT   workers: one per lane (path sets that share no file), 1 to 4; a Planner only with no plan doc "
+            "and a goal that needs a plan; the owner corrects them by typing, never by a question"], []
+    roster = {n: r for n, r in st["roster"].items() if r.get("state") != "removed"}
+    confirmed = [n for n, r in roster.items() if r.get("state") == "confirmed"]
+    awaiting = [n for n, r in roster.items() if r.get("state") in AWAITING]
+    want = int(s.get("workers") or 0) + (1 if s.get("planner") else 0)
+    if len(roster) < want and not confirmed:
+        add = T("roster add", '--name "<sheet name>"', "--ref <its 6-hex ref>", "--role worker|planner",
+                '--lane "<path>,<path>"', "--model <the sheet's model>")
+        if not roster:
+            nxt = ("print the team sheet (each session's name, role, lane, model, and this session's permission mode) "
+                   "and the CLAUDE.md line; the owner opens and names those sessions; then ListAgents and, for each "
+                   f"sheet name it lists once: {add}")
+        else:
+            yes = T("roster yes", '--names "' + ",".join(awaiting) + '"', '--words "<his words, as he typed them>"')
+            nxt = (f"ListAgents again: {len(roster)} of {want} sheet sessions are on the roster; for each new one it "
+                   f"lists: {add}; no question meanwhile" + (f"; on a go he types meanwhile: {yes}" if awaiting else ""))
+        return 3, nxt, ["DEFAULT   a sheet session that does not open: when the owner types go, his go covers those "
+                        "listed (roster yes for them, then setup --workers <n> to match); add the other later with "
+                        "`add worker`"], []
+    if awaiting:
+        names = ", ".join(awaiting)
+        return 4, (f"show the roster ({T('roster show')}) and end your reply with this line, nothing after it: Type go "
+                   f"to confirm this roster: {names}. On his typed go: "
+                   + T("roster yes", f'--names "{",".join(awaiting)}"', '--words "<his words, as he typed them>"')), [], []
+    if not confirmed:
+        return 3, "ListAgents again: no roster session is confirmed or waiting for the go", [], []
+    units, plan = st["units"], given(s.get("plan"))
+    if any(first_unit(st, n) is None for n in confirmed):
+        return 5, T("setup", "--ready"), ["DEFAULT   each worker's first prompt is a read-only readiness check of its "
+                                          "lane, a unit of its own (READY-…); the Planner's is :plan"], []
+    workers = [n for n in confirmed if roster[n].get("role") != "planner"]
+    onboard = next((x for x in st["order"] if units[x].get("skill") == ONBOARD), None)
+    contract = has_contract(repo)
+    if not contract and onboard is None and workers:
+        return 5, T("queue add", "--unit ONBOARD", f'--worker "{workers[0]}"', "--size Focused", "--skill onboard",
+                    '--title "map the repo, draft its contract to a file for review"'), [
+            "DEFAULT   no contract file: :onboard first; it drafts the contract to a file for review, and editing the "
+            "contract file itself is asked when the draft exists (decide ask --class owner --unit <id> --file <path>)"], []
+    truth = (f"DEFAULT   two docs that disagree: the owner's goal words, then {plan or 'the plan doc'}, then the "
+             "repo's own truth order")
+    real = [x for x in st["order"] if units[x].get("skill") not in (READINESS, ONBOARD, PLAN_SKILL)]
+    planner = any(roster[n].get("role") == "planner" for n in confirmed)
+    if (given(s.get("goal")) or plan) and not real and not planner:
+        return 5, (f"for each open id in {plan or 'the goal'}: "
+                   + T("queue add", "--unit <its id>", '--worker "<the worker whose lane holds it>"',
+                       "--size Delta|Focused|Slice|Program", '--title "<its title>"', "--depends <ids it waits on, or ->")
+                   + f"; then {T('setup')}"), [truth], []
+    pend = pending_sends(st)
+    firsts = [first_unit(st, n) for n in confirmed]
+    unsent = [u for u in firsts if u and u["status"] == "queued"]
+    step = 6 if unsent else 7
+    if pend:
+        x, to, f = pend[0]
+        return step, (f"SendMessage to \"{to}\", message: the text `team.py message --unit {x}` printed, unchanged; "
+                      "then " + T("sent", f"--unit {x}", f'--to "{to}"', f"--file {f}", "--result delivered")), [], []
+    if unsent:
+        u = unsent[0]
+        return 6, send_line(team, repo, u, u["worker"]), [
+            "DEFAULT   the check-in starts at the go: one CronCreate with the prompt `" + T("handover") + "` prints"], []
+    rules = ["DEFAULT   a question in a report: decide a technical one here; its answer goes in that worker's next "
+             "prompt, never to the owner",
+             "DEFAULT   a defect a report finds outside every lane or the goal: list it for the closeout; do not queue "
+             "it, do not ask", truth]
+    if onboard and not contract:
+        rules.append(f"DEFAULT   no contract file: {onboard} drafts one to a file for review; editing the contract file "
+                     "waits for the owner's yes, asked when the draft exists")
+    settle, sends, waits, out_now, done = None, [], [], [], 0
+    for w in confirmed:
+        f = first_unit(st, w)
+        if f["status"] == "inflight" and not f.get("report"):
+            out_now.append(f["unit"])
+            continue
+        if f["status"] != "verified":
+            settle = settle or f"settle {f['unit']}: {T('verify', '--unit ' + f['unit'])}, then its NEXT"
+            continue
+        own = [st["units"][x] for x in st["order"] if st["units"][x].get("worker") == w and st["units"][x] is not f]
+        if any(u["status"] != "queued" for u in own) or roster[w].get("role") == "planner":
+            done += 1
+            continue
+        free = next((u for u in own if not blocker(st, u)), None)
+        if free:
+            sends.append(send_line(team, repo, free, w))
+        elif own:
+            waits.append(f"WAITS     {w}: {own[0]['unit']} waits for {blocker(st, own[0])} (said, not asked)")
+        elif not (given(s.get("goal")) or plan or real or planner):
+            sends.append(f"ask the owner for the goal, once, as your reply's last line, nothing after it: {GOAL_ASK}")
+        elif not planner:
+            sends.append(T("queue add", "--unit <its id>", f'--worker "{w}"', "--size Delta|Focused|Slice|Program",
+                           '--title "<its title>"') + f" for the next open id in {plan or 'the goal'}")
+        else:
+            waits.append(f"WAITS     {w}: its units come from the Planner's plan (said, not asked)")
+    if settle or sends:
+        return 7, settle or sends[0], rules, waits
+    if out_now:
+        return 7, ("wait for the readiness reports (end the turn, no question): on each, "
+                   + T("report", "--unit <its READY id>", '--from "<its session>"', "--status done|partial|blocked",
+                       "--head <its HEAD>", "--commits <its shas, or none>", '--header "<its GENPROMPT-REPORT line>"')
+                   + ", then do its NEXT"), rules, waits
+    if waits:
+        return 7, "end the turn, no question: on each report, " + T("report", "…") + ", then do its NEXT", rules, waits
+    return 0, f"on each report: {T('report', '…')}, then do its NEXT; `status` prints the tables", [], []
+
+
+def setup_on(st: dict, repo: str) -> bool:
+    """Setup holds a team that recorded its defaults, until its last step is done."""
+    return (st["setup"] is not None and not st["stopped"] and not st["paused"]
+            and setup_state(st, (st["init"] or {}).get("team", ""), repo)[0] != 0)
+
+
+def setup_lines(st: dict, team: str, repo: str, ask: bool = False) -> list[str]:
+    n, nxt, rules, waits = setup_state(st, team, repo)
+    head = f"SETUP     step {n} of {len(SETUP_STEPS)}: {SETUP_STEPS[n - 1]}" if n else "SETUP     done"
+    return [head, *([SETUP_ASK] if ask and n else []), *rules, *waits, f"NEXT      {nxt}"]
+
+
+def say_setup(c: "Ctx", ask: bool = False, always: bool = False) -> None:
+    """The setup block after a write, from the log as it now stands; only for a team in setup."""
+    st = c.st if c.dry else fold(read_events(c.folder)[0])
+    if always or setup_on(st, c.repo):
+        for ln in setup_lines(st, c.team, c.repo, ask):
+            say(ln)
+
+
+def ready_id(taken: set, name: str) -> str:
+    base = "READY-" + (re.sub(r"[^A-Za-z0-9]+", "-", name.rsplit(" ", 1)[-1]).strip("-") or "x")
+    uid, i = base, 2
+    while uid in taken:
+        uid, i = f"{base}-{i}", i + 1
+    return uid
+
+
+def cmd_setup(c: Ctx) -> int:
+    a, st = c.args, c.st
+    record = any(x is not None for x in (a.goal, a.plan, a.workers, a.planner))
+    if (record or a.ready) and st["init"] is None:
+        say("REFUSED no team state yet: init comes first")
+        say_setup(c, always=True)
+        return EXIT_REFUSED
+    new: list[tuple[str, str, dict]] = []
+    if record:
+        if a.workers is None and st["setup"] is None:
+            say("FAIL  input  the first setup call needs --workers <n> (1 to 8), with --planner yes|no")
+            return EXIT_INPUT
+        if a.workers is not None and not 1 <= a.workers <= 8:
+            say(f"FAIL  input  --workers must be 1 to 8 (got {a.workers})")
+            return EXIT_INPUT
+        old = st["setup"] or {"goal": "-", "plan": "-", "planner": False}
+        fields = {"goal": (a.goal.strip() or "-") if a.goal is not None else old["goal"],
+                  "plan": (a.plan.strip() or "-") if a.plan is not None else old["plan"],
+                  "workers": a.workers if a.workers is not None else old["workers"],
+                  "planner": a.planner == "yes" if a.planner is not None else old["planner"]}
+        new.append(("setup", "pe", fields))
+    if a.ready:
+        confirmed = [n for n, r in st["roster"].items() if r.get("state") == "confirmed"]
+        if not confirmed:
+            say("REFUSED --ready needs a confirmed roster: the owner's go comes first")
+            say_setup(c, always=True)
+            return EXIT_REFUSED
+        taken = set(st["units"])
+        for n in confirmed:
+            if first_unit(st, n) is not None:
+                continue
+            if st["roster"][n].get("role") == "planner":
+                uid = "PLAN" if "PLAN" not in taken else ready_id(taken, n).replace("READY-", "PLAN-", 1)
+                fields = {"unit": uid, "title": "the plan for the goal", "worker": n, "size": "Focused",
+                          "depends": [], "milestone": "-", "skill": PLAN_SKILL}
+            else:
+                uid = ready_id(taken, n)
+                fields = {"unit": uid, "title": "readiness check of its lane (read-only)", "worker": n,
+                          "size": "Delta", "depends": [], "milestone": "-", "skill": READINESS}
+            taken.add(uid)
+            new.append(("queued", "pe", fields))
+    if new:
+        try:
+            lines = c.write(new)
+        except Busy as exc:
+            say(f"BUSY  {exc}")
+            return EXIT_BUSY
+        for kind, _by, f in new:
+            say(f"QUEUED    {f['unit']}  {f['title']} ({f['size']}) -> {f['worker']}" if kind == "queued" else
+                f"DEFAULTS  goal {f['goal']} · plan {f['plan']} · workers {f['workers']} · "
+                f"planner {'yes' if f['planner'] else 'no'}")
+        emit(lines, c.dry, c.home, c.folder)
+    say_setup(c, ask=True, always=True)
+    return EXIT_OK
+
+
+QUESTION_LINE = re.compile(r"\?[\s*_`)\]]*$|\?\s+\(?\d[.)]\s|(?i:\bonce you answer\b|\bneeds? your (?:decision|answer)\b)")
+SETUP_MAY_ASK = re.compile(r"(?i)\btype go to confirm this roster\b|\bwhat should the team work on\b|\bdelet\w*|"
+                           r"\bhooks?\b|\bpermission mode\b|\bsettings?\b")
+
+
+def setup_hold(st: dict, said: str) -> str | None:
+    """For the Stop hook (lane S, not wired in 1.12.0): a reply in setup that asks the owner what setup does not
+    let it ask, while setup's next step is one the Prompt Engineer can take itself. None otherwise, and for a
+    team that never recorded setup defaults."""
+    init = st.get("init")
+    if not st.get("setup") or not init or st.get("stopped") or st.get("paused"):
+        return None
+    n, nxt, _rules, _waits = setup_state(st, init.get("team", ""), init.get("repo_path", ""))
+    if n in (0, 3, 4) or nxt.startswith(("ask the owner", "wait for", "end the turn")):
+        return None
+    lines = [" ".join(ln.strip().strip("*_`>-").split()) for ln in said.splitlines()]
+    bad = [ln for ln in lines if ln and QUESTION_LINE.search(ln) and not SETUP_MAY_ASK.search(ln)
+           and owner_only({"question": ln}) is None]
+    if not bad:
+        return None
+    asked = bad[0] if len(bad[0]) <= 200 else bad[0][:199] + "…"
+    return ("genprompt team: setup asks the owner nothing but money, a sign-in, a deletion, his own settings, the "
+            f"go on the roster and a missing goal, and this reply asks: {asked} Take the default `team.py setup` "
+            "prints, report it as `Decided by the Prompt Engineer at HH:MM: …`, and do its NEXT line now: " + nxt)
 
 
 # --- roster -------------------------------------------------------------------------------------
@@ -1164,6 +1445,7 @@ def cmd_roster(c: Ctx) -> int:
         return EXIT_BUSY
     say(msg)
     emit(lines, c.dry, c.home, c.folder)
+    say_setup(c)
     return EXIT_OK
 
 
@@ -1996,7 +2278,8 @@ def cmd_queue(c: Ctx) -> int:
         say(f"FAIL  input  {a.unit} depends on {', '.join(unknown)}, which is not queued")
         return EXIT_INPUT
     skill = re.sub(r"^/?(?:genprompt)?:?", "", a.skill.strip()).lower()
-    if skill != ONBOARD and not st["units"] and not has_contract(c.repo):    # not mid-run (R-t M3)
+    real = [x for x in st["units"] if st["units"][x].get("skill") != READINESS]
+    if skill not in (ONBOARD, READINESS) and not real and not has_contract(c.repo):    # not mid-run (R-t M3)
         say(f"REFUSED {a.unit}: the repo has no contract file ({', '.join(CONTRACT_AT_ROOT[:-1])} or "
             f"{CONTRACT_AT_ROOT[-1]}), so the team's first unit is :onboard")
         say(f'ADD     first: queue add --unit <id> --worker "<name>" --size Focused --skill onboard --title "map the '
@@ -2017,6 +2300,7 @@ def cmd_queue(c: Ctx) -> int:
         return EXIT_BUSY
     say(f"QUEUED    {a.unit}  {a.title} ({a.size}) -> {a.worker}")
     emit(lines, c.dry, c.home, c.folder)
+    say_setup(c)
     return EXIT_OK
 
 
@@ -2096,25 +2380,19 @@ def draft_lines(c: Ctx, u: dict) -> tuple[str, list[str]]:
     return "  draft ready", [f"DRAFT     base {base}, HEAD now {now_at}: re-check the draft first"]
 
 
-def queue_next(c: Ctx) -> int:
-    st, w = c.st, c.args.worker
-    if w not in st["roster"]:
-        say(f"FAIL  input  {w} is not on the roster")
-        return EXIT_INPUT
+def pick_next(st: dict, w: str) -> tuple[dict | None, str, list[tuple[str, str]]]:
+    """(the unit `w` takes next, where it comes from, the units skipped as blocked); with no unit, the
+    reason as `queue next` prints it."""
     inflight, queued = worker_units(st, w)
     if inflight:
-        say(f"NEXT      none: {inflight['unit']} is in flight")
-        return EXIT_OK
+        return None, f"none: {inflight['unit']} is in flight", []
+    skipped = []
     for u in queued:
         b = blocker(st, u)
         if b:
-            say(f"SKIPPED   {u['unit']}  blocked by {b}")
+            skipped.append((u["unit"], b))
             continue
-        tail, extra = draft_lines(c, u)
-        say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, own queue){tail}")
-        for ln in extra:
-            say(ln)
-        return EXIT_OK
+        return u, "own queue", skipped
     running = [g for x in st["order"] if st["units"][x]["status"] == "inflight"
                for g in st["roster"].get(st["units"][x]["worker"], {}).get("lane") or []]
     others = sorted({st["units"][x]["worker"] for x in st["order"]} - {w},
@@ -2123,13 +2401,26 @@ def queue_next(c: Ctx) -> int:
         for u in worker_units(st, o)[1]:
             own_lane = st["roster"].get(o, {}).get("lane") or []
             if not blocker(st, u) and not lanes_overlap(own_lane, running):
-                tail, extra = draft_lines(c, u)
-                say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, from {o}'s queue){tail}")
-                for ln in extra:
-                    say(ln)
-                return EXIT_OK
+                return u, f"from {o}'s queue", skipped
     coming = next((st["units"][x] for x in st["order"] if st["units"][x]["status"] == "queued"), None)
-    say(f"NEXT      audit: {coming['unit']} (a read-only readiness check)" if coming else "NEXT      nothing")
+    return None, (f"audit: {coming['unit']} (a read-only readiness check)" if coming else "nothing"), skipped
+
+
+def queue_next(c: Ctx) -> int:
+    st, w = c.st, c.args.worker
+    if w not in st["roster"]:
+        say(f"FAIL  input  {w} is not on the roster")
+        return EXIT_INPUT
+    u, where, skipped = pick_next(st, w)
+    for x, b in skipped:
+        say(f"SKIPPED   {x}  blocked by {b}")
+    if u is None:
+        say(f"NEXT      {where}")
+        return EXIT_OK
+    tail, extra = draft_lines(c, u)
+    say(f"NEXT      {u['unit']}  {u['title']}  ({u['size']}, {where}){tail}")
+    for ln in extra:
+        say(ln)
     return EXIT_OK
 
 
@@ -2583,6 +2874,7 @@ def cmd_sent(c: Ctx) -> int:
     if len(new) > 1:
         say(f"ROSTER    {m['name']}: unreachable (the send was refused)")
     emit(lines, c.dry, c.home, c.folder)
+    say_setup(c)
     return EXIT_OK
 
 
@@ -2937,8 +3229,32 @@ def verify_unit(c: Ctx, unit: str, base: str = "") -> int:
     except Busy as exc:
         say(f"BUSY  {exc}")
         return EXIT_BUSY
-    say(f"NEXT      {r['step']}")
+    step = r["step"]
+    if r["result"] == "ok" and not c.dry:
+        st = fold(read_events(c.folder)[0])
+        u = st["units"].get(unit) or {}
+        if (u.get("report") or {}).get("status") == "done":
+            lines, step = next_after(c, st, u.get("worker") or "")
+            for ln in lines:
+                say(ln)
+    say(f"NEXT      {step}")
     return EXIT_OK if r["result"] == "ok" else EXIT_ERRORS
+
+
+def next_after(c: Ctx, st: dict, w: str) -> tuple[list[str], str]:
+    """1.12.0 (CP20 P.jsonl:637): after a verified done report, the one step that follows, as a whole call:
+    setup's while the team is in setup, else that worker's next unit, built and sent in this turn."""
+    if setup_on(st, c.repo):
+        lines = setup_lines(st, c.team, c.repo, ask=True)
+        return lines[:-1], lines[-1][len("NEXT      "):]
+    u, where, _skipped = pick_next(st, w)
+    if u is not None:
+        return [], send_line(c.team, c.repo, u, w)
+    s = st["setup"] or {}
+    if st["setup"] is not None and not (given(s.get("goal")) or given(s.get("plan"))) and where == "nothing":
+        return [], f"ask the owner for the goal, once, as your reply's last line, nothing after it: {GOAL_ASK}"
+    return [], f'"{w}" has nothing it can start ({where}): it idles, with its reason in the status table'
+
 
 
 SOURCE_RE = re.compile(r"^(plan|report:.+|repo:.+)$")
@@ -3034,6 +3350,11 @@ def cmd_decide(c: Ctx) -> int:
         if a.qid in qs:
             say(f"FAIL  input  {a.qid} was already asked")
             return EXIT_INPUT
+        if a.cls in (TIMED, "none") and setup_on(c.st, c.repo):          # 1.12.0 (CP20 P.jsonl:658)
+            say(f"REFUSED {a.qid}: setup asks the owner nothing of class {a.cls}: take the default and report it as "
+                "`Decided by the Prompt Engineer at HH:MM: …`")
+            say(f"NEXT      {setup_state(c.st, c.team, c.repo)[1]}")
+            return EXIT_REFUSED
         q = {"qid": a.qid, "source": a.source, "class": a.cls, "question": question, "options": options}
         only = owner_only(q) if a.cls == TIMED else None
         src = source_refusal(c, a.source) if a.cls == TIMED else None
@@ -3330,6 +3651,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--how", default="not-listed", choices=("send-refused", "not-listed"))
     s.add_argument("--error", default="")
 
+    s = common(sub.add_parser("setup"))                   # 1.12.0: the setup state machine
+    s.add_argument("--goal", default=None)
+    s.add_argument("--plan", default=None)
+    s.add_argument("--workers", type=int, default=None)
+    s.add_argument("--planner", default=None, choices=("yes", "no"))
+    s.add_argument("--ready", action="store_true")
+
     s = common(sub.add_parser("status"))
     s.add_argument("--where", action="store_true")
     s.add_argument("--tick", action="store_true")
@@ -3426,7 +3754,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-COMMANDS = {"init": cmd_init, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
+COMMANDS = {"init": cmd_init, "setup": cmd_setup, "roster": cmd_roster, "status": cmd_status, "queue": cmd_queue,
             "interface": cmd_interface, "block": cmd_block, "message": cmd_message, "pending": cmd_pending,
             "sent": cmd_sent,
             "report": cmd_report, "verify": cmd_verify,

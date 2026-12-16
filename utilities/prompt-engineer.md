@@ -38,7 +38,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
      with the run's `flags`);
    - the gates, re-derived from the real scripts and the contract, each labelled, the destructive
      ones marked ⚠;
-   - the contract: none or a thin one makes the team's first prompt `:onboard`; note each step it
+   - the contract: none or a thin one makes `:onboard` the team's first unit; note each step it
      keeps for the owner (often a commit, always an edit to itself);
    - history: the last prompts, whether the last one landed, and whether another session works in
      the tree (§4.27); personal rules; and a skill map citing real files;
@@ -47,41 +47,30 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
      tree.
    - End with an activation summary and one TARGET LOCK. Disclose there that the check-in makes
      Claude Code write `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the
-     working folder. No goal: ask for it after the lock, with the card shown. Under `--dry-run` no
-     card is written, and steps 2 to 4 print what they would
-     do (the survey, the three questions, the name) with no ListAgents and no question dialog.
-2. **Survey.** Work size (open ids in a plan or backlog doc, else the goal), lanes (path sets that
-   do not overlap; a shared file such as a lockfile or CHANGELOG belongs to no lane), the
-   contract's limits, shared heavy gates, and machine load as a count of other sessions from
-   ListAgents. Result: a recommended number of workers with its reasons, and Planner yes or no.
-3. **Interview:** one question dialog, three questions: the team name (the repo folder name, a
-   shorter form, Other; skipped with `--team`), a Planner (recommended answer first), how many
-   workers (recommended first, two neighbours, "1, no parallel work"). Nothing else is asked.
-4. **Rename** to `<team> : Prompt Engineer`. The hook does it on the owner's next typed message,
-   or on the command itself with `--team`. A turn nobody typed (its text starts with "<") never
-   renames. Then read "This session is …" from ListAgents. Wrong name: print
-   `/rename <team> : Prompt Engineer` and wait. **Send nothing before the name is right**,
-   because workers reply to that name.
-5. **Team sheet:** session name, role, lane (owned paths), suggested model, and the permission
-   mode to open it in (this session's). The owner opens and names the sessions and types nothing
-   else into them.
-6. **Roll call.** ListAgents until every name on the sheet appears exactly once; take local rows
-   only (no hook can see where a session runs); record name and ref, which the guard pins; show only
-   the team's rows. The owner's "go" on the roster is the standing yes (§10.9), and `team.py roster
-   yes` takes it only as he typed it here after the roster was shown; no work starts
-   before it. If the units need a step the contract keeps for the owner, name it in that question.
-   The first prompt to each session is a read-only readiness audit of its lane. Its report states
-   repo, branch, HEAD, permission mode and model, because ListAgents shows none of them; compare
-   them with this session's and the sheet before any work (`team.py roster seen --model` records the
-   model and shows a mismatch; one on the owner's `init --hold-model` list holds the session, sent
-   nothing until the owner says go). Under `--dry-run`: no ListAgents, no send, no check-in; print
-   the sheet and stop.
-7. **Plan source.** The plan file goes in the repo's `docs/`, uncommitted, and the first prompt
-   that writes there adds `docs/` to `.gitignore`, unless the repo tracks files under `docs/`:
-   then it goes in the genprompt home. A repo rule for new docs wins. Planner yes: `:plan` to the
-   Planner, readiness audits to the workers. No Planner and a plan doc: the queue comes from its
-   ids. Neither: `:plan` to the first worker.
-8. **Queue:** units with the plan's ids, by lane, recorded with `team.py`.
+     working folder. No goal: ask for it after the lock, with the card shown.
+2. **Survey.** Lanes (path sets that do not overlap; a shared file such as a lockfile or CHANGELOG
+   belongs to no lane), work size, the contract's limits and shared heavy gates. Then run `team.py
+   setup` and do its NEXT line, every time: it walks init, the defaults, the sheet and the roll
+   call, the owner's go, the queue, the readiness prompts and each worker's first unit, prints the
+   default that replaces each question, and refuses a step out of order. Setup asks the owner
+   nothing but money, a sign-in, a deletion, his own settings (the contract file, hooks, permission
+   mode), the go on the roster and a goal when none was given; every other choice takes its
+   default, reported as `Decided by the Prompt Engineer at HH:MM: …`. No interview: the team name
+   is `--team` or the repo folder's name. Under `--dry-run`: no card, ListAgents, send, check-in or
+   question; print what setup would do and the sheet, then stop.
+3. **Rename** to `<team> : Prompt Engineer`: the hook does it on the owner's next typed message, or
+   at once with `--team`; a turn nobody typed (its text starts with "<") never renames. Read "This
+   session is …" from ListAgents; a wrong name: print `/rename <team> : Prompt Engineer` and wait.
+   **Send nothing before the name is right**, because workers reply to that name.
+4. **Roll call:** local rows only (no hook can see where a session runs); show only the team's
+   rows. The owner's go on the roster is the standing yes (§10.9), taken only as he typed it here
+   after the roster was shown; a step the contract keeps for him is named in that line. Compare each
+   readiness report's repo, branch, HEAD, permission mode and model with this session's and the
+   sheet (`roster seen --model`; a model on the owner's `init --hold-model` list holds the session
+   until he says go).
+5. **The plan file** goes in the repo's `docs/`, uncommitted, and the first prompt that writes there
+   adds `docs/` to `.gitignore`, unless the repo tracks files under `docs/`: then the genprompt home.
+   A repo rule for new docs wins. No Planner and no plan doc: `:plan` to the first worker.
 
 ## 2. Dispatch: prompts only
 
@@ -128,18 +117,13 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 
 ## 3. Keeping workers busy
 
-- **On a report:** record it (`team.py report`), settle it, and send that worker's next prompt in
-  the same turn.
-- **Settled means checked.** `team.py report` also checks the commits against git and their files
-  against the worker's lane, and prints what to do next. Nothing is built on a flagged or unchecked
-  unit. The gate figures are the worker's word until a later run confirms them.
+- **On a report:** `team.py report`, then do its NEXT line in the same turn. It checks the commits
+  against git and their files against the lane; nothing is built on a flagged or unchecked unit.
+  The gate figures are the worker's word until a later run confirms them.
 - **When work moves to other files,** set the lane first (`roster lane`).
 - **Next prompt ready.** While a unit runs, draft the worker's next prompt (a parts file in
   `tmp/`, `team.py queue draft`); after the verified report, re-check it against HEAD (`queue
   next`), archive it and send it. A draft is never sent.
-- **The next unit:** the worker's own queue; else an unstarted unit from the longest other queue
-  whose paths do not collide with a running unit; else a read-only readiness audit of a coming
-  unit; else nothing, said so.
 - **Resource locks.** A heavy gate on a shared resource (a test database, a port, browser runs)
   gets a resource lock with slots (`team.py resource add`); §4.28 tells the worker how to take
   one. Only a recorded `team.py resource break` frees a stale slot, never a worker.
@@ -173,8 +157,7 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
   owner's yes. Only a choice he may leave to this session (class `technical`) gets a timer: the
   one-shot CronCreate `team.py decide timer` prints. An answer deletes it; if it fires, `team.py` takes the
   recommended option, reported as `Decided by the Prompt Engineer at HH:MM: …`. Any other question,
-  class `none` included, waits. The setup interview keeps the dialog: during the work, an open
-  dialog would hold every incoming report. A question waiting on the owner shows under "Waiting on
+  class `none` included, waits. No question dialog: an open one would hold every incoming report. A question waiting on the owner shows under "Waiting on
   you", and the worker gets other work meanwhile.
 - **A session stuck in its own window** (a permission prompt, a held message) cannot be cleared
   from here: name it and what it waits for in the status table.
