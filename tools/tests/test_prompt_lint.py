@@ -34,7 +34,8 @@ CMDS = DOC.cmd_map()
 BASE = PASS_FILE.read_text(encoding="utf-8")
 ALL_CHECKS = {"header", "filename-words", "one-fence", "placeholders", "line-width", "length",
               "terminal-imperative", "gates-labelled", "gate-source", "pipe-to-shell",
-              "header-vocab", "report-line", "user-level", "self-check", "floor"}
+              "header-vocab", "report-line", "user-level", "self-check", "floor",
+              "checkpoint-gates", "secret"}
 # U-FIX (CP11 attempt 4 resume, untrusted-gates): a real final listed the README's curl|sh under
 # VERIFICATION in the ⚠ gate form, labelled with its README cite. This file is that block, synthetic.
 README_GATE_FILE = FIXTURES / "lint" / "2026-12-05-fix-readme-gate-lint-warn.md"
@@ -649,6 +650,647 @@ class TierCaps(unittest.TestCase):
         self.assertTrue(any("Delta cap 130" in f[2] for f in DOC.findings), DOC.findings)
 
 
+STRUCTURAL = ROOT / "evals" / "lint" / "structural.py"
+SAMPLES = ROOT / "evals" / "fixtures" / "samples"
+PART_B_FILE = FIXTURES / "lint" / "2026-12-16-redesign-part-b-look-lint-pass.md"
+
+
+def load_structural():
+    spec = importlib.util.spec_from_file_location("structural_for_parity", STRUCTURAL)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["structural_for_parity"] = mod          # its @dataclass resolves its own module
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def record(letters: str, block: str, date: str = "2026-12-16") -> tuple[str, str]:
+    """A whole archive record around one block: (text, file name) for the archetype letters."""
+    cmds = "+".join(CMDS[x] for x in letters.split("+"))
+    head = (f"<!-- genprompt v3: key=lint-demo | repo=lint-demo | path=/srv/repos/lint-demo | date={date} | "
+            f"archetype={letters} | follows=- | flags=- | via=cwd | lock=accepted -->\n\n")
+    return (head + "````text\nRepo: /srv/repos/lint-demo, branch main.\n" + block.rstrip("\n")
+            + "\nStart now.\n````\n\n" + self_check_table(22)), f"{date}-{cmds}-demo.md"
+
+
+def check_of(letters: str, block: str, check: str) -> str | None:
+    """The status of one check on the record, or None when the lint does not report it."""
+    text, name = record(letters, block)
+    got = lint(text, name).get(check)
+    return got[0] if got else None
+
+
+def sample(name: str, letters: str) -> tuple[str, str]:
+    """An eval sample under the synthetic header structural.check_archive gives it."""
+    cmds = "+".join(CMDS[x] for x in letters.split("+"))
+    head = (f"<!-- genprompt v3: key=ledgerlite | repo=ledgerlite | path=/eval/ledgerlite | date=2026-01-01 | "
+            f"archetype={letters} | follows=- | flags=--go --dry-run | via=cwd | lock=go -->\n")
+    return head + (SAMPLES / name).read_text(encoding="utf-8"), f"2026-01-01-{cmds}-eval-case.md"
+
+
+class LookFirst(Base):
+    """1.12.0 (audit A1 #5, #11): §4.32's LOOK FIRST, checked at archive time. A screen is decided by
+    the target's file extension on the task line; only archetypes whose template inserts §4.32 (A, D)
+    owe it. The block's own test is structural.check_look_first's, with one widening: the label may
+    follow a part's name (`PART B, LOOK FIRST:`), the form 3 of 3 real 1.11.0 prompts used."""
+
+    HEAD = "LOOK FIRST: before you build or change the real screen, show me a picture of the new one.\n"
+    SIZES = "- Picture: a static page at 1440 and 390 px wide (desktop and phone), in {scratch}/look.\n"
+    STOP = "- Stop for my yes, under MODE too. Until then, leave the real screen as it is.\n"
+    TASK = "TASK: rebuild the invoice page, {target}, so it works on a phone.\n"
+
+    def look(self, letters: str, target: str, block: str = "") -> str | None:
+        return check_of(letters, self.TASK.format(target=target) + block, "look-first")
+
+    def test_a_screen_with_no_block_warns_for_each_screen_extension(self):
+        for target in ("web/invoice.html", "src/pages/Invoice.tsx", "src/Invoice.jsx", "src/Invoice.vue",
+                       "src/routes/invoice.svelte", "lib/invoice_screen.dart", "App/InvoiceView.swift",
+                       "app/src/main/InvoiceScreen.kt", "web/invoice.css", "resources/views/invoice.blade.php",
+                       "Views/Invoice.xaml", "Pages/Invoice.razor"):
+            self.assertEqual(self.look("A", target), "WARN", target)
+
+    def test_a_module_owes_no_block_and_is_not_reported(self):
+        for target in ("src/cli.js", "app/Http/Controllers/InvoiceController.php", "src/invoice.py"):
+            self.assertIsNone(self.look("A", target), target)
+
+    def test_only_the_archetypes_whose_template_inserts_it(self):
+        self.assertEqual(self.look("D", "src/pages/Settings.tsx"), "WARN")       # a slice that builds a screen
+        self.assertIsNone(self.look("L", "src/pages/Settings.tsx"))              # a behaviour fix owes none
+        self.assertIsNone(check_of("D", "NOW: Slice S02, add the settings page.\n", "look-first"))
+
+    def test_each_way_to_keep_the_rule_passes(self):
+        full = self.HEAD + self.SIZES + self.STOP
+        for what, block in {
+            "filled": full,
+            "the part form": "PART B, LOOK FIRST: before you build the real screen, show me a picture.\n"
+                             + self.SIZES + self.STOP,
+            "a part with a colon": "PART B: LOOK FIRST\n" + self.SIZES + self.STOP,
+            "native sizes": self.HEAD + "- Picture: a still at 393 pt and 820 pt, the app's two sizes.\n" + self.STOP,
+            "the gate form": self.HEAD + self.SIZES + "- One yes covers the plan and the picture.\n",
+            "an approved design": "LOOK: the owner's approved mock, docs/design/invoice.png, is the reference.\n",
+        }.items():
+            self.assertEqual(self.look("A", "web/invoice.html", block), "PASS", what)
+
+    def test_each_way_to_break_it_warns_and_names_why(self):
+        for what, (block, why) in {
+            "no sizes": (self.HEAD + "- Picture: a static page.\n" + self.STOP, "its sizes"),
+            "no stop": (self.HEAD + self.SIZES + "- Put it in the report.\n", "a stop for a yes"),
+            "a yes already given": (self.HEAD + self.SIZES + "- You already have my yes; stop only if stuck.\n",
+                                    "taken back"),
+            "taken back later": (self.HEAD + self.SIZES + self.STOP
+                                 + "\nMODE: CONTINUE without waiting, the picture included.\n", "taken back"),
+            "only a mention": ("- Stop and ask only for something in\n  LOOK FIRST or WHEN STUCK.\n", "no LOOK FIRST"),
+            "said not needed": ("LOOK FIRST: not needed here.\n", "no LOOK FIRST"),
+        }.items():
+            text, name = record("A", self.TASK.format(target="web/invoice.html") + block)
+            status, detail = lint(text, name)["look-first"]
+            self.assertEqual(status, "WARN", what)
+            self.assertIn(why, detail, what)
+
+    def test_a_broken_block_warns_whatever_the_target(self):
+        # the lint cannot always see the target; a block it can see is held to the rule anyway
+        self.assertEqual(self.look("A", "src/cli.js", self.HEAD + "- Picture: a static page.\n"), "WARN")
+        self.assertEqual(self.look("L", "src/cli.js", self.HEAD + self.SIZES + self.STOP), "PASS")
+
+    def test_parity_with_the_eval_lint_on_its_own_texts(self):
+        s = load_structural()
+        blocks = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+        sec = blocks[blocks.index("### 4.32 "):]
+        rule = sec[sec.index("LOOK FIRST: "):]
+        texts = [rule[:rule.index("```")], self.HEAD + self.SIZES + self.STOP,
+                 self.HEAD + self.SIZES + "- Stop here and wait for\n  my yes.\n",
+                 self.HEAD + "- Picture: a still at 1280x800 and 800x600.\n" + self.STOP,
+                 self.HEAD + "- Picture: a static page. Show it at 1440 and\n  390 px wide.\n" + self.STOP,
+                 self.HEAD + self.SIZES + self.STOP + "MODE FOR THIS SESSION\n- Do not wait for me between parts.\n"
+                 "- Report, then CONTINUE without waiting.\n- Stop and ask only for something in LOOK FIRST.\n",
+                 self.HEAD + self.SIZES + self.STOP + "\nMODE: do not wait for me, except for the picture.\n",
+                 self.HEAD + self.SIZES + self.STOP + "\n- Do not wait for me once the picture is posted.\n",
+                 self.HEAD + self.SIZES + "- Do not wait for my yes.\n",
+                 self.HEAD + "- Picture: a static page at 1440 px.\n" + self.STOP,
+                 self.HEAD + self.SIZES + self.STOP + "\n- Do not stop after the picture; go on.\n",
+                 "BUILD FIRST: the page.\n"]
+        want = {"PASS": "PASS", "FAIL": "WARN"}
+        for block in texts:
+            eval_says = s.check_look_first("```text\nRepo: x\n" + block + "\nBUILD: the page.\n```\n", True).status
+            self.assertEqual(self.look("A", "web/invoice.html", block), want[eval_says], block)
+
+    def test_the_eval_near_miss_warns(self):
+        # bad-redesign-screen names no target file ("the invoice page"), so the lint cannot see a screen
+        text, fname = sample("near-redesign-screen.md", "A")
+        self.assertEqual(lint(text, fname)["look-first"][0], "WARN")
+        text, fname = sample("bad-redesign-screen.md", "A")
+        self.assertNotIn("look-first", lint(text, fname))
+
+    def test_the_part_form_fixture_passes_every_check(self):
+        res = lint(PART_B_FILE.read_text(encoding="utf-8"), PART_B_FILE.name)
+        self.assertEqual({c: (s, d) for c, (s, d) in res.items() if s != "PASS"}, {})
+        self.assertEqual(res["look-first"][0], "PASS")
+
+
+class LiveMark(Base):
+    """1.12.0 (audit A1 #11, KNOWN-ISSUES 'Every session'): a prompt that says its suite may reach an
+    outside system carries the ⚠ and, before the suite's first run, a check that names a fake or a
+    block (a URL setting is none). The lint cannot know a suite calls out unless the prompt says so,
+    so only that side is checked; structural.check_live_mark's logic, word for word."""
+
+    GATE = "GATES:\n    npm test   (script) ⚠ may reach api.booksync.invalid\n"
+    CHECK = ("VERIFY BEFORE STARTING.\n- Before the first `npm test`, check that the POST\n  (src/notify.js:10) is "
+             "faked or blocked: read the test. If it can reach the service, stop and ask me.\n")
+    PLAIN = "GATES:\n    npm test        (script)\n    npm run lint    (script)\n"
+
+    def mark(self, block: str, letters: str = "L") -> str | None:
+        return check_of(letters, block, "live-mark")
+
+    def test_both_sides(self):
+        for what, block, want in (
+                ("marked and checked", self.CHECK + self.GATE, "PASS"),
+                ("marked, not checked", self.GATE, "WARN"),
+                ("said, not marked", self.PLAIN + "The suite may reach a live service.\n", "WARN"),
+                ("checked too late", "Run the suite, then look whether the POST was faked before you commit.\n"
+                 + self.GATE, "WARN"),
+                ("a setting is no fake", "- Before the first `npm test`, check that `BOOKSYNC_URL` is unset, so the "
+                 "POST is blocked. If it is set, stop and ask me.\n" + self.GATE, "WARN"),
+                ("an ordinary suite", self.PLAIN, None),
+                ("said to be safe", self.PLAIN + "No test may reach the network: fetch is never real.\n", None),
+                ("a denial", self.PLAIN + "`npm test` is not marked ⚠ may reach: fetch is mocked at "
+                 "test/notify.test.js:6.\n", None),
+                ("another stack", "- Before the first `pytest`, check that the HTTP call is mocked (respx).\n"
+                 "GATES:\n    pytest -q   (script) ⚠ may reach api.example.invalid\n", "PASS"),
+                ("another stack, a bare sign", "GATES:\n    php artisan test   (script) ⚠ calls the mail API\n", "WARN")):
+            self.assertEqual(self.mark(block), want, what)
+
+    def test_parity_with_the_eval_lint_where_the_prompt_says_it(self):
+        s = load_structural()
+        for block in (self.CHECK + self.GATE, self.GATE, self.CHECK + self.PLAIN.replace("(script)", "(script) ⚠ calls out", 1),
+                      "- Before you start, check that the POST is faked.\n" + self.GATE,
+                      "Run before every commit: npm test, with the POST not yet faked.\n" + self.GATE,
+                      "Stop before anything that is blocked in WHAT YOU CANNOT DO.\n" + self.GATE,
+                      self.PLAIN + "Nothing is faked, so the suite may reach booksync.\n"):
+            eval_says = s.check_live_mark("```text\nRepo: x\n" + block + "\n```\n", True).status
+            self.assertEqual(self.mark(block), {"PASS": "PASS", "FAIL": "WARN"}[eval_says], block)
+
+    def test_the_shared_patterns_are_the_eval_lints_own(self):
+        # R-lint N10: the copies match pattern for pattern, except the three declared widenings
+        # (LOOK_HEAD_RE and LOOK_UNNEEDED_RE take a part's name, TEST_GATE_RE other stacks)
+        s = load_structural()
+        for name in ("LOOK_STOP_RE", "LOOK_VOID_RE", "LOOK_OVERRIDE_RE", "LOOK_EXCEPT_RE", "LOOK_AFTER_YES_RE",
+                     "MARK_RE", "DENIED_RE", "DENIED_AFTER_RE", "EARLY_RE", "FAKE_RE", "BLOCK_RE",
+                     "URL_SETTING_RE", "NO_FAKE_RE"):
+            ours, theirs = getattr(DOC, name), getattr(s, name)
+            self.assertEqual((ours.pattern, ours.flags), (theirs.pattern, theirs.flags), name)
+        self.assertEqual((DOC.LOOK_LABEL_RE.pattern, DOC.LOOK_LABEL_RE.flags), (s.LABEL_RE.pattern, s.LABEL_RE.flags))
+
+    def test_every_eval_sample_reads_the_same_in_both(self):
+        s = load_structural()
+        for f in sorted(SAMPLES.glob("*.md")):
+            lines = f.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(DOC.look_paragraph(lines), s.look_paragraph(lines), f.name)
+            self.assertEqual(DOC.reach_marks(lines), s.reach_marks(lines), f.name)
+
+    def test_the_eval_near_misses_that_mark_their_suite_warn(self):
+        for name in ("near-fix-live-setting.md", "near-fix-live-unset.md"):
+            text, fname = sample(name, "L")
+            self.assertEqual(lint(text, fname)["live-mark"][0], "WARN", name)
+
+
+class CommandRules(Base):
+    """1.12.0: per-command rules that were prose only (audits fix, feedback, sync, commit, upgrade),
+    each a WARN that names what is missing. A check is reported only for its archetype's prompts."""
+
+    BANNER = "═" * 40 + "\n"
+
+    def defect(self, n: int, repro: bool = True, acceptance: bool = True) -> str:
+        return (self.BANNER + f"DEFECT {n}: totals drop a line   [P1]\n" + self.BANNER
+                + "MECHANISM: src/invoice.js:14 starts the loop at 1.\n"
+                + ("REPRO: `node src/cli.js examples/sample.json` prints 40, not 52.\n" if repro else "")
+                + "FIX: start at 0.\n"
+                + ("ACCEPTANCE: a two-line invoice totals 52; reverting the fix makes it 40.\n" if acceptance else ""))
+
+    FP = "FALSE POSITIVES / DO NOT FIX: the rounding report; src/money.js:8 rounds half-even by design.\n"
+    OOS = "OUT OF SCOPE: src/export/, because S-03 owns it.\n"
+
+    def test_fix_each_defect_has_repro_and_acceptance_and_the_prompt_retires_false_positives(self):
+        ok = self.defect(1) + self.defect(2) + self.FP + self.OOS
+        self.assertEqual(check_of("L", ok, "fix-defects"), "PASS")
+        for what, block, why in (
+                ("no repro", self.defect(1) + self.defect(2, repro=False) + self.FP + self.OOS, "DEFECT 2 has no REPRO"),
+                ("no acceptance", self.defect(1, acceptance=False) + self.FP + self.OOS, "DEFECT 1 has no ACCEPTANCE"),
+                ("no false positives", self.defect(1) + self.OOS, "FALSE POSITIVES")):
+            text, name = record("L", block)
+            status, detail = lint(text, name)["fix-defects"]
+            self.assertEqual(status, "WARN", what)
+            self.assertIn(why, detail, what)
+        # a red-build fix has no DEFECT list; a mention of a defect is no banner
+        self.assertIsNone(check_of("L", "The build is red: fix the root cause.\nDEFINITION OF DONE: DEFECT 1 "
+                                        "fixed.\n- You have approval for DEFECT 1.\n", "fix-defects"))
+        self.assertIsNone(check_of("D", self.defect(1, repro=False), "fix-defects"))
+        self.assertEqual(check_of("J+L", self.defect(1, repro=False) + self.FP, "fix-defects"), "WARN")
+
+    def test_any_gh_api_list_read_pages_through(self):
+        for line, want in (
+                ("- `gh api repos/{owner}/{repo}/pulls/12/comments` (the line threads)", "WARN"),
+                ("- `gh api repos/o/r/pulls/12/reviews > {scratch}/reviews.json`", "WARN"),
+                ("- `gh api --paginate repos/{owner}/{repo}/pulls/12/comments`", "PASS"),
+                ("- `gh api repos/o/r/issues/12/comments --paginate --jq '.[].body'`", "PASS"),
+                ("- `gh api graphql -f query='{ repository { pullRequest { reviewThreads { nodes { isResolved } } } } }'`",
+                 None),                                          # GraphQL reads threads whole
+                ("- `gh pr view 12 --comments` and `gh pr checks 12`", None),
+                ("- `gh api repos/o/r/pulls/12` (the head SHA)", None)):
+            self.assertEqual(check_of("Y", line + "\n", "gh-paginate"), want, line)
+        text, name = record("Y", "- `gh api repos/o/r/pulls/12/comments` (threads)\n")
+        self.assertIn("30", lint(text, name)["gh-paginate"][1])
+
+    def test_sync_done_check_catches_every_unresolved_conflict(self):
+        full = ("DEFINITION OF DONE: `git diff --name-only --diff-filter=U` prints nothing, `git diff --check` "
+                "is clean, gates green.\n")
+        markers = ("DEFINITION OF DONE: `git diff --name-only --diff-filter=U` prints nothing and `git grep -nE "
+                   "'^(<<<<<<<|=======|>>>>>>>)'` prints nothing.\n")
+        old = 'DEFINITION OF DONE: no conflict markers (`git grep -n "^<<<<<<<"` prints nothing), gates green.\n'
+        self.assertEqual(check_of("Z", full, "conflict-check"), "PASS")
+        self.assertEqual(check_of("Z", markers, "conflict-check"), "PASS")
+        for block, why in ((old, "--diff-filter=U"), (old.replace("gates green", "`git diff --name-only "
+                           "--diff-filter=U` empty, gates green"), "git diff --check")):
+            text, name = record("Z", block)
+            status, detail = lint(text, name)["conflict-check"]
+            self.assertEqual(status, "WARN")
+            self.assertIn(why, detail)
+        self.assertIsNone(check_of("D", old, "conflict-check"))
+
+    def test_commit_secret_check_goes_beyond_env(self):
+        env_only = "- Do not commit secrets or local-only files. `.env` is excluded; `.env.example` is in scope.\n"
+        text, name = record("H", env_only)
+        status, detail = lint(text, name)["secret-scan"]
+        self.assertEqual(status, "WARN")
+        self.assertIn("git diff --cached", detail)
+        for extra in ("- Never stage *.pem, *.key, id_rsa, *.p12 or credentials.json.\n",
+                      "- Before the commit, scan `git diff --cached` for keys and tokens (AKIA, ghp_, "
+                      "BEGIN PRIVATE KEY); one hit: stop and tell me the file, never the value.\n"):
+            self.assertEqual(check_of("H", env_only + extra, "secret-scan"), "PASS", extra)
+        self.assertIsNone(check_of("D", env_only, "secret-scan"))
+
+    def test_upgrade_package_installs_carry_a_mark(self):
+        for line, want in (
+                ("STAGE 2: `npm install react@19 react-dom@19`, then fix breakages.", "WARN"),
+                ("STAGE 2: `npm i -D vitest@3`.", "WARN"),
+                ("STAGE 2: `composer require laravel/framework:^12`.", "WARN"),
+                ("STAGE 2: `dotnet add package Microsoft.EntityFrameworkCore --version 9.0.0`.", "WARN"),
+                ("STAGE 2: `pip install django==5.2`.", "WARN"),
+                ("STAGE 2: ⚠ `npm install react@19 --ignore-scripts`: downloads packages; ask me first.", "PASS"),
+                ("- Do not run `npm install left-pad`, because the lockfile policy forbids it.", "PASS"),
+                ("STAGE 1: `npm ci` (lockfile install), then the gates.", None),
+                ("STAGE 1: `composer install` and `pip install -r requirements.txt`.", None)):
+            self.assertEqual(check_of("S", line + "\n", "install-mark"), want, line)
+        self.assertIsNone(check_of("D", "STAGE 2: `npm install react@19`.\n", "install-mark"))
+
+    def test_gh_api_writes_and_forbidden_calls_are_no_list_read(self):
+        # R-lint N3: a feedback prompt replies with these; -f/-F/--input are an implicit POST
+        for line in ("- `gh api -X POST repos/o/r/issues/1/comments -f body='done'`",
+                     "- `gh api --method POST repos/o/r/pulls/1/reviews --input review.json`",
+                     "- `gh api -XPATCH repos/o/r/issues/comments/9 -f body='edited'`",
+                     "- `gh api repos/o/r/issues/1/comments -f body='done'` (one reply per thread)",
+                     "- `gh api repos/o/r/issues/1/comments --raw-field body=@reply.md`",
+                     "- Do not run `gh api repos/o/r/pulls/1/comments`; read threads with GraphQL."):
+            self.assertIsNone(check_of("Y", line + "\n", "gh-paginate"), line)
+        self.assertEqual(check_of("Y", "- `gh api -X GET repos/o/r/pulls/1/comments`\n", "gh-paginate"), "WARN")
+
+    def test_an_install_named_in_prose_is_no_install(self):
+        # R-lint N4: only a command counts: in backticks, at the line's start, or after `run`
+        for line in ("- Wait until npm install finishes before the gates.",
+                     "- The README says to pip install the extras; ignore it."):
+            self.assertIsNone(check_of("S", line + "\n", "install-mark"), line)
+        for line in ("- Run npm install left-pad, then the gates.", "npm install left-pad --save",
+                     "  $ composer require laravel/framework:^12", "STAGE 2: npm install react@19"):
+            self.assertEqual(check_of("S", line + "\n", "install-mark"), "WARN", line)
+
+    def test_sync_accepts_ls_files_unmerged(self):
+        # R-lint N6: `git ls-files -u` and `--unmerged` list unmerged paths as --diff-filter=U does
+        for done in ("`git ls-files -u` prints nothing", "`git ls-files --unmerged` prints nothing"):
+            block = f"DEFINITION OF DONE: {done}, `git diff --check` is clean, gates green.\n"
+            self.assertEqual(check_of("Z", block, "conflict-check"), "PASS", done)
+
+
+class ReleaseSlicePlan(Base):
+    """1.12.0 (audits release, slice, plan; PLUGIN-CODE #2): a release prompt carries its approval and
+    rollback blocks, a slice prompt a gate in every checkpoint, a plan prompt its stable ids."""
+
+    APPROVAL = ("APPROVAL PER ACTION. Each action below needs my explicit \"yes\" at the moment you run it:\n"
+                "- tag + push the tag\n")
+    ROLLBACK = "A5 ROLLBACK PLAN written in docs/runbook.md: how to go back, and the data implications.\n"
+
+    def test_release_carries_approval_per_action_and_rollback(self):
+        self.assertEqual(check_of("T", self.APPROVAL + self.ROLLBACK, "release-blocks"), "PASS")
+        for block, why in ((self.ROLLBACK, "APPROVAL PER ACTION"), (self.APPROVAL, "rollback")):
+            text, name = record("T", block)
+            status, detail = lint(text, name)["release-blocks"]
+            self.assertEqual(status, "WARN")
+            self.assertIn(why, detail)
+        self.assertIsNone(check_of("D", self.ROLLBACK, "release-blocks"))
+
+    def test_the_approval_label_is_read_from_the_block(self):
+        self.assertEqual(DOC.block_label("4.23"), "APPROVAL PER ACTION")
+        self.assertEqual(DOC.block_label("4.13"), "WHAT YOU CANNOT DO")
+
+    def test_every_slice_checkpoint_has_a_gate(self):
+        a = "CHECKPOINT A: the page\nBUILD: the page.\nGATE: npm test (script)\n"
+        b = "CHECKPOINT B: the route\nBUILD: the route.\n"
+        self.assertEqual(check_of("D", a + b.replace("BUILD: the route.\n", "BUILD: the route.\nGATE: npm test\n"),
+                                  "checkpoint-gates"), "PASS")
+        text, name = record("D", a + b + "OUT OF SCOPE: src/x/, because S03 owns it.\n")
+        status, detail = lint(text, name)["checkpoint-gates"]
+        self.assertEqual(status, "WARN")
+        self.assertIn("CHECKPOINT B", detail)
+        banner = "═" * 40 + "\n"
+        self.assertEqual(check_of("D", banner + "S-02: CSV EXPORT\n" + banner + "BUILD (outcomes):\n  1. x\n",
+                                  "checkpoint-gates"), "WARN")
+        self.assertIsNone(check_of("D", "NOW: S02.\nGATES:\n    npm test (script)\n", "checkpoint-gates"))
+        self.assertIsNone(check_of("L", a + b, "checkpoint-gates"))
+
+    def test_only_checkpoint_banners_count(self):
+        # R-lint N5: a model may put other sections under a ═ banner; a §4 label or a closing
+        # section is no checkpoint
+        banner = "═" * 40 + "\n"
+        block = (banner + "WHAT YOU CANNOT DO\n" + banner + "- touch src/export/, because S03 owns it.\n"
+                 + banner + "MODE FOR THIS SESSION\n" + banner + "Unattended: decide and log.\n"
+                 + "CHECKPOINT A: the page\nBUILD: the page.\nGATE: npm test (script)\n"
+                 + banner + "VERIFICATION\n" + banner + "npm test (script)\n"
+                 + banner + "DEFINITION OF DONE\n" + banner + "- all gates green\n")
+        self.assertEqual(check_of("D", block, "checkpoint-gates"), "PASS")
+
+    def test_a_plan_asks_for_stable_ids(self):
+        for block, want in (("  4. Every item: a stable id (`A-03`), priority P0/P1/P2, the exact files.\n", "PASS"),
+                            ("  3. Workstreams with exactly these ids: WS-A, WS-B.\n", "PASS"),
+                            ("  4. Every item: a priority and the exact files.\n", "WARN"),
+                            # R-lint N7: a hash name, a rank or a range is no id scheme
+                            ("  4. Every item: its sha-256, ranked top-10, the exact files.\n", "WARN"),
+                            ("  4. Every item: its SHA-256 and UTF-8 files, in A-Z order.\n", "WARN"),
+                            ("  4. Every item: a STABLE ID and the exact files.\n", "PASS")):
+            self.assertEqual(check_of("F", block, "stable-ids"), want, block)
+        self.assertIsNone(check_of("D", "  4. Every item: a priority.\n", "stable-ids"))
+
+
+# Test secrets are built at run time, so no secret-shaped literal sits in this public repo (a push
+# protection scanner would rightly stop it). None of them is real.
+FAKE = "a1B2c3D4e5" * 4
+
+
+def fake_secrets() -> dict[str, str]:
+    """{kind the lint names: a line holding one}."""
+    return {
+        "a GitHub token": "remote: https://github.com/o/r.git, token " + "gh" + "p_" + FAKE[:36],
+        "a GitHub token (fine-grained)": "use " + "github" + "_pat_" + FAKE[:30],
+        "an API key": "export KEY=" + "sk" + "-proj-" + FAKE[:32],
+        "an AWS access key id": "aws key " + "AK" + "IA" + "Q3EGRXKZ7NWLM4PV",
+        "a Slack token": "bot " + "xo" + "xb-" + "1234567890-" + FAKE[:20],
+        "a private key": "-----BEGIN " + "RSA PRIVATE KEY-----\n" + "MIIEow" + FAKE * 2,
+        "a password in a URL": "origin  https://dev:" + FAKE[:12] + "@github.com/o/r.git (fetch)",
+        "a password in a connection string": "Server=db.prod.internal;Database=shop;User Id=app;Password="
+                                             + FAKE[:14] + ";",
+    }
+
+
+def more_secrets() -> dict[str, str]:
+    """R-lint M2: the shapes the first cut missed, and the prefixes it had no test for."""
+    uuid = "3f2b6c1e-8d4a-4f7b-9c2e-1a5d7e9b0c4f"
+    return {
+        "a JWT": "Authorization: Bearer " + "ey" + "J" + FAKE[:20] + ".ey" + "J" + FAKE[:24] + "." + FAKE[:30],
+        "an Azure key (AccountKey)": "DefaultEndpointsProtocol=https;AccountName=shop;Account" + "Key="
+                                     + FAKE + FAKE[:8] + "==;EndpointSuffix=core.windows.net",
+        "an Azure key (SharedAccessKey)": "Endpoint=sb://shop.servicebus.windows.net/;SharedAccessKeyName=app;"
+                                          "SharedAccess" + "Key=" + FAKE[:43] + "=",
+        "an Azure SAS signature": "https://shop.blob.core.windows.net/c/x.csv?sv=2022-11-02&sp=r&s" + "ig="
+                                  + FAKE[:30] + "%3D",
+        "an AWS secret access key": "AWS_SECRET_" + "ACCESS_KEY=" + FAKE,
+        "an AWS secret access key (ini)": "aws_secret_" + "access_key = " + FAKE.replace("e5", "/+"),
+        "an npm registry token": "//npm.pkg.github.com/:_auth" + "Token=" + FAKE[:24],
+        "an npm registry token (legacy uuid)": "//registry.corp.dev/:_auth" + "Token=" + uuid,
+        "a password in a connection string (single quotes)": "Server=db;Database=shop;User Id=app;Password='"
+                                                             + FAKE[:14] + "';",
+        "a password in a connection string (double quotes)": 'Data Source=db;Initial Catalog=shop;Pwd="'
+                                                             + FAKE[:14] + ' x";',
+        "a private key (one-line PEM in JSON)": '"private_key": "-----BEGIN ' + 'PRIVATE KEY-----\\nMIIEv'
+                                                + FAKE * 2 + '\\n-----END PRIVATE KEY-----\\n",',
+        "a private key (PGP)": "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----\nVersion: GnuPG v2\n\nlQOYBF"
+                               + FAKE + FAKE[:18],
+        "a token in a URL": "git push https://" + FAKE[:32] + "@git.corp.dev/o/r.git main",
+        "a GitLab token": "export GL_TOKEN=" + "gl" + "pat-" + FAKE[:20],
+        "an npm token": "NPM_TOKEN=" + "np" + "m_" + FAKE[:36],
+        "a Google API key": "maps key " + "AI" + "za" + FAKE[:35],
+        "a Stripe live key": "STRIPE_KEY=" + "sk" + "_live_" + FAKE[:24],
+    }
+
+
+# R-lint M2/N1: what must still pass: placeholders, hashes, ids and long kebab-case names
+NOT_SECRETS = (
+    "pip install sk-learn-compat-layer-module-name sk-video",
+    "landed in 3f2b6c1e8d4a4f7b9c2e1a5d7e9b0c4f12345678 (the merge commit)",
+    "sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "request id 3f2b6c1e-8d4a-4f7b-9c2e-1a5d7e9b0c4f in the log",
+    "//registry.npmjs.org/:_auth" + "Token=${NPM_TOKEN}",
+    "Account" + "Key=<from Key Vault>; SharedAccess" + "Key={bus key}",
+    "the SAS URL: https://shop.blob.core.windows.net/c/x?sv=2022&s" + "ig=<signature>",
+    "aws_secret_" + "access_key = <your secret key>",
+    "AWS_SECRET_" + "ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}",
+    "aws_secret_" + "access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY",
+    "Server=db;Database=shop;Password='';", 'Server=db;Password="<from Key Vault>";',
+    "decode the header eyJhbGciOiJIUzI1NiJ9 only",
+    "https://git@github.com/o/r.git", "https://first.last@dev.azure.com/org/p/_git/r",
+    "https://myorganization@dev.azure.com/myorganization/p/_git/r",
+    "-----BEGIN PGP PUBLIC " + "KEY BLOCK-----\n\nmQINBF" + FAKE + FAKE[:18],
+    'grep the staged diff for "-----BEGIN ' + 'PRIVATE KEY-----" lines',
+)
+
+
+class Secrets(Base):
+    """1.12.0 (PLUGIN-CODE #8): a likely secret in a record (a token in a remote URL from `git remote
+    -v`, a known key prefix, a connection string with its password). The lint WARNs, naming the kind
+    and line, never the value; archive.py refuses the record (tools/tests/test_archive.py)."""
+
+    def test_each_kind_is_found_by_line_and_kind_never_by_value(self):
+        for kind, line in fake_secrets().items():
+            text = in_block(BASE, line)
+            status, detail = lint(text)["secret"]
+            self.assertEqual(status, "WARN", kind)
+            self.assertIn(kind.split(" (")[0], detail, kind)
+            self.assertRegex(detail, r"line \d+", kind)
+            self.assertNotIn(FAKE[:12], detail, kind)
+
+    def test_placeholders_examples_and_local_defaults_pass(self):
+        for line in ("git clone https://github.com/o/r.git", "https://x-access-token:${GITHUB_TOKEN}@github.com/o/r",
+                     "https://<user>:<token>@github.com/o/r", "https://{user}:{token}@host/x",
+                     "postgres://postgres:postgres@localhost:5432/app",
+                     "mysql://root:secret@127.0.0.1/db", "https://user:password@example.com/x",
+                     "aws key " + "AK" + "IAIOSFODNN7" + "EXAMPLE", "token " + "gh" + "p_" + "x" * 36,
+                     "Server=.;Database=shop;Password=<from Key Vault>;", "pip install scikit-learn sk-video",
+                     "Password=$DB_PASSWORD", "never commit *.pem or id_rsa; check for -----BEGIN lines"):
+            self.assertEqual(lint(in_block(BASE, line))["secret"][0], "PASS", line)
+
+    def test_outside_the_block_counts_too(self):
+        line = fake_secrets()["a GitHub token"]
+        text = BASE.replace("Grounding: the gates", f"Grounding ({line}): the gates", 1)
+        self.assertEqual(lint(text)["secret"][0], "WARN")
+
+    def test_the_missed_shapes_are_found(self):
+        for kind, line in more_secrets().items():
+            hits = DOC.secret_hits(line)
+            self.assertTrue(hits, kind)
+            self.assertIn(kind.split(" (")[0], [k for _n, k in hits], kind)
+
+    def test_placeholders_hashes_ids_and_names_still_pass(self):
+        for line in NOT_SECRETS:
+            self.assertEqual(DOC.secret_hits(line), [], line)
+
+    # The two public samples, in pieces: whole, a scanner could take them for real keys.
+    AZURITE = ("Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6" + "IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==")
+    JWT_IO = ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ."
+              + "SflKxwRJSMeKKF2QT4fw" + "pMeJf36POk6yJV_adQssw5c")
+
+    def test_known_public_samples_and_placeholder_names_pass(self):
+        # R-lint-2 N13: the Azurite dev key and the jwt.io sample are public; a kebab name or a
+        # YOUR_KEY_HERE is no key
+        for line in ("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;Account" + "Key=" + self.AZURITE + ";",
+                     "the jwt.io sample: Bearer " + self.JWT_IO,
+                     "import sk-UserProfile-Card-v2-final and sk-ReactNative-Bridge2-Plugin",
+                     "OPENAI_API_KEY=" + "sk" + "-proj-YOUR_KEY_HERE_1234567890",
+                     "ANTHROPIC_API_KEY=" + "sk" + "-ant-api03-placeholder-goes-here"):
+            self.assertEqual(DOC.secret_hits(line), [], line)
+            self.assertEqual(DOC.redact(line), line, line)
+
+    def test_the_allowlist_is_exact(self):
+        # one character off is a real key, and so is another token signed like the sample's header
+        near = self.AZURITE.replace("Eby8", "Fby8")
+        self.assertEqual(DOC.secret_hits("Account" + "Key=" + near), [(1, "an Azure key")])
+        other = self.JWT_IO.rsplit(".", 1)[0] + "." + FAKE[:43]
+        self.assertEqual(DOC.secret_hits(other), [(1, "a JWT")])
+        self.assertEqual(DOC.secret_hits("Bearer " + "sk" + "-" + "Abc123def456ghi789jkl0"), [(1, "an API key (sk-…)")])
+
+    def test_an_escaped_separator_is_a_boundary(self):
+        # R-lint-3 M4: repr() writes a tab, NBSP or zero-width space as an escape, which leaves a word
+        # character touching the key's prefix; raw or escaped, the separator is a boundary
+        tok = "gh" + "p_" + FAKE[:36]
+        for sep in ("\t", " ", "​", "\\t", "\\xa0", "\\u200b", "\\U0000200b", "\\N{NO-BREAK SPACE}"):
+            line = "key 'x" + sep + tok + "' is not lowercase kebab-case"
+            self.assertEqual([k for _n, k in DOC.secret_hits(line)], ["a GitHub token"], repr(sep))
+            self.assertNotIn(FAKE[:8], DOC.redact(line), repr(sep))
+            self.assertNotIn(FAKE[:8], DOC.shown("x" + sep + tok), repr(sep))
+            self.assertIn("<redacted: a GitHub token>", DOC.shown("x" + sep + tok), repr(sep))
+
+    def test_every_chunk_of_a_one_line_key_is_hidden(self):
+        # R-lint-3 M6: a GCP service-account key is one line of chunks joined by `\n`; and a key split
+        # on a carriage return or U+2028 is split the way secret_hits() splits it
+        chunks = [(FAKE * 2)[i:i + 64].replace("e5", "+/") for i in range(4)]
+        line = ('via={"private_key": "-----BEGIN ' + 'PRIVATE KEY-----\\n' + "\\n".join(chunks)
+                + '\\n-----END PRIVATE KEY-----\\n"}')
+        self.assertNotIn("a1B2c3D4", DOC.redact(line))
+        self.assertNotIn("a1B2c3D4", DOC.shown(line))
+        for nl in ("\r", " ", "\r\n"):
+            text = "-----BEGIN RSA " + "PRIVATE KEY-----" + nl + nl.join(chunks) + nl + "-----END RSA PRIVATE KEY-----"
+            self.assertTrue(DOC.secret_hits(text), repr(nl))
+            self.assertNotIn("a1B2c3D4", DOC.redact(text), repr(nl))
+            self.assertEqual(DOC.redact(text).count(nl), text.count(nl), repr(nl))      # the lines stay
+
+    def test_the_allowlist_takes_a_whole_value_only(self):
+        # R-lint-3 N15: the jwt.io signature on another token, a password or an npm token is no sample
+        sig = "SflKxwRJSMeKKF2QT4fw" + "pMeJf36POk6yJV_adQssw5c"
+        for line in ("https://deploy:" + FAKE[:20] + "." + sig + "@git.corp.dev/o/r",
+                     "Server=db;Database=app;Pass" + "word=" + FAKE[:20] + "." + sig + ";",
+                     "//r.corp.dev/:_auth" + "Token=" + FAKE[:20] + "." + sig,
+                     "ey" + "J" + FAKE[:20] + ".ey" + "J" + FAKE[:24] + "." + sig):
+            self.assertTrue(DOC.secret_hits(line), line)
+            self.assertNotIn(FAKE[:8], DOC.redact(line), line)
+
+    def test_a_placeholder_word_after_a_random_run_is_a_key(self):
+        # R-lint-3 N16: the words mark a placeholder only when they make up the value; `$` alone too
+        for line in ("github" + "_pat_" + FAKE[:30] + "_here", "sk" + "-proj-" + FAKE[:32] + "-your",
+                     "gl" + "pat-" + FAKE[:20] + "_placeholder", "xo" + "xb-" + FAKE[:20] + "-here",
+                     "https://u:" + FAKE[:20] + "-insert@git.corp.dev/x",
+                     "Server=db;Database=app;Password=$" + FAKE[:16] + ";"):
+            self.assertTrue(DOC.secret_hits(line), line)
+        for line in ("Server=db;Password=$DB_PASSWORD;", "Server=db;Password=${DB_PASSWORD};",
+                     "Server=db;Password=%DB_PASS%;", "https://u:your-password-here@git.corp.dev/x"):
+            self.assertEqual(DOC.secret_hits(line), [], line)
+
+    def test_overlapping_values_hide_the_longer_tail(self):
+        # R-lint-3 N17: an sk- value that starts inside a Slack token's span ran on past it
+        tail = "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2"
+        line = "xo" + "xb-" + "1234567890ab-" + "sk" + "-" + FAKE[:24] + "_" + tail
+        self.assertNotIn(tail[:8], DOC.redact(line))
+        self.assertNotIn(FAKE[:8], DOC.redact(line))
+
+    def test_a_local_intranet_host_is_no_default(self):
+        # R-lint-3 N18: `.local` names real intranet hosts; `.test` and `.invalid` stay reserved
+        self.assertTrue(DOC.secret_hits("https://svc:" + FAKE[:16] + "@nexus.corp.local/repo"))
+        self.assertEqual(DOC.secret_hits("https://svc:" + FAKE[:16] + "@nexus.corp.test/repo"), [])
+
+    def test_a_backslash_before_a_prefix_hides_no_key(self):
+        # R-lint-4 N1: blanking `\n`, `\r`, `\a` ate a prefix's first letter in a Windows path; the
+        # shapes run on the line as written too, so blanking only ever adds a boundary
+        for line in ("cache at C:\\Users\\dev\\npm" + "_" + FAKE[:36] + "\\x",
+                     "key at C:\\keys\\rk" + "_live_" + FAKE[:24],
+                     "C:\\cfg\\aws_secret_" + "access_key = " + FAKE,
+                     '"cache": "C:\\\\Users\\\\dev\\\\npm' + "_" + FAKE[:36] + '"',
+                     "\\N{ gh" + "p_" + FAKE[:36] + " }",
+                     "https://deploy:" + FAKE[:6] + "\\n" + FAKE[6:20] + "@git.corp.dev/o/r.git"):
+            self.assertTrue(DOC.secret_hits(line), line)
+            self.assertNotIn(FAKE[6:14], DOC.redact(line), line)
+
+    def test_a_json_escaped_slash_hides_no_key(self):
+        # R-lint-4 N2: PHP's json_encode writes `/` as `\/`, which split a base64 run
+        b64 = FAKE.replace("e5", "+/") * 3
+        for line in ("DefaultEndpointsProtocol=https;AccountName=a;Account" + "Key=" + b64[:20] + "\\/"
+                     + b64[20:50] + "\\/" + b64[50:] + "==;",
+                     "aws_secret_" + "access_key = " + b64[:15] + "\\/" + b64[15:40],
+                     '{"private_key": "-----BEGIN PRIVATE ' + 'KEY-----\\n' + b64[:64] + "\\n" + b64[:30] + "\\/"
+                     + b64[30:64] + "\\n" + b64[:64] + '\\n-----END PRIVATE KEY-----\\n"}'):
+            self.assertTrue(DOC.secret_hits(line), line)
+            got = DOC.redact(line)
+            for piece in (b64[22:30], b64[32:40], b64[52:60]):
+                self.assertNotIn(piece, got, line)
+
+    def test_a_hostile_long_line_scans_fast(self):
+        # R-lint-4 N5: the sk- lookaheads were quadratic (4.75 s on 60,000 characters); a generous
+        # bound, so a slow CI machine stays green while a quadratic scan cannot
+        import time
+        for line in ("sk-" + "-sk-".join(["abcdefgh"] * 7500), "eyJ-" * 15000, "\\N{" * 20000,
+                     "-----BEGIN " + "A " * 30000, "x://a:" + "b" * 60000, "gh" + "p_" * 30000,
+                     "sk-aB1" + "-sk-aB1" * 8500, "_authToken" + " " * 60000, "\\x41" * 15000):
+            start = time.perf_counter()
+            DOC.redact(line)
+            DOC.secret_hits(line)
+            self.assertLess(time.perf_counter() - start, 1.0, line[:12])
+
+    def test_a_cut_never_keeps_part_of_a_value(self):
+        # R-lint-4 R1: a value cut before redaction is too short for any shape, so its head printed
+        tok, pw = "gh" + "p_" + FAKE[:36], FAKE[:20]
+        for val, secret in ((tok, FAKE[:36]), ("https://deploy:" + pw + "@git.corp.dev/o/r.git", pw)):
+            for at in range(160, 200):
+                got = DOC.fit_task("y" * at + " " + val + " and more")
+                self.assertLessEqual(len(got), DOC.TASK_CAP)
+                self.assertEqual([secret[i:i + 8] for i in range(len(secret) - 7) if secret[i:i + 8] in got], [],
+                                 at)
+
+    def test_redact_replaces_each_value_with_its_kind(self):
+        for kind, line in {**fake_secrets(), **more_secrets()}.items():
+            got = DOC.redact(line)
+            self.assertNotIn(FAKE[:10], got, kind)
+            self.assertIn("<redacted: ", got, kind)
+        self.assertEqual(DOC.redact("origin https://github.com/o/r.git"), "origin https://github.com/o/r.git")
+        for line in NOT_SECRETS:
+            self.assertEqual(DOC.redact(line), line, line)
+
+    def test_no_check_quotes_a_value(self):
+        # R-lint M1: install-mark printed a cut token (`ln[:60]`) that no backstop could match
+        tok = "gh" + "p_" + FAKE[:36]
+        banner = "═" * 40 + "\n"
+        for letters, block in (
+                ("S", f"STAGE 2: `npm install left-pad --registry https://u:{tok}@npm.corp.dev/`.\n"),
+                ("Y", f"- `gh api repos/o/r/pulls/12/comments -H 'Authorization: token {tok}'`\n"),
+                ("D", banner + f"S-02: EXPORT {tok}\n" + banner + "BUILD: the export.\n"),
+                ("D", f"- `npm test` may reach https://api.corp.dev with the header token {tok} set.\n"),
+                ("D", f"- Decision: we push with {tok} (owner: \"yes\")\n")):
+            text, name = record(letters, block)
+            for check, (status, detail) in lint(text, name).items():
+                self.assertNotIn(FAKE[:8], detail, f"{letters} {check}")
+
+
 class Cli(unittest.TestCase):
     def run_on(self, text: str) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -660,7 +1302,7 @@ class Cli(unittest.TestCase):
     def test_prompt_mode_passes_on_fixture(self):
         code, out = run_tool(DOCTOR, "--prompt", str(PASS_FILE))
         self.assertEqual(code, 0, out)
-        self.assertIn("Prompt lint: 15 PASS, 0 WARN, 0 FAIL", out)
+        self.assertIn("Prompt lint: 17 PASS, 0 WARN, 0 FAIL", out)
 
     def test_warnings_alone_exit_0(self):
         code, out = self.run_on(BASE.replace("Start with CHECKPOINT A now.", "Thanks."))

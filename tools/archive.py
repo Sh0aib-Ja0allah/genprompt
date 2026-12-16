@@ -35,12 +35,16 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
      first gets the three §10 header lines).
   3. runs doctor's per-file lint (the same code as `doctor.py --prompt`) on the file as written
      and checks that the row parses back into the same 5 fields.
-     Two checks are stricter here than in the lint, because an archived prompt is pasted on (R11):
+     Three checks are stricter here than in the lint, because an archived prompt is pasted on (R11):
      naming the generator's environment or credentials (the OS temp dir and so the Claude
      scratchpad, ~/.claude, ~/.ssh, ~/.aws, ~/.gnupg, ~/.kube, ~/.docker) in any spelling is a
      FAIL (home-path; the header's `path` value, a `Repo:` line and anything at or under the repo
      are exempt; other home paths are fine), and a `user-level:` slot that is not
-     present/unreadable/none is a FAIL, not a WARN.
+     present/unreadable/none is a FAIL, not a WARN. So is a likely secret (1.12.0: a token in a
+     remote URL, a known key prefix, a connection string's password), in the record or the task
+     (a status row's task too, checked before it is cut to 200 characters); it is named by kind and
+     line, every printed line is redacted, and a --card section holding one, a stamp_files entry
+     included, is not written (exit 4).
   IMP-02 (1.6.0): these checks run on the composed text BEFORE anything is written; a FAIL ->
   "NOT ARCHIVED", nothing written, the parts file kept, exit 4. After the write, a FAIL that only
   the written state can show (the shard row, the lock) -> "ARCHIVED WITH ERRORS", exit 1. WARN only
@@ -98,7 +102,8 @@ nothing too (1.7.0, P1-4); prompt parts keep the lint's header-vocab WARN.
 
 Exit codes: 0 archived (warnings allowed) · 1 archived with errors (or dry run with errors) ·
 2 bad input, nothing written · 3 refused: the file exists and --replace was not given ·
-4 refused: a check FAILED on the composed prompt, nothing written (IMP-02).
+4 refused: a check FAILED on the composed prompt, nothing written (IMP-02); also a dry run whose
+secret or user-level check FAILED, and a --card section holding a likely secret (1.12.0).
 Standard library only.
 """
 from __future__ import annotations
@@ -224,10 +229,19 @@ def sensitive_path_lines(text: str, repo_path: str, roots: list[str]) -> list[in
     return hits
 
 
+# Raised from the lint's WARN: an archived prompt is pasted on, so a path to the user's home config
+# (LOCK-UL) and a likely secret (1.12.0, PLUGIN-CODE #8) refuse the record, as a credential folder does.
+STRICT_CHECKS = ("user-level", "secret")
+
+
 def archive_checks(text: str, name: str, p: dict, cmd_by_letter: dict[str, str]) -> list:
-    """doctor's prompt lint, with the user-level WARN raised to FAIL, plus the home-path check."""
-    res = [(c, doctor.FAIL if c == "user-level" and s == doctor.WARN else s, d)
+    """doctor's prompt lint, with the user-level and secret WARNs raised to FAIL, plus the home-path
+    check and the secret check on the task that goes into the shard row."""
+    res = [(c, doctor.FAIL if c in STRICT_CHECKS and s == doctor.WARN else s, d)
            for c, s, d in doctor.lint_prompt(text, name, cmd_by_letter)]
+    task_hits = doctor.secret_hits(str(p.get("task") or ""))
+    if task_hits:
+        res.append(("secret", doctor.FAIL, f"the task (the shard row) holds {task_hits[0][1]}: remove it"))
     hits = sensitive_path_lines(text, p.get("path") or "", sensitive_roots())
     res.append(("home-path", doctor.FAIL if hits else doctor.PASS,
                 f"line {', '.join(map(str, hits[:5]))}: names the temp dir or scratchpad, ~/.claude "
@@ -344,21 +358,32 @@ def grounding_of(text: str) -> str:
     return " ".join(" ".join(lines[start:end]).split())
 
 
-def model_reasons(text: str) -> list[tuple[str, str]]:
-    """(verdict, reason) of the self-check rows the model wrote, so not rows 15, 16, 21 and 22."""
-    return [(cells[1].upper(), " ".join(cells[-1].lower().split()).rstrip(" .;"))
+def model_rows(text: str) -> list[tuple[str, str, str]]:
+    """(verdict, reason compared, reason as written) of the self-check rows the model wrote, so not rows
+    15, 16, 21 and 22. The compared form is lowercased; only the written one is ever quoted."""
+    return [(cells[1].upper(), " ".join(cells[-1].lower().split()).rstrip(" .;"),
+             " ".join(cells[-1].split()).rstrip(" .;"))
             for r, (_i, cells) in sorted(self_check_rows(text)[1].items())
             if r not in (*TOOL_ROWS, 22) and len(cells) > 2]
 
 
+def model_reasons(text: str) -> list[tuple[str, str]]:
+    """(verdict, reason) of the self-check rows the model wrote, the reason lowercased to compare."""
+    return [(verdict, why) for verdict, why, _raw in model_rows(text)]
+
+
 def one_reason(text: str) -> tuple[int, int, str] | None:
-    """(rows sharing it, PASS rows, the reason) when one reason fills at least half the PASS rows."""
-    reasons = [why for verdict, why in model_reasons(text) if verdict.startswith("PASS")]
+    """(rows sharing it, PASS rows, the reason as first written) when one reason fills at least half the
+    PASS rows. R-lint-2 M3: the quote is the written reason, never the lowercased key, which redact()
+    cannot read (a lowercased key matches no shape)."""
+    rows = [(why, raw) for verdict, why, raw in model_rows(text) if verdict.startswith("PASS")]
+    reasons = [why for why, _raw in rows]
     if len(reasons) < 5:
         return None
     top = max(set(reasons), key=lambda w: (reasons.count(w), w))
     n = reasons.count(top)
-    return (n, len(reasons), top) if n >= ONE_REASON_SHARE * len(reasons) else None
+    return (n, len(reasons), next(raw for why, raw in rows if why == top)) \
+        if n >= ONE_REASON_SHARE * len(reasons) else None
 
 
 @functools.lru_cache(maxsize=4096)
@@ -435,7 +460,7 @@ def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list
     same = one_reason(text)
     if same:
         n, total, why = same
-        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {why[:60]!r}: name what in the "
+        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {doctor.shown(doctor.quote(why, 60))}: name what in the "
                                   f"prompt meets each row; {mend}"))
     # after the write, the record's own mtime is the folder's clock (a share may run on another one)
     copied = copied_from(text, target, None if dry else target.stat().st_mtime)
@@ -484,7 +509,7 @@ def prune_tmp(home: Path, keep: Path | None, now: float | None = None) -> int:
 
 
 def say(msg: str = "") -> None:
-    sys.stdout.write(f"{msg}\n")
+    doctor.write(f"{msg}\n")      # R-lint M1: the one redacting writer, so no line printed echoes a secret
 
 
 # A folder with no git still names its card when it holds a manifest (PROTOCOL Step 1 rule 3):
@@ -534,6 +559,8 @@ def cwd_key(home: Path, cwd: Path | None = None) -> str | None:
             return None
         top = here
     if users_own(top) or any(top == x or x in top.parents for x in (root, home.resolve())):
+        return None
+    if doctor.secret_hits(top.name):            # R-lint-3 M5: its lowercased key would show most of it
         return None
     return re.sub(r"[_ ]", "-", top.name.lower())
 
@@ -648,8 +675,32 @@ def parse_parts(raw: str) -> dict:
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("the input must be one JSON object")
+    # R-lint-4 N4: JSON allows a lone `\ud800` escape, which no UTF-8 file can hold: the record write
+    # failed half-way and left a 0-byte record. Bad input, refused before anything is written.
+    try:
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("the input holds a lone surrogate (a \\ud800-\\udfff escape with no pair), which "
+                         "UTF-8 cannot hold; fix that character in the parts file") from None
     return {k: (v.strip() if isinstance(v, str) and k not in BODY_PARTS + ("body",) else v)
             for k, v in data.items()}
+
+
+def field_secrets(p: dict) -> list[str]:
+    """Where a likely secret sits in the parts, by field, never by value. The prompt's own parts
+    (body, prompt, grounding, …) are left to the lint, which names the line; any other field, or a
+    field's name, is refused here whatever its type."""
+    out = []
+    for k, v in p.items():
+        if doctor.secret_hits(str(k)):
+            out.append("a field's name holds a likely secret")
+            continue
+        if k in (*BODY_PARTS, "body") and isinstance(v, str):
+            continue
+        hits = doctor.secret_hits(v if isinstance(v, str) else json.dumps(v))
+        if hits:
+            out.append(f"{'the task (the shard row)' if k == 'task' else f'the {k} field'} holds {hits[0][1]}")
+    return out
 
 
 def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
@@ -658,18 +709,22 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
     status = p.get("archetype") == "none"
     need = ["key", "date", "archetype", "slug", "task"] + ([] if status else ["repo", "path"])
     out += [f"missing field: {k}" for k in need if not p.get(k)]
+    # R-lint-3 N19: a list or a number where a string goes is bad input (exit 2), not a traceback
+    out += [f"{k} must be a string" for k in (*need, "repo", "path", "follows", "flags", "via", "lock", "sent",
+                                              "landed", "body", *BODY_PARTS)
+            if k in p and p[k] is not None and not isinstance(p[k], str)]
     if out:
         return out
     if not KEY_RE.match(p["key"]):
-        out.append(f"key {p['key']!r} is not lowercase kebab-case (§10.1)")
+        out.append(f"key {doctor.shown(p['key'])} is not lowercase kebab-case (§10.1)")
     if not doctor.DATE_RE.match(p["date"]):
-        out.append(f"date {p['date']!r} is not YYYY-MM-DD")
+        out.append(f"date {doctor.shown(p['date'])} is not YYYY-MM-DD")
     if not doctor.SLUG_RE.match(p["slug"]):
-        out.append(f"slug {p['slug']!r} is not lowercase kebab-case, 60 characters at most")
+        out.append(f"slug {doctor.shown(p['slug'])} is not lowercase kebab-case, 60 characters at most")
     if not status:
         letters = p["archetype"].split("+")
         if not doctor.LABEL_RE.match(p["archetype"]) or any(x not in cmd_by_letter for x in letters):
-            out.append(f"archetype {p['archetype']!r} is not known letters joined by +")
+            out.append(f"archetype {doctor.shown(p['archetype'])} is not known letters joined by +")
         if not (p.get("body") or p.get("prompt")):
             out.append("missing the body: give 'body', or the parts with at least 'prompt'")
     elif not p["task"].startswith("status:"):
@@ -685,7 +740,7 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
     # its ", "-joined names, each a bare session name.
     if sent != doctor.SENT_COPY and (p.get("send_request") or (send and not team)):
         why = "a send_request" if p.get("send_request") else "--send"
-        got = "sent missing" if sent is None else f"sent={sent!r}"
+        got = "sent missing" if sent is None else f"sent={doctor.shown(sent)}"
         out.append(f"{got} with {why}: sent must be copy; the hook writes "
                    "the name after the yes and the send (§10.8 item 5)")
     elif send and team and sent is None:
@@ -698,13 +753,13 @@ def structural_problems(p: dict, cmd_by_letter: dict[str, str]) -> list[str]:
         # ending in "," and checks each name alone; the team list also needs distinct names.
         dup = next((n for i, n in enumerate(names) if n in names[:i]), None)
         if not all(doctor.SENT_NAME_RE.match(n) for n in names):
-            out.append(f"sent={sent!r} with --send --team: each name must be a bare session name "
+            out.append(f"sent={doctor.shown(sent)} with --send --team: each name must be a bare session name "
                        "(no [ref]), joined by \", \", or copy (§10.9 item 4)")
         elif any(n.endswith(",") for n in names):
-            out.append(f"sent={sent!r} with --send --team: a name ends in ','; names are joined "
+            out.append(f"sent={doctor.shown(sent)} with --send --team: a name ends in ','; names are joined "
                        "by \", \" with none after the last (§10.9 item 4)")
         elif dup is not None:
-            out.append(f"sent={sent!r} with --send --team: {dup!r} is named twice; each session "
+            out.append(f"sent={doctor.shown(sent)} with --send --team: {doctor.shown(dup)} is named twice; each session "
                        "is named once (§10.9 item 4)")
     return out
 
@@ -718,7 +773,7 @@ def normalise_task(task: str) -> tuple[str, list[str]]:
             task = task.replace(bad, good)
             notes.append(f"replaced {name}")
     if len(task) > doctor.TASK_CAP:
-        task = task[: doctor.TASK_CAP - 3].rstrip() + "..."
+        task = doctor.clip(task, doctor.TASK_CAP)
         notes.append(f"cut to {doctor.TASK_CAP} characters")
     return task, notes
 
@@ -842,21 +897,38 @@ def stamp_file_problem(f: str) -> str | None:
     folder. None when it does; else the one line that says why not. M1c-2: a control character
     (a NUL crashed the git call) is refused before anything else."""
     if any(ord(ch) < 32 for ch in f):
-        return (f"card: stamp_files entry {f!r} holds a control character: a stamp file is a "
+        return (f"card: stamp_files entry {doctor.shown(f)} holds a control character: a stamp file is a "
                 f"repo-relative file name inside the card's folder")
     f = f.strip()
     kind = ("a UNC or device path" if UNC_RE.match(f) else
             "an absolute path" if f[:1] in ("/", "\\") else
             "a drive-letter path" if DRIVE_RE.match(f) else
             "a path with a `..` part" if DOTDOT_RE.search(f) else None)
-    return kind and (f"card: stamp_files entry {f!r} is {kind}: a stamp file is a repo-relative "
+    return kind and (f"card: stamp_files entry {doctor.shown(f)} is {kind}: a stamp file is a repo-relative "
                      f"file name inside the card's folder")
+
+
+def card_secrets(c: dict) -> list[str]:
+    """A likely secret in any card field, `stamp_files` entries included (R-lint-2 H2): a card is read
+    into every prompt for the repo. 1.12.0: `repo` may be a remote URL that `git remote -v` printed."""
+    out = []
+    for k, v in c.items():
+        if doctor.secret_hits(str(k)):
+            out.append("card: a field's name holds a likely secret; drop it")
+            continue
+        for name, s in [(f"{k} entry", x) for x in v] if isinstance(v, list) else [(k, v)]:
+            if hits := doctor.secret_hits(s if isinstance(s, str) else json.dumps(s)):
+                out.append(f"card: {name} holds {hits[0][1]}; a card is read into every prompt for the repo: "
+                           f"drop it (a remote URL without its user:token@ part)")
+    return out
 
 
 def card_problems(c) -> list[str]:
     """Why a card section cannot be written (nothing is written then)."""
     if not isinstance(c, dict):
         return ["the parts file has no `card` object"]
+    if secrets := card_secrets(c):       # R-lint-3 M4/M5: nothing else is said, so no field is shown
+        return secrets
     out = [f"card: missing field: {k}" for k in CARD_REQUIRED if not c.get(k)]
     if isinstance(c.get("path"), str) and UNC_RE.match(c["path"]):
         out.append("card: path is a UNC or device path (//, \\\\, \\\\?\\, \\\\.\\ or \\??\\): a card "
@@ -864,17 +936,18 @@ def card_problems(c) -> list[str]:
     ul = c.get("user_level")
     if ul and ul not in USER_LEVELS:
         out.append(f"card: user_level must be present, unreadable or none, never a path or other "
-                   f"value (LOCK-UL); got {ul!r}")
+                   f"value (LOCK-UL); got {doctor.shown(ul)}")
     files = c.get("stamp_files")
     if files and (not isinstance(files, list) or not all(isinstance(f, str) and f.strip() for f in files)):
         out.append("card: stamp_files must be a list of repo-relative file names")
     elif files:
         out += [p for p in map(stamp_file_problem, files) if p]
     if c.get("derived") and not doctor.DATE_RE.match(str(c["derived"])):
-        out.append(f"card: derived {c['derived']!r} is not YYYY-MM-DD")
+        out.append(f"card: derived {doctor.shown(c['derived'])} is not YYYY-MM-DD")
+    out += card_secrets(c)
     key = c.get("key") or card_key(str(c.get("path") or ""))
     if not KEY_RE.match(key):
-        out.append(f"card: key {key!r} is not lowercase kebab-case (§10.1)")
+        out.append(f"card: key {doctor.shown(key)} is not lowercase kebab-case (§10.1)")
     for k, v in c.items():
         if k != "stamp_files" and not isinstance(v, str):
             out.append(f"card: {k} must be a string")
@@ -921,7 +994,7 @@ def write_card(p: dict, dry: bool) -> int:
         say(f"FAIL  card  {msg}")
     if problems:
         say("CARD NOT WRITTEN: fix the card section and re-run.")
-        return EXIT_INPUT
+        return EXIT_REFUSED if isinstance(c, dict) and card_secrets(c) else EXIT_INPUT
     stamps = card_stamps(c["path"], [f.strip() for f in c["stamp_files"]])
     text = card_text(c, stamps)
     home, key = doctor.genprompt_home(), c.get("key") or card_key(c["path"])
@@ -933,7 +1006,7 @@ def write_card(p: dict, dry: bool) -> int:
         say(f"WARN  card  git unavailable: stamps are '{STAMP_NO_GIT}', so this card is re-derived every run")
     if dry:
         say(f"DRY RUN: would write {card}")
-        sys.stdout.write(text)
+        doctor.write(text)
         say(CARD_DRY)
         return EXIT_OK
     card.parent.mkdir(parents=True, exist_ok=True)
@@ -1122,6 +1195,16 @@ def main(argv: list[str]) -> int:
         say("dry-run request recorded by the hook: not written")
         dry, replace = True, False
 
+    # R-lint H1/N2 and R-lint-3 M4/M5: every field is checked whole, before any is shown, cut to 200
+    # characters (the task), lowercased into a card key (the path) or written: a status row has no
+    # record for archive_checks to read, and a changed value is one redact() cannot see.
+    secrets = field_secrets(p)
+    if secrets:
+        for msg in secrets:
+            say(f"FAIL  secret               {msg}: remove it (a remote URL without its user:token@ part), "
+                f"and rotate it if it was real")
+        say("NOT ARCHIVED: a likely secret; nothing was written. Fix the parts file and re-run.")
+        return EXIT_REFUSED
     cmd_by_letter = doctor.cmd_map()
     if not cmd_by_letter:
         say("FAIL  setup  cannot load the archetype table from tools/build_shims.py")
@@ -1165,13 +1248,16 @@ def main(argv: list[str]) -> int:
     if dry:
         say("DRY RUN: nothing written.")
         say_tool_rows(verdicts, notes)
-        fails = 0
+        fails, refused = 0, False
         if target is not None:
             exists = " (exists: needs --replace)" if target.exists() else ""
             say(f"would write  {target}  ({len(text.splitlines())} lines){exists}")
             say(f"line 1       {text.splitlines()[0]}")
-            fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter)
-                                        + record_checks(text, p, target, dry=True))
+            checks = archive_checks(text, target.name, p, cmd_by_letter)
+            fails, _warns = report_lint(checks + record_checks(text, p, target, dry=True))
+            # R-lint-2 N12: a check the real run refuses on (a secret, a user-level path) exits 4 here too,
+            # not 1, which §10.6 reads as "archived, re-run with --replace"
+            refused = any(c in STRICT_CHECKS and s == doctor.FAIL for c, s, _d in checks)
         # Only the dry run reads the shard outside the hold, for its preview; a real run reads it
         # in the hold below, so a parallel writer's half-done write is never read (BU-50b).
         try:
@@ -1182,7 +1268,7 @@ def main(argv: list[str]) -> int:
             return EXIT_INPUT
         say(f"would update {shard} ({how})")
         say(f"row          {row}")
-        return EXIT_ERRORS if fails else EXIT_OK
+        return EXIT_REFUSED if refused else EXIT_ERRORS if fails else EXIT_OK
 
     # 0. IMP-02 (1.6.0): check the composed text first; a FAIL writes nothing. The parts file stays
     # in tmp/ (never deleted), so the prompt is never lost: fix it there and re-run.
@@ -1230,7 +1316,7 @@ def main(argv: list[str]) -> int:
     sep = doctor.shard_separator(shard_lines)
     rows = [doctor.split_row(ln, sep) for ln in shard_lines if ln.strip() and not ln.startswith("#")]
     if row_fields not in rows:
-        say(f"FAIL  shard-row            the row does not parse back as {row_fields!r}")
+        say(f"FAIL  shard-row            the row does not parse back as {doctor.shown(row_fields)}")
         fails += 1
     elif target is not None and sum(1 for r in rows if len(r) >= 4 and r[3] == target.name) != 1:
         say(f"FAIL  shard-row            {target.name} has more than one row in {shard.name}")
@@ -1254,4 +1340,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(doctor.guarded(main, sys.argv[1:], "archive.py"))

@@ -552,6 +552,22 @@ class RecordWarnings(unittest.TestCase):
         self.assertIn("WARN  landed", got)
         self.assertNotIn("--replace", got)
 
+    def test_the_one_reason_quote_never_holds_a_secret(self):
+        # R-lint-2 M3: the WARN quoted the lowercased reason, cut to 60 characters, before redaction:
+        # a lowercased key matches no shape, and a cut token is too short for its own
+        key = "sk" + "-" + "Ab12Cd34Ef56Gh78Ij90Kl12Mn34"
+        token = "gh" + "p_" + "a1B2c3D4e5" * 3 + "f6G7h8"
+        for reason in (f"checked with {key} on the staging API", "a" * 50 + " via " + token):
+            code, out = self.run_archive(parts(body=self.body(reason)), "--dry-run")
+            self.assertEqual(code, 4, out)
+            self.assertIn("WARN  one-reason", out)
+            for value in (key, token):
+                for i in range(3, len(value) - 8):           # no 8-character piece, in any case
+                    self.assertNotIn(value[i:i + 8].lower(), out.lower(), (reason, value[i:i + 8]))
+        # the quote keeps the model's own case
+        got = self.warns("--dry-run", body=self.body("Met By The Gate"))
+        self.assertIn("'Met By The Gate'", got)
+
     def test_one_reason_for_most_rows_warns(self):
         for reason in ("see prompt", "met.", "grounded in abc1234 and the report"):
             got = self.warns("--dry-run", body=self.body(reason))
@@ -1220,6 +1236,161 @@ class SensitivePath(unittest.TestCase):
         code, out = self.archive("Grounding: user-level: present.", "/srv/repos/lint-demo", "", "--replace")
         self.assertEqual(code, 0, out)
         self.assertIn("PASS  user-level", out)
+
+
+# Built at run time so this public repo holds no secret-shaped literal; none is real.
+FAKE_TOKEN = "gh" + "p_" + "a1B2c3D4e5" * 3 + "f6G7h8"
+TOKEN_URL = "https://dev:" + FAKE_TOKEN + "@github.com/o/lint-demo.git"
+
+
+class SecretRefused(unittest.TestCase):
+    """1.12.0 (PLUGIN-CODE #8): a record holding a likely secret is refused before anything is
+    written (exit 4), as a credential folder's path is (R11): an archived prompt is pasted on, and a
+    secret written to the home stays there. Refusing beats redacting: a redacted prompt silently
+    changes what the worker reads, and the parts file is fixed and re-run like any other refusal."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name) / "home"
+        self.file = self.home / "generated-prompts" / "lint-demo" / "2026-10-07-slice-s02-lint-pass.md"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_archive(self, data: dict, *flags: str) -> tuple[int, str]:
+        src = Path(self._tmp.name) / "parts.json"
+        src.write_text(json.dumps(data), encoding="utf-8")
+        return run_tool(ARCHIVE_PY, *flags, str(src), home=self.home)
+
+    def assert_refused(self, data: dict, *flags: str) -> str:
+        code, out = self.run_archive(data, *flags)
+        self.assertEqual(code, 4, out)
+        self.assertIn("NOT ARCHIVED", out)
+        self.assertRegex(out, r"FAIL  secret\s+.*a GitHub token")
+        self.assertNotIn(FAKE_TOKEN, out)                  # named by kind and line, never echoed
+        self.assertNotIn("a1B2c3D4e5", out)
+        self.assertFalse(self.file.exists())
+        self.assertFalse((self.home / "generated-prompts" / "by-repo" / "lint-demo.tsv").exists())
+        return out
+
+    def test_a_lone_surrogate_is_bad_input_and_writes_nothing(self):
+        # R-lint-4 N4: a lone `\ud800` raised UnicodeEncodeError mid-write, leaving a 0-byte record
+        src = Path(self._tmp.name) / "parts.json"
+        for field in ("body", "task", "repo"):
+            data = parts(**{field: "XSURRX " + (BODY if field == "body" else "x")})
+            src.write_text(json.dumps(data).replace("XSURRX", "\\ud800"), encoding="utf-8")
+            for flags in ((), ("--dry-run",)):
+                code, out = run_tool(ARCHIVE_PY, *flags, str(src), home=self.home)
+                self.assertEqual(code, 2, out)
+                self.assertIn("lone surrogate", out)
+                self.assertNotIn("Traceback", out)
+                self.assertFalse((self.home / "generated-prompts").exists(), field)
+
+    def test_a_token_in_the_block_is_refused(self):
+        self.assert_refused(parts(body=BODY.replace("WHAT YOU CANNOT DO:",
+                                                    f"Remote: {TOKEN_URL}\n\nWHAT YOU CANNOT DO:")))
+
+    def test_a_token_in_the_grounding_notes_or_the_task_is_refused(self):
+        self.assert_refused(parts(body=BODY.replace("(fixture)", f"(fixture; origin {TOKEN_URL})")))
+        out = self.assert_refused(parts(task=f"push to {TOKEN_URL}"))
+        self.assertIn("the task", out)
+
+    def test_the_dry_run_refuses_a_task_too(self):
+        code, out = self.run_archive(parts(task=f"push to {TOKEN_URL}"), "--dry-run")
+        self.assertEqual(code, 4, out)
+        self.assertNotIn("a1B2c3D4", out)
+
+    def test_a_status_row_holding_a_token_is_refused(self):
+        # R-lint H1: a status row has no record, so the record's checks never ran on its task
+        for flags in ((), ("--dry-run",)):
+            code, out = self.run_archive({"key": "lint-demo", "path": "/srv/repos/lint-demo", "date": "2026-10-08",
+                                          "archetype": "none", "slug": "s02-status",
+                                          "task": f"status: pushed to {TOKEN_URL}"}, *flags)
+            self.assertEqual(code, 4, out)
+            self.assertRegex(out, r"FAIL  secret\s+.*a GitHub token")
+            self.assertIn("NOT ARCHIVED", out)
+            self.assertNotIn("a1B2c3D4", out)
+            self.assertFalse((self.home / "generated-prompts" / "by-repo" / "lint-demo.tsv").exists())
+
+    def test_a_long_task_is_checked_before_it_is_cut(self):
+        # R-lint N2: the 200-character cut left a token too short for its shape, and wrote that part
+        task = "Slice S02: " + "x" * 175 + " " + TOKEN_URL
+        self.assertLess(len(task) - len(TOKEN_URL), 200)
+        self.assert_refused(parts(task=task))
+
+    def test_no_output_echoes_a_value(self):
+        # R-lint M1: install-mark quoted the line, cut to 60 characters, in the real run and the dry run;
+        # the dry run printed line 1 (repo=) whole
+        install = f"STAGE 2: `npm install left-pad --registry https://u:{FAKE_TOKEN}@npm.corp.dev/`.\n\n"
+        data = parts(archetype="D+S", body=BODY.replace("WHAT YOU CANNOT DO:", install + "WHAT YOU CANNOT DO:"))
+        for flags in ((), ("--dry-run",)):
+            _code, out = self.run_archive(data, *flags)
+            self.assertIn("install-mark", out)
+            self.assertNotIn("a1B2c3D4", out)
+        # R-lint-3: a parts field is now refused by name before line 1 is ever composed or shown
+        code, out = self.run_archive(parts(repo=TOKEN_URL), "--dry-run")
+        self.assertEqual(code, 4, out)
+        self.assertIn("the repo field holds a GitHub token", out)
+        self.assertNotIn("line 1", out)
+        self.assertNotIn("a1B2c3D4", out)
+
+    def test_a_clean_record_archives(self):
+        code, out = self.run_archive(parts(body=BODY.replace("WHAT YOU CANNOT DO:",
+                                                             "Remote: https://github.com/o/lint-demo.git\n\n"
+                                                             "WHAT YOU CANNOT DO:")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS  secret", out)
+        self.assertTrue(self.file.exists())
+
+    def run_card(self, *flags: str, **over) -> tuple[int, str]:
+        repo = Path(self._tmp.name) / "lint-demo"
+        repo.mkdir(exist_ok=True)
+        (repo / "package.json").write_text("{}\n", encoding="utf-8")
+        card = {"repo": "lint-demo", "path": str(repo), "derived": "2026-11-10", "user_level": "none",
+                "stamp_files": ["package.json"], **over}
+        src = Path(self._tmp.name) / "card.json"
+        src.write_text(json.dumps({"card": card, "flags": "--go"}), encoding="utf-8")
+        return run_tool(ARCHIVE_PY, "--card", *flags, str(src), home=self.home)
+
+    def assert_card_refused(self, code: int, out: str, field: str) -> None:
+        self.assertEqual(code, 4, out)                     # R-lint-2: a secret refuses, as in a record
+        self.assertIn(f"card: {field} holds a GitHub token", out)
+        self.assertIn("CARD NOT WRITTEN", out)
+        self.assertNotIn("a1B2c3D4", out)
+        self.assertFalse((self.home / "generated-prompts" / "by-repo" / "lint-demo.profile.md").exists())
+
+    def test_a_card_holding_a_token_is_not_written(self):
+        for flags in ((), ("--dry-run",)):
+            self.assert_card_refused(*self.run_card(*flags, repo=TOKEN_URL), "repo")
+
+    def test_a_card_stamp_entry_holding_a_token_is_not_written(self):
+        # R-lint-2 H2: stamp_files is a list, so the string fields' check passed over it, and the dry
+        # run printed the card text raw
+        for flags in ((), ("--dry-run",)):
+            self.assert_card_refused(*self.run_card(*flags, stamp_files=["package.json", FAKE_TOKEN]),
+                                     "stamp_files entry")
+
+    def test_a_folder_named_with_a_token_keys_no_card(self):
+        # R-lint-3 M5: --where printed the folder's key, lowercased with `_` as `-`, which redact() cannot
+        # read and which still shows most of the token
+        repo = Path(self._tmp.name) / FAKE_TOKEN
+        repo.mkdir()
+        (repo / "package.json").write_text("{}\n", encoding="utf-8")
+        arc = _load_archive()
+        self.assertIsNone(arc.cwd_key(self.home, repo))
+        self.assertEqual(arc.cwd_card(self.home, repo), "card none")
+
+    def test_a_secret_in_the_record_refuses_the_dry_run_too(self):
+        # R-lint-2 N12: a dry run with a secret exits 4, as the real run does, not 1 ("archived")
+        for body in (BODY.replace("WHAT YOU CANNOT DO:", f"Remote: {TOKEN_URL}\n\nWHAT YOU CANNOT DO:"),
+                     BODY.replace("WHAT YOU CANNOT DO:", "-----BEGIN " + "RSA PRIVATE KEY-----\n"
+                                  + "MIIEow" + "a1B2c3D4e5" * 8 + "\n-----END RSA PRIVATE KEY-----\n\n"
+                                  "WHAT YOU CANNOT DO:")):
+            code, out = self.run_archive(parts(body=body), "--dry-run")
+            self.assertEqual(code, 4, out)
+            self.assertNotIn("a1B2c3D4", out)
+        code, out = self.run_archive(parts(repo=TOKEN_URL), "--dry-run")
+        self.assertEqual(code, 4, out)
 
 
 class TmpPrune(unittest.TestCase):

@@ -1091,6 +1091,207 @@ class Outcomes(unittest.TestCase):
         self.assertIn("no archive yet", out)
 
 
+class BlockGaps(unittest.TestCase):
+    """1.12.0 (audit A2 #1, PLUGIN-CODE #1 and #3): a §6 row an archetype grades, or a flag its
+    command offers, needs its block in the archetype's excerpt, or a smaller model improvises it."""
+
+    def setUp(self):
+        self.doc = load_doctor()
+        self.doc.findings.clear()
+
+    def test_the_audits_gaps_are_found(self):
+        gaps = self.doc.block_gaps()
+        for gap in ("U-hotfix: row 13 (stop-list) needs §4.13", "U-hotfix: row 5 (source of truth) needs §4.6",
+                    "H-commit: row 6 (skepticism) needs §4.7", "H-commit: --pr needs §4.23",
+                    "S-upgrade: row 13 (stop-list) needs §4.13"):
+            self.assertIn(gap, gaps)
+        # 1.11.1's lane K put the mode-flag lines in every excerpt, so the audit's flag gaps are gone
+        for gap in ("U-hotfix: --attended needs §4.19", "I-roadmap: --attended needs §4.19",
+                    "C-kickoff: --unattended needs §4.8"):
+            self.assertNotIn(gap, gaps)
+
+    def test_complete_excerpts_and_exempt_rows_have_no_gap(self):
+        gaps = self.doc.block_gaps()
+        for stem in ("A-redesign", "D-slice", "L-fix", "Y-feedback", "Z-sync",     # complete
+                     "E-approve", "J-next", "K-resume"):           # deltas inherit the running prompt's
+            self.assertEqual([g for g in gaps if g.startswith(stem + ":")], [], stem)
+        # row 11 is `N/A: read-only / commit-only` for a read-only archetype
+        self.assertEqual([g for g in gaps if "row 11" in g], [])
+        # --short's §4.29 is read on demand by design (IMP-11), never carried
+        self.assertEqual([g for g in gaps if "§4.29" in g], [])
+
+    def test_a_new_gap_warns_a_baselined_one_is_info_and_a_fixed_one_says_so(self):
+        gaps = self.doc.block_gaps()
+        self.doc.check_block_gaps(baseline=frozenset(gaps[1:]) | {"Q-security: row 13 (stop-list) needs §4.13"})
+        warns = [m for s, _a, m in self.doc.findings if s == "WARN"]
+        self.assertEqual(len(warns), 1, warns)
+        self.assertIn(gaps[0], warns[0])
+        self.assertEqual(self.doc.info_counts["block gap (1.12.0 baseline)"], len(gaps) - 1)
+        self.assertEqual(self.doc.info_counts["block gap fixed"], 1)
+
+    def test_the_repo_has_no_new_gap(self):
+        self.doc.check_block_gaps()
+        self.assertEqual([f for f in self.doc.findings if f[0] in ("ERROR", "WARN")], [])
+        self.assertEqual(sorted(self.doc.block_gaps()), sorted(self.doc.BLOCK_GAP_BASELINE))
+
+    def test_a_renamed_row_or_block_is_an_error_not_a_silent_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / "guide", root / "guide")
+            shutil.copytree(ROOT / "commands", root / "commands")
+            blocks = root / "guide" / "03-blocks.md"
+            blocks.write_text(blocks.read_text(encoding="utf-8").replace(
+                "### 4.7 Current-state skepticism", "### 4.7 Current-state doubt"), encoding="utf-8")
+            self.doc.check_block_gaps(root=root)
+        errors = [m for s, _a, m in self.doc.findings if s == "ERROR"]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("§4.7", errors[0])
+        self.assertIn("skepticism", errors[0])
+
+    def edited_root(self, tmp: str, edits: dict[str, tuple[str, str]]) -> Path:
+        root = Path(tmp)
+        shutil.copytree(ROOT / "guide", root / "guide")
+        shutil.copytree(ROOT / "commands", root / "commands")
+        for rel, (old, new) in edits.items():
+            f = root / rel
+            text = f.read_text(encoding="utf-8")
+            self.assertIn(old, text, rel)
+            f.write_text(text.replace(old, new), encoding="utf-8")
+        return root
+
+    def test_a_term_matches_a_whole_word_only(self):
+        # R-lint N9a: "mode" in "model" is no MODE block
+        with tempfile.TemporaryDirectory() as tmp:
+            self.doc.check_block_gaps(root=self.edited_root(tmp, {"guide/04-checklist.md": ("a MODE block", "a MODEL block")}))
+        errors = [m for s, _a, m in self.doc.findings if s == "ERROR"]
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn('"mode"', errors[0])
+
+    def test_inputs_it_cannot_parse_are_errors_not_fixed_gaps(self):
+        # R-lint N9b: a reformatted flag table, an excerpt without its §6 table, or a shim without its
+        # argument-hint gave no gaps, and the baseline read that as "block gap fixed"
+        for rel, old, new, says in (
+                ("guide/08-grammar.md", "| `--attended` / `--unattended` | Force", "| `--attended` / `--unattended` | x | y | Force",
+                 "--attended"),
+                ("guide/blocks/U-hotfix.md", "## §6", "## Section 6", "U-hotfix"),
+                ("commands/hotfix.md", "argument-hint:", "argument-hints:", "hotfix")):
+            self.doc.findings.clear()
+            self.doc.info_counts.clear()
+            with tempfile.TemporaryDirectory() as tmp:
+                self.doc.check_block_gaps(root=self.edited_root(tmp, {rel: (old, new)}))
+            errors = [m for s, _a, m in self.doc.findings if s == "ERROR"]
+            self.assertTrue(any(says in e for e in errors), (rel, errors))
+
+
+class OneWriter(unittest.TestCase):
+    """R-lint-2: every line archive.py and doctor.py print goes through doctor.write(), which redacts
+    secrets; a direct print or stream write is how H2 (the dry-run card) leaked."""
+
+    # The Python floor check runs before anything is defined and prints only the version; FileLock
+    # writes its token (pid, time, random hex) to the lock file it opened, not to a terminal.
+    EXEMPT = {("doctor.py", "sys.exit", None), ("doctor.py", "os.write", "__enter__")}
+    SIDE_DOOR = re.compile(r"logging\.\w+|os\.write|traceback\.print\w*|warnings\.warn\w*")
+    SUBPROCESS = re.compile(r"subprocess\.(?:run|call|check_call|check_output|Popen)")
+
+    def direct_writes(self, path: Path) -> list[str]:
+        import ast
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        out = []
+
+        def walk(node, func: str | None) -> None:
+            for child in ast.iter_child_nodes(node):
+                name = child.name if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else func
+                if isinstance(child, ast.Call):
+                    f = child.func
+                    what = (f.id if isinstance(f, ast.Name) else
+                            ast.unparse(f) if isinstance(f, ast.Attribute) else "")
+                    if self.SUBPROCESS.fullmatch(what):     # R-lint-4 N6: its output goes straight out
+                        kw = {k.arg for k in child.keywords}
+                        if "capture_output" not in kw and not {"stdout", "stderr"} <= kw:
+                            what += " without capture"
+                    direct = (what == "print" or what.endswith(" without capture") or self.SIDE_DOOR.fullmatch(what)
+                              or re.fullmatch(r"sys\.(?:stdout|stderr|__stdout__|__stderr__)(?:\.buffer)?\.write", what)
+                              or (what == "sys.exit" and child.args and (
+                                  isinstance(child.args[0], ast.JoinedStr)
+                                  or (isinstance(child.args[0], ast.Constant) and isinstance(child.args[0].value, str)))))
+                    if direct and not (path.name == "doctor.py" and func == "write") \
+                            and (path.name, what, func) not in self.EXEMPT:
+                        out.append(f"{path.name}:{child.lineno} {what} in {func}")
+                    # R-lint-3 M4: repr() writes a separator as an escape a shape cannot see past
+                    if what in ("repr", "doctor.repr") and func != "shown":
+                        out.append(f"{path.name}:{child.lineno} repr() in {func}: use shown()")
+                # an f-string's !r is repr() too, unless it shows a constant
+                if isinstance(child, ast.FormattedValue) and child.conversion == ord("r") \
+                        and not isinstance(child.value, ast.Constant):
+                    out.append(f"{path.name}:{child.lineno} !r in {func}: use shown()")
+                if isinstance(child, ast.Raise) and isinstance(child.exc, ast.Call) \
+                        and ast.unparse(child.exc.func) == "SystemExit" and child.exc.args \
+                        and not (isinstance(child.exc.args[0], ast.Constant) and isinstance(child.exc.args[0].value, int)):
+                    out.append(f"{path.name}:{child.lineno} SystemExit(<message>) in {func}")
+                walk(child, name)
+        walk(tree, None)
+        return out
+
+    def test_the_guard_finds_each_form(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "archive.py"
+            f.write_text("import sys\ndef f(x):\n    print(x)\n    sys.stderr.write(x)\n    y = f'{x!r}'\n"
+                         "    z = repr(x)\n    w = f'{\"c\"!r}'\n    raise SystemExit(f'bad {x}')\n", encoding="utf-8")
+            got = self.direct_writes(f)
+        self.assertEqual([g.split(" ", 1)[1].split(" in ")[0] for g in got],
+                         ["print", "sys.stderr.write", "!r", "repr()", "SystemExit(<message>)"])
+
+    def test_the_guard_finds_the_side_doors(self):
+        # R-lint-4 N6: logging, os.write, a traceback or warning printer, and a subprocess whose
+        # output is not captured each reach the terminal without redact()
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "archive.py"
+            f.write_text("import logging, os, subprocess, traceback, warnings\ndef f(x):\n    logging.info(x)\n"
+                         "    os.write(1, x)\n    traceback.print_exc()\n    warnings.warn(x)\n"
+                         "    subprocess.run(['git'])\n    subprocess.run(['git'], stdout=subprocess.PIPE)\n"
+                         "    subprocess.run(['git'], capture_output=True)\n"
+                         "    subprocess.run(['git'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)\n",
+                         encoding="utf-8")
+            got = self.direct_writes(f)
+        self.assertEqual([g.split(" ", 1)[1].split(" in ")[0] for g in got],
+                         ["logging.info", "os.write", "traceback.print_exc", "warnings.warn",
+                          "subprocess.run without capture", "subprocess.run without capture"])
+
+    def test_both_tools_end_in_the_guarded_handler(self):
+        for name in ("archive.py", "doctor.py"):
+            src = (ROOT / "tools" / name).read_text(encoding="utf-8")
+            self.assertRegex(src.split('if __name__ == "__main__":')[-1], r"sys\.exit\((?:doctor\.)?guarded\(main, ",
+                             name)
+
+    def test_an_uncaught_error_prints_its_type_and_a_redacted_message(self):
+        doc = load_doctor()
+        token = "gh" + "p_" + "a1B2c3D4e5" * 4
+
+        def boom(_argv):
+            raise KeyError(f"origin https://dev:{token}@github.com/o/r.git")
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf), contextlib.redirect_stdout(buf):
+            code = doc.guarded(boom, [], "archive.py")
+        self.assertEqual(code, 1)
+        self.assertIn("KeyError", buf.getvalue())
+        self.assertIn("<redacted: a GitHub token>", buf.getvalue())
+        self.assertNotIn("a1B2c3D4", buf.getvalue())
+        self.assertNotIn("Traceback", buf.getvalue())
+
+    def test_no_direct_print_or_stream_write(self):
+        self.assertEqual([w for f in ("archive.py", "doctor.py") for w in self.direct_writes(ROOT / "tools" / f)], [])
+
+    def test_the_writer_redacts_both_streams(self):
+        doc = load_doctor()
+        token = "gh" + "p_" + "a1B2c3D4e5" * 4
+        for err in (False, True):
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf) if err else contextlib.redirect_stdout(buf):
+                doc.write(f"origin https://dev:{token}@github.com/o/r.git\n", err=err)
+            self.assertNotIn("a1B2c3D4", buf.getvalue())
+            self.assertIn("<redacted: a GitHub token>", buf.getvalue())
+
+
 class FileRefs(unittest.TestCase):
     """1.11.0 (plan R2): a rules-file path in runtime Markdown must exist, sub-folders included."""
 
