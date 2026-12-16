@@ -26,7 +26,8 @@
 - Decision items (which roles may do what, retention, disclosure) are RECORD, DO NOT ACT.
 - Disclosure: a remote that is public or unknown (`git remote -v`; unknown counts as public unless
   the user or contract says private) gets no finding in the repo, a commit, a PR or an issue
-  until its fix ships: the findings go in the report, or a path outside the repo the user names.
+  until its fix ships (a fix commit's subject stays generic): the findings go in the report, or a
+  path outside the repo the user names.
 
 - `--readonly-phase`: the prompt ends after Phase 1. Drop Phase 2 and its gate, keep the
   findings doc, and end with "Stop after Phase 1 and report; fixes come in a separate prompt."
@@ -62,8 +63,9 @@ PHASE 1 (READ-ONLY): threat model + findings.
 - Actors and assets. For each surface: what an attacker controls, what they could reach.
 - Check: authz per role (row and column), input validation, uploads (type/extension/origin), output
   encoding, CSRF/CORS/CSP/headers, rate limits, dependency advisories (the ⚠ lookup), logging of
-  sensitive data, secrets in the repo/history (`gitleaks detect`, else `git log -p -S<pattern>`;
-  each one found → RECORD "rotate <VARIABLE>": deleting it from HEAD does not revoke it).
+  sensitive data, secrets in the repo/history, never printing a value (`gitleaks git --redact`,
+  else `git log --all -S<pattern> --format="%h %as" --name-only`; each one found → RECORD
+  "rotate <VARIABLE>": deleting it from HEAD does not revoke it).
 - Write <`<PROFILE.docnaming: security doc>` | the findings in your report only: the remote is
   public or unknown> with [INSERT §4.25 findings register] + the threat model.
 [INSERT §4.19 approval gate: show me the FIX-NOW list before Phase 2]

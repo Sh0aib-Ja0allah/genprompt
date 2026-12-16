@@ -14,13 +14,10 @@
 - Read the lockfile and manifests for the current versions. Name the target versions and
   check whether the repo's policy blocks any (for example, Composer security-advisory blocking,
   `engines`, a CI matrix).
-- The worker reads the official upgrade guide and changelogs itself. The prompt names them; it
-  never paraphrases a changelog from memory. No web access: the package's own UPGRADE or
-  CHANGELOG file after the bump, or the user pastes the guide.
-- A bump (`npm install x@N`, `composer require`, `dotnet add package`, `flutter pub upgrade`)
-  downloads packages and may run their install scripts: a ⚠ line with the exact command and the
-  ask, even under MODE, with `--ignore-scripts` (npm) or `--no-scripts` (composer) where allowed.
-  An install from the committed lockfile (`npm ci`) is not.
+- The worker reads the official upgrade guide and changelogs itself (the template's Guides line).
+  The prompt names them and never paraphrases a changelog.
+- Scripts off per package manager: `--ignore-scripts` (npm, pnpm), `--no-plugins --no-scripts`
+  (composer); a later `npm rebuild <pkg>` is ⚠ too. A lockfile install (`npm ci`) is not ⚠.
 - Stage it:
   1. prerequisites
   2. one major at a time
@@ -55,7 +52,8 @@ Repo: <PROFILE.path> (branch <PROFILE.branch><, scope <root>>)
 [INSERT §4.6 source of truth]
 [INSERT §4.7 skepticism: a guide's claim holds here only once this repo's build proves it]
 Task: <upgrade X from <v> to <v> | migrate <A> to <B>>. Current versions, from the lockfile: <…>.
-Official guides to read first (fetch them yourself; do not rely on memory): <upgrade guide URLs/names>.
+Guides to read first, never from memory: <official guide URLs/names>. Fetch them; no web access:
+stop and ask me for them pasted.
 
 [INSERT §4.10 DECISIONS ALREADY MADE: target versions; what is NOT upgraded now; lockfile policy]
 [INSERT §4.11 TRAPS: known breaking areas in THIS repo: <file:line uses of APIs that change>]
@@ -65,15 +63,15 @@ STAGE 1: prerequisites (runtime/tooling versions, config).  GATE + commit.
 STAGE 2: bump <package> only. Fix breakages. GATE + commit.  <repeat per major>
 STAGE n: remove deprecations and shims. GATE + commit.
 EVERY STAGE: first record its PRE-STAGE SHA {sha} (`git rev-parse HEAD`).
-⚠ <exact bump command, with --ignore-scripts where the stack allows>: downloads packages and may
-  run their scripts; ask me before each run, even under MODE. Then, read-only: the lockfile diff's
+⚠ <exact bump command, or runtime install (nvm, volta), scripts off>: downloads and may run
+  code; ask me before each run, even under MODE. Then, read-only: the lockfile diff's
   new transitive packages and licences; a new advisory or licence → RECORD.
 <Data migration: dry run on a copy → verify row counts/checksums → [INSERT §4.23] before any
  non-local run → the rollback steps, written down.>
 
-[INSERT §4.20 STOP/DEFER with revert: a stage that cannot go green is rolled back (uncommitted:
- `git checkout {sha} -- <manifest> <lockfile>`, then `<lockfile install>`; committed: `git revert
- <stage sha>`), logged; stop and report]
+[INSERT §4.20 STOP/DEFER with revert: a stage that cannot go green is rolled back. Uncommitted:
+ `git checkout {sha} -- <every path this stage changed, from git status>`, delete its new files,
+ then `<lockfile install>`; committed: `git revert <stage sha>`. Log it; stop and report]
 WHAT YOU CANNOT DO (do not attempt or fake; stop and say what you need):
 - <a non-local database, a store submission, CI or deploy config>, because each needs my yes per
   action; blocks <stage>; unblocked by that yes.
