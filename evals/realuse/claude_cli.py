@@ -30,7 +30,8 @@ def behind_shim(shim: Path) -> Path | None:
         m = SHIM_TARGET.search(shim.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         m = None
-    exe = shim.parent / (m.group(1) if m else NPM_EXE)
+    # split at either slash, so the shim's backslashes make a path off Windows too (CI, tests)
+    exe = shim.parent / (Path(*re.split(r"[\\/]", m.group(1))) if m else NPM_EXE)
     return exe if exe.is_file() else None
 
 
