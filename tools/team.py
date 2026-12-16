@@ -1280,10 +1280,10 @@ SETUP_MAY_ASK = re.compile(r"(?i)\btype go to confirm this roster\b|\bwhat shoul
                            r"\bhooks?\b|\bpermission mode\b|\bsettings?\b")
 
 
-def setup_hold(st: dict, said: str) -> str | None:
-    """For the Stop hook (lane S, not wired in 1.12.0): a reply in setup that asks the owner what setup does not
-    let it ask, while setup's next step is one the Prompt Engineer can take itself. None otherwise, and for a
-    team that never recorded setup defaults."""
+def setup_hold(st: dict, said: str) -> tuple[str, str] | None:
+    """For the Stop hook (1.12.0): (the reply's first line that asks the owner what setup does not let it ask,
+    setup's NEXT line) while setup's next step is one the Prompt Engineer can take itself; None otherwise,
+    and for a team that never recorded setup defaults. The hook quotes both as data."""
     init = st.get("init")
     if not st.get("setup") or not init or st.get("stopped") or st.get("paused"):
         return None
@@ -1293,12 +1293,7 @@ def setup_hold(st: dict, said: str) -> str | None:
     lines = [" ".join(ln.strip().strip("*_`>-").split()) for ln in said.splitlines()]
     bad = [ln for ln in lines if ln and QUESTION_LINE.search(ln) and not SETUP_MAY_ASK.search(ln)
            and owner_only({"question": ln}) is None]
-    if not bad:
-        return None
-    asked = bad[0] if len(bad[0]) <= 200 else bad[0][:199] + "…"
-    return ("genprompt team: setup asks the owner nothing but money, a sign-in, a deletion, his own settings, the "
-            f"go on the roster and a missing goal, and this reply asks: {asked} Take the default `team.py setup` "
-            "prints, report it as `Decided by the Prompt Engineer at HH:MM: …`, and do its NEXT line now: " + nxt)
+    return (bad[0], nxt) if bad else None
 
 
 # --- roster -------------------------------------------------------------------------------------

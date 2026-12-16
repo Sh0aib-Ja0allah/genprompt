@@ -351,8 +351,9 @@ class SetupCp20Replay(SetupCase):
         said = (TF / "cp20-p-final-reply.txt").read_text(encoding="utf-8")
         why = team.setup_hold(st, said)
         self.assertIsNotNone(why)
-        self.assertIn("ONBOARD", why)
-        self.assertIn("Decided by the Prompt Engineer", why)
+        asked, nxt = why
+        self.assertEqual(asked, "Needs your decision")
+        self.assertTrue(nxt.startswith('ONBOARD to "ledgerlite : Worker csv" in this turn'), nxt)
 
     def test_setup_hold_lets_the_allowed_asks_through(self):
         self.replay_to_reports()

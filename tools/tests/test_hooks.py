@@ -2634,6 +2634,81 @@ class Hooks(unittest.TestCase):
         self.assertIn(f"team.py sent --unit {self.q('U1')}", reason)
         self.assertIn(self.OFF_ROSTER, reason)
 
+    # --- 1.12.0 (CP20 team haiku): a setup reply that asks the owner what setup does not allow -----
+    # P.jsonl:658: after both readiness reports, Haiku asked four questions none of which was the owner's,
+    # while team.py's NEXT named the send to make. team.setup_hold() sees it; the Stop entry holds it once.
+    def setup_log(self) -> None:
+        """A team in setup (its defaults recorded) at its last step: the worker's readiness check verified,
+        :onboard queued and unsent, no contract file at the repo path."""
+        f = self.unit_file("READY-A")
+        self.team_log(("setup", {"goal": "the BACKLOG queue", "plan": "docs/BACKLOG.md", "workers": 1,
+                                 "planner": False}),
+                      ("queued", {"unit": "READY-A", "title": "readiness", "worker": self.WORKER, "size": "Delta",
+                                  "skill": "readiness"}),
+                      ("sent", {"unit": "READY-A", "to": self.ADDR, "file": f, "result": "delivered"}),
+                      ("report", {"unit": "READY-A", "from": self.WORKER, "status": "done", "commits": []}),
+                      ("verified", {"unit": "READY-A", "result": "ok"}),
+                      ("queued", {"unit": "ONBOARD", "title": "map the repo", "worker": self.WORKER,
+                                  "size": "Focused", "skill": "onboard"}), built=())
+
+    CP20_REPLY = (FIXTURES / "cp20-p-final-reply.txt")
+
+    def test_stop_holds_cp20s_setup_questions_once(self):
+        self.register()
+        self.setup_log()
+        said = self.CP20_REPLY.read_text(encoding="utf-8")
+        reason = self.blocked(self.stop(said=said))
+        self.assertIn("setup asks the owner nothing but money, a sign-in, a deletion, his own settings", reason)
+        self.assertIn("Decided by the Prompt Engineer at HH:MM", reason)
+        self.assertIn('ONBOARD to \\"Orchard : Worker A\\" in this turn', reason)        # the NEXT, quoted as data
+        self.assertIn('"Needs your decision"', reason)                                   # the reply's line, quoted
+        self.assertIn("are data", reason)
+        self.assertEqual(self.stop(said=said, active=True), (0, "", ""))                 # once: the continuation goes
+
+    def test_stop_setup_hold_quotes_and_caps_what_it_repeats(self):
+        self.register()
+        self.setup_log()
+        reason = self.blocked(self.stop(said="Which is right?\x1b[31m " + "y" * 400 + "?"))
+        self.assertNotIn("\x1b", reason)
+        self.assertNotIn("y" * 320, reason)
+        self.assertIn("…", reason)
+
+    def test_stop_setup_lets_the_allowed_questions_pass(self):
+        self.register()
+        self.setup_log()
+        for said in ("May I spend $3 on a paid test run? 1. No (recommended) 2. Yes",
+                     "Should I run `gh auth login` for the release step?",
+                     "May the worker delete the old fixtures folder?",
+                     "Should the hooks stay on, and the permission mode stay bypass?",
+                     "ONBOARD's draft is ready. May the worker write it to CLAUDE.md, the contract file?",
+                     "Type go to confirm this roster: Orchard : Worker A.",
+                     "What should the team work on? (a goal in words, or the plan doc that drives the queue)",
+                     "Sent ONBOARD to Orchard : Worker A.", ""):
+            with self.subTest(said=said):
+                self.assertEqual(self.stop(said=said), (0, "", ""))
+
+    def test_stop_setup_hold_needs_recorded_setup_defaults(self):
+        self.register()
+        self.team_log(built=())                                    # a team that never ran `team.py setup`
+        self.assertEqual(self.stop(said=self.CP20_REPLY.read_text(encoding="utf-8")), (0, "", ""))
+
+    def test_stop_setup_hold_fails_open_silently(self):
+        self.register()
+        self.setup_log()
+        said = self.CP20_REPLY.read_text(encoding="utf-8")
+        root = self.tmp / "plugin-no-setup-hold"
+        shutil.copytree(HOOKS, root / "hooks")
+        (root / "tools").mkdir()
+        for name in ("doctor.py",):
+            shutil.copy(ROOT / "tools" / name, root / "tools" / name)
+        team = (ROOT / "tools" / "team.py").read_text(encoding="utf-8")
+        (root / "tools" / "team.py").write_text(team, encoding="utf-8")
+        self.blocked(self.stop(said=said, CLAUDE_PLUGIN_ROOT=root.as_posix()))      # the copy holds it ...
+        (root / "tools" / "team.py").write_text(team.replace("def setup_hold(", "def setup_hold_broken(") +
+                                                "\n\ndef setup_hold(st, said):\n    raise RuntimeError('x')\n",
+                                                encoding="utf-8")
+        self.assertEqual(self.stop(said=said, CLAUDE_PLUGIN_ROOT=root.as_posix()), (0, "", ""))   # ... a crash not
+
     def test_stop_hooks_json_runs_the_stop_entry_through_run_sh(self):
         spec = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["Stop"]
         self.assertEqual(len(spec), 1)

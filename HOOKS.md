@@ -131,8 +131,17 @@ options or team.py's status tables follows it. Options on their own lines may fo
 which holds its own options, only status-table lines may follow. A status table's waiting row
 (`- q1 (asked 10:00): …`) quotes a question and does not count as asking it.
 
-It never loops. After a hold, Claude Code marks the next stop as a continuation: the question
-check then lets it end, and the send check holds again only while the prompts still waiting are a
+During setup (a team that recorded its defaults with `team.py setup`, until its last step is done),
+it also holds a reply that asks you something setup does not ask: anything but money, a sign-in, a
+deletion, your own settings (the contract file, the hooks, the permission mode), your go on the
+roster, and a goal when none was given. It holds only while setup's next step is one the Prompt
+Engineer can take itself (not while it waits for the roll call, your go or the reports). Its reason
+quotes the reply's line and setup's NEXT line as data, with control and invisible characters taken
+out and cut at 300 and 700 characters, and tells the Prompt Engineer to take the default, report it
+as its own decision and do that step.
+
+It never loops. After a hold, Claude Code marks the next stop as a continuation: both question
+checks then let it end, and the send check holds again only while the prompts still waiting are a
 strict subset of those it last held for (some were sent and none was added), three holds in a row
 at most. Past that the turn ends, and you see a line naming each prompt still NOT SENT;
 `team.py pending` lists them. The entry keeps its last hold in `<home>/tmp/stop/<session id>.json`
