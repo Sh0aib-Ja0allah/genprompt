@@ -106,5 +106,69 @@ class TreeUnchanged(unittest.TestCase):
         self.assertEqual(secs, sorted(secs, reverse=True))
 
 
+MINI = '''import unittest
+
+
+class Base(unittest.TestCase):
+    def test_a(self):
+        pass
+
+    def test_ab(self):
+        pass
+
+
+class Sub(Base):
+    def test_c(self):
+        pass
+
+
+class Other(unittest.TestCase):
+    def test_d(self):
+        pass
+
+    def helper(self):
+        pass
+'''
+
+
+class Shards(unittest.TestCase):
+    """K-3 (1.11.1): a sharded module still runs every test exactly once."""
+
+    def test_the_sharded_modules_are_dealt_out_whole_and_once(self):
+        g6 = load_g6()
+        for stem, n in g6.SHARDS.items():
+            path = next(p for d in ("tools/tests", "evals/lint") for p in (ROOT / d).glob(f"{stem}.py"))
+            names = g6.test_methods(path)
+            shares = g6.shards(path, n)
+            self.assertEqual(len(shares), n, stem)
+            self.assertTrue(all(shares), stem)
+            flat = [x for s in shares for x in s]
+            self.assertEqual(sorted(flat), sorted(names), stem)
+            self.assertEqual(len(flat), len(set(flat)), stem)
+
+    def test_a_sharded_module_runs_the_same_tests_as_a_whole_one(self):
+        g6 = load_g6()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            root = Path(d)
+            (root / "tools" / "tests").mkdir(parents=True)
+            (root / "evals" / "lint").mkdir(parents=True)
+            (root / "tools" / "tests" / "test_mini.py").write_text(MINI, encoding="utf-8")
+            g6.ROOT, g6.SHARDS = root, {"test_mini": 3}
+            mine = [j for j in g6.jobs() if j.gate == "tools/tests"]
+            self.assertEqual([j.label for j in mine],
+                             [f"tools/tests/test_mini.py [{i}/3]" for i in (1, 2, 3)])
+            env = dict(__import__("os").environ, PYTHONDONTWRITEBYTECODE="1")
+            ids = []
+            for j in mine:
+                r = subprocess.run(j.cmd + ["-v"], cwd=root, env=env, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                ids += [ln.split(" ... ")[0] for ln in r.stderr.splitlines() if " ... ok" in ln]
+            # test_a's pattern must not also pick test_ab; Sub runs its inherited tests too
+            self.assertEqual(sorted(ids), sorted([
+                "test_a (test_mini.Base.test_a)", "test_ab (test_mini.Base.test_ab)",
+                "test_a (test_mini.Sub.test_a)", "test_ab (test_mini.Sub.test_ab)",
+                "test_c (test_mini.Sub.test_c)", "test_d (test_mini.Other.test_d)"]))
+
+
 if __name__ == "__main__":
     unittest.main()

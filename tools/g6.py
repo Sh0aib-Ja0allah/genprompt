@@ -7,7 +7,8 @@
 The gates are the commands CI runs (.github/workflows/ci.yml) and CONTRIBUTING.md names, each run
 unchanged as its own process from the repo root: build_shims --check, doctor --suite, the
 tools/tests and evals/lint suites (one `unittest discover -p <module>` process per test_*.py
-module, so the modules run side by side), build_cases --check and `claude plugin validate .`. Each gate's own figure is
+module, so the modules run side by side; the slowest few split by test name, SHARDS), build_cases
+--check and `claude plugin validate .`. Each gate's own figure is
 printed (a red gate's full output too), then one summary line. Green is what G6 means: every gate
 exits 0 and doctor reports 0 ERROR and 0 WARN. CI keeps the serial commands; this runner only
 saves wall time on a contributor's machine. It writes nothing; PYTHONDONTWRITEBYTECODE is set for
@@ -19,6 +20,7 @@ lists every process's own wall time, slowest first. Standard library only.
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import shutil
@@ -31,9 +33,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tools" / "tests"
 # The slowest modules start first, so the longest one bounds the wall time and the rest fill in
-# around it; any module not named here follows, largest file first.
-SLOW_FIRST = ("test_team", "test_build_shims", "test_skill_bundle", "test_doctor", "test_home",
-              "test_hooks", "test_dispatch", "test_archive", "test_lock")
+# around it; any module not named here follows, largest file first. K-3 (1.11.1): the order is
+# measured (`--times`, 12-16), slowest first; the 1.10 list started small modules ahead of
+# test_hooks and the eval-lint giants.
+SLOW_FIRST = ("test_hooks", "test_team", "test_archive", "test_standin_guard", "test_teamrun",
+              "test_cp9", "test_structural")
+# K-3 (1.11.1): one module in one process left seven cores idle for the last ten minutes while
+# test_hooks (one class, 106 tests) ran alone. A module named here runs as that many processes:
+# its test method names (read with ast, never imported) are dealt out in file order, and each
+# process selects its share with `-k *.<name>`, so every test still runs exactly once, in its
+# own class, with its own fixtures.
+SHARDS = {"test_hooks": 4, "test_team": 3, "test_archive": 2, "test_standin_guard": 2}
 
 
 class Job:
@@ -44,6 +54,25 @@ class Job:
         self.out, self.code, self.secs, self.start = "", None, 0.0, 0.0
 
 
+def test_methods(path: Path) -> list[str]:
+    """The test method names (unittest's `test` prefix) defined in any class of a module, once
+    each, in file order. An inherited test keeps its name, so one name selects every copy."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    seen: dict[str, None] = {}
+    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+        for f in cls.body:
+            if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and f.name.startswith("test"):
+                seen.setdefault(f.name)
+    return list(seen)
+
+
+def shards(path: Path, n: int) -> list[list[str]]:
+    """A module's test names dealt into n shares (none empty); one share means run it whole."""
+    names = test_methods(path) if n > 1 else []
+    n = min(n, len(names))
+    return [names[i::n] for i in range(n)] if n > 1 else [names]
+
+
 def jobs() -> list[Job]:
     py = sys.executable
     suites = []                                         # (gate, start dir, module file), each module alone
@@ -52,8 +81,16 @@ def jobs() -> list[Job]:
     suites.sort(key=lambda s: (SLOW_FIRST.index(s[2].stem) if s[2].stem in SLOW_FIRST else len(SLOW_FIRST),
                                -s[2].stat().st_size, s[2].name))
     claude = shutil.which("claude")
-    out = [Job(gate, f"{rel}/{p.name}", [py, "-m", "unittest", "discover", "-s", rel, "-p", p.name])
-           for gate, rel, p in suites]
+    out = []
+    for gate, rel, p in suites:
+        cmd = [py, "-m", "unittest", "discover", "-s", rel, "-p", p.name]
+        shares = shards(p, SHARDS.get(p.stem, 1))
+        if len(shares) == 1:
+            out.append(Job(gate, f"{rel}/{p.name}", cmd))
+            continue
+        for i, names in enumerate(shares, 1):
+            out.append(Job(gate, f"{rel}/{p.name} [{i}/{len(shares)}]",
+                           cmd + [a for n in names for a in ("-k", f"*.{n}")]))
     out += [Job("doctor", "doctor --suite", [py, "tools/doctor.py", "--suite"]),
             Job("build_shims", "build_shims --check", [py, "tools/build_shims.py", "--check"]),
             Job("build_cases", "build_cases --check", [py, "evals/build_cases.py", "--check"]),
