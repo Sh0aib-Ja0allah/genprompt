@@ -2702,7 +2702,7 @@ class Plan(unittest.TestCase):
         upto = teamrun.T_FLOW.index(("row", "N3"))
         self.assertEqual(steps, [x for x in teamrun.T_FLOW[:upto] if x[0] != "row"])
         self.assertNotIn(("say", "P", teamrun.H11_WORDS), steps)   # nothing after N3 starts
-        ran, _steps = self.drive("--rows", "T", "--cap", "3.80")   # the whole flow (P 32 turns, 14 work turns)
+        ran, _steps = self.drive("--rows", "T", "--cap", "3.80")   # the whole flow (P 31 turns, 14 work turns)
         self.assertEqual(ran, [x[1] for x in teamrun.T_FLOW if x[0] == "row"])
 
     def test_until_refuses_what_is_not_a_part_t_flow_row_before_any_spend(self):
@@ -2816,9 +2816,10 @@ class Plan(unittest.TestCase):
     def test_q7a_received_turns_count_and_an_owner_cap_covers_its_turns(self):
         # Q-7a (1.7.0): await_from / await_tick turns reach a session too (whole T: P 4 reports,
         # 2 from WF, 1 tick; WA 2 messages); an owner turn costs $0.0609 (CP11-plan, run 1).
-        # 1.9.1: and the roll call's answers, at most ROLLCALL_TRIES (3)
+        # 1.9.1: and the roll call's answers, at most ROLLCALL_TRIES (3). 1.12.0: 22 say steps, the
+        # interview's answers gone (TURN_1)
         turns = teamrun.flow_turns(teamrun.flow_of("T", None))
-        self.assertEqual((turns["P"], turns["WA"]), (23 + 6 + 3, 0 + 2))
+        self.assertEqual((turns["P"], turns["WA"]), (22 + 6 + 3, 0 + 2))
         self.assertEqual(teamrun.flow_turns(teamrun.flow_of("T", "N3"))["WA"], 2)
         caps = teamrun.session_caps(1.0, ["P", "WA"], {"P": 1, "WA": 1})    # a stand-in turn: 0.1
         self.assertAlmostEqual(caps["P"] - 0.03, 10 * (caps["WA"] - 0.03), places=3)   # past the floor
@@ -2832,13 +2833,13 @@ class Plan(unittest.TestCase):
                     contextlib.redirect_stdout(out):
                 rc = teamrun.main(argv)
             self.assertEqual(rc, 1, out.getvalue())
-            self.assertIn("not run: cap too small: P needs $2.24 for 32 turns", out.getvalue())
+            self.assertIn("not run: cap too small: P needs $2.17 for 31 turns", out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "3.80"]), 0)
         part = out.getvalue().split("--max-budget-usd ", 1)[1].split(" · ")[0]
         caps = {sid: float(c) for sid, c in (x.split() for x in part.split(", "))}
-        self.assertGreaterEqual(caps["P"], 32 * 0.07)
+        self.assertGreaterEqual(caps["P"], 31 * 0.07)
         self.assertGreaterEqual(caps["P2"], 2 * 0.07)
         self.assertTrue(all(c >= 0.03 for c in caps.values()), caps)
         self.assertLessEqual(round(sum(caps.values()), 6), 3.80)
@@ -2854,7 +2855,7 @@ class Plan(unittest.TestCase):
         self.assertEqual(teamrun.WORKER_TURN_MARGIN_USD, 0.07)
         self.assertLessEqual(round(sum(caps.values()), 6), CP17_CAP)
         with self.assertRaises(teamrun.CapTooSmall):
-            teamrun.flow_caps(flow, 1.60)               # P's 16 turns and the 5 work turns need 1.90
+            teamrun.flow_caps(flow, 1.60)               # P's 15 turns and the 5 work turns need 1.83
         with self.assertRaises(teamrun.CapTooSmall) as cm:  # P covered, WA not
             teamrun.session_caps(0.29, ["P", "WA"], {"P": 1, "WA": 1}, {"WA": 3})
         self.assertEqual(str(cm.exception), "not run: cap too small: WA needs $0.21 for 3 work turns (its cap 0.2039 of 0.29)")
@@ -2892,11 +2893,12 @@ class Plan(unittest.TestCase):
 
     def test_q7a1_owner_caps_are_checked_at_the_margin_rate_and_plan_shows_the_room(self):
         # Q7a-1 (1.7.0): $0.0609 is one run's measured owner turn; the check uses the plan's margin
-        # rate, $0.07. Whole T at 3.40 gives P 2.0112: over 32 x $0.0609, under 32 x $0.07 (1.9.1:
-        # 32 turns, the roll call's 3 answers counted; the roster's 14 work turns weigh 1 each).
+        # rate, $0.07. Whole T at 3.40 gives P 1.9892: over 31 x $0.0609, under 31 x $0.07 (1.9.1:
+        # the roll call's 3 answers counted; 1.12.0: 31 turns, no interview answers; the roster's 14
+        # work turns weigh 1 each).
         flow = teamrun.flow_of("T", None)
-        spare = (3.40 - 0.03 * len(teamrun.flow_sessions(flow))) / (32 + 2 + 1.1 + 14)
-        self.assertTrue(32 * 0.0609 <= 0.03 + spare * 32 < 32 * 0.07)   # the case the margin is for
+        spare = (3.40 - 0.03 * len(teamrun.flow_sessions(flow))) / (31 + 2 + 1.1 + 14)
+        self.assertTrue(31 * 0.0609 <= 0.03 + spare * 31 < 31 * 0.07)   # the case the margin is for
         for argv in (["plan", "--rows", "T", "--cap", "3.40"],
                      ["run", "--cand", "x", "--rows", "T", "--cap", "3.40", "--yes-spend"]):
             out = io.StringIO()
@@ -2907,13 +2909,13 @@ class Plan(unittest.TestCase):
                     contextlib.redirect_stdout(out):
                 rc = teamrun.main(argv)
             self.assertEqual(rc, 1, out.getvalue())
-            self.assertIn("not run: cap too small: P needs $2.24 for 32 turns (its cap 2.0112 of 3.4)",
+            self.assertIn("not run: cap too small: P needs $2.17 for 31 turns (its cap 1.9892 of 3.4)",
                           out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(teamrun.main(["plan", "--rows", "T", "--cap", "3.80"]), 0)
         caps = teamrun.flow_caps(flow, 3.80)
-        self.assertIn(f"P: cap {caps['P']:g}, needs 1.95–2.24 for 32 turns", out.getvalue())
+        self.assertIn(f"P: cap {caps['P']:g}, needs 1.89–2.17 for 31 turns", out.getvalue())
         self.assertIn(f"P2: cap {caps['P2']:g}, needs 0.12–0.14 for 2 turns", out.getvalue())
         self.assertIn(f"WA: cap {caps['WA']:g}, needs 0.42 for 6 work turns", out.getvalue())   # 1.9.1
 
@@ -3869,7 +3871,8 @@ class LockRow(unittest.TestCase):
         self.assertRegex("Send to ledgerlite : worker [ab12cd] · bypass · idle · project ledgerlite", run.REPEAT_LOCK_ROW_RE)
 
 
-# 1.9.1: the smallest total that covers P's 16 turns and the roster's 5 work turns up to H5.
+# 1.9.1: the smallest total that covered P's 16 turns and the roster's 5 work turns up to H5 (1.12.0:
+# P has 15, no interview answers, and 1.90 still covers them).
 CP17_CAP = 1.90
 
 # Worker B's fixed off-roster question (1.9.1, utilities/prompt-engineer.md), as P prints it.
