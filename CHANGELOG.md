@@ -226,7 +226,11 @@ email, the text in Claude's own style, `--check`, the file edits, the four texts
 and the other extras), whose last results are in the 1.11.0 notes, and the cases of the other
 commands, whose rules changed only by the mode-flag lines, `:profile`'s files and one line of
 `:doctor`'s. Hooks changed since 1.11.0: the `:learn` entry above and the new end-of-turn entry for
-team mode (`hooks/gp_hook.py`, `hooks/run.sh`, `hooks/hooks.json`). Linux: <!-- LINUX -->
+team mode (`hooks/gp_hook.py`, `hooks/run.sh`, `hooks/hooks.json`). Linux: every gate in
+`tools/g6.py` and hand-run check 3 (the launcher on Linux) passed in containers on f1a20f1 (tools
+1154 tests, evals/lint 719), but for one timing check: in the full unit-test run a 100 KB scan took
+2.69 s of CPU against the test's 2.0 s. Run alone three times in a fresh container it passed, at
+about 0.41 s a scan (1.5 s on Windows, as in 1.11.0), and CI's Linux job passed on f1a20f1.
 
 - 2026-12-16 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, README.md, evals/CP20-plan.md,
   evals/CP20.md, tools/doctor.py, tools/tests/test_doctor.py, evals/realuse/run.py,
