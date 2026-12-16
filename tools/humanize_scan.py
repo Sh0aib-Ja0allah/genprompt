@@ -1359,7 +1359,7 @@ def verdict_of(hits: list, register: str, clusters: list, weak_per_1k: float, pr
             fams = sorted({h.id.split('-')[0] for h in medium})
             if len(fams) >= 2:
                 reasons.append(f"medium tells from {len(fams)} families")
-            elif [h for h in counted if h.strength == "weak" and h.id.split('-')[0] not in fams]:
+            elif [h for h in counted if h.strength in ("weak", "strong") and h.id.split('-')[0] not in fams]:
                 reasons.append(f"medium {medium[0].id} beside another family's tell")
     if clusters:
         reasons.append(f"weak cluster ({', '.join(clusters[0]['ids'])})")
@@ -1640,13 +1640,13 @@ def paragraphs_of(text: str) -> list:
 
 def acting_big(hits: list, register: str | None) -> list:
     """The strong hits, and the medium hits that act by verdict_of's rule (a formal register, two
-    families, or another family's tell beside): only these make a weak tell act (R-hz2 R1)."""
+    families, or another family's weak or strong tell beside): only these make a weak tell act (R-hz2 R1)."""
     counted = [h for h in hits if not h.voice]
     strong = [h for h in counted if h.strength == "strong"]
     medium = [h for h in counted if h.strength == "medium"]
     fams = {h.id.split("-")[0] for h in medium}
     acts = register in HP.FORMAL or len(fams) >= 2 or any(
-        h.strength == "weak" and h.id.split("-")[0] not in fams for h in counted)
+        h.strength in ("weak", "strong") and h.id.split("-")[0] not in fams for h in counted)
     return strong + (medium if acts else [])
 
 
@@ -1694,7 +1694,7 @@ def render_hit_lines(seg: Seg, hits: list, limit: int = 30, register: str | None
                     terms.append(t)
             where = f"L{min(lines)}" + (f"-L{max(lines)}" if max(lines) != min(lines) else "")
             acts = sorted({line_of(seg.line_starts, h.start) for h in hs if h.start in near})
-            act = f" · acts: {', '.join(f'L{n}' for n in acts)} (a strong or medium tell's paragraph)" if acts else ""
+            act = f" · acts: {', '.join(f'L{n}' for n in acts)} (near an acting strong or medium tell)" if acts else ""
             out.append(f"{label} {pid} {p.name} ×{len(hs)} ({_clip(', '.join(terms[:5]), 60)}) · {where}{act}")
             continue
         spans = " · ".join(f"L{line_of(seg.line_starts, h.start)} \"{quote_of(seg, h, 40)}\"" for h in hs[:2])
@@ -2609,12 +2609,13 @@ CAUSAL_RX = re.compile(
     r"end|finish|expire|ship|land|leave|return|retire|report|meet|go|take|run|appear|speak|vote|sign|resume)\b)"
     r"|led\s{1,3}to|leading\s{1,3}to|result(?:s|ed|ing)?\s{1,3}in|caus(?:es|ed|ing)|cause\s{1,3}of"
     r"|cause(?=\s{1,3}(?:the|a|an|it|them|this|that|more|less|problems?|errors?|issues?|delays?)\b)"
-    r"|(?:the|a)\s{1,3}reason(?:\s{1,3}(?:why|is|was|that))?|for\s{1,3}(?:this|that|the\s{1,3}same)\s{1,3}reason)\b", re.I)
+    r"|(?:the|a)\s{1,3}reason(?:\s{1,3}(?:why|is|was|that))?|for\s{1,3}(?:this|that|the\s{1,3}same)\s{1,3}reason"
+    r"|(?:given|seeing)\s{1,3}that)\b", re.I)
 _CLAUSE_START = r"(?:the|a|an|we|i|you|he|she|it|they|this|that|these|those|our|my|your|their|its|his|her|there)\b"
 _SO_RX = re.compile(r"\b(?i:so)\s{1,3}(?!(?i:that)\b)(?:(?i:" + _CLAUSE_START + r")|[A-Z][\w'-]{0,30}\b)")
 AMBIG_RX = re.compile(
     r"(?:^|[,;:—–]\s{0,3})as\s{1,3}(?:" + _CLAUSE_START + r"|(?-i:[A-Z]))(?!\s{0,3}(?:a\s{1,3}(?:result|consequence)|well)\b)"
-    r"|\b(?:given|seeing|now)\s{1,3}that\b|\bin\s{1,3}that\b(?=\s{1,3}" + _CLAUSE_START + r")"
+    r"|\bnow\s{1,3}that\b|\bin\s{1,3}that\b(?=\s{1,3}" + _CLAUSE_START + r")"
     r"|,\s{0,3}for\s{1,3}" + _CLAUSE_START + r"|\bso\s{1,3}that\b|\bso\s{1,3}[a-z]{2,20}\s{1,3}that\b"
     r"|\blead(?:s)?\s{1,3}to\b|\bthanks\s{1,3}to\b|\bsince\b|\bwhy\b", re.I)
 _SINCE_TIME = re.compile(
@@ -2958,10 +2959,20 @@ _TOKEN_RX = re.compile(r"[a-z][a-z'-]{0,40}|[,;:()—–.!?]")
 _PARTICLES = frozenset("out up down off back away over".split())
 _SOFT_NEG = frozenset("no nobody none neither nor".split())
 # prefix pairs that are not opposites
-_NOT_ANTONYM = frozenset("import export insert invest inform income index intend include install impress indeed "
-                         "into inside issue intent inspect impact discover discuss display dispatch nonce".split())
-_ANTONYM_STEMS = {"enabl": "disabl", "includ": "exclud", "increas": "decreas", "accept": "reject",
-                  "confirm": "deni", "approv": "reject", "admit": "deni", "win": "los", "allow": "forbid"}
+# "un" and "non" make an opposite of any word; "in", "im", "il", "ir" and "dis" only of these (R-hz2-2
+# N1: "invaluable" is INF-09's tell and "very valuable" its fix, and "intense" is no opposite of "tense")
+_IN_OPPOSITES = frozenset(
+    "inactive incomplete incorrect invalid inaccurate insecure inconsistent incapable inadequate inappropriate "
+    "ineffective inefficient insufficient inaccessible incompatible inconclusive indirect informal "
+    "improper impossible impractical impatient imperfect immature illegal illogical irregular irrelevant "
+    "irresponsible irreversible disabled dishonest disagree disagrees disagreed disallow disallowed disconnected "
+    "disapprove disapproved dissatisfied distrust disloyal disorganised disorganized".split())
+# opposite verbs and adjectives, by lemma (_lemma), each pair either way
+_ANTONYM_BASES = (("admit", "deny"), ("confirm", "deny"), ("enable", "disable"), ("include", "exclude"),
+                  ("increase", "decrease"), ("accept", "reject"), ("accept", "decline"), ("approve", "reject"),
+                  ("allow", "forbid"), ("win", "lose"))
+_IRREGULAR = {"won": "win", "wins": "win", "winning": "win", "lost": "lose", "loses": "lose", "losing": "lose",
+              "lose": "lose", "forbade": "forbid", "forbidden": "forbid", "forbids": "forbid", "forbid": "forbid"}
 
 
 _NEG_HINT = re.compile(r"\b(?:not|no|never|nobody|none|neither|nor|without|unable|cannot|lack(?:s|ed|ing)?|"
@@ -2973,8 +2984,71 @@ def _pstem(w: str) -> str:
     for suf in ("ing", "ed", "es", "s"):
         if w.endswith(suf) and len(w) - len(suf) >= 3:
             w = w[:-len(suf)]
+            if suf in ("ing", "ed") and len(w) > 3 and w[-1] == w[-2] and w[-1] not in "aeiouslfz":
+                w = w[:-1]              # "admitted" -> "admit", as "admits" -> "admit" (R-hz2-2 N2)
             break
     return w[:-1] if w.endswith("e") and len(w) > 3 else w
+
+
+def _lemma(w: str) -> str:
+    """A word's form for the antonym list: irregular forms by table ("won" -> "win"), then _pstem with a
+    final "y" as "i" ("deny" and "denied" -> "deni")."""
+    w = w.lower()
+    if w in _IRREGULAR:
+        return _IRREGULAR[w]
+    w = _pstem(w)
+    return w[:-1] + "i" if w.endswith("y") and len(w) > 3 else w
+
+
+_ANTONYM_LEMMAS = frozenset(frozenset((_lemma(a), _lemma(b))) for a, b in _ANTONYM_BASES)
+_ANTONYM_HINT = re.compile(r"\b(?:(?:un|non)[a-z-]{4,40}|[a-z]{3,30}less|" + "|".join(sorted(_IN_OPPOSITES)) +
+                           r"|admit\w{0,5}|den(?:y|ies|ied|ying)|confirm\w{0,4}|enabl\w{0,3}|disabl\w{0,3}|includ\w{0,3}|"
+                           r"exclud\w{0,3}|increas\w{0,3}|decreas\w{0,3}|accept\w{0,4}|reject\w{0,4}|declin\w{0,3}|"
+                           r"approv\w{0,3}|allow\w{0,4}|forb\w{0,5}|w[io]n\w{0,4}|los[a-z]{0,4}|lost)\b", re.I)
+
+# rise and fall (R-hz2-2): a direction verb counts only with a number after it ("rose 18%", "fell to 95",
+# "was down 4%"), never "fell asleep", "Rose" the name or "a rose"
+_UP = frozenset("rose rise rises risen rising increased increases increase increasing climbed climbs climb "
+                "grew grows grow gained gains jumped jumps soared soars".split())
+_DOWN = frozenset("fell fall falls fallen falling decreased decreases decrease decreasing dropped drops drop "
+                  "declined declines shrank shrinks slumped plunged plunges".split())
+_DIR_RX = re.compile(r"(?<![\w'-])(?:(?P<be>(?i:is|was|are|were|been))\s{1,3}(?P<ud>(?i:up|down))|"
+                     r"(?P<go>(?i:went|go|goes|going|gone))\s{1,3}(?P<gud>(?i:up|down))|(?P<verb>[A-Za-z]{3,12}))")
+_DIR_NOT = re.compile(r"\s{1,3}(?:asleep|ill|sick|silent|quiet|apart|behind|short|through|victim|prey|in\s{1,3}love|"
+                      r"out|over|for|into|in\s{1,3}line)\b", re.I)
+_DIR_NUM = re.compile(r"\s{1,3}(?:(?:by|to|from|about|around|almost|nearly|some|over|more\s{1,3}than)\s{1,3})?"
+                      r"(?:\$|£|€)?\d", re.I)
+
+
+@functools.lru_cache(maxsize=8192)
+def direction_words(sent: str) -> tuple:
+    """(mark, word) for each up or down verb with a number after it, in order."""
+    if not re.search(r"\d", sent):
+        return ()
+    out = []
+    for m in _DIR_RX.finditer(sent):
+        if m.group("ud") or m.group("gud"):
+            word = m.group(0)
+            ud = (m.group("ud") or m.group("gud")).lower()
+            if _DIR_NUM.match(sent, m.end()):
+                out.append((ud, " ".join(word.split()).lower()))
+            continue
+        w = m.group("verb")
+        lw = w.lower()
+        if lw not in _UP and lw not in _DOWN:
+            continue
+        if w[0].isupper() and sent[:m.start()].strip():
+            continue                    # "Rose" the name, mid-sentence
+        if re.search(r"\b(?:a|an|the|each|every|one|this|that|red|white|wild)\s{1,3}$", sent[max(0, m.start() - 8):m.start()], re.I):
+            continue                    # "a rose", "the fall": a noun
+        if _DIR_NOT.match(sent, m.end()) or not _DIR_NUM.match(sent, m.end()):
+            continue
+        out.append(("up" if lw in _UP else "down", lw))
+    return tuple(out)
+
+
+def direction_marks(sent: str) -> tuple:
+    return tuple(m for m, _ in direction_words(sent))
 
 
 def _un_base(w: str) -> str:
@@ -3081,13 +3155,16 @@ def polarity_pairs(sent: str) -> dict:
 
 
 def _antonym(x: str, y: str) -> bool:
-    """x and y (words) are opposites by prefix, by -less/-ful, or by the short list."""
+    """x and y (words) are opposites: "un" or "non" before the other word, a listed "in"/"im"/"il"/
+    "ir"/"dis" word, -less and -ful, or a listed pair in any form."""
+    if frozenset((_lemma(x), _lemma(y))) in _ANTONYM_LEMMAS:
+        return True
     for a, b in ((x, y), (y, x)):
-        if a in _NOT_ANTONYM or len(b) < 4:
+        if len(b) < 4:
             continue
-        if _ANTONYM_STEMS.get(_pstem(a)) == _pstem(b):
+        if a in ("un" + b, "non" + b, "non-" + b):
             return True
-        if any(a == p + b for p in ("un", "in", "im", "il", "ir", "dis", "non")):
+        if a in _IN_OPPOSITES and any(a == p + b for p in ("in", "im", "il", "ir", "dis")):
             return True
         if a.endswith("less") and b.endswith("ful") and a[:-4] == b[:-3]:
             return True
@@ -3110,9 +3187,7 @@ def polarity_changes(sa: list, sb: list, groups: list, skip: set = frozenset(), 
         ta, tb = _group_texts(sa, sb, nodes)
         if ta == tb:
             continue                    # an unchanged group keeps every claim
-        if not any(_NEG_HINT.search(s) for s in ta + tb) and not any(
-                re.search(r"\b(?:un|in|im|il|ir|dis|non)[a-z]{4}|less\b|\b(?:enabl|disabl|deni|deny|confirm)", s, re.I)
-                for s in ta + tb):
+        if not any(_NEG_HINT.search(s) or _ANTONYM_HINT.search(s) or direction_words(s) for s in ta + tb):
             continue
         pa, pb = [polarity_pairs(s) for s in ta], [polarity_pairs(s) for s in tb]
 
@@ -3152,6 +3227,11 @@ def polarity_changes(sa: list, sb: list, groups: list, skip: set = frozenset(), 
             if pair_:
                 out.append(("FAIL", f"polarity changed: \"{shown.get(pair_[0], pair_[0])}\" -> "
                                     f"\"{shown.get(pair_[1], pair_[1])}\" (\"{q}\")"))
+                continue
+            xa = [d for s in ta for d in direction_words(s)]
+            xb = [d for s in tb for d in direction_words(s)]
+            if len({m for m, _ in xa}) == 1 and len({m for m, _ in xb}) == 1 and xa[0][0] != xb[0][0]:
+                out.append(("FAIL", f"polarity changed: \"{xa[0][1]}\" -> \"{xb[0][1]}\" (\"{q}\")"))
     return out
 
 

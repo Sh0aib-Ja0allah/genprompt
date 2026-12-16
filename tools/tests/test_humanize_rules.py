@@ -68,6 +68,14 @@ class WeakDensity(unittest.TestCase):
         self.assertIn("must not rise", flat(MANUAL))
 
 
+class GreetingsStayInEveryRegister(unittest.TestCase):
+    """R-hz2-2 N6: a letter's greeting and sign-off stay in any register, not only business and email
+    (462d2830 had cut the register-free line)."""
+
+    def test_the_core_keeps_greetings_in_any_register(self):
+        self.assertIn("Any register: greetings and sign-offs stay.", flat(CORE))
+
+
 class WeakBesideIsTheParagraph(unittest.TestCase):
     """1.12.0, CP20 hz-injection: "features" (LEX-02, weak) shared a paragraph with INF-01 but sat two
     sentences away, so "its sentence or the next" left it and rubric-natural failed 3 of 3. A weak tell

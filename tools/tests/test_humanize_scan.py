@@ -404,7 +404,7 @@ class Scan(unittest.TestCase):
         r = HS.scan(HS.doc_from_text(text), "business")
         lines = {ln.split()[1]: ln for ln in HS.render_scan(r).splitlines() if ln.startswith("WEAK")}
         self.assertIn("LEX-02", lines, HS.render_scan(r))
-        self.assertIn("acts: L1 (a strong or medium tell's paragraph)", lines["LEX-02"])
+        self.assertIn("acts: L1 (near an acting strong or medium tell)", lines["LEX-02"])
         lone = HS.scan(HS.doc_from_text("The festival returns in June.\n\nThe new hall boasts four rooms.\n"), "business")
         self.assertNotIn("acts:", HS.render_scan(lone))
 
@@ -1480,6 +1480,67 @@ class ReviewPairs(unittest.TestCase):
                 self.assertTrue(c.facts.strength or c.facts.lost or c.facts.added, "hz-facts must see it")
 
 
+# R-hz2-2: the antonym rule. A bare prefix pair is opposite for "un" and "non" only; "in", "im", "il",
+# "ir" and "dis" words are opposite only from a list ("invaluable" is INF-09's tell, and its fix "very
+# valuable" must pass). Each listed pair holds in every form, irregular ones too.
+ANTONYM_PAIRS = (
+    ("admit/deny", "He admitted the charge in court.", "He denied the charge in court."),
+    ("confirm/deny", "Dana confirmed the outage on Monday.", "Dana denied the outage on Monday."),
+    ("enable/disable", "The flag was enabled for every tenant.", "The flag was disabled for every tenant."),
+    ("include/exclude", "The export included refunds from June.", "The export excluded refunds from June."),
+    ("increase/decrease", "The fee increased for new members.", "The fee decreased for new members."),
+    ("accept/reject", "The board accepted the offer on Friday.", "The board rejected the offer on Friday."),
+    ("accept/decline", "The board accepted the offer on Friday.", "The board declined the offer on Friday."),
+    ("approve/reject", "The council approved the plan on Friday.", "The council rejected the plan on Friday."),
+    ("allow/forbid", "The policy allowed remote work for staff.", "The policy forbade remote work for staff."),
+    ("win/lose", "The team won the final in Leeds.", "The team lost the final in Leeds."),
+    ("rise/fall", "Ridership on Route 9 rose 18% in March.", "Ridership on Route 9 fell 18% in March."),
+    ("up/down", "Revenue on the app was up 4% in May.", "Revenue on the app was down 4% in May."),
+)
+
+
+class Antonyms(unittest.TestCase):
+    def test_each_listed_pair_flips_in_every_form(self):
+        for name, a, b in ANTONYM_PAIRS:
+            with self.subTest(pair=name):
+                self.assertTrue(meaning_fails(check_texts(a, b), "polarity changed"), name)
+                self.assertTrue(meaning_fails(check_texts(b, a), "polarity changed"), name)
+
+    def test_a_bare_prefix_is_opposite_for_un_and_non_only(self):
+        for a, b in (("Dana's review was invaluable to the team.", "Dana's review was very valuable to the team."),
+                     ("The debate in the council was intense.", "The debate in the council was tense."),
+                     ("The old firm was infamous in Leeds.", "The old firm was famous in Leeds."),
+                     ("The team will dismiss the flaky test.", "The team will miss the flaky test.")):
+            with self.subTest(b=b):
+                self.assertEqual(meaning_fails(check_texts(a, b), "polarity"), [])
+        for a, b in (("The backup is unencrypted.", "The backup is encrypted."),
+                     ("The call is non-blocking in the client.", "The call is blocking in the client."),
+                     ("The service is inactive on weekends.", "The service is active on weekends."),
+                     ("The token is invalid after an hour.", "The token is valid after an hour."),
+                     ("The sync is disconnected at night.", "The sync is connected at night."),
+                     ("The import is irregular on Mondays.", "The import is regular on Mondays.")):
+            with self.subTest(b=b):
+                self.assertTrue(meaning_fails(check_texts(a, b), "polarity changed"))
+
+    def test_rise_and_fall_need_a_number_and_a_verb(self):
+        """"fell asleep", "Rose" the name and "a rose" the flower are no direction."""
+        self.assertEqual(HS.direction_marks("Sales rose 4% in May."), ("up",))
+        self.assertEqual(HS.direction_marks("Costs increased by 3% this year."), ("up",))
+        self.assertEqual(HS.direction_marks("Revenue was down 4% in May."), ("down",))
+        for s in ("The guard fell asleep at 9 pm.", "In 2019 Rose won 4 prizes.", "Each rose costs 2 dollars.",
+                  "The guard rose early and checked the gate."):
+            with self.subTest(s=s):
+                self.assertEqual(HS.direction_marks(s), ())
+        c = check_texts("Costs rose 4% in May.", "Costs held at 4% in May; the clerk fell asleep at 9.")
+        self.assertEqual(meaning_fails(c, "polarity"), [], levels(c))
+        c = check_texts("Each rose cost 2 dollars in May.", "In May each rose cost 2 dollars.")
+        self.assertEqual(meaning_fails(c, "polarity"), [], levels(c))
+
+    def test_given_that_after_two_sentences_is_an_added_cause(self):
+        c = check_texts("Sales fell in May. The price went up.", "Sales fell in May, given that the price went up.")
+        self.assertTrue(meaning_fails(c, "causal link added"), levels(c))
+
+
 class ClaimCheckSpeed(unittest.TestCase):
     """R-hz2 section 4: a 14,000-word run of "so" and "since" took 19.5 s (base 5.2 s): causal_words
     searched the whole prefix for each one. It is linear now, and check keeps its time budget."""
@@ -1521,6 +1582,12 @@ class WeakReach(unittest.TestCase):
                     "casual")
         self.assertEqual(r.verdict, "leave", HS.render_scan(r))
         self.assertNotIn("acts:", HS.render_scan(r))
+
+    def test_a_strong_tell_of_any_family_makes_a_medium_tell_act(self):
+        """R-hz2-2 N4: in casual text a medium tell acts beside a tell from another family, and a strong
+        tell counts as one, as in the core."""
+        r = HS.scan(doc("Certainly! Here's the thing: the rack move went fine.\n"), "casual")
+        self.assertEqual({h.id for h in HS.acting_big(r.hits, "casual")}, {"RES-01", "STG-04"})
 
     def test_the_manual_defines_the_paragraph_the_scan_uses(self):
         self.assertIn(PARA_DEF, " ".join(MANUAL_MD.read_text(encoding="utf-8").split()))

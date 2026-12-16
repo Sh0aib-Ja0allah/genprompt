@@ -21,7 +21,7 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - Keep each hedge that carries real uncertainty, each quotation word for word, and the writer's
   opinions, asides, humour, anger, dialect and spelling.
 - Minimal edits: structure first, then sentences, words last. Leave unflagged sentences and good
-  text alone. Synonym swaps fix nothing; change the structure.
+  text alone. Synonym swaps fix nothing.
 - No new monotone: no slang or filler added, no deliberate errors, no ban on dashes, passives or any
   word. Bring a habit down to the sample's rate, else the register's norm.
 - Write boundary (absolute): write nothing except `<run>-*` files in Step 0's `scratch` folder and,
@@ -74,12 +74,12 @@ it is easy, but because it is hard"); three real items; text from before 30 Nove
 quotation, a title, a name, or a passage that discusses a phrase instead of using it.
 
 ## Registers
-technical, academic, wiki: plain; keep terms of art. business, email: direct; greetings and
-sign-offs stay. casual, chat: keep lowercase, fragments and slang. fiction: keep dialogue, rhythm
-and names (flag stock names, never rename); fix stock imagery. pr (replies, reviews, commits): lead
-with the decision. A voice sample wins over every style rule, never over a fact: names, days,
-months and places keep their capitals. Match its sentence length, punctuation and habits; leave a
-tell it shows at a similar rate.
+technical, academic, wiki: plain; keep terms of art. business, email: direct. Any register:
+greetings and sign-offs stay. casual, chat: keep lowercase, fragments and slang. fiction: keep
+dialogue, rhythm and names (flag stock names, never rename); fix stock imagery. pr (replies,
+reviews, commits): lead with the decision. A voice sample wins over every style rule, never over a
+fact: names, days, months and places keep their capitals. Match its sentence length, punctuation and
+habits; leave a tell it shows at a similar rate.
 
 ## Steps
 1. Parse: flags first, then the text. With `--file`, later words are the user's scope note. No text
