@@ -89,7 +89,7 @@ class Kickoff(unittest.TestCase):
         tpl = template("C-kickoff")
         snap = tpl.index("SNAPSHOT")
         self.assertLess(tpl.index("Phase 4:"), snap)
-        self.assertIn("git diff --binary", tpl)
+        self.assertIn("git diff-index -p --binary HEAD", tpl)
         self.assertIn("git apply --check -R", tpl)
         self.assertIn("the snapshot or its check fails, stop", tpl)
         self.assertIn("outside the repo", tpl[snap:])
@@ -188,12 +188,15 @@ class ReviewFixes(unittest.TestCase):
     def test_kickoff_snapshot_is_one_safe_sequence(self):
         tpl = template("C-kickoff")
         phase4 = tpl[tpl.index("Phase 4:"):tpl.index("Phase 5:")]
-        # the command spans two 100-column lines; read it from `git diff` to the patch path
-        diff = phase4[phase4.index("`git diff"):phase4.index("wip.patch`") + len("wip.patch")]
-        self.assertIn("one command with every flag", phase4)
-        for flag in ("--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/",
-                     "--dst-prefix=b/", "HEAD", "--output={snapshot dir}/wip.patch"):
-            self.assertIn(flag, diff)
+        # N1: one config-proof plumbing line; a split command can drop HEAD or --output silently
+        lines = [ln for ln in phase4.splitlines() if "git diff-index" in ln]
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("`git diff-index -p --binary HEAD --output={snapshot dir}/wip.patch`", lines[0])
+        self.assertLessEqual(len(lines[0]), 100)
+        self.assertNotIn("`git diff --", phase4)
+        self.assertRegex(phase4, r"wip\.patch must exist; it may be empty only if\s+"
+                                 r"`git diff HEAD --quiet` exits 0")
+        self.assertIn("create it first", phase4)
         # no shell redirect anywhere in the snapshot: PowerShell 5.1 writes UTF-16
         self.assertNotRegex(re.sub(r"→", "", phase4), r"`[^`]*>[^`]*`")
         # every git apply names the patch file (a bare `git apply` reads stdin)
@@ -203,7 +206,9 @@ class ReviewFixes(unittest.TestCase):
             self.assertIn("{snapshot dir}/wip.patch", a)
         check = phase4.index("git apply --check -R")
         self.assertIn("Only if wip.patch is non-empty", phase4[:check])
-        self.assertIn("git ls-files --others --exclude-standard", phase4)
+        # N2: unquoted names, so non-ASCII paths copy and count right; the root lists every folder
+        self.assertIn("`git -c core.quotePath=false ls-files --others --exclude-standard`", phase4)
+        self.assertIn("from the repo root", phase4)
         self.assertIn("keeping its path", phase4)
         self.assertIn("count must equal", phase4)
         self.assertIn("outside the repo", phase4)
@@ -219,7 +224,8 @@ class ReviewFixes(unittest.TestCase):
     def test_design_spike_has_its_own_manifest_and_proves_the_repo_untouched(self):
         tpl = template("N-design")
         spike = tpl[tpl.index("<Spike only:"):tpl.index("No production code")]
-        self.assertIn("own manifest or environment", spike)
+        self.assertIn("own manifest/venv", spike)
+        self.assertIn("the venv's own pip", spike)
         self.assertIn("`npm init -y`", spike)
         self.assertIn("`python -m venv .venv`", spike)
         self.assertLess(spike.index("own manifest"), spike.index("dependencies go only into it"))
@@ -229,12 +235,12 @@ class ReviewFixes(unittest.TestCase):
 
     def test_roadmap_revert_drops_staged_edits_and_new_files(self):
         tpl = template("I-roadmap")
-        self.assertIn("git restore --source=HEAD --staged --worktree -- <its paths>", tpl)
+        self.assertIn("git restore -S -W --source=HEAD -- <its paths in HEAD>", tpl)
         # a restore from the index keeps staged edits: never the bare form
         self.assertNotRegex(tpl, r"git restore -- ")
         self.assertIn("by name (never `git clean`)", tpl)
         self.assertIn("<decisions beyond the backlog, if any>", tpl)
-        self.assertIn("commit the row with the next item", tpl)
+        self.assertRegex(tpl, r"commit the row with the next item, the last one in a final\s+commit")
 
     def test_greenfield_slice_counts_are_the_workers_not_invented(self):
         tpl = template("G-greenfield")

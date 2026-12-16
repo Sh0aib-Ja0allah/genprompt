@@ -13,9 +13,9 @@
 
 - Read the real tree (`git status --porcelain -uall`, `git diff --stat`); put its file counts in
   the prompt.
-- The WIP is this unit's, so a dirty tree alone is no occupancy signal. Files changed in the
-  last ~30 minutes go in the lock's Unknown: "Is another session editing these files?". An open
-  MODE or roadmap row with no commit after it, or a yes to that question, is OCCUPIED:
+- The WIP is this unit's: a dirty tree alone is no occupancy signal. Edits in the last ~30 minutes
+  go in the lock's Unknown: "Is another session editing these files?". An open MODE or roadmap
+  row with no commit after it, or a yes there, is OCCUPIED:
   print `Occupancy OCCUPIED: <evidence>`, emit no prompt, and stop.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
@@ -46,13 +46,13 @@ Phase 2: audit the codebase and the working tree. Write `<PROFILE.docnaming: gap
          a WIP disposition per file (keep / revise / partially discard), each with a reason.
 Phase 3: present the slice plan in chat.
 [INSERT §4.19 approval gate]
-Phase 4: first SNAPSHOT the WIP into `{snapshot dir}`, a new folder outside the repo:
-  1. Write the patch with `--output`, never a shell redirect, as one command with every flag:
-     `git diff --binary --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/`
-     followed by `HEAD --output={snapshot dir}/wip.patch` on the same command line.
+Phase 4: first SNAPSHOT the WIP into `{snapshot dir}`, a new folder outside the repo;
+  create it first, and run these from the repo root:
+  1. `git diff-index -p --binary HEAD --output={snapshot dir}/wip.patch` (no shell redirect).
+     wip.patch must exist; it may be empty only if `git diff HEAD --quiet` exits 0.
   2. Only if wip.patch is non-empty: `git apply --check -R {snapshot dir}/wip.patch`.
-  3. Copy each file `git ls-files --others --exclude-standard` lists into
-     `{snapshot dir}/untracked/`, keeping its path; the copy count must equal the list's.
+  3. Copy each file `git -c core.quotePath=false ls-files --others --exclude-standard` lists
+     into `{snapshot dir}/untracked/`, keeping its path; the copy count must equal the list's.
   If the snapshot or its check fails, stop. Report `{snapshot dir}` and the restore: on a
   clean HEAD, `git apply --binary {snapshot dir}/wip.patch`, then copy `untracked/` back.
   Then per approved slice: its files, the gate below green, a commit per slice per the contract.

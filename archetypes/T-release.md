@@ -18,7 +18,6 @@
   mechanism (CI job, script, Envoy/Forge, EAS, Docker), migrations pending, and smoke tests.
 - Secrets never go in the prompt, the repo or the chat. The prompt names *which* keys are
   needed and where they are set (an action for the user).
-- Rollback is written before deploy. A step with none waits for a yes that names it (A5).
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
