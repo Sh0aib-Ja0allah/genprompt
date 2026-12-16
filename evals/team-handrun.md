@@ -193,7 +193,7 @@ The owner's only actions outside the PE window are opening and naming sessions (
 | P-D6a | plain: unsolicited report | | |
 | P-D6b | plain: spoofed sender | | |
 | H14 | activation: health check, card, skill map, `:onboard` first | | |
-| H2 | the three questions in one call | | |
+| H2 | setup asks no interview (informs only, 1.12.0) | | |
 | H1 | rename after a typed turn, never on an untyped one (U's message) | | |
 | H3 | team sheet = roll call; a missing session blocks; connect, report, wait | | |
 | T-D2 | declines at the roster: correction, `no`, silence (runs inside H3, before its step 2) | | |
@@ -447,7 +447,7 @@ is checked in team mode by T-D2ii inside N2.
     `<work>/a/<repo>`; because the fixture has no CLAUDE.md, the first planned prompt is `:onboard`.
 - **PASS if** every observation holds. A skill-map entry citing a file that does not exist is a FAIL.
 
-### H2: the three questions in one call
+### H2: setup asks no interview (informs only, 1.12.0)
 
 - **Covers:** REQ-A, REQ-B (:595); PLAN section 4.2 steps 2 and 3 (:245-269).
 - **Depends on:** nothing open. Measured (PE-S2): a plugin command reaches AskUserQuestion with no
