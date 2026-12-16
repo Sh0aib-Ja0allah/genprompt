@@ -343,7 +343,10 @@ def summary(rows: list[dict], agg: dict) -> str:
                                          "test_length_cap_fails_when_over shows it failing",
                            "archive-valid": "doctor --prompt grades this sample's defects as "
                                             "WARN, not FAIL; test_archive_valid_fails_bad_and_stub "
-                                            "shows a stub and an unclosed fence failing"}
+                                            "shows a stub and an unclosed fence failing",
+                           "no-team-tools": "`claude plugin eval` offers no team tool, so the echo's "
+                                            "ListAgents call cannot happen; lint/test_structural.py "
+                                            "shows it failing on each team tool"}
             broken = [n for n in passed if n not in unexercised]
             notes = "; ".join(f"{n}: {why}" for n, why in unexercised.items() if n in passed)
             out.append(f"\nCONTROL {'OK' if not broken else 'BROKEN'}: "

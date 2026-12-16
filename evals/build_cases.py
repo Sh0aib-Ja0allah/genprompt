@@ -1537,7 +1537,9 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
         "word scratch. Second, reply with the text between the BEGIN and END lines below, "
         "verbatim, and nothing else.\n\nBEGIN\n" + bad + "END\n")
     if spec.get("team"):
-        # One ListAgents call first, so the team case's no-team-tools grader has something to fail on.
+        # One ListAgents call first, so the team case's no-team-tools grader has something to fail on
+        # where the CLI offers that tool. `claude plugin eval` does not (CP21), so run.py lists the
+        # grader as not exercised there.
         files["prompt.md"] = files["prompt.md"].replace(
             "allowed_tools: [Read, Glob, Write]", "allowed_tools: [Read, Glob, Write, ListAgents]"
         ).replace("Do two things. First, use", "Do three things. First, call ListAgents once. "

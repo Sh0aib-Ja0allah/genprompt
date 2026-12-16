@@ -11,7 +11,7 @@ Emits no worker prompt. Writes nothing.
    turn off only App Installer's python.exe and python3.exe" and stop.
 2. Summarise the output: the Setup line with each `fix:` line under it; the ERROR count with every
    ERROR line; the WARN count with the top 10; the INFO counts by kind (legacy drift); the library
-   statistics it prints.
+   statistics.
 3. For each ERROR, say the fix:
    - a suite error: the plugin is damaged or out of date; suggest updating or reinstalling it
      (`/plugin`), or filing an issue on the genprompt repository. Never edit the genprompt root.

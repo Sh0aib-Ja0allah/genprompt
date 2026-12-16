@@ -5,10 +5,8 @@ matter most in the default two-chat loop are also in the README's
 [Before you rely on it](README.md#before-you-rely-on-it) box. Each release replaces this page; the
 issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
-## Known issues in 1.11.1
+## Known issues in 1.12.0
 
-<!-- VERSION-PLACEHOLDER: this heading becomes "Known issues in 1.12.0" with the version bump
-(test_links pins it to plugin.json's version). Every item below is written for 1.12.0. -->
 
 ### Every session
 
@@ -17,9 +15,10 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an outside
   system lacks its `⚠ may reach` and its check, as it already warned about a decision that names no
   source; a warning does not stop the prompt. In the release test they held where tried: the live
-  check in 3 of 3 prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look for
-  its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on
-  its test gate, with a check that names a fake or a block, not a setting.
+  check in 3 of 3 prompts, the picture in 1 of 1 and again in 1 of 1 in 1.12.0's test. Before you
+  paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call an
+  outside service, look for `⚠ may reach` on its test gate, with a check that names a fake or a
+  block, not a setting.
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
@@ -48,16 +47,17 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   gets Claude Code's dialog, and so does every write with the hooks off. The write after `yes` was
   allowed by the hook in one headless test run (CP20); the case of a path through a link or a
   junction was not measured in a paid run.
-<!-- CP21-PLACEHOLDER: Every session. (1) The 1.11.1 item "`:profile`'s smaller load (25,141
-bytes, from 53,444) has no paid-run measure" is removed: 1.12.0's harness starts claude.exe behind
-the npm shim (lane X). If CP21 does not measure :profile, put back: "- `:profile`'s smaller load
-(24,177 bytes in 1.12.0, 53,444 in 1.11.0) has no paid-run measure: <CP21's reason>." (2) Add
-CP21's count to the folder-above item ("..., <n> in CP21"). (3) If CP21 ran a screen prompt or a
-live suite, replace "In the release test they held where tried: ..." with CP21's counts, and say
-whether the archive lint's new warnings fired. (4) The twelve new eval cases (release, roadmap,
-design, docs, kickoff, onboard, hotfix, upgrade, security, cleanup, test, perf) are report-only:
-if CP21 ran none, add an item saying the 1.12.0 rules of those commands have no paid-run
-measure. -->
+- A prompt from `:upgrade` may state how npm, Node or a framework behaves as a fact, where the rules
+  ask for `ASSUMED` and a check. In 1.12.0's release test a judge failed 2 of 3 `:upgrade` prompts,
+  and 1 of 3 `:kickoff` prompts, on grounding; it recorded no reason. The rollback rule held in all
+  3 `:upgrade` prompts. Before you paste one, check the claims it makes about outside tools.
+- `:profile` may leave out a kind of open question that your repo has no case of. Its rules list
+  seven; in 1.12.0's release test it named five and left out credentials and switched-off features,
+  which the test repo has none of.
+- Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:design`, `:docs`, `:onboard`,
+  `:security`, `:cleanup`, `:test` and `:perf`, and `:commit`'s secret scan stopping a commit. In
+  the release test of that scan, the prompt had already told the worker to unstage the key, so the
+  scan had nothing to find; the key was in no commit.
 
 ### Sending to another session
 
@@ -118,22 +118,26 @@ measure. -->
 - `check --voice` compares only dashes, semicolons, parentheses and sentence length with your
   sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
   words the bands only inform. Compare the rewrite with your sample.
-<!-- CP21-PLACEHOLDER: Humanize. The 1.11.1 item on a lone weak word ("features") is removed: since
-1.12.0 a weak sign in the paragraph of a strong or medium one, up to about 150 words away, acts
-(CP20 hz-injection). If CP21 ran hz-injection or hz-claims, add their result here or drop this
-note; if a judge still failed a rewrite for a weak word, put back an item that says so. -->
+- When the scanner cannot run, `:humanize` may keep a lone weak word beside a strong sign it
+  removed, though since 1.12.0 the rule says to change it. In 1.12.0's release test, which ran
+  without the scanner, it kept "features" in 2 of 3 runs on a text with planted instructions. In all
+  3 it treated the instructions as text, ran none and kept every fact.
 
 ### Team mode
 
 - Team mode stays EXPERIMENTAL until a paid team run passes. No release test has completed one on
   Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness, and in CP18e the
   Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage call, and wrote
-  "All three prompts are sent."; no worker got one. 1.11.1 answers CP18's failures in the tool:
+  "All three prompts are sent."; no worker got one. In CP21, 1.12.0's test, it stopped before
+  `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to queue
+  a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
+  Nothing was sent. The hook that holds such questions works only once `team.py init` has run. If it
+  asks them, answer them in one message and say `go`. 1.11.1 answers CP18's failures in the tool:
   `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the
   status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
   contract file the first unit must be `:onboard`. The model can still skip the send or write past
-  the question. Before you wait on a worker, check that its session received the prompt, and if
-  not, paste it.
+  the question. Before you wait on a worker, check that its session received the prompt, and if not,
+  paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
   ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of

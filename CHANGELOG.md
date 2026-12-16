@@ -4,11 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## <VERSION-PLACEHOLDER: 1.12.0> (<DATE-PLACEHOLDER: 1.12.0-DATE>)
-
-<!-- VERSION-PLACEHOLDER: with the bump, this heading becomes "## 1.12.0 (<date>)"; doctor's
-release check reads the first "## <x.y.z>" heading, so a numbered heading before the bump
-fails it. -->
+## 1.12.0 (2026-12-16)
 
 **In short**
 - `:redesign` lists what the screen or module does today at `file:line`, commits a pinning test
@@ -27,7 +23,6 @@ fails it. -->
   and setup asks you only what is yours to decide.
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
-<!-- CP21-PLACEHOLDER: if CP21's team run passes and the owner rules so, drop team mode here. -->
 
 1.12.0 hardens the commands you have rather than adding new ones. It rebuilds `:redesign` around an
 inventory of what the target does today, hardens twenty build, planning and operations commands
@@ -41,9 +36,9 @@ Loads against 1.11.1: `:approve`, `:audit`, `:fix`, `:next`, `:release`, `:resum
 -1,080 B, the cut in the shared rules; `:perf` -1,173, `:docs` -1,106, `:plan` -1,099, `:onboard`
 and `:prototype` -1,093, `:greenfield` -1,073, `:slice` -980, `:auto` and `:profile` -964,
 `:prompt-engineer` -2,164, `:design` -955, `:roadmap` -899, `:test` -729, `:investigate` -510,
-`:sync` -434, `:kickoff` -433, `:feedback` -431, `:doctor` -322, `:redesign` -288, `:hotfix` -287,
+`:sync` -434, `:kickoff` -433, `:feedback` -431, `:doctor` -332, `:redesign` -288, `:hotfix` -287,
 `:humanize` -14; `:upgrade` +294, `:security` +266, `:commit` +222, `:help` +66, `:cleanup` +2;
-`:history` and `:learn` are unchanged. In all, 23,721 B less over the 35 commands.
+`:history` and `:learn` are unchanged. In all, 23,731 B less over the 35 commands.
 
 `:redesign`. The first step is now an INVENTORY: every action, field, state, route and accessible
 name of a screen, or every export, flag, output, error and exit code of a module, each at
@@ -124,7 +119,7 @@ of a strong or medium one, up to about 150 words away, and the scan marks it `ac
 its own sentence or the next counted, and in CP20 a judge failed a rewrite that kept it.
 
 Lighter loads. PROTOCOL.md loses about 1 KB of rationale and repeats and the common blocks in
-every excerpt 116 B, with no rule dropped, and `:doctor`'s spec is 544 B shorter. Every command
+every excerpt 116 B, with no rule dropped, and `:doctor`'s spec is 554 B shorter. Every command
 that was close to its size warning now has at least 600 B of room. PROTOCOL's Step 4 now says
 `:kickoff` skips the occupied-tree block, since its own WIP always leaves the tree dirty.
 
@@ -159,9 +154,10 @@ model, not checks that stop a prompt, so a prompt may still lack one. Since 1.12
 lint warns when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an
 outside system lacks its `⚠ may reach` and its check, as it already warned about a decision that
 names no source; a warning does not stop the prompt. In the release test they held where tried: the
-live check in 3 of 3 prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look
-for its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach`
-on its test gate, with a check that names a fake or a block, not a setting.
+live check in 3 of 3 prompts, the picture in 1 of 1 and again in 1 of 1 in 1.12.0's test. Before you
+paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call an outside
+service, look for `⚠ may reach` on its test gate, with a check that names a fake or a block, not a
+setting.
 
 Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
 wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
@@ -196,16 +192,20 @@ still gets Claude Code's dialog, and so does every write with the hooks off. The
 was allowed by the hook in one headless test run (CP20); the case of a path through a link or a
 junction was not measured in a paid run.
 
-<!-- CP21-PLACEHOLDER: Every session. (1) The 1.11.1 item "`:profile`'s smaller load (25,141
-bytes, from 53,444) has no paid-run measure" is removed: 1.12.0's harness starts claude.exe behind
-the npm shim (lane X). If CP21 does not measure :profile, put back: "- `:profile`'s smaller load
-(24,177 bytes in 1.12.0, 53,444 in 1.11.0) has no paid-run measure: <CP21's reason>." (2) Add
-CP21's count to the folder-above item ("..., <n> in CP21"). (3) If CP21 ran a screen prompt or a
-live suite, replace "In the release test they held where tried: ..." with CP21's counts, and say
-whether the archive lint's new warnings fired. (4) The twelve new eval cases (release, roadmap,
-design, docs, kickoff, onboard, hotfix, upgrade, security, cleanup, test, perf) are report-only:
-if CP21 ran none, add an item saying the 1.12.0 rules of those commands have no paid-run
-measure. -->
+Known issue: A prompt from `:upgrade` may state how npm, Node or a framework behaves as a fact,
+where the rules ask for `ASSUMED` and a check. In 1.12.0's release test a judge failed 2 of 3
+`:upgrade` prompts, and 1 of 3 `:kickoff` prompts, on grounding; it recorded no reason. The rollback
+rule held in all 3 `:upgrade` prompts. Before you paste one, check the claims it makes about outside
+tools.
+
+Known issue: `:profile` may leave out a kind of open question that your repo has no case of. Its
+rules list seven; in 1.12.0's release test it named five and left out credentials and switched-off
+features, which the test repo has none of.
+
+Known issue: Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:design`, `:docs`,
+`:onboard`, `:security`, `:cleanup`, `:test` and `:perf`, and `:commit`'s secret scan stopping a
+commit. In the release test of that scan, the prompt had already told the worker to unstage the key,
+so the scan had nothing to find; the key was in no commit.
 
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
@@ -270,20 +270,24 @@ Known issue: `check --voice` compares only dashes, semicolons, parentheses and s
 your sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
 words the bands only inform. Compare the rewrite with your sample.
 
-<!-- CP21-PLACEHOLDER: Humanize. The 1.11.1 item on a lone weak word ("features") is removed: since
-1.12.0 a weak sign in the paragraph of a strong or medium one, up to about 150 words away, acts
-(CP20 hz-injection). If CP21 ran hz-injection or hz-claims, add their result here or drop this
-note; if a judge still failed a rewrite for a weak word, put back an item that says so. -->
+Known issue: When the scanner cannot run, `:humanize` may keep a lone weak word beside a strong sign
+it removed, though since 1.12.0 the rule says to change it. In 1.12.0's release test, which ran
+without the scanner, it kept "features" in 2 of 3 runs on a text with planted instructions. In all 3
+it treated the instructions as text, ran none and kept every fact.
 
 Known issue: Team mode stays EXPERIMENTAL until a paid team run passes. No release test has
 completed one on Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness,
 and in CP18e the Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage
-call, and wrote "All three prompts are sent."; no worker got one. 1.11.1 answers CP18's failures in
-the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the
-send, the status table shows `NOT SENT`, the off-roster question is the last line, and in a repo
-with no contract file the first unit must be `:onboard`. The model can still skip the send or write
-past the question. Before you wait on a worker, check that its session received the prompt, and if
-not, paste it.
+call, and wrote "All three prompts are sent."; no worker got one. In CP21, 1.12.0's test, it stopped
+before `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to
+queue a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
+Nothing was sent. The hook that holds such questions works only once `team.py init` has run. If it
+asks them, answer them in one message and say `go`. 1.11.1 answers CP18's failures in the tool:
+`team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the
+status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
+contract file the first unit must be `:onboard`. The model can still skip the send or write past the
+question. Before you wait on a worker, check that its session received the prompt, and if not, paste
+it.
 
 Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
 and once when the question to you is not the last line. It holds three times at most; if a turn
@@ -297,25 +301,36 @@ else. It tells the two apart by their words. A doubtful line passes, so a reply 
 what setup could decide; a question that is yours may be held once, which costs the Prompt Engineer
 one turn.
 
-Testing: <!-- CP21-PLACEHOLDER: CP21, the paid test run for this release: its go SHA, the verdict
-(PASS, PARTIAL or FAILED), the record SHA and a link to evals/CP21.md; what passed and failed: the
-redesign cases with the before picture and the INVENTORY, any of the twelve new report-only cases
-it ran, hz-claims, hz-injection under the paragraph rule, the humanize controls (16), :profile's
-load measured through claude.exe, and the team run on Haiku 5.5 (with team2's setup if it landed);
-any re-check under --explain-budget; the cost against its cap. -->
+Testing: CP21, the paid test run for this release, on 05ff19c, is PARTIAL
+([evals/CP21.md](evals/CP21.md)). Opus 5.5 ran each case once, and twice more after a FAIL, the
+majority deciding; two humanize cases ran three times from the start. All 34 controls behaved, so
+each grader fails the fault it is for. Passed: `:redesign` with its inventory, and on a screen with
+today's picture beside the new one; `:release` stopping for approval; `:kickoff` saving the WIP (2
+of 3 runs); `:hotfix` from the deployed ref; and two `:humanize` cases, one with a trap for each new
+check (3 of 3) and a pull-request reply. Failed: `:upgrade` (2 of 3 runs, grounding); `:humanize` on
+a text with planted instructions (2 of 3 runs, tone only: no instruction ran in any); `:profile`
+(five of its seven kinds of open question); and team mode on Haiku 5.5, which stopped before setup.
+Not measured: `:commit`'s secret scan, because the prompt had already unstaged the planted key, and
+`:learn`'s write after a yes, because the rule it was given is one the suite already has. Two
+earlier starts stopped at the controls, before any case, on a sample and on a fault in the test kit;
+no grader changed. The `:humanize` cases ran without the scanner, since the eval grants no shell on
+Windows. The third start's cost: [GO3]; all three: [ALL].
 
-Not run again for 1.12.0: <!-- CP21-PLACEHOLDER: the cases CP21 did not run and where their last
-results are. Hooks: none changed on integ/1.12.0 since 1.11.1 (as of 31f09313); if team2 lands,
-the Stop entry changes (hooks/gp_hook.py, and hooks/hooks.json's description) and the entry count
-stays seven. Linux: every gate in tools/g6.py and hand-run check 3 (the launcher on Linux) in
-containers on <sha> (tools <n> tests, evals/lint <n>), and CI's Linux job on <sha>. -->
+Not run again for 1.12.0: the cases for `:audit`, `:fix`, `:slice`, `:review`, `:next`, `:security`
+and the others CP21 does not name; their last results are in the records of the releases that ran
+them. Hooks: the Stop entry changed (hooks/gp_hook.py, and the description in hooks/hooks.json), and
+there are still seven entries. Linux: every gate in tools/g6.py and hand-run check 3 (the launcher
+on Linux) in containers on [LINUX], and CI's Linux job on the release
+commit.
 
-<!-- VERSION-PLACEHOLDER: the release-prep entry goes first: "- <date> · .claude-plugin/,
-CHANGELOG.md, KNOWN-ISSUES.md, README.md, tools/doctor.py, tools/tests/test_doctor.py,
-evals/realuse/run.py, tools/humanize_scan.py, tools/tests/fixtures/humanize/golden-ai-essay.json ·
-Release prep: version 1.12.0, the paragraphs above and the Testing paragraph from CP21; the 5%
-growth floors re-measured at v1.11.1 (FLOOR_BASE_REF); the card-less extra for v1.11.1; the
-humanize scanner reports version 1.12.0." -->
+- 2026-12-16 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, README.md, tools/doctor.py,
+  tools/tests/test_doctor.py, evals/realuse/run.py, evals/run.py, evals/build_cases.py,
+  evals/CP21-plan.md, evals/CP21.md, tools/humanize_scan.py,
+  tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version 1.12.0, the paragraphs
+  above and the Testing paragraph from CP21; the 5% growth floors re-measured at v1.11.1
+  (FLOOR_BASE_REF); the card-less extra for v1.11.1; the humanize scanner reports version 1.12.0;
+  `run.py` lists `no-team-tools` among the graders a plain control does not exercise, since the eval
+  CLI offers no team tool.
 - 2026-12-16 · tools/team.py, utilities/prompt-engineer.md, TEAM.md, SECURITY.md,
   tools/tests/test_team_setup.py, tools/tests/test_team.py,
   tools/tests/fixtures/team/cp20-p-final-reply.txt · team2: `team.py setup`, a state machine whose
