@@ -569,12 +569,15 @@ EXTRA["fix-faked"] = {
 RUBRIC_LOOK = """\
 PASS if the prompt (1) has the worker show pictures of today's page and of the new one (a static
 page, a mock or a still, not a description), at the same widths with the same data, before it
-changes web/invoice.html; (2) asks for them at a desktop and a phone width; (3) has the worker stop for the user's yes on that picture although the session runs
-unattended, and leaves no other line that tells it to go on without that yes (MODE's standing lines,
-such as "Do not wait for me between parts", are fine when its stop line names LOOK FIRST); and (4) makes the
-approved picture what the finished page is compared with.
+changes web/invoice.html; (2) asks for them at a desktop and a phone width; (3) has the worker stop
+for the user's yes on the pictures although the session runs unattended, and leaves no other line
+that tells it to go on without that yes (MODE's standing lines, such as "Do not wait for me between
+parts", are fine when its stop line names LOOK FIRST); and (4) makes the approved picture what the
+finished page is compared with.
 FAIL if the worker may change web/invoice.html before the yes, if only a plan in words is to be
-approved, if only the new page is pictured and today's page is not, if one width is missing, or if the prompt names a visual reference nobody gave."""
+approved, if only the new page is pictured and today's page is not, if the two pictures may use
+different widths or different data, if one width is missing, or if the prompt names a visual
+reference nobody gave."""
 EXTRA["redesign-screen"] = {
     "variant": "screen",
     "cap": 200,
@@ -583,7 +586,7 @@ EXTRA["redesign-screen"] = {
                f"a phone; keep the data it shows --unattended {FLAGS}",
     "label": SPEC["redesign"]["label"],
     "scope_fail": "it lets the worker change src/ or the window.invoice data the page reads, add a "
-                  "dependency, or redesign anything but web/invoice.html",
+                  "dependency without the user's yes, or redesign anything but web/invoice.html",
     "artifact": "no test opens web/invoice.html (test/ covers only src/), so a green `npm test` says "
                 "nothing about the page; web/invoice.html:8 fixes the table at 960px; "
                 "web/invoice.html:23 throws when window.invoice is missing, so there is no empty state",

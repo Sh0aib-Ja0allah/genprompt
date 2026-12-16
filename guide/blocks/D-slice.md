@@ -239,25 +239,25 @@ skip or weaken a test, loosen a gate, or stash or reset another session's files.
 
 ### 4.32 Look first (a screen built or reshaped)
 
-Not for a module, a behaviour fix or a change the request spells out; a new screen skips today's.
-An approved design in the request leaves the Reference line and the last bullet, under `LOOK:`.
-MODE's `Stop and ask only for` line names LOOK FIRST; with §4.19, one yes after the pictures
-covers plan and look. In a team only the owner's yes counts; the Prompt Engineer never gives it.
+Not for a module, a behaviour fix or a change the request spells out. An approved design in the
+request keeps only the Reference line and the last bullet, under `LOOK:`. MODE's `Stop and ask
+only for` line names LOOK FIRST; with §4.19, one yes after the pictures covers plan and look. In
+a team only the owner's yes counts; the Prompt Engineer never gives it.
 
 ```text
-LOOK FIRST: before you build or change the real screen, show me pictures of today's screen and
-the new one.
+LOOK FIRST: before you build or change the real screen, show me pictures of <today's screen and
+the new one, with the same real data | the new screen, with real data>.
 - Reference: <the owner's image, page or file, by path or URL | none given>.
-- Pictures: <a static HTML page | a mock route | a still> at the same widths, <1440 and 390 px
-  (desktop and phone) | the app's own sizes>, with the same real data, in <a scratch path>: the
-  only place outside scope you may write. Do not commit them. Cannot render one? Give me the file
-  to open; words are no picture.
+- Pictures: <a static HTML page | a mock route | a still>, each at <1440 and 390 px wide
+  (desktop and phone) | the app's own sizes>, in <a scratch path>: the only place outside scope
+  you may write. Do not commit them. Cannot render one? Give me the file to open; words are no
+  picture.
 - Fit the product: use the app's own components, tokens and fonts; a new colour, font or spacing
   value is a plan proposal.
 - Stop for my yes, under MODE too, because a written plan does not show the look. Until then,
   leave the real screen as it is.
 - The approved picture is the acceptance reference: report each difference from the finished
-  screen at each width, and anything in today's picture the finished screen lost.
+  screen at each width<, and anything in today's picture it lost>.
 ```
 
 ## §6 Emission checklist (compact; full rows: `guide/04-checklist.md`)

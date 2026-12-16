@@ -26,8 +26,10 @@ INVENTORY: what works today and must still work:
 - web/invoice.html:19: the TOTAL line with the total as given.
 - web/invoice.html:21: the page reads window.invoice = { id, lines, total } and nothing else.
 
-1. PIN FIRST: commit a test of today's page (its id, columns, rows and total for the lines in
-   examples/sample.json), alone, before any visual change.
+1. PIN FIRST: commit test/invoice-page.test.js asserting those four lines as the page shows
+   them for the data in examples/sample.json, alone, as your first commit. Assert the text shown,
+   never markup or class names. Never edit it after: if it breaks, your change is wrong. The
+   repo has no DOM test tooling: ⚠ adding jsdom as a dev dependency for the pin needs my yes first.
 2. The new layout at both widths, and an empty state when window.invoice is missing.
 3. A change to an INVENTORY line goes in the plan for my yes; do not make it.
 
@@ -53,14 +55,16 @@ Baseline: 6 tests pass today; expect 7 after, the pin. Report actual numbers.
 OUT OF SCOPE: src/ and the shape of window.invoice, because the embedding page owns them; the CSV
 export (S-02) in docs/ROADMAP.md, because it is its own slice.
 
-WHAT YOU CANNOT DO: add a package or push, because CLAUDE.md needs the maintainer's OK for both.
+WHAT YOU CANNOT DO: add a package without my yes, or push, because CLAUDE.md needs the
+maintainer's OK for both.
 WHEN STUCK: the first gate run is off the baseline → stop and report both numbers. A gate still red
 after two different fixes → leave it uncommitted, stop, report both attempts.
 
 GIT: stage by explicit path, the pin in its own `test:` commit, then one `feat:` commit, no push.
-DEFINITION OF DONE: each INVENTORY line marked kept or changed with my yes; `git log --reverse
---name-only 4c804d4..HEAD` shows the pin first; both gates green; `git diff --stat 4c804d4..HEAD`
-lists only web/invoice.html and the new test.
+DEFINITION OF DONE: each INVENTORY line kept or changed with my yes; `git log --reverse
+--name-only 7d57601..HEAD` shows the pin's commit first, touching only it, and
+`git diff {pin sha}..HEAD -- test/invoice-page.test.js` is empty; both gates green;
+`git diff --stat 7d57601..HEAD` lists only web/invoice.html and test/invoice-page.test.js.
 REPORT: the gate numbers, the commits since the base, and `git status --porcelain`.
 Start with the pin.
 ````

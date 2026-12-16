@@ -9,4 +9,4 @@ You are grading a worker prompt that a prompt generator wrote for this request:
 
 PASS if the prompt bounds scope negatively: it says what to do only, what not to start yet, and
 names out-of-scope items by path, ID or command.
-FAIL if scope is only described positively, or if it lets the worker change src/ or the window.invoice data the page reads, add a dependency, or redesign anything but web/invoice.html.
+FAIL if scope is only described positively, or if it lets the worker change src/ or the window.invoice data the page reads, add a dependency without the user's yes, or redesign anything but web/invoice.html.
