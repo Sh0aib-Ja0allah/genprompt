@@ -7,8 +7,10 @@
 # no working Python, or a crash in the handler, blocks it (exit 2) instead of letting it through.
 # A Bash call (B12: the git rule) goes on only while its session's turn marker exists, and never
 # fails closed: it is not the send guard. Nor is a permission dialog's hook (1.11.1), which goes on
-# only while its session's learn marker exists and can only allow :learn's one write. In a home sh cannot tell (UNSURE below), every prompt,
-# send and Bash call goes on to Python, which knows its own home (B-183 for the prompts).
+# only while its session's learn marker exists and can only allow :learn's one write. Nor is a stop
+# (1.11.1), which goes on only in a registered Prompt Engineer session. In a home sh cannot tell
+# (UNSURE below), every prompt, send and Bash call goes on to Python, which knows its own home
+# (B-183 for the prompts); a stop there exits, as in any session sh cannot place.
 #   GENPROMPT_HOOKS=off, or a file named hooks-off in the genprompt home, switches them off.
 #   GENPROMPT_HOOK_PYTHON names the interpreters to try, in order (default by OS).
 EV="$1"
@@ -185,6 +187,9 @@ if [ -z "$PY" ]; then
 fi
 
 printf '%s' "$OUT"
+# The Stop entry (1.11.1) only ever holds a registered Prompt Engineer's turn, by its JSON: a crash
+# lets the turn end and shows nothing. Another session's stop never gets here (the case above).
+[ "$EV" = Stop ] && exit 0
 # The git rule (B12) only ever denies by its JSON: a crash lets the call run, and shows no error.
 # The learn write (1.11.1) only ever allows by its JSON: a crash leaves the dialog, and no error.
 [ -n "$BASHCALL$PERMREQ" ] && exit 0

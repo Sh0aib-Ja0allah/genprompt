@@ -47,7 +47,7 @@ on genprompt's rule alone. It sends no data off your machine.
   (`~/.genprompt/`, or `GENPROMPT_HOME`). genprompt's rules never name them to the model, and every
   team status table shows `Guard: OFF` while one is on, or while the Prompt Engineer's registration
   is missing.
-- The send turn (`--send`, outside team mode too). The hooks have six entries. A typed command
+- The send turn (`--send`, outside team mode too). The hooks have seven entries. A typed command
   with `--send` writes a send record, `<home>/tmp/send/<session id>.json`, that lives 2 hours at
   most; while it lives, Python starts on every prompt in that session. After the command archives
   the prompt and asks `Send to <name> [ref]? (yes/no)`, a plain `yes` gets the exact archived
@@ -55,6 +55,13 @@ on genprompt's rule alone. It sends no data off your machine.
   last thing it said; a yes to any other question, any other answer, or a transcript that cannot be
   read sends nothing. After the send runs, the PostToolUse entry rewrites `sent=copy` in that
   archive file's header to the session name.
+- The end of a Prompt Engineer's turn (1.11.1). In a registered Prompt Engineer session only, the
+  Stop entry holds the turn while a built prompt is not sent or the question to you is not the last
+  line ([HOOKS.md](HOOKS.md#the-end-of-a-prompt-engineers-turn)). What it says quotes names, refs,
+  unit ids and file names from the team's log, and the reply's own question line, back to the model:
+  control and invisible characters taken out, cut short, and marked as data. It keeps its last hold
+  in `<home>/tmp/stop/<session id>.json`. It only ever holds a turn, at most three times in a row,
+  and never fails closed.
 - The git rule. Only a typed command whose Step 0 starts with `--where` writes a turn marker,
   `<home>/tmp/turn/<session id>`, a small JSON file holding the session id, the command's name and
   the time; another such command rewrites it. `/genprompt:help` and any other later prompt but the
