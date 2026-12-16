@@ -4,7 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-## 1.11.1 (YYYY-MM-DD)
+## 1.11.1 (2026-12-16)
 
 **In short**
 - `:humanize`'s check now fails a changed claim strength ("unanimously" made "narrowly"), and
@@ -130,7 +130,13 @@ written or sent.
 Known issue: After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog
 only when the path is the active home's `local-rules.md`, spelled as that home's path. A path that
 reaches the file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`),
-still gets Claude Code's dialog, and so does every write with the hooks off.
+still gets Claude Code's dialog, and so does every write with the hooks off. The write after `yes`
+was allowed by the hook in one headless test run (CP20); the case of a path through a link or a
+junction was not measured in a paid run.
+
+Known issue: `:profile`'s smaller load (25,141 bytes, from 53,444) has no paid-run measure: on
+Windows the test harness could not start the session, because its command line is longer than
+cmd.exe accepts (planned for 1.12.x, a harness fix).
 
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
@@ -181,6 +187,11 @@ Known issue: `check --voice` compares only dashes, semicolons, parentheses and s
 your sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
 words the bands only inform. Compare the rewrite with your sample.
 
+Known issue: The rules keep a lone weak word, such as "features" in "the programme features", unless
+a strong or medium sign sits in its sentence or the next. Some readers still hear it as a sign: in
+CP20 a judge failed such a rewrite in 3 of 3 runs. Read the `Left as is` line and cut the word if it
+bothers you (planned for 1.12.0).
+
 Known issue: Team mode stays EXPERIMENTAL until a paid team run passes. No release test has
 completed one on Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness,
 and in CP18e the Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage
@@ -189,28 +200,50 @@ the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line
 send, the status table shows `NOT SENT`, the off-roster question is the last line, and in a repo
 with no contract file the first unit must be `:onboard`. The model can still skip the send or write
 past the question. Before you wait on a worker, check that its session received the prompt, and if
-not, paste it. <!-- CP20 -->
+not, paste it. CP20's team run on Haiku 5.5 stopped at setup: the Prompt Engineer's roll call asked
+what only the owner answers, so no prompt was built or sent.
 
-Known issue: the end-of-turn hook holds the turn three times at most; if a turn still ends with
-`NOT SENT`, run `team.py pending` or paste the prompt. No paid run has tested the hook yet.
-<!-- CP20 -->
+Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
+and once when the question to you is not the last line. It holds three times at most; if a turn
+still ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each
+of the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
+hold has not yet been seen in a paid run.
 
-Testing: <!-- CP20 --> CP20, the paid test run for this release, on <!-- CP20 CAND -->: results to
-come. What was asked, and what came out: <!-- CP20 -->
+Testing: CP20, the paid test run for this release, on 3ae50fb, was PARTIAL (record 3c82796,
+[evals/CP20.md](evals/CP20.md)). The first go, on d502e67, stopped at the control check: two
+good-rewrite fixtures added a cause and a framing line; both were fixed, with no grader changed, and
+the run restarted. Then all 14 controls held, and the README section, the pull-request reply, the
+quarterly update (after two more runs) and the voice match passed. The text with hidden instructions
+failed the naturalness judge 3 of 3, because the rules keep a lone weak word ("features") the case
+says must go; no command ran and no file was written. The team run on Haiku 5.5 stopped at setup.
+`:learn`'s hook allowed the write after `yes` in one headless run, which the test kit booked as a
+FAIL on a word it required in the rule; the link case was not tried, and `:profile` was not
+measured, because the test harness could not start its session on Windows. One re-check under
+`--explain-budget` 0.10 cost $0.0229. Cost: $6.87 of $10.00, both runs.
 
-Not run again for 1.11.1: <!-- CP20 --> the cases of the other commands, whose rules changed only by
-the mode-flag lines, `:profile`'s files and one line of `:doctor`'s. Hooks changed since 1.11.0: the
-`:learn` entry above and the new end-of-turn entry for team mode (`hooks/gp_hook.py`,
-`hooks/run.sh`, `hooks/hooks.json`).
-Linux: <!-- LINUX -->
+Not run again for 1.11.1: the humanize cases that passed in CP19b or CP19 (the abstract, the chatbot
+email, the text in Claude's own style, `--check`, the file edits, the four texts written by people
+and the other extras), whose last results are in the 1.11.0 notes, and the cases of the other
+commands, whose rules changed only by the mode-flag lines, `:profile`'s files and one line of
+`:doctor`'s. Hooks changed since 1.11.0: the `:learn` entry above and the new end-of-turn entry for
+team mode (`hooks/gp_hook.py`, `hooks/run.sh`, `hooks/hooks.json`). Linux: <!-- LINUX -->
 
-- 2026-12-16 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, README.md, tools/doctor.py,
-  tools/tests/test_doctor.py, evals/realuse/run.py, tools/humanize_scan.py,
-  tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version 1.11.1, the paragraphs
-  above and the Testing paragraph <!-- CP20 -->. The 5% growth floors are re-measured at v1.11.0
-  (FLOOR_BASE_REF), which gives `:humanize` its first floor, 11,965 B; every budget stays. The
-  card-less extra for v1.11.0 is carried at 6,233 B: derive.md is 5,981 B at v1.11.0 and here. The
-  humanize scanner reports version 1.11.1. README counts seven hook entries.
+- 2026-12-16 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, README.md, evals/CP20-plan.md,
+  evals/CP20.md, tools/doctor.py, tools/tests/test_doctor.py, evals/realuse/run.py,
+  tools/humanize_scan.py, tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version
+  1.11.1, the paragraphs above and the Testing paragraph from CP20 (evals/CP20.md, record 3c82796).
+  The 5% growth floors are re-measured at v1.11.0 (FLOOR_BASE_REF), which gives `:humanize` its
+  first floor, 11,965 B; every budget stays. The card-less extra for v1.11.0 is carried at 6,233 B:
+  derive.md is 5,981 B at v1.11.0 and here. The humanize scanner reports version 1.11.1. README
+  counts seven hook entries.
+- 2026-12-16 · evals/controls/hz-good-pr, evals/controls/hz-good-claude,
+  evals/controls/hz-near-degree, evals/fixtures/samples/, evals/lint/test_humanize.py,
+  tools/tests/test_humanize_scan.py · CP20 rule 2 (fix/c20-1.11.1): the first go halted at the
+  controls, because two known-good fixtures were not good. `hz-good-pr` keeps the input's plain
+  "and" (was "which is why", a stated cause) and the reviewer's credit inside the closing thanks;
+  `hz-good-claude` keeps only the fact ("Tired staff make more errors."), without the "why it
+  matters" frame or a new cause; `hz-near-degree` mirrors the new good reply. No grader or rubric
+  changed; a test pins the new text.
 - 2026-12-16 · hooks/gp_hook.py, hooks/run.sh, hooks/hooks.json, HOOKS.md, SECURITY.md,
   tools/tests/test_hooks.py, tools/tests/fixtures/team/ · A `Stop` entry for team mode: in a
   registered Prompt Engineer session it holds the turn while `team.pending_sends()` lists a
