@@ -101,6 +101,11 @@ if [ "$EV" = UserPromptSubmit ]; then
     redesign|audit|kickoff|slice|approve|plan|greenfield|commit|roadmap|next|resume|fix|onboard|design|test|review|security|perf|upgrade|release|hotfix|cleanup|docs|investigate|feedback|sync|prototype|auto|prompt-engineer) WHERE=1;;
   esac
   # END GENERATED
+  # R-g L-1: the learn marker outlives only the owner's exact `yes` and a new learn command; sh
+  # deletes it on any other prompt itself, so a missing, slow or crashing Python cannot keep it.
+  if [ -n "$LEARN" ] && [ "$CMD" != learn ]; then
+    case "$IN" in *'"prompt":"yes"'*|*'"prompt": "yes"'*) ;; *) rm -f "$LEARN"; LEARN="";; esac
+  fi
 fi
 
 for H in "$H1" ${H2:+"$H2"}; do

@@ -37,6 +37,7 @@ import os
 import re
 import secrets
 import shlex
+import stat
 import sys
 import tempfile
 import threading
@@ -336,6 +337,21 @@ def learn_permission(home: Path, data: dict) -> int:
         return 0
     want = learn_file(home)
     if rec.get("file") != want or os.path.normcase(os.path.realpath(path)) != want:
+        return 0
+    # R-g M-1: the dialog names the path as written, so that spelling must name the home's file
+    # too (a link or junction elsewhere, or an 8.3 spelling, keeps the dialog), and the file
+    # itself must not be a link or reparse point, which a Write would follow or replace.
+    literal = os.path.normcase(os.path.abspath(path))
+    if literal not in (want, os.path.normcase(os.path.join(os.path.abspath(home), LEARN_FILE))):
+        return 0
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        st = None
+    except OSError:
+        return 0
+    if st is not None and (stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode)
+                           or getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)):
         return 0
     out({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}})
     return 0
@@ -890,13 +906,12 @@ class Hook:
     # --- UserPromptSubmit: registration and rename --------------------------------------------
     def user_prompt(self) -> int:
         prompt = str(self.data.get("prompt", ""))
+        self.mark_learn(prompt)                       # first: nothing below may keep a yes alive (R-g L-1)
         if prompt.lstrip().startswith("<"):           # a turn nobody typed: never act on it
             self.mark_turn(prompt)                    # (it is another turn: the markers go)
-            self.mark_learn(prompt)
             return 0
         send = self.send_turn(prompt)
         self.mark_turn(prompt)
-        self.mark_learn(prompt)
         where = where_context(prompt, self.data.get("cwd"))
         where = "\n\n".join(x for x in (send, where) if x) or None
         hso = {"additionalContext": where} if where else {}
@@ -956,8 +971,8 @@ class Hook:
 
     def mark_learn(self, prompt: str) -> None:
         """A typed /<plugin>:learn writes this session's learn marker (`asked`) and sweeps the
-        expired ones; the owner's exact `yes` right after it turns it to `yes` for that turn; any
-        other prompt deletes it. Errors are said on stderr and never block the prompt."""
+        expired ones; the owner's `yes`, exactly (as run.sh matches it), right after it turns it
+        to `yes` for that turn; any other prompt deletes it. Errors are said on stderr and never block the prompt."""
         marker = learn_marker(self.home, self.sid)
         if marker is None:
             return
@@ -968,7 +983,7 @@ class Hook:
                                       "file": learn_file(self.home), "at": stamp(now())})
                 sweep_turns(marker.parent)
                 return
-            if typed and prompt.strip().casefold() == "yes" and marker.is_file() and not turn_expired(marker):
+            if prompt == "yes" and marker.is_file() and not turn_expired(marker):
                 rec = json.loads(marker.read_text(encoding="utf-8"))
                 if isinstance(rec, dict) and rec.get("state") == "asked":
                     write_atomic(marker, {**rec, "state": "yes", "at": stamp(now())})
@@ -1216,13 +1231,13 @@ def main(argv: list[str]) -> int:
     home = doctor.genprompt_home()
     if ev == "PreToolUse" and data.get("tool_name") == "Bash":
         return git_rule(home, data)                   # B12: never the send guard or a registration
-    if ev == "PermissionRequest":
-        return learn_permission(home, data)           # 1.11.1: only ever allows, never blocks
     team = load("genprompt_team_for_hook", ROOT / "tools" / "team.py")
     # run.sh honours the home's switch only when it can tell Python's home; otherwise it lands
     # here, and the switch counts under the home Python uses (BU-46), as the status tables say.
     if team.guard_off(home):
         return 0
+    if ev == "PermissionRequest":
+        return learn_permission(home, data)           # 1.11.1: only ever allows, never blocks
     hook = Hook(team, home, data)
     return {"UserPromptSubmit": hook.user_prompt, "PreToolUse": hook.pre_tool_use,
             "PostToolUse": hook.post_tool_use, "SessionStart": hook.session_start}.get(ev, lambda: 0)()

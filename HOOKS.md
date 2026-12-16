@@ -85,12 +85,17 @@ because only Python can find the marker there.
 your `yes` starts holds none of the command's permission grants (no plain turn does), so Claude
 Code would ask again before that write, and with `GENPROMPT_HOME` set the grant named the wrong
 home anyway. Since 1.11.1 the hooks carry your yes instead. Typing the command writes a learn
-marker, `<home>/tmp/learn/<session id>`; your next prompt keeps it only if it is exactly `yes`, and
-any later prompt deletes it. While it holds your yes, and for one hour at most, the permission
-dialog for an Edit or Write of exactly `local-rules.md` in the active home (the one
-`GENPROMPT_HOME` names, else `~/.genprompt`) is answered allow. Any other file, tool, session or
-turn gets the dialog as before, and so does a `local-rules.md` that is a link. The hook only ever
-allows; when it cannot check, or crashes, the dialog shows. Claude Code runs it only when a dialog
+marker, `<home>/tmp/learn/<session id>`; your next prompt keeps it only if it is exactly `yes`
+(lower case, nothing around it), and any other prompt deletes it, in the shell before Python
+starts. While it holds your yes, and for one hour at most, the permission dialog for an Edit or
+Write of exactly `local-rules.md` in the active home (the one `GENPROMPT_HOME` names, else
+`~/.genprompt`), spelled as that home's path, is answered allow. Your yes stands in for that
+dialog: in that turn any content, in any number of Edit or Write calls (a subagent's included), may
+be written to that one file without a dialog, so read the diff before you answer. Any other file,
+tool, session or turn gets the dialog as before, and so do a path that reaches the file through a
+link or junction and a `local-rules.md` that is itself a link or reparse point. The hook only ever
+allows; when it cannot check, or crashes, the dialog shows, and with the hooks off it allows
+nothing. Claude Code runs it only when a dialog
 would show, so a deny rule still wins; in a mode that shows none (`dontAsk`, `claude -p`) it may not
 run at all, and the write is then refused as before. With no learn marker the shell exits at once
 and no interpreter starts.

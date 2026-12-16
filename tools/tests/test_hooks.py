@@ -2094,7 +2094,9 @@ class Hooks(unittest.TestCase):
         self.typed("/genprompt:learn a rule")
         self.assertEqual(json.loads(self.learn_mark().read_text(encoding="utf-8"))["state"], "asked")
         self.assertEqual(self.perm(rules), (0, "", ""))                  # the diff's own turn: no
-        for answer in ("no", "yes please", "<task-notification>yes</task-notification>", "/genprompt:fix x"):
+        # R-g N-1: exactly `yes`, as run.sh matches it (a `YES` or ` yes` gets the dialog)
+        for answer in ("no", "yes please", "YES", " yes", "yes\n", "<task-notification>yes</task-notification>",
+                       "/genprompt:fix x"):
             with self.subTest(answer=answer):
                 self.typed("/genprompt:learn a rule")
                 self.typed(answer)
@@ -2122,13 +2124,80 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.perm(rules), (0, "", ""))
         self.assertFalse(self.learn_mark().exists())
 
-    @unittest.skipIf(WINDOWS, "symlinks need a privilege on Windows")
+    def link(self, at: Path, to: Path) -> None:
+        """A symbolic link, or skip where this account cannot make one (Windows without the
+        privilege or developer mode)."""
+        at.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            at.symlink_to(to, target_is_directory=to.is_dir())
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f"cannot create a symlink here: {e}")
+
+    def folder_link(self, at: Path, to: Path) -> None:
+        """A link to a folder: a junction on Windows (no privilege needed), else a symlink."""
+        if not WINDOWS:
+            return self.link(at, to)
+        at.parent.mkdir(parents=True, exist_ok=True)
+        p = subprocess.run(["cmd", "/c", "mklink", "/J", str(at), str(to)], capture_output=True)
+        if p.returncode:
+            self.skipTest(f"cannot create a junction here: {p.stderr!r}")
+
     def test_learn_a_rules_file_that_is_a_link_is_never_allowed(self):
         self.learn_yes()
         outside = self.tmp / "elsewhere.md"
         outside.write_text("x", encoding="utf-8")
-        (self.home / "local-rules.md").symlink_to(outside)
+        self.link(self.home / "local-rules.md", outside)
         self.assertEqual(self.perm(str(self.home / "local-rules.md")), (0, "", ""))
+
+    def test_learn_rg_m1_a_link_elsewhere_to_the_rules_file_is_never_allowed(self):
+        # R-g M-1: the dialog would name the planted path, and a Write may replace the link there
+        self.learn_yes()
+        rules = self.home / "local-rules.md"
+        rules.write_text("# genprompt personal rules\n", encoding="utf-8")
+        planted = self.repo / ".claude" / "settings.json"
+        self.link(planted, rules)
+        self.assertEqual(self.perm(str(planted)), (0, "", ""))
+        self.assertEqual(self.perm(str(planted), "Write"), (0, "", ""))
+        self.assert_allowed(self.perm(str(rules)))                    # the home's own file still is
+
+    def test_learn_rg_m1_a_junction_or_linked_folder_to_the_home_is_never_allowed(self):
+        self.learn_yes()
+        rules = self.home / "local-rules.md"
+        rules.write_text("x", encoding="utf-8")
+        junc = self.tmp / "junc"
+        self.folder_link(junc, self.home)
+        self.assertEqual(self.perm(str(junc / "local-rules.md")), (0, "", ""))
+        self.assert_allowed(self.perm(str(rules)))
+
+    def test_learn_rg_m1_a_rules_name_that_is_a_reparse_point_is_never_allowed(self):
+        # a junction (Windows) or a folder link named local-rules.md, pointing back into the home
+        self.learn_yes()
+        (self.home / "inner").mkdir()
+        self.folder_link(self.home / "local-rules.md", self.home / "inner")
+        self.assertEqual(self.perm(str(self.home / "local-rules.md")), (0, "", ""))
+
+    def test_learn_rg_l1_sh_deletes_the_mark_when_python_is_missing_or_crashes(self):
+        for code in (127, 1):
+            with self.subTest(exit_code=code):
+                self.learn_yes()
+                self.assertTrue(self.learn_mark().is_file())
+                stub, _log = self.counting_python(exit_code=code, name=f"py{code}")
+                self.assertEqual(self.typed("thanks", GENPROMPT_HOOK_PYTHON=stub)[0], 0)
+                self.assertFalse(self.learn_mark().exists())
+                self.assertEqual(self.perm(str(self.home / "local-rules.md")), (0, "", ""))
+
+    def test_learn_rg_l2_python_honours_the_hooks_off_switch(self):
+        # run.sh honours hooks-off only in a home it can tell; Python must, in any home
+        self.learn_yes()
+        (self.home / "hooks-off").write_text("", encoding="utf-8")
+        data = {"session_id": "s-x", "hook_event_name": "PermissionRequest", "tool_name": "Edit",
+                "tool_input": {"file_path": str(self.home / "local-rules.md")}}
+        e = dict(os.environ, GENPROMPT_HOME=str(self.home), HOME=str(self.user), USERPROFILE=str(self.user),
+                 PYTHONDONTWRITEBYTECODE="1")
+        e.pop("GENPROMPT_HOOKS", None)
+        p = subprocess.run([sys.executable, "-B", "-E", "-s", str(HOOKS / "gp_hook.py"), "PermissionRequest"],
+                           input=json.dumps(data).encode("utf-8"), capture_output=True, env=e, timeout=60)
+        self.assertEqual((p.returncode, p.stdout), (0, b""), p.stderr)
 
     def test_learn_a_dialog_with_no_mark_starts_no_interpreter(self):
         self.make_repo()
