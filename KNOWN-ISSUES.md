@@ -7,18 +7,23 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Known issues in 1.11.1
 
+<!-- VERSION-PLACEHOLDER: this heading becomes "Known issues in 1.12.0" with the version bump
+(test_links pins it to plugin.json's version). Every item below is written for 1.12.0. -->
+
 ### Every session
 
 - The picture, the evidence forms and the warning on a test suite are instructions to the model, not
-  checks that stop a prompt, so a prompt may still lack one. The one check is a warning about a
-  decision that names no source. In the release test they held where tried: the live check in 3 of 3
-  prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look for its `LOOK FIRST`
-  lines; before one whose tests call an outside service, look for `⚠ may reach` on its test gate,
-  with a check that names a fake or a block, not a setting.
+  checks that stop a prompt, so a prompt may still lack one. Since 1.12.0 the archive's lint warns
+  when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an outside
+  system lacks its `⚠ may reach` and its check, as it already warned about a decision that names no
+  source; a warning does not stop the prompt. In the release test they held where tried: the live
+  check in 3 of 3 prompts, the picture in 1 of 1. Before you paste a prompt for a screen, look for
+  its `LOOK FIRST` lines; before one whose tests call an outside service, look for `⚠ may reach` on
+  its test gate, with a check that names a fake or a block, not a setting.
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
-  it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.11.0 read 1.11.1's records.
+  it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.11.1 read 1.12.0's records.
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
@@ -43,9 +48,16 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   gets Claude Code's dialog, and so does every write with the hooks off. The write after `yes` was
   allowed by the hook in one headless test run (CP20); the case of a path through a link or a
   junction was not measured in a paid run.
-- `:profile`'s smaller load (25,141 bytes, from 53,444) has no paid-run measure: on Windows the test
-  harness could not start the session, because its command line is longer than cmd.exe accepts
-  (planned for 1.12.x, a harness fix).
+<!-- CP21-PLACEHOLDER: Every session. (1) The 1.11.1 item "`:profile`'s smaller load (25,141
+bytes, from 53,444) has no paid-run measure" is removed: 1.12.0's harness starts claude.exe behind
+the npm shim (lane X). If CP21 does not measure :profile, put back: "- `:profile`'s smaller load
+(24,177 bytes in 1.12.0, 53,444 in 1.11.0) has no paid-run measure: <CP21's reason>." (2) Add
+CP21's count to the folder-above item ("..., <n> in CP21"). (3) If CP21 ran a screen prompt or a
+live suite, replace "In the release test they held where tried: ..." with CP21's counts, and say
+whether the archive lint's new warnings fired. (4) The twelve new eval cases (release, roadmap,
+design, docs, kickoff, onboard, hotfix, upgrade, security, cleanup, test, perf) are report-only:
+if CP21 ran none, add an item saying the 1.12.0 rules of those commands have no paid-run
+measure. -->
 
 ### Sending to another session
 
@@ -72,10 +84,23 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 ### Humanize
 
 - The facts check compares counts of facts a script can find: numbers, dates, amounts, names,
-  quotations, links, citations, code spans and paths. Since 1.11.1 it also fails a changed claim
-  strength ("unanimously" made "narrowly", "every" made "some"). It cannot see a changed opinion, a
-  shifted emphasis, a fact moved to the wrong subject, or a claim turned round, such as "could not
-  rule out" made "ruled out" (planned for 1.12.0). Read the rewrite or the diff.
+  quotations, links, citations, code spans and paths. It also fails a changed claim strength
+  ("unanimously" made "narrowly", since 1.11.1) and, since 1.12.0, a cause added or weakened, a
+  named source cut, swapped or added, a flipped negation, opposite or rise and fall ("could not rule
+  out" made "ruled out", "rose 18%" made "fell 18%"), and a decade made a year. It cannot see a
+  changed opinion, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the
+  diff.
+- The check knows only the opposites it lists: words that start with `un-` or `non-`, a list of
+  `in-`, `im-`, `il-`, `ir-` and `dis-` words, and a list of verb pairs such as won and lost or
+  confirm and deny. A swap outside the list, such as "sold" made "bought", passes. Two short
+  sentences are compared only when they share two words, a direction verb or a listed opposite
+  counting as one.
+- The check reads "as", "since", "now that" and "thanks to" as words that may state a cause, so one
+  that takes the place of "because" passes, and so does a time "as" made "because" ("As the deploy
+  ran, alerts fired" made "Because the deploy ran, alerts fired"). A cause dropped with the facts
+  left side by side, and a vague source added ("studies show"), are WARNs, not FAILs.
+- The check does not measure lexical density or repeated phrasing (n-grams): on the test texts
+  neither told machine-written from human text apart consistently, so 1.12.0 leaves them out.
 - One filler word such as "some", "a few" or "slightly", cut or added with no other word of its
   kind in the sentence, is a WARN in the check, not a FAIL, by design: cutting vague filler is
   often the fix. Read the WARN lines too.
@@ -93,10 +118,10 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - `check --voice` compares only dashes, semicolons, parentheses and sentence length with your
   sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
   words the bands only inform. Compare the rewrite with your sample.
-- The rules keep a lone weak word, such as "features" in "the programme features", unless a strong
-  or medium sign sits in its sentence or the next. Some readers still hear it as a sign: in CP20 a
-  judge failed such a rewrite in 3 of 3 runs. Read the `Left as is` line and cut the word if it
-  bothers you (planned for 1.12.0).
+<!-- CP21-PLACEHOLDER: Humanize. The 1.11.1 item on a lone weak word ("features") is removed: since
+1.12.0 a weak sign in the paragraph of a strong or medium one, up to about 150 words away, acts
+(CP20 hz-injection). If CP21 ran hz-injection or hz-claims, add their result here or drop this
+note; if a judge still failed a rewrite for a weak word, put back an item that says so. -->
 
 ### Team mode
 
@@ -108,10 +133,17 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
   contract file the first unit must be `:onboard`. The model can still skip the send or write past
   the question. Before you wait on a worker, check that its session received the prompt, and if
-  not, paste it. CP20's team run on Haiku 5.5 stopped at setup: the Prompt Engineer's roll call
-  asked what only the owner answers, so no prompt was built or sent.
+  not, paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
   ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
   the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
   hold has not yet been seen in a paid run.
+<!-- T2-PLACEHOLDER: Team mode. The 1.11.1 sentence "CP20's team run on Haiku 5.5 stopped at
+setup: the Prompt Engineer's roll call asked what only the owner answers, so no prompt was built or
+sent." is removed from the first item because team2 answers it. If team2 does not land in 1.12.0,
+put it back. If it lands, add: "- Since 1.12.0 the Stop hook holds a setup reply that asks you
+something setup does not allow. It reads the words as a fallback, and a doubtful line passes, so a
+reply may still ask you what setup could decide. <CP21's team result: setup passed or where it
+stopped>." If CP21's team run passes, rewrite the first item's opening and the EXPERIMENTAL lines
+in README, CHANGELOG and the release body as the owner rules. -->
