@@ -44,6 +44,16 @@ class Shadowing(unittest.TestCase):
         hits = [h for f in files for h in shadowed(f)]
         self.assertEqual(hits, [])
 
+    def test_a_def_inside_a_script_string_is_not_a_module_def(self):
+        """1.12.0: a grep for `^def slow` found two in test_team.py, but both sit in child-process
+        script strings (WRITER, INIT_RACE), so neither overrides the other. The ast scan sees only
+        real module-level defs, and still catches a real second one."""
+        src = 'A = """\ndef slow():\n    pass\n"""\nB = """\ndef slow():\n    pass\n"""\n'
+        self.assertEqual(twice(ast.parse(src).body, DEFS, "function ", "x.py"), [])
+        src += "def go():\n    pass\ndef go():\n    pass\n"
+        self.assertEqual(twice(ast.parse(src).body, DEFS, "function ", "x.py"),
+                         ["x.py:9 and x.py:11: function go"])
+
 
 if __name__ == "__main__":
     unittest.main()
