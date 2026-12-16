@@ -21,9 +21,9 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - Keep each hedge that carries real uncertainty, each quotation word for word, and the writer's
   opinions, asides, humour, anger, dialect and spelling.
 - Minimal edits: structure first, then sentences, words last. Leave unflagged sentences and good
-  text alone. Synonym swaps fix nothing; change the structure.
+  text alone. Synonym swaps fix nothing.
 - No new monotone: no slang or filler added, no deliberate errors, no ban on dashes, passives or any
-  word. Bring a habit down to the sample's rate, else the register's normal rate.
+  word. Bring a habit down to the sample's rate, else the register's norm.
 - Write boundary (absolute): write nothing except `<run>-*` files in Step 0's `scratch` folder and,
   with `--file`, the one named file after its diff and the user's yes (or `--go`). No git, build,
   install or network: the one Bash call is `<tool>`, and text reaches it only through a Write,
@@ -33,7 +33,8 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - strong: act on one sighting.
 - medium: act on the clear form in technical, academic, business, email or wiki text; in casual,
   chat, fiction or pr text only beside a tell from another family.
-- weak: only in a cluster (the scan's cluster or density flag) or beside a strong or medium tell.
+- weak: only in a cluster (a scan cluster or density flag) or near an acting strong or medium tell
+  (scan: `acts:`; manual.md rule 3).
 - flag: list under `Verify:` (doubtful citations, links, figures, placeholders); never rewrite or
   fill them.
 - A guarded hit is not a tell.
@@ -68,17 +69,17 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 ## Never a tell on its own
 Perfect grammar; formal or academic prose; one transition word; an em dash, curly quotes, Oxford
 commas or Markdown alone; passive voice; "in order to", "the fact that", "very", "perhaps"; a
-supported "the first" or "the only"; a letter's greeting and sign-off; a real contrast ("not because
+supported "the first" or "the only"; a real contrast ("not because
 it is easy, but because it is hard"); three real items; text from before 30 November 2022; a
 quotation, a title, a name, or a passage that discusses a phrase instead of using it.
 
 ## Registers
-technical, academic, wiki: plain; keep terms of art. business, email: direct; greetings and
-sign-offs stay. casual, chat: keep lowercase, fragments and slang. fiction: keep dialogue, rhythm
-and names (flag stock names, never rename); fix stock imagery. pr (replies, reviews, commits): lead
-with the decision. A voice sample wins over every style rule, never over a fact: names, days,
-months and places keep their capitals. Match its sentence length, punctuation and habits; leave a
-tell it shows at a similar rate.
+technical, academic, wiki: plain; keep terms of art. business, email: direct. Any register:
+greetings and sign-offs stay. casual, chat: keep lowercase, fragments and slang. fiction: keep
+dialogue, rhythm and names (flag stock names, never rename); fix stock imagery. pr (replies,
+reviews, commits): lead with the decision. A voice sample wins over every style rule, never over a
+fact: names, days, months and places keep their capitals. Match its sentence length, punctuation and
+habits; leave a tell it shows at a similar rate.
 
 ## Steps
 1. Parse: flags first, then the text. With `--file`, later words are the user's scope note. No text
@@ -93,7 +94,7 @@ tell it shows at a similar rate.
    triads, a fact smoothed into a generality), each with its line. Check every hit against its
    guard and strength rule. None passes both (scan `leave`, every hit guarded, weak words alone):
    print `No change` and why, clean, stop. `--check`: print the report, clean, stop.
-5. Rewrite: strong, then medium, then clustered weak, each by its fix (the scan prints it; else
+5. Rewrite: strong, then medium, then acting weak, each by its fix (the scan prints it; else
    `<tool> explain <ID>`, or Grep `^#### <ID> ` in `guide/humanize/catalog.md` with -A 6). Before
    first fixing a family in this chat, Grep its `## <FAMILY>` section in
    `guide/humanize/examples.md` (-A 24); follow its pattern. Keep each claim's strength and

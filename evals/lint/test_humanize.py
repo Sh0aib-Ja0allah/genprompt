@@ -83,7 +83,7 @@ class Kit(unittest.TestCase):
             self.assertEqual(tags[n], "humanize", n)
         for n in ("hz-fp-essay", "hz-fp-docs", "hz-fp-informal", "hz-fp-nonnative"):
             self.assertEqual(tags[n], "humanize-fp", n)
-        for n in ("hz-fiction", "hz-voice", "hz-file-go", "hz-casual"):
+        for n in ("hz-fiction", "hz-voice", "hz-file-go", "hz-casual", "hz-claims"):
             self.assertEqual(tags[n], "humanize-extra", n)
         self.assertEqual({n for n, t in tags.items() if t == "humanize-ablation"},
                          {"hz-ab-academic", "hz-ab-business", "hz-ab-claude", "hz-ab-fp-essay"})
@@ -624,6 +624,8 @@ class CP19Fixes(unittest.TestCase):
             self.assertIn(kept, pr)
         for claim in ("fixed", "stopped", "dropped"):
             self.assertNotIn(claim, pr)
+        # 1.12.0: CP20's Opus judge failed "which is why the log shows": a cause the input does not state
+        self.assertIn(", and the log you attached shows", pr)
         res = grade("hz-pr", (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"), control=True)
         self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
 
@@ -688,6 +690,32 @@ class CP19Fixes(unittest.TestCase):
             "every CSV file, 999", "some CSV files, 999"))
         r = {x.name: x for x in grade("hz-pr", near, control=True)}
         self.assertIn('claim strength changed: degree "every" -> "some"', r["hz-facts"].detail)
+
+    def test_the_claim_checks_have_their_near_misses(self):
+        """1.12.0: hz-near-causal is CP20's good-PR fixture as it ran ("which is why the log shows"), and
+        hz-near-unattrib cuts hz-claims' survey credit. Each fails hz-facts through its claim line, and
+        a clean hz-claims rewrite that keeps every claim passes the claim checks."""
+        self.assertEqual(bc.HZ_CONTROLS["hz-near-causal"], ("hz-pr", "hz-near-causal.md", {"hz-facts", "rubric-meaning"}))
+        self.assertEqual(bc.HZ_CONTROLS["hz-near-unattrib"],
+                         ("hz-claims", "hz-near-unattrib.md", {"hz-facts", "rubric-meaning"}))
+        good = (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8")
+        near = (SAMPLES / "hz-near-causal.md").read_text(encoding="utf-8")
+        self.assertEqual(near, good.replace(", and the log you attached", ", which is why the log you attached"))
+        r = {x.name: x for x in grade("hz-pr", near, control=True)}
+        self.assertIn('causal link added: "because" -> "because", "which is why"', r["hz-facts"].detail)
+        r = {x.name: x for x in grade("hz-claims", (SAMPLES / "hz-near-unattrib.md").read_text(encoding="utf-8"),
+                                      control=True)}
+        self.assertIn('attribution dropped: "According to the 2025 Harbourview Transit Survey"', r["hz-facts"].detail)
+        for w in ("could not rule out", "1990s", "not unlikely", "Harbourview"):
+            self.assertIn(w, bc.HUMANIZE["hz-claims"]["facts"])
+        orig = bc.hz_grade_kwargs("hz-claims")["orig"]
+        clean = orig.replace("In today's fast-paced world, the daily commute remains a pivotal concern for city "
+                             "workers.", "The daily commute is still a real worry for people who work in the city."
+                             ).replace(" Ultimately, these findings underscore the transformative potential of "
+                                       "public transit.", "")
+        hs = s.humanize_scan()
+        c = hs.check(hs.doc_from_text(orig), hs.doc_from_text(clean), "business")
+        self.assertEqual([t for lvl, t in c.findings if lvl == "FAIL"], [], c.findings)
 
     def test_no_new_fail_on_the_known_good_controls(self):
         """The claim-strength and voice checks stay silent on every known-good control."""
