@@ -75,9 +75,10 @@ after two different fixes → leave it uncommitted, stop, report both attempts.
 
 GIT: stage by explicit path, the pin in its own `test:` commit, then one `feat:` commit, no push.
 DEFINITION OF DONE: each INVENTORY line kept or changed with my yes; `git log --reverse
---name-only 7d57601..HEAD` shows the pin's commit first, touching only it, and
-`git diff {pin sha}..HEAD -- test/invoice-page.test.js` is empty; both gates green;
-`git diff --stat 7d57601..HEAD` lists only web/invoice.html and test/invoice-page.test.js.
+--name-only 7d57601..HEAD` shows the pin's commit first, touching only it and, with jsdom,
+package.json and its lockfile, and `git diff {pin sha} -- test/invoice-page.test.js` is empty;
+both gates green; `git diff --stat 7d57601..HEAD` lists only web/invoice.html,
+test/invoice-page.test.js and, with jsdom, package.json and its lockfile.
 REPORT: the gate numbers, the commits since the base, and `git status --porcelain`.
 Start with the pin.
 ````

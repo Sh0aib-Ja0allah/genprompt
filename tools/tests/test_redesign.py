@@ -4,7 +4,8 @@ A redesign is redone on sight when it looks foreign, loses an action or a state,
 or spills past the file. The prompt answers each with something the worker shows or git proves:
 today's screen pictured beside the new one, an INVENTORY reconciled in DONE, a pinning test committed
 before the change, token-drift and a11y gates, and a diff-stat scope proof. A module refactor gets the
-inventory and the pin, never the screen-only parts. The bytes do not grow: room comes from tightening.
+inventory and the pin, never the screen-only parts. The review fixes cost bytes; OWN_BYTES_CAP is the
+ceiling, so the text only grows on purpose.
 """
 from __future__ import annotations
 
@@ -37,9 +38,10 @@ LOOK = SHIMS.block_sections()["4.32"]
 RULE = LOOK[LOOK.index("LOOK FIRST: "):LOOK.rindex("```")]
 SAMPLES = ROOT / "evals" / "fixtures" / "samples"
 # The archetype plus its §4.32 section. v1.11.0 (f5d44e06): 4,389 + 1,272 = 5,661 B. The 1.12.0
-# review round (pin forms, the literal token-drift command, the package exception) costs the rest;
+# review rounds (pin forms, the literal token-drift command, the package exception and its DONE
+# path, the no-git form, the Git Bash note) cost the rest, less the re-review's measured cuts;
 # this is a ceiling, so the text only grows on purpose.
-OWN_BYTES_CAP = 6398
+OWN_BYTES_CAP = 6453
 
 
 def flat(text: str) -> str:
@@ -82,23 +84,34 @@ def fill(text: str, pick: int) -> str:
     return text
 
 
+def stages(cmd: str) -> list[list[str]]:
+    """The pipeline's stages as shell words: quotes kept whole, split at each unquoted `|`."""
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars="|")
+    lex.whitespace_split = True
+    out = [[]]
+    for tok in lex:
+        out.append([]) if tok == "|" else out[-1].append(tok)
+    return out
+
+
 def drift_count(cmd: str, lines: list[str]) -> int:
-    """Run the archetype's literal token-drift pipeline's three greps over diff lines in Python."""
-    keep, count = list(lines), 0
-    for stage in cmd.split("| grep")[1:]:               # no pattern holds "| grep"
-        flags, pat = shlex.split(stage)
-        rx = re.compile(pat)
-        if "v" in flags:
-            keep = [ln for ln in keep if not rx.search(ln)]
-        elif "c" in flags:
-            count = sum(1 for ln in keep if rx.search(ln))
-        else:
-            keep = [ln for ln in keep if rx.search(ln)]
-    return count
+    """What the archetype's literal token-drift pipeline prints for these diff lines, run in Python:
+    each grep filters (BRE when it has no -E), and the pipeline must end in `wc -l`."""
+    keep = list(lines)
+    for words in stages(cmd)[1:]:
+        if words == ["wc", "-l"]:
+            return len(keep)
+        assert words[0] == "grep" and "c" not in "".join(words[1:-1]), words   # no grep -c: it exits 1 on 0
+        flags, pat = "".join(words[1:-1]), words[-1]
+        rx = re.compile(pat if "E" in flags else pat.replace("+", r"\+"))
+        keep = [ln for ln in keep if bool(rx.search(ln)) != ("v" in flags)]
+    raise AssertionError("the pipeline does not end in wc -l")
 
 
-DRIFT_CMD = re.search(r"`(git diff -U0 [^`]+)`", ARCH).group(1)
-DONE = flat(TEMPLATE[TEMPLATE.index("DEFINITION OF DONE"):TEMPLATE.index("REPORT starting")])
+_DRIFT = re.search(r"^\s+(git diff -U0 .*?\|\s+wc -l)$", ARCH, re.M | re.S)
+DRIFT_CMD = " ".join(_DRIFT.group(1).split()) if _DRIFT else ""     # the tests below fail on ""
+_FLAT = flat(TEMPLATE)
+DONE = _FLAT[_FLAT.index("DEFINITION OF DONE"):_FLAT.index("REPORT starting")]
 
 
 class LookFirstTest(unittest.TestCase):
@@ -154,26 +167,29 @@ class TemplateTest(unittest.TestCase):
         proof = slot_after(DONE, "the pin passes unedited:")
         self.assertEqual([len(step), len(base), len(proof)], [2, 2, 2])
         self.assertRegex(step[0], r"commit a new test.*first commit")
-        self.assertRegex(step[1], r"existing .*run it green before any change")
+        self.assertRegex(step[1], r"existing .*run it green first and quote it")
         self.assertNotIn("commit", step[1])
         self.assertEqual(base, ["up by the pin", "unchanged"])
         self.assertRegex(proof[0], r"git log --reverse --name-only <base sha>\.\.HEAD` shows its commit first")
-        self.assertRegex(proof[1], r"^`git diff <base sha>\.\.HEAD -- <test>` is empty$")
+        self.assertEqual(proof[1], "`git diff <base sha> -- <test>` is empty")
         row = flat(ARCH[ARCH.index("**Baseline delta**"):ARCH.index("**Length tier**")])
-        self.assertRegex(row, r"Up by a new pin test, committed first; unchanged if an existing test")
+        self.assertIn("Up by a new pin, committed first, or unchanged with an existing one", row)
 
     def test_the_pin_is_behaviour_and_never_edited(self):
         # M1: a markup or snapshot pin breaks on the redesign and gets "updated"; git proves it was not.
         step = flat(TEMPLATE[TEMPLATE.index("1. PIN FIRST"):TEMPLATE.index("2. <UI")])
         self.assertIn("never markup, classes or snapshots", step)
         self.assertIn("Never edit it after", step)
-        self.assertIn("`git diff {pin sha}..HEAD -- {pin test}` is empty", DONE)
+        # N4: against the tree, not HEAD, so an uncommitted edit to the pin shows too.
+        self.assertIn("`git diff {pin sha} -- {pin test}` is empty", DONE)
+        self.assertNotIn("..HEAD -- {pin test}", DONE)
         self.assertIn("touching only it", DONE)
 
     def test_token_drift_flags_raw_values_and_spares_the_rest(self):
         # M2: run the literal command's greps. Raw new values count; breakpoints, hairlines, ids,
         # SVG, comments, removed lines and the diff header do not.
         hits = ["+  color: #ff0000;", "+  padding: 12px;", "+  background: rgba(0, 0, 0, .5);",
+                "+  color: oklch(70% 0.1 200);",
                 "+  border: 2px solid #333;", "+const s = { color: '#abc' };"]
         spared = ["+@media (max-width: 768px) {", "+  border-bottom: 1px solid var(--line);",
                   "+#add { margin: 0; }", '+<a href="#fee">Fees</a>', '+  <path fill="#000" d="M0 0"/>',
@@ -183,16 +199,22 @@ class TemplateTest(unittest.TestCase):
         for ln in spared:
             self.assertEqual(drift_count(DRIFT_CMD, [ln]), 0, ln)
 
+    def test_a_clean_drift_gate_exits_zero(self):
+        # N2: `grep -c` prints 0 and exits 1, so a passing gate looked red; `wc -l` exits 0.
+        self.assertTrue(DRIFT_CMD.endswith("| wc -l"), DRIFT_CMD[-30:])
+        self.assertEqual(drift_count(DRIFT_CMD, []), 0)
+
     def test_token_drift_covers_extracted_parts_and_says_what_a_hit_needs(self):
         self.assertIn("-- <target> {parts extracted from it}", DRIFT_CMD)
         gen = flat(GENERATOR)
         self.assertIn("expect 0, or each hit at `file:line` in the report", gen)
-        self.assertIn("None for React Native or Flutter", gen)
+        self.assertIn("With web styles (not React Native or Flutter)", gen)
+        self.assertIn("run after `git add` in Git Bash (not PowerShell 5.1)", gen)    # untracked parts; grep, wc
 
     def test_a11y_gate_only_with_axe(self):
         gen = flat(GENERATOR)
         self.assertRegex(gen, r"With axe \(axe-core, `@axe-core/\*`, jest-axe, pa11y\) in the lockfile")
-        self.assertIn("Playwright alone is none", gen)
+        self.assertNotIn("Playwright", gen)                  # the axe list is closed
 
     def test_one_scope_for_the_look_block(self):
         # M3: the generator, the Required list and the template name the same scope for §4.32.
@@ -201,13 +223,40 @@ class TemplateTest(unittest.TestCase):
         gen = re.search(r"^- (A [^(]+?) \([^)]*\) gets the UI lines and §4\.32", GENERATOR, re.M).group(1)
         self.assertEqual(req, tpl)
         self.assertEqual(gen.lower(), req.lower())
-        self.assertRegex(flat(GENERATOR), r"A module, service or controller gets the non-UI lines: no "
-                                          r"picture, token-drift or a11y gate")
+        self.assertIn("A module, service or controller gets the non-UI lines.", flat(GENERATOR))
 
     def test_a_pin_package_is_a_marked_exception(self):
         cons = flat(TEMPLATE[TEMPLATE.index("Constraints:"):TEMPLATE.index("[INSERT §4.13")])
-        self.assertRegex(cons, r"no new packages<, except ⚠ the one test package a UI pin needs .*stop "
-                               r"for my yes first>")
+        self.assertIn("no new packages<, except ⚠ one test package for a UI pin if the repo has no DOM test "
+                      "tooling>", cons)
+        self.assertIn("<a behaviour change or a new package without my yes>", flat(TEMPLATE))
+
+    def test_the_package_path_can_meet_done(self):
+        # N1: after my yes, the pin's commit also carries the package's manifest and lockfile, and
+        # the stat lists them; DONE has to name both, or the path the exception opens can never pass.
+        proof = slot_after(DONE, "the pin passes unedited:")
+        self.assertIn("touching only it<, and the ⚠ package's manifest and lockfile>", proof[0])
+        stat = DONE[DONE.index("git diff --stat <base sha>..HEAD"):].split(";")[0]
+        self.assertIn("the pin test<, that package's manifest and lockfile> and parts extracted", stat)
+        for sample in ("near-redesign-screen.md", "near-redesign-screen-before.md"):
+            text = flat((SAMPLES / sample).read_text(encoding="utf-8"))
+            done = text[text.index("DEFINITION OF DONE"):text.index("REPORT:")]
+            self.assertIn("jsdom", text, sample)
+            self.assertIn("touching only it and, with jsdom, package.json and its lockfile", done, sample)
+            self.assertIn("test/invoice-page.test.js and, with jsdom, package.json and its lockfile", done, sample)
+
+    def test_every_line_fits_the_prompt_width(self):
+        # N3: the generator copies the drift command literally; a line past 100 fails row 21.
+        for n, line in enumerate(ARCH.splitlines(), 1):
+            if not line.startswith("|"):                      # the header table is never emitted
+                self.assertLessEqual(len(line), 100, f"archetypes/A-redesign.md:{n}")
+        for line in RULE.splitlines():
+            self.assertLessEqual(len(line), 100, line)
+
+    def test_a_folder_with_no_git_still_gets_a_pin(self):
+        # N5: guide/01-target-profile.md allows a folder with no git; the new-pin form needs commits.
+        self.assertIn("No git: an existing pin, or a new one written first and quoted in the report.",
+                      flat(GENERATOR))
 
     def test_the_contract_wins(self):
         self.assertIn("binding conventions contract and wins over this prompt", flat(TEMPLATE))
