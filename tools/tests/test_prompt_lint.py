@@ -1220,6 +1220,53 @@ class Secrets(Base):
         self.assertTrue(DOC.secret_hits("https://svc:" + FAKE[:16] + "@nexus.corp.local/repo"))
         self.assertEqual(DOC.secret_hits("https://svc:" + FAKE[:16] + "@nexus.corp.test/repo"), [])
 
+    def test_a_backslash_before_a_prefix_hides_no_key(self):
+        # R-lint-4 N1: blanking `\n`, `\r`, `\a` ate a prefix's first letter in a Windows path; the
+        # shapes run on the line as written too, so blanking only ever adds a boundary
+        for line in ("cache at C:\\Users\\dev\\npm" + "_" + FAKE[:36] + "\\x",
+                     "key at C:\\keys\\rk" + "_live_" + FAKE[:24],
+                     "C:\\cfg\\aws_secret_" + "access_key = " + FAKE,
+                     '"cache": "C:\\\\Users\\\\dev\\\\npm' + "_" + FAKE[:36] + '"',
+                     "\\N{ gh" + "p_" + FAKE[:36] + " }",
+                     "https://deploy:" + FAKE[:6] + "\\n" + FAKE[6:20] + "@git.corp.dev/o/r.git"):
+            self.assertTrue(DOC.secret_hits(line), line)
+            self.assertNotIn(FAKE[6:14], DOC.redact(line), line)
+
+    def test_a_json_escaped_slash_hides_no_key(self):
+        # R-lint-4 N2: PHP's json_encode writes `/` as `\/`, which split a base64 run
+        b64 = FAKE.replace("e5", "+/") * 3
+        for line in ("DefaultEndpointsProtocol=https;AccountName=a;Account" + "Key=" + b64[:20] + "\\/"
+                     + b64[20:50] + "\\/" + b64[50:] + "==;",
+                     "aws_secret_" + "access_key = " + b64[:15] + "\\/" + b64[15:40],
+                     '{"private_key": "-----BEGIN PRIVATE ' + 'KEY-----\\n' + b64[:64] + "\\n" + b64[:30] + "\\/"
+                     + b64[30:64] + "\\n" + b64[:64] + '\\n-----END PRIVATE KEY-----\\n"}'):
+            self.assertTrue(DOC.secret_hits(line), line)
+            got = DOC.redact(line)
+            for piece in (b64[22:30], b64[32:40], b64[52:60]):
+                self.assertNotIn(piece, got, line)
+
+    def test_a_hostile_long_line_scans_fast(self):
+        # R-lint-4 N5: the sk- lookaheads were quadratic (4.75 s on 60,000 characters); a generous
+        # bound, so a slow CI machine stays green while a quadratic scan cannot
+        import time
+        for line in ("sk-" + "-sk-".join(["abcdefgh"] * 7500), "eyJ-" * 15000, "\\N{" * 20000,
+                     "-----BEGIN " + "A " * 30000, "x://a:" + "b" * 60000, "gh" + "p_" * 30000,
+                     "sk-aB1" + "-sk-aB1" * 8500, "_authToken" + " " * 60000, "\\x41" * 15000):
+            start = time.perf_counter()
+            DOC.redact(line)
+            DOC.secret_hits(line)
+            self.assertLess(time.perf_counter() - start, 1.0, line[:12])
+
+    def test_a_cut_never_keeps_part_of_a_value(self):
+        # R-lint-4 R1: a value cut before redaction is too short for any shape, so its head printed
+        tok, pw = "gh" + "p_" + FAKE[:36], FAKE[:20]
+        for val, secret in ((tok, FAKE[:36]), ("https://deploy:" + pw + "@git.corp.dev/o/r.git", pw)):
+            for at in range(160, 200):
+                got = DOC.fit_task("y" * at + " " + val + " and more")
+                self.assertLessEqual(len(got), DOC.TASK_CAP)
+                self.assertEqual([secret[i:i + 8] for i in range(len(secret) - 7) if secret[i:i + 8] in got], [],
+                                 at)
+
     def test_redact_replaces_each_value_with_its_kind(self):
         for kind, line in {**fake_secrets(), **more_secrets()}.items():
             got = DOC.redact(line)

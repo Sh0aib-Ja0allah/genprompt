@@ -1184,8 +1184,11 @@ class OneWriter(unittest.TestCase):
     """R-lint-2: every line archive.py and doctor.py print goes through doctor.write(), which redacts
     secrets; a direct print or stream write is how H2 (the dry-run card) leaked."""
 
-    # The Python floor check runs before anything is defined and prints only the version.
-    EXEMPT = {("doctor.py", "sys.exit", None)}
+    # The Python floor check runs before anything is defined and prints only the version; FileLock
+    # writes its token (pid, time, random hex) to the lock file it opened, not to a terminal.
+    EXEMPT = {("doctor.py", "sys.exit", None), ("doctor.py", "os.write", "__enter__")}
+    SIDE_DOOR = re.compile(r"logging\.\w+|os\.write|traceback\.print\w*|warnings\.warn\w*")
+    SUBPROCESS = re.compile(r"subprocess\.(?:run|call|check_call|check_output|Popen)")
 
     def direct_writes(self, path: Path) -> list[str]:
         import ast
@@ -1199,7 +1202,11 @@ class OneWriter(unittest.TestCase):
                     f = child.func
                     what = (f.id if isinstance(f, ast.Name) else
                             ast.unparse(f) if isinstance(f, ast.Attribute) else "")
-                    direct = (what == "print"
+                    if self.SUBPROCESS.fullmatch(what):     # R-lint-4 N6: its output goes straight out
+                        kw = {k.arg for k in child.keywords}
+                        if "capture_output" not in kw and not {"stdout", "stderr"} <= kw:
+                            what += " without capture"
+                    direct = (what == "print" or what.endswith(" without capture") or self.SIDE_DOOR.fullmatch(what)
                               or re.fullmatch(r"sys\.(?:stdout|stderr|__stdout__|__stderr__)(?:\.buffer)?\.write", what)
                               or (what == "sys.exit" and child.args and (
                                   isinstance(child.args[0], ast.JoinedStr)
@@ -1230,6 +1237,43 @@ class OneWriter(unittest.TestCase):
             got = self.direct_writes(f)
         self.assertEqual([g.split(" ", 1)[1].split(" in ")[0] for g in got],
                          ["print", "sys.stderr.write", "!r", "repr()", "SystemExit(<message>)"])
+
+    def test_the_guard_finds_the_side_doors(self):
+        # R-lint-4 N6: logging, os.write, a traceback or warning printer, and a subprocess whose
+        # output is not captured each reach the terminal without redact()
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "archive.py"
+            f.write_text("import logging, os, subprocess, traceback, warnings\ndef f(x):\n    logging.info(x)\n"
+                         "    os.write(1, x)\n    traceback.print_exc()\n    warnings.warn(x)\n"
+                         "    subprocess.run(['git'])\n    subprocess.run(['git'], stdout=subprocess.PIPE)\n"
+                         "    subprocess.run(['git'], capture_output=True)\n"
+                         "    subprocess.run(['git'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)\n",
+                         encoding="utf-8")
+            got = self.direct_writes(f)
+        self.assertEqual([g.split(" ", 1)[1].split(" in ")[0] for g in got],
+                         ["logging.info", "os.write", "traceback.print_exc", "warnings.warn",
+                          "subprocess.run without capture", "subprocess.run without capture"])
+
+    def test_both_tools_end_in_the_guarded_handler(self):
+        for name in ("archive.py", "doctor.py"):
+            src = (ROOT / "tools" / name).read_text(encoding="utf-8")
+            self.assertRegex(src.split('if __name__ == "__main__":')[-1], r"sys\.exit\((?:doctor\.)?guarded\(main, ",
+                             name)
+
+    def test_an_uncaught_error_prints_its_type_and_a_redacted_message(self):
+        doc = load_doctor()
+        token = "gh" + "p_" + "a1B2c3D4e5" * 4
+
+        def boom(_argv):
+            raise KeyError(f"origin https://dev:{token}@github.com/o/r.git")
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf), contextlib.redirect_stdout(buf):
+            code = doc.guarded(boom, [], "archive.py")
+        self.assertEqual(code, 1)
+        self.assertIn("KeyError", buf.getvalue())
+        self.assertIn("<redacted: a GitHub token>", buf.getvalue())
+        self.assertNotIn("a1B2c3D4", buf.getvalue())
+        self.assertNotIn("Traceback", buf.getvalue())
 
     def test_no_direct_print_or_stream_write(self):
         self.assertEqual([w for f in ("archive.py", "doctor.py") for w in self.direct_writes(ROOT / "tools" / f)], [])

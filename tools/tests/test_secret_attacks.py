@@ -92,6 +92,24 @@ class Shapes:
                     + "\n-----END PGP PRIVATE KEY BLOCK-----", lines)
         self.all_pieces = [f for _n, _t, fr in s + [self.pem, self.pgp] for f in fr]
         self.tok_name, self.tok, self.tok_pieces = s[0]
+        # R-lint-4 N1/N2 (scratch-rl4/attack4.py): a backslash before a prefix, and JSON's `\/`
+        npm, rk, aws, azk, pw = r(36), r(24), b64(40), b64(86) + "==", r(18)
+        ch = [b64(64) for _ in range(3)]
+        self.slash = [
+            ("path \\npm_", f"cache at C:\\Users\\dev\\npm_{npm}\\x", [npm]),
+            ("path \\rk_live_", f"key at C:\\keys\\rk_live_{rk}", [rk]),
+            ("path \\aws_secret", f"C:\\cfg\\aws_secret_access_key = {aws}", [aws]),
+            ("json path \\\\npm_", f'"cache": "C:\\\\Users\\\\dev\\\\npm_{npm}"', [npm]),
+            ("\\/ in AccountKey", "DefaultEndpointsProtocol=https;AccountName=a;Account" + "Key=" + azk[:20] + "\\/"
+             + azk[20:50] + "\\/" + azk[50:] + ";", [azk[:20], azk[20:50], azk[50:80]]),
+            ("\\/ in aws secret", f"aws_secret_access_key = {aws[:15]}\\/{aws[15:]}", [aws[:15], aws[15:]]),
+            ("\\/ in a PEM", '{"private_key": "-----BEGIN ' + 'PRIVATE KEY-----\\n' + ch[0] + "\\n" + ch[1][:30]
+             + "\\/" + ch[1][30:] + "\\n" + ch[2] + '\\n-----END PRIVATE KEY-----\\n"}',
+             [ch[0], ch[1][:30], ch[1][30:], ch[2]]),
+            ("URL pwd with \\n", f"https://deploy:{pw[:6]}\\n{pw[6:]}@git.corp.dev/o/r.git", [pw[6:]]),
+            ("\\N{ swallow", f"\\N{{ ghp_{npm} }}", [npm]),
+        ]
+        self.npm, self.rk = f"npm_{npm}", f"rk_live_{rk}"
 
     def rnd(self, n: int, alpha: str = UP + LO + DG) -> str:
         while True:
@@ -278,6 +296,32 @@ class Attacks(unittest.TestCase):
             src = self.parts_file(parts())
             for args in (["--dry-run", src], [src], ["--where"]):
                 out.append((f"home holding a token ({sepname}) {args[0][:9]}", args, tfr, None, h, False))
+        # R-lint-4 N1/N2: a backslash before a prefix (`\npm_`, `\rk_live_`), JSON's `\/`
+        for name, text, frs in sh.slash:
+            for fl in both:
+                case(f"body line / {name}", parts(body=inject(f"Use this: {text}")), fl, frs)
+                case(f"status task / {name}", status(f"status: pushed {text}"), fl, frs)
+        for name, val in (("npm_", sh.npm), ("rk_live", sh.rk)):
+            frs = [val.rsplit("_", 1)[1]]
+            for fl in both:
+                case(f"path=C:\\repos\\{name}", parts(path="C:\\repos\\" + val), fl, frs)
+                case(f"task C:\\x\\{name}", parts(task="Slice: C:\\x\\" + val), fl, frs)
+            missing = str(self.scr / "parts" / f"{val}.json").replace("/", "\\")
+            out.append((f"missing parts path \\{name}", [missing], frs, None, None, True))
+            out.append((f"missing card path \\{name}", ["--card", missing], frs, None, None, True))
+            # a backslash before the value: nested folders on Windows, a backslash in the name elsewhere
+            h = self.scr / "home" / ("bs\\" + val)
+            h.mkdir(parents=True, exist_ok=True)
+            src = self.parts_file(parts())
+            for label, args in (("dry run", ["--dry-run", src]), ("write", [src]), ("REFUSED exists", [src]),
+                                ("--where", ["--where"])):
+                out.append((f"home \\{name} {label}", args, frs, None, h, False))
+        # R-lint-4 N4: a lone surrogate is bad input (exit 2), never a traceback or a 0-byte record
+        for label, data in (("task", parts(task="XSURRX " + tok)), ("body", parts(body="XSURRX " + inject(tok))),
+                            ("body, no token", parts(body="XSURRX " + BODY))):
+            src = Path(self.parts_file(data))
+            src.write_text(src.read_text(encoding="utf-8").replace("XSURRX", "\\ud800"), encoding="utf-8")
+            out.append((f"lone surrogate in {label}", [str(src)], tfr, None, None, True))
         return out
 
     def run_archive(self, arc, args: list[str], home: Path, stdin: str | None) -> tuple[object, str]:
@@ -357,7 +401,59 @@ class Attacks(unittest.TestCase):
                 out.append((f"--prompt, header repo= / {name}", ["--prompt", str(f1)], frs, None))
         out.append(("--suite, git bash path holding a token", ["--suite"], tfr,
                     {"CLAUDE_CODE_GIT_BASH_PATH": "C:/x/" + tok + "/bash.exe"}))
+        # R-lint-4 N1: a Windows path whose folder is a token (`...\npm_…`, `...\rk_live_…`)
+        for name, val in (("npm_", sh.npm), ("rk_live", sh.rk)):
+            frs = [val.rsplit("_", 1)[1]]
+            out.append((f"--prompt, missing \\{name}", ["--prompt", str(self.scr / f"{val}.md").replace("/", "\\")],
+                        frs, None))
+            h = self.scr / "home" / ("dbs\\" + val)
+            h.mkdir(parents=True, exist_ok=True)
+            for args in ([], ["--archive"], ["--suggest-fixes"], ["--archive", "--outcomes"]):
+                out.append((f"home \\{name} {' '.join(args) or '(all)'}", args, frs, None, h))
         return out, pf, hdr
+
+    def cut_home(self, kind: str, at: int, val: str) -> Path:
+        """A home whose one old record has a task over 200 characters, the value starting at `at`:
+        a status row in the shard, or (kind "now") a NOW: line in a file with no shard row."""
+        home = self.scr / "home" / f"cut-{kind}-{at}-{len(val)}"
+        gp = home / "generated-prompts"
+        (gp / "by-repo").mkdir(parents=True)
+        (gp / "lint-demo").mkdir()
+        head = ("# genprompt shard: lint-demo  (path: /srv/repos/lint-demo)\n"
+                "# Fields: date | archetype | slug | file | task (<=200 chars)\n# schema: v3\n")
+        if kind == "row":
+            task = "status: " + "y" * (at - 9) + " " + val + " and more words to pass the cap"
+            (gp / "by-repo" / "lint-demo.tsv").write_text(head + f"2026-10-08 | none | s02-status | - | {task}\n",
+                                                          encoding="utf-8")
+        else:
+            task = "Slice S02: " + "y" * (at - 12) + " " + val + " and more words to pass the cap"
+            fix = FIXTURES / "lint" / "2026-10-07-slice-s02-lint-pass.md"
+            text = fix.read_text(encoding="utf-8").replace("NOW: Slice S02, add the settings page.", "NOW: " + task)
+            (gp / "lint-demo" / fix.name).write_text(text, encoding="utf-8")
+            (gp / "by-repo" / "lint-demo.tsv").write_text(head, encoding="utf-8")
+        return home
+
+    def test_suggest_fixes_never_shows_a_cut_value(self):
+        # R-lint-4 R1: fit_task cut the task to 197 characters before write() redacted it, so a token
+        # or URL password straddling the cut printed in part on the `after:` line
+        rng = random.Random(20261216 + 4)
+        gh = "".join(rng.choice(UP + LO + DG) for _ in range(36))
+        pw = "".join(rng.choice(UP + LO + DG) for _ in range(20))
+        cases = [(kind, at, val, secret) for kind in ("row", "now") for at in range(160, 186)
+                 for val, secret in ((f"ghp_{gh}", gh), (f"https://deploy:{pw}@git.corp.dev/o/r.git", pw))]
+        homes = [self.cut_home(kind, at, val) for kind, at, val, _s in cases]     # homes before the threads
+
+        def one(c):
+            (kind, at, val, secret), home = c
+            code, out = self.run_doctor(["--suggest-fixes"], home)
+            found = leaks(out, [secret]) or leaks(out, [secret], ci=True)
+            if found or "Traceback" in out or "likely secret" not in out:
+                return f"{kind} @{at} {val[:5]}: exit {code}, {found[0]!r}" if found else \
+                    f"{kind} @{at} {val[:5]}: exit {code}, no 'likely secret' item"
+            return None
+        with ThreadPoolExecutor(8) as ex:
+            bad = [b for b in ex.map(one, zip(cases, homes)) if b]
+        self.assertEqual(bad, [], f"{len(bad)} of {len(cases)} cut cases leak")
 
     def old_records_home(self, pf: Path, hdr: str) -> Path:
         sh, tok = self.sh, self.sh.tok
@@ -393,6 +489,8 @@ class Attacks(unittest.TestCase):
             label, args, pieces, env, home = c
             code, out = self.run_doctor(args, home, env)
             found = leaks(out, pieces) or leaks(out, pieces, ci=True)
+            if not found and ("Traceback" in out or "internal error" in out):
+                found = ["a traceback or internal error"]
             return f"{label}: exit {code}, {found[0]!r}" if found else None
         with ThreadPoolExecutor(8) as ex:
             bad = [b for b in ex.map(one, cases) if b]

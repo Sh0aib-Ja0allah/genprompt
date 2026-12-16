@@ -1273,6 +1273,19 @@ class SecretRefused(unittest.TestCase):
         self.assertFalse((self.home / "generated-prompts" / "by-repo" / "lint-demo.tsv").exists())
         return out
 
+    def test_a_lone_surrogate_is_bad_input_and_writes_nothing(self):
+        # R-lint-4 N4: a lone `\ud800` raised UnicodeEncodeError mid-write, leaving a 0-byte record
+        src = Path(self._tmp.name) / "parts.json"
+        for field in ("body", "task", "repo"):
+            data = parts(**{field: "XSURRX " + (BODY if field == "body" else "x")})
+            src.write_text(json.dumps(data).replace("XSURRX", "\\ud800"), encoding="utf-8")
+            for flags in ((), ("--dry-run",)):
+                code, out = run_tool(ARCHIVE_PY, *flags, str(src), home=self.home)
+                self.assertEqual(code, 2, out)
+                self.assertIn("lone surrogate", out)
+                self.assertNotIn("Traceback", out)
+                self.assertFalse((self.home / "generated-prompts").exists(), field)
+
     def test_a_token_in_the_block_is_refused(self):
         self.assert_refused(parts(body=BODY.replace("WHAT YOU CANNOT DO:",
                                                     f"Remote: {TOKEN_URL}\n\nWHAT YOU CANNOT DO:")))

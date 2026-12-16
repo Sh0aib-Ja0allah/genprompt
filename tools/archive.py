@@ -675,6 +675,13 @@ def parse_parts(raw: str) -> dict:
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("the input must be one JSON object")
+    # R-lint-4 N4: JSON allows a lone `\ud800` escape, which no UTF-8 file can hold: the record write
+    # failed half-way and left a 0-byte record. Bad input, refused before anything is written.
+    try:
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("the input holds a lone surrogate (a \\ud800-\\udfff escape with no pair), which "
+                         "UTF-8 cannot hold; fix that character in the parts file") from None
     return {k: (v.strip() if isinstance(v, str) and k not in BODY_PARTS + ("body",) else v)
             for k, v in data.items()}
 
@@ -766,7 +773,7 @@ def normalise_task(task: str) -> tuple[str, list[str]]:
             task = task.replace(bad, good)
             notes.append(f"replaced {name}")
     if len(task) > doctor.TASK_CAP:
-        task = task[: doctor.TASK_CAP - 3].rstrip() + "..."
+        task = doctor.clip(task, doctor.TASK_CAP)
         notes.append(f"cut to {doctor.TASK_CAP} characters")
     return task, notes
 
@@ -1333,4 +1340,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(doctor.guarded(main, sys.argv[1:], "archive.py"))

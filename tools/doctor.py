@@ -115,7 +115,10 @@ def user_level_problem(m: re.Match) -> str:
     names the user's home) or a word off the vocabulary, such as CP8 W1's "not scanned"."""
     if UL_PATHLIKE.search(m.group(1)):
         return "is a path"
-    value = re.split(r"[,;·|)\n]", m.string[m.start(1):], maxsplit=1)[0].strip().strip("`")
+    head, tail = m.string.rfind("\n", 0, m.start(1)) + 1, m.string.find("\n", m.start(1))
+    line = m.string[head:tail if tail >= 0 else len(m.string)]
+    rest = redact_part(line, m.start(1) - head, len(line))        # R-lint-4 R1: redacted whole, then cut
+    value = re.split(r"[,;·|)]", rest, maxsplit=1)[0].strip().strip("`")
     return f'is "{quote(value, 40)}", not one of present|unreadable|none (vocabulary miss)'
 
 findings: list[tuple[str, str, str]] = []
@@ -131,6 +134,16 @@ def write(text: str, err: bool = False) -> None:
 
 def say(msg: str = "") -> None:
     write(f"{msg}\n")
+
+
+def guarded(main, argv: list[str], tool: str) -> int:
+    """Run a tool's main. An uncaught error prints its type and its message through write(), never
+    the default traceback, which skips redact() (R-lint-4 N6). Exit 1, as Python's own exit is."""
+    try:
+        return main(argv)
+    except Exception as exc:  # noqa: BLE001 - reported, not swallowed
+        write(f"{tool}: internal error: {type(exc).__name__}: {exc}\n", err=True)
+        return 1
 
 
 def add(sev: str, area: str, msg: str) -> None:
@@ -1344,7 +1357,7 @@ def reach_marks(lines: list[str]) -> list[tuple[bool, str]]:
             if DENIED_RE.search(text[start:m.end()]) or DENIED_AFTER_RE.match(text[stop:]):
                 continue
             if m.group(0) != "⚠" or TEST_GATE_RE.search(s):
-                out.append(("⚠" in s or "⚠" in text[start:stop], text[start:stop].strip()))
+                out.append(("⚠" in s or "⚠" in text[start:stop], redact_part(text, start, stop).strip()))
     return out
 
 
@@ -1569,8 +1582,10 @@ def stable_ids_result(body: list[str]) -> tuple[str, str, str]:
 # (localhost, 127.0.0.1, .invalid, example.com) is no secret. archive.py raises a hit to a FAIL.
 # Each shape's `v` group is the value: the part tested for a placeholder, and the part redact() hides.
 # A real key mixes digits and both cases, and holds a 20-character run with no `-` or `_`: a mixed-case
-# kebab name (`sk-UserProfile-Card-v2`) does not (R-lint-2 N13).
-_MIXED = r"(?=[\w-]*\d)(?=[\w-]*[A-Z])(?=[\w-]*[a-z])(?=[\w-]*?[A-Za-z0-9]{20})"
+# kebab name (`sk-UserProfile-Card-v2`) does not (R-lint-2 N13). Each lookahead looks 120 characters
+# ahead at most, so a line of many `sk-` starts scans in linear time (R-lint-4 N5: unbounded, a
+# 60,000-character line took seconds).
+_MIXED = r"(?=[\w-]{0,120}\d)(?=[\w-]{0,120}[A-Z])(?=[\w-]{0,120}[a-z])(?=[\w-]{0,120}?[A-Za-z0-9]{20})"
 SECRET_SHAPES = (
     ("a GitHub token", re.compile(r"\bgh[pousr]_(?P<v>[A-Za-z0-9]{36,})")),
     ("a GitHub token", re.compile(r"\bgithub_pat_(?P<v>[A-Za-z0-9_]{22,})")),
@@ -1578,14 +1593,16 @@ SECRET_SHAPES = (
     ("an API key (sk-…)", re.compile(rf"\bsk-(?:ant-|proj-|live-|svcacct-)?(?P<v>{_MIXED}[A-Za-z0-9_-]{{20,}})")),
     ("a Stripe live key", re.compile(r"\b[rs]k_live_(?P<v>[A-Za-z0-9]{16,})")),
     ("an AWS access key id", re.compile(r"\b(?:AKIA|ASIA)(?P<v>[0-9A-Z]{16})\b")),
+    # 40 characters, or more where JSON wrote a `/` as `\/` (R-lint-4 N2)
     ("an AWS secret access key", re.compile(r"(?i:\baws_secret_access_key)[\"']?\s*[=:]\s*[\"']?"
-                                            r"(?P<v>[A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])")),
+                                            r"(?P<v>[A-Za-z0-9/+=]{40,})")),
     ("a Slack token", re.compile(r"\bxox[abposr]-(?P<v>[A-Za-z0-9-]{10,})")),
     ("a GitLab token", re.compile(r"\bglpat-(?P<v>[A-Za-z0-9_-]{20,})")),
     ("an npm token", re.compile(r"\bnpm_(?P<v>[A-Za-z0-9]{36})\b")),
     ("an npm registry token", re.compile(r"_authToken\s*=\s*[\"']?(?P<v>[^\s\"'`;]{20,})")),   # .npmrc, any value
     ("a Google API key", re.compile(r"\bAIza(?P<v>[0-9A-Za-z_-]{35})")),
-    ("a JWT", re.compile(r"\b(?P<v>eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,})")),
+    # starts where a run of word characters and `-` starts, so `eyJ-eyJ-…` is one try, not thousands (N5)
+    ("a JWT", re.compile(r"(?<![\w-])(?P<v>eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,})")),
     ("an Azure key", re.compile(r"\b(?:AccountKey|SharedAccessKey)\s*=\s*(?P<v>[A-Za-z0-9+/]{30,}={0,2})")),
     ("an Azure SAS signature", re.compile(r"[?&]sig=(?P<v>[\w%+/]{20,}=*)")),
 )
@@ -1631,7 +1648,7 @@ def _placeholder(value: str) -> bool:
 # leaves a word character touching a key's prefix. Each escape is read as the boundary it stands for:
 # the shapes run on a copy with every escape blanked to spaces of the same length, so the spans still
 # index the text as it is.
-ESCAPE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|N\{[^}\n]*\}|[tnrfvab0])")
+ESCAPE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|N\{[^}\n]{0,100}\}|[tnrfvab0])")
 
 
 def _unescaped(ln: str) -> str:
@@ -1639,8 +1656,19 @@ def _unescaped(ln: str) -> str:
 
 
 def _line_spans(ln: str) -> list[tuple[int, int, str]]:
-    """(start, end, kind) of each secret value on one line, an escaped separator read as one."""
-    ln = _unescaped(ln)
+    """(start, end, kind) of each secret value on one line. The shapes run on the line as written and
+    on its copy with each escape blanked, and the spans are joined (R-lint-4 N1): blanking adds a
+    boundary but can eat a prefix's first letter (`C:\\dev\\npm_…` holds `\\n`). JSON's `\\/` is read as
+    `//` in both, the same length, so a base64 run stays whole (N2)."""
+    if "\\" not in ln:
+        return _shape_spans(ln)
+    blank = _unescaped(ln)
+    found = {sp: None for v in dict.fromkeys((ln, blank, ln.replace("\\/", "//"), blank.replace("\\/", "//")))
+             for sp in _shape_spans(v)}
+    return sorted(found)
+
+
+def _shape_spans(ln: str) -> list[tuple[int, int, str]]:
     spans = [(m.start("v"), m.end("v"), kind) for kind, rx in SECRET_SHAPES
              for m in rx.finditer(ln) if not _placeholder(m.group("v"))]
     spans += [(m.start("v"), m.end("v"), "a private key") for m in KEY_INLINE_RE.finditer(ln)]
@@ -1666,7 +1694,7 @@ def _line_spans(ln: str) -> list[tuple[int, int, str]]:
 
 def _key_body(lines: list[str], i: int) -> list[int]:
     """The indexes of the key body after a private key's header on line i (none when it is only named)."""
-    if not PRIVATE_KEY_RE.search(lines[i]) or KEY_INLINE_RE.search(_unescaped(lines[i])):
+    if not PRIVATE_KEY_RE.search(lines[i]) or any(k == "a private key" for _s, _e, k in _line_spans(lines[i])):
         return []
     j = i + 1
     while j < len(lines) and j <= i + 4 and not KEY_BODY_RE.match(lines[j]) and ARMOR_RE.match(lines[j]):
@@ -1707,18 +1735,29 @@ def redact(text: str) -> str:
         if i in body:
             out.append(re.sub(r"\S.*\S|\S", "<redacted: a private key>", ln, count=1) + end)
             continue
-        merged: list[list] = []
-        for s, e, kind in _line_spans(ln):
-            if merged and s < merged[-1][1]:
-                merged[-1][1] = max(merged[-1][1], e)
-            else:
-                merged.append([s, e, kind])
-        at, parts = 0, []
-        for s, e, kind in merged:
-            parts += [ln[at:s], f"<redacted: {kind}>"]
-            at = e
-        out.append("".join(parts) + ln[at:] + end)
+        out.append(redact_part(ln, 0, len(ln)) + end)
     return "".join(out)
+
+
+def _merged_spans(ln: str) -> list[list]:
+    merged: list[list] = []
+    for s, e, kind in _line_spans(ln):
+        if merged and s < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e, kind])
+    return merged
+
+
+def redact_part(ln: str, a: int, b: int) -> str:
+    """ln[a:b] of one line, with each value found in the WHOLE line hidden (R-lint-4 R1): a value cut
+    first is too short for any shape, and a password loses the connection string that marks it."""
+    at, parts = a, []
+    for s, e, kind in _merged_spans(ln):
+        if e > a and s < b:
+            parts += [ln[at:max(s, at)], f"<redacted: {kind}>"]
+            at = min(e, b)
+    return "".join(parts) + ln[at:b]
 
 
 def shown(value: object) -> str:
@@ -1731,6 +1770,13 @@ def shown(value: object) -> str:
 def quote(s: str, n: int) -> str:
     """A line quoted in a check's detail: redacted first, then cut, so no part of a value survives."""
     return redact(s.strip())[:n]
+
+
+def clip(text: str, cap: int) -> str:
+    """Text cut to `cap` characters with `...`, redacted first (R-lint-4 R1): the one way either tool
+    shortens a task, so a value that straddles the cut is never left in part."""
+    text = redact(text)
+    return text if len(text) <= cap else text[: cap - 3].rstrip() + "..."
 
 
 def secret_result(text: str) -> tuple[str, str, str]:
@@ -2461,11 +2507,15 @@ ROW_MSG = re.compile(r"^(?:(?:shard fields != 5|task over \d+ chars|em-dash or m
                      r"(?P<shard>[a-z0-9-]+\.tsv):(?P<ln>\d+)(?:: (?P<rest>.*)| \(.*\))?$")
 
 
+SECRET_FIX = ("no automatic fix: the {what} holds a likely secret. Remove it by hand (a remote URL without "
+              "its user:token@ part), and rotate it if it was real.")
+
+
 def fit_task(task: str) -> str:
     """The shard-row form of a task (§10.3): no '|', '·', em-dash or newline, at most TASK_CAP."""
     for bad, good in (("\n", " "), ("|", "/"), ("·", "-"), ("—", "-")):
         task = task.replace(bad, good)
-    return task if len(task) <= TASK_CAP else task[: TASK_CAP - 3].rstrip() + "..."
+    return clip(task, TASK_CAP)
 
 
 def file_meta(p: Path) -> dict[str, str] | None:
@@ -2476,7 +2526,8 @@ def file_meta(p: Path) -> dict[str, str] | None:
 
 
 def now_line(p: Path) -> str | None:
-    """The task as the prompt states it: the NOW: line inside the fenced block."""
+    """The task as the prompt states it: the NOW: line inside the fenced block, whole (fit_task cuts it
+    after the caller has checked it for a secret)."""
     text = read(p, "archive") or ""
     blocks = fences(text)
     if not blocks:
@@ -2485,7 +2536,7 @@ def now_line(p: Path) -> str | None:
     for ln in body:
         m = re.match(r"^\s*NOW:\s*(.+)$", ln)
         if m:
-            return fit_task(m.group(1).strip())
+            return m.group(1).strip()
     return None
 
 
@@ -2512,6 +2563,12 @@ def plan_row(shard: str, ln: int, msgs: list[str], cmd_by_letter: dict[str, str]
     f = split_row(raw, sep)
     key = shard[:-4]
     item = {"where": f"by-repo/{shard}:{ln}", "errors": msgs, "before": raw, "kind": "manual"}
+    # R-lint-4 R1: a row written before 1.12.0 was never checked for a secret. Checked whole, it gets no
+    # automatic fix, so no cut of it is shown and --apply never writes one.
+    if secret_hits(raw):
+        del item["before"]
+        item.update(cls="row holds a likely secret", fix=SECRET_FIX.format(what="row"))
+        return item
 
     if any(m.startswith("shard fields != 5") for m in msgs):
         tab = raw.split("\t")
@@ -2588,6 +2645,10 @@ def plan_file(rel: str, msgs: list[str], cmd_by_letter: dict[str, str], rows_by_
         meta = file_meta(p)
         parts = name_parts(p.name)
         task = now_line(p)
+        if task and secret_hits(task):                      # R-lint-4 R1, as in plan_row
+            item.update(cls="file with no shard row", fix=SECRET_FIX.format(what="prompt's NOW: line"))
+            return item
+        task = fit_task(task) if task else task
         if meta and parts and task and key:
             row = " | ".join([meta["date"], meta["archetype"], parts[2], p.name, task])
             shard = SHARDS / f"{key}.tsv"
@@ -3153,4 +3214,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(guarded(main, sys.argv[1:], "doctor.py"))
