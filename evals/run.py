@@ -32,8 +32,10 @@ EVALS = Path(__file__).resolve().parent
 ROOT = EVALS.parent
 sys.path.insert(0, str(EVALS))
 sys.path.insert(0, str(EVALS / "lint"))
+sys.path.insert(0, str(EVALS / "realuse"))
 
 import build_cases  # noqa: E402
+import claude_cli  # noqa: E402
 import stage  # noqa: E402
 import structural  # noqa: E402
 
@@ -44,7 +46,8 @@ PLUGIN = ROOT
 
 
 def claude() -> str:
-    exe = shutil.which("claude")
+    """claude on PATH, or the claude.exe behind its npm .cmd shim (realuse/claude_cli.py)."""
+    exe = claude_cli.resolve()
     if not exe:
         sys.exit("claude CLI not found on PATH")
     return exe
@@ -544,10 +547,15 @@ def explain_notes(results: Path, model: str, budget: float, max_total: float,
                           f"${explain_worst_case(model, prompt, EXPLAIN_MIN_OUT):.4f} is over the "
                           f"per-call cap ${budget:.2f}"})
             continue
+        cmd = explain_cmd(model, budget)
+        why = claude_cli.refusal(cmd)
+        if why:
+            notes.append({**base, "error": f"skipped: {why}"})
+            continue
         try:
             # Outside every repo, so no project CLAUDE.md joins the input.
             with tempfile.TemporaryDirectory(prefix="gp-explain-", ignore_cleanup_errors=True) as cwd:
-                p = subprocess.run(explain_cmd(model, budget), input=prompt, capture_output=True,
+                p = subprocess.run(cmd, input=prompt, capture_output=True,
                                    text=True, encoding="utf-8", errors="replace", cwd=cwd,
                                    env=explain_env(out_tokens))
         except Exception as e:  # noqa: BLE001  Z-3: an explain failure never fails a graded case
@@ -821,6 +829,7 @@ def main() -> int:
               flush=True)
     cmd = eval_cmd(args, out, tag)
     print("$ " + " ".join(cmd[1:]), flush=True)
+    claude_cli.guard(cmd)
     if args.validate:
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                               errors="replace")
