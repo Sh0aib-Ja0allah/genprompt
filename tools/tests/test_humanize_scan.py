@@ -545,8 +545,8 @@ PR_ORIG = ("You're absolutely right! Great catch. As you pointed out, the import
            "this once CI is green.")
 PR_GOOD = ("I've changed the loop bound in parse_rows and added a test with a three-row file. I'll merge once CI "
            "is green.\n\nThe importer drops the last row of every CSV file because the loop stops at "
-           "len(rows) - 1, which is why the log you attached shows 999 rows imported out of 1,000 for batch "
-           "7731. Thanks for digging into this.\n")
+           "len(rows) - 1, and the log you attached shows 999 rows imported out of 1,000 for batch "
+           "7731. Thanks for finding the cause and digging into it.\n")
 
 
 def fact_faults(c) -> list:
