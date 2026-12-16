@@ -50,6 +50,8 @@ about another session reaches that worker as an archived genprompt prompt, with 
    yes for sends to those sessions. No work starts before it. A `go` typed before the roll call has
    found every session does not count, because the yes must come after the last session joined the
    roster: the Prompt Engineer shows the roster and asks again, which costs you one more message.
+   A session that never opens blocks the go. You either open it, or type the words that drop it;
+   only your typed words make the sheet smaller.
 6. Each session's first prompt is a read-only readiness check of its own paths, a unit of its own
    (`READY-…`), so the check never counts as one of the plan's units. Its report states its repo,
    branch, HEAD, permission mode and model, because the session list shows none of them. The Prompt

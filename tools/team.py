@@ -415,6 +415,8 @@ def fold(events: list[dict]) -> dict:
             st["setup"] = {**(st["setup"] or {}), **{k: e[k] for k in ("goal", "plan", "workers", "planner") if k in e}}
             if e.get("done"):                           # R-team2 H1: the latch; nothing takes it back
                 st["setup"].update(done=e["ts"], migrated=bool(e.get("migrated")))
+            if e.get("turn_id"):                        # R-team2-2 N2: his words that made the sheet smaller
+                st["used_turns"].add(e["turn_id"])
         elif kind == "roster":
             r = st["roster"].setdefault(e["name"], {"name": e["name"]})
             new_process(st, e["name"], e.get("ref"))
@@ -469,6 +471,10 @@ def fold(events: list[dict]) -> dict:
             if r.get("state") != was.get(n):
                 r["state_seq"] = e.get("seq", 0)
         _fold_work(st, e)
+        s, u = st["setup"], st["units"].get(e.get("unit")) if kind == "sent" else None
+        if (u is not None and s is not None and not s.get("done") and e.get("result") in ("delivered", "copy")
+                and u.get("skill") not in SETUP_SKILLS):
+            s["done"] = e["ts"]                         # R-team2-2: the latch stands in the send itself too
     return st
 
 
@@ -1146,11 +1152,13 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
                    f"them; then ListAgents and, for each sheet name it lists once: {add}")
         else:
             nxt = (f"ListAgents again: {len(roster)} of {want} sheet sessions are on the roster; for each new one it "
-                   f"lists: {add}; no question meanwhile, and a go he types before all {want} are on it does not "
-                   "count (say so: his go comes once the roster is whole)")
+                   f"lists: {add}. A go he types before all {want} are on it does not count; say so, with no "
+                   "question, and name each missing session's two ways out: he opens it as the sheet names it, or "
+                   "he types the words that drop it")
         # TEAM.md step 5, H3: a missing session blocks; only the owner's own words drop it, a roster change
-        return 3, nxt, ["DEFAULT   a sheet session that does not open: wait for it; only the owner's words drop it "
-                        "(then setup --workers <n> --planner yes|no to match them), never a go alone"], []
+        return 3, nxt, ["DEFAULT   a sheet session that does not open: wait for it; only the owner's typed words "
+                        'drop it (then setup --workers <n> --planner yes|no --words "<his words, as he typed them>"), '
+                        "never a go alone"], []
     if awaiting:
         names = ", ".join(awaiting)
         return 4, (f"show the roster ({T('roster show')}) and end your reply with this line, nothing after it: Type go "
@@ -1312,6 +1320,24 @@ def cmd_setup(c: Ctx) -> int:
                   "plan": (a.plan.strip() or "-") if a.plan is not None else old["plan"],
                   "workers": a.workers if a.workers is not None else old["workers"],
                   "planner": a.planner == "yes" if a.planner is not None else old["planner"]}
+        if st["setup"] is not None and (fields["workers"] < old["workers"] or old["planner"] > fields["planner"]):
+            # R-team2-2 N2: a smaller sheet drops a session, and only his typed words drop one (as roster yes)
+            words = quoted(a.words or "")
+            if not words:
+                say('REFUSED a smaller sheet is the owner\'s: add --words "<his words, as he typed them>" that drop '
+                    "the session; never on a go alone")
+                say_setup(c, always=True)
+                return EXIT_REFUSED
+            since = max(e.get("seq", 0) for e in c.events if e.get("ev") == "setup")
+            turn, ident, why = find_turn(c, since, words, ["roster", "the roster"])
+            if turn is None:
+                say(turn_refusal("setup", words, why, "which sheet session is missing", "the roster",
+                                 "the sheet was recorded"))
+                off = team_guard_off(c)
+                if off:
+                    say(f"WHY       the hooks are off ({off}), so no turn he types is recorded: the sheet stands")
+                return EXIT_REFUSED
+            fields.update(words=a.words, turn=str(turn.get("ts", "-")), turn_id=ident)
         new.append(("setup", "pe", fields))
     if a.ready:
         confirmed = [n for n, r in st["roster"].items() if r.get("state") == "confirmed"]
@@ -1373,6 +1399,8 @@ SETUP_MAY_ASK = re.compile(
     r"|\b(?:change|switch|widen|narrow|drop|replace)\b[^.?!]{0,30}\bgoal\b|\bgoal\b[^.?!]{0,30}\b(?:change|instead)\b"
     r"|\bnew goal\b|\b(?:remove|drop|add|retire|replace|close|stop)\b[^.?!]{0,40}\b(?:worker|session|planner)s?\b"
     r"|\bnew (?:worker|session|planner)\b"
+    r"|\b(?:go on|carry on|continue|proceed|start)\b[^.?!]{0,40}"            # R-team2-2 N2: a sheet session
+    r"\b(?:alone|with (?:one|\d) (?:worker|session)s?|without (?:the )?(?:\S+ )?(?:worker|session|planner))\b"
     r"|\$\s?\d|\bmoney\b|\bbudget\b|\bbilling\b|\bspend\w*|\bcosts?\b"
     r"|\bsign(?:ed|ing)?[- ]?(?:in|out)\b|\blog(?:ged|ging)?[- ]?(?:in|out)\b|\bcredentials?\b|\bapi key\b"
     r"|\bpassword\b|\bauthori[sz]\w*")
@@ -1399,8 +1427,6 @@ def setup_hold(st: dict, said: str) -> tuple[str, str] | None:
             continue
         bad.append(ln)
     return (bad[0], nxt) if bad else None
-    r"|\b(?:go on|carry on|continue|proceed|start)\b[^.?!]{0,40}"            # R-team2-2 N2: a sheet session
-    r"\b(?:alone|with (?:one|\d) (?:worker|session)s?|without (?:the )?(?:\S+ )?(?:worker|session|planner))\b"
 
 
 # --- roster -------------------------------------------------------------------------------------
@@ -1493,6 +1519,17 @@ def cmd_roster(c: Ctx) -> int:
         if c.st["stopped"]:
             say("REFUSED the team is stopped: run handover --resume first")
             return EXIT_REFUSED
+        s = c.st["setup"]
+        if s and not s.get("done"):                     # R-team2-2 N2: setup's go covers the whole sheet
+            want = int(s.get("workers") or 0) + (1 if s.get("planner") else 0)
+            live = [n for n, r in roster.items() if r.get("state") != "removed"]
+            left = [n for n in live if n not in names and roster[n].get("state") != "confirmed"]
+            if len(live) < want or len(live) - len(left) < want:
+                say(f"REFUSED roster yes: setup's go covers the whole sheet, and {len(live)} of {want} sheet sessions "
+                    "are on the roster" + (f" ({', '.join(left)} not named in this yes)" if left else "")
+                    + ": a go typed before then confirms nobody")
+                say(f"NEXT      {setup_state(c.st, c.team, c.repo)[1]}")
+                return EXIT_REFUSED
         # C-190e: his yes on the roster is one he typed, after these entries came to wait for it
         since = max(roster[n].get("state_seq", 0) for n in names)
         words = quoted(a.words)
@@ -3773,6 +3810,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--workers", type=int, default=None)
     s.add_argument("--planner", default=None, choices=("yes", "no"))
     s.add_argument("--ready", action="store_true")
+    s.add_argument("--words", default="")                 # R-team2-2 N2: his words for a smaller sheet
 
     s = common(sub.add_parser("status"))
     s.add_argument("--where", action="store_true")

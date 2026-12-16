@@ -785,5 +785,120 @@ class SetupMigrates(SetupCase):
         self.assertIsNone(team.setup_hold(team.fold(self.events()), "Which helper name? 1. a 2. b"))
 
 
+class SetupEarlyGo(SetupCase):
+    """R-team2-2 N2: the go covers the whole sheet. A go typed before every sheet session is on the roster
+    confirms nobody, and only the owner's typed words make the sheet smaller."""
+
+    def roll_call_of_one(self) -> None:
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.defaults()[0], 0)                       # 2 workers, no Planner
+        code, out = self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")
+        self.assertEqual(code, 0, out)
+
+    def yes_events(self) -> list[dict]:
+        return [e for e in self.events() if e["ev"] == "yes"]
+
+    def test_a_go_before_the_roster_is_whole_is_refused(self):
+        self.roll_call_of_one()
+        code, out = self.go(WA, "go")
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED", out)
+        self.assertIn("1 of 2", out)
+        self.assertEqual(self.yes_events(), [])
+
+    def test_a_go_naming_part_of_a_whole_roster_is_refused(self):
+        self.roll_call_of_one()
+        self.assertEqual(self.t("roster", "add", "--name", WB, "--ref", "d4e5f6", "--lane", "web/**")[0], 0)
+        code, out = self.go(WA, "go")
+        self.assertEqual(code, 3, out)
+        self.assertIn(WB, out)
+        self.assertEqual(self.yes_events(), [])
+        self.assertEqual(self.go(f"{WA},{WB}", "go A and B")[0], 0)
+
+    def test_after_setup_a_go_may_name_one_session(self):
+        # a restarted worker's own yes is not setup's go
+        SetupStaysDone.running(self)
+        self.assertEqual(self.t("roster", "seen", "--name", WB, "--ref", "0c9b8a")[0], 0)
+        code, out = self.go(WB, "go B")
+        self.assertEqual(code, 0, out)
+
+    def test_a_smaller_sheet_needs_the_owners_typed_words(self):
+        self.roll_call_of_one()
+        code, out = self.t("setup", "--workers", "1")
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED", out)
+        self.assertIn("--words", out)
+        code, out = self.t("setup", "--workers", "1", "--words", "drop Worker B")     # never typed
+        self.assertEqual(code, 3, out)
+        self.assertIn("REFUSED", out)
+        self.assertEqual([e["workers"] for e in self.events() if e["ev"] == "setup"], [2])
+        self.typed("drop Worker B, go on with A alone")
+        code, out = self.t("setup", "--workers", "1", "--words", "drop Worker B, go on with A alone")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"Type go to confirm this roster: {WA}.", self.assert_one_next_last(out))
+        self.assertEqual(self.go(WA, "go")[0], 0)
+
+    def test_dropping_the_planner_needs_the_owners_typed_words(self):
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.t("setup", "--goal", "add CSV export", "--workers", "1", "--planner", "yes")[0], 0)
+        self.assertEqual(self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")[0], 0)
+        code, out = self.t("setup", "--planner", "no")
+        self.assertEqual(code, 3, out)
+        self.typed("no planner")
+        self.assertEqual(self.t("setup", "--planner", "no", "--words", "no planner")[0], 0)
+
+    def test_a_larger_sheet_or_the_same_needs_no_words(self):
+        self.roll_call_of_one()
+        self.assertEqual(self.t("setup", "--workers", "3")[0], 0)
+        self.assertEqual(self.t("setup", "--goal", "the BACKLOG queue, T-01 first")[0], 0)
+
+    def test_one_typed_line_drops_a_session_once(self):
+        self.roll_call_of_one()
+        self.typed("drop Worker B")
+        self.assertEqual(self.t("setup", "--workers", "1", "--words", "drop Worker B")[0], 0)
+        self.assertEqual(self.t("setup", "--workers", "2")[0], 0)
+        code, out = self.t("setup", "--workers", "1", "--words", "drop Worker B")
+        self.assertEqual(code, 3, out)
+
+    def test_the_roll_call_names_both_ways_out(self):
+        self.roll_call_of_one()
+        code, out = self.t("setup")
+        nxt = self.assert_one_next_last(out)
+        self.assertIn("does not count", nxt)
+        self.assertIn("opens it", nxt)
+        self.assertIn("types the words that drop it", nxt)
+        self.assertIn('setup --workers <n> --planner yes|no --words "<his words, as he typed them>"', out)
+        self.assertNotIn("roster yes", nxt)
+
+
+class SetupLatchFromTheLog(SetupCase):
+    """R-team2-2: the done latch also stands in the log's sends, so a hand-deleted done event does not
+    reopen setup."""
+    running = SetupStaysDone.running
+    done_events = SetupStaysDone.done_events
+
+    def test_a_deleted_done_event_does_not_reopen_setup(self):
+        self.running()
+        log = self.folder / "events.jsonl"
+        keep = [ln for ln in log.read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not (json.loads(ln)["ev"] == "setup" and json.loads(ln).get("done"))]
+        log.write_text("\n".join(keep) + "\n", encoding="utf-8", newline="\n")
+        self.assertEqual(self.done_events(), [])
+        team = load_team("team_setup_latch_log")
+        st = team.fold(self.events())
+        self.assertTrue(st["setup"].get("done"))
+        self.assertFalse(team.setup_on(st, str(self.repo)))
+        self.assertIsNone(team.setup_hold(st, "Which helper name should T-01 use? 1. toRow 2. parseRow"))
+        code, out = self.t("setup")
+        self.assertIn("SETUP     done", out)
+        self.assertNotIn("SETUP     step", out)
+
+    def test_readiness_sends_alone_do_not_latch(self):
+        self.to_queue()
+        self.send_both()
+        st = load_team("team_setup_latch_ready").fold(self.events())
+        self.assertFalse(st["setup"].get("done"))
+
+
 if __name__ == "__main__":
     unittest.main()
