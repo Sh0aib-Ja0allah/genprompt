@@ -4,7 +4,7 @@ genprompt's hooks run in every session, not only in team mode. The [README](READ
 the short version, [SECURITY.md](SECURITY.md) their limits, and
 [KNOWN-ISSUES.md](KNOWN-ISSUES.md) what is known to go wrong in this release.
 
-The plugin ships six hook entries, behind one wrapper:
+The plugin ships seven hook entries, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
   `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below). While the team
   waits for your answer or your go (after your yes lapsed too), it also keeps what you type in that
@@ -19,6 +19,9 @@ The plugin ships six hook entries, behind one wrapper:
 - the fifth, the **git rule**, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git
   chained with `cd`, while a typed command's turn runs, for one hour at most (below);
 - the sixth answers one permission dialog: `:learn`'s write of `local-rules.md` after your `yes`
+  (below);
+- the seventh runs when a Prompt Engineer's turn ends: it holds the turn while a prompt
+  `team.py message` built is not sent, or while the reply's question to you is not its last line
   (below).
 
 A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
@@ -99,6 +102,28 @@ nothing. Claude Code runs it only when a dialog
 would show, so a deny rule still wins; in a mode that shows none (`dontAsk`, `claude -p`) it may not
 run at all, and the write is then refused as before. With no learn marker the shell exits at once
 and no interpreter starts.
+
+## The end of a Prompt Engineer's turn
+
+`team.py message` builds a prompt's message and records it as built, NOT SENT; only the SendMessage
+that follows sends it. Since 1.11.1 the seventh entry checks the end of each turn of a registered
+Prompt Engineer session. While a built prompt has no recorded send, and that send can still be made
+(the team is neither stopped nor paused, no STOP file exists, your yes is in force and the worker is
+confirmed at that address), it holds the turn and tells the Prompt Engineer which SendMessage to
+make for each, then `team.py sent`. When the session's transcript shows that the SendMessage already
+ran, it says to record it only, never to send it again. It also holds the turn when the reply asks
+you a question (the off-roster one, a question `decide ask` recorded, or team.py's one-line
+`…? 1. … (recommended) …` form) and a line other than its numbered options follows it.
+
+It never loops. After a hold, Claude Code marks the next stop as a continuation: the question
+check then lets it end, and the send check holds again only while fewer prompts wait than at its
+last hold, three holds in a row at most. Past that the turn ends, and you see a line naming each
+prompt still NOT SENT; `team.py pending` lists them. The entry keeps its last hold in
+`<home>/tmp/stop/<session id>.json` and deletes it at the first stop it lets through. It reads
+`last_assistant_message` from the hook input, or else the end of the transcript (its last 512 KiB,
+skipping lines it cannot read). In any other session the shell checks the registry and exits; no
+interpreter starts. With the hooks off, no working Python, a crash, or a team folder or registration
+it cannot read, the turn ends as before and nothing is shown.
 
 ## Outside a typed command
 

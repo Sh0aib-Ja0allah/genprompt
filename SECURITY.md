@@ -47,7 +47,7 @@ on genprompt's rule alone. It sends no data off your machine.
   (`~/.genprompt/`, or `GENPROMPT_HOME`). genprompt's rules never name them to the model, and every
   team status table shows `Guard: OFF` while one is on, or while the Prompt Engineer's registration
   is missing.
-- The send turn (`--send`, outside team mode too). The hooks have six entries. A typed command
+- The send turn (`--send`, outside team mode too). The hooks have seven entries. A typed command
   with `--send` writes a send record, `<home>/tmp/send/<session id>.json`, that lives 2 hours at
   most; while it lives, Python starts on every prompt in that session. After the command archives
   the prompt and asks `Send to <name> [ref]? (yes/no)`, a plain `yes` gets the exact archived
