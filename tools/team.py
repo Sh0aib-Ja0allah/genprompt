@@ -1046,8 +1046,12 @@ SETUP_STEPS = ("init", "defaults", "roll call", "the go", "queue", "readiness pr
 SETUP_OWNER = ("money, a sign-in, a deletion, an install, a push, merge, publish, release or deploy, his own "
                "settings (his contract file, the hooks, the permission mode), a change of scope, goal or roster, "
                "the go on the roster, and a goal when none was given")
-SETUP_ASK = (f"ASK       the owner nothing at setup but {SETUP_OWNER}; every other choice takes its default, "
-             "reported as `Decided by the Prompt Engineer at HH:MM: …`")
+# R-team2-2 N1: how a question of his is recorded; the Stop hook's setup hold quotes it as its first branch
+SETUP_CLASSES = "|".join(x for x in NEVER_AUTO if x != "look")         # look is the tool's own question
+SETUP_RECORD = (f"record it with `team.py decide ask … --class {SETUP_CLASSES}` (owner for a change of scope, goal, "
+                "roster or his settings) and keep it as your reply's last line, nothing after it; it then passes")
+SETUP_ASK = (f"ASK       the owner nothing at setup but {SETUP_OWNER} (for one of these, {SETUP_RECORD}); every "
+             "other choice takes its default, reported as `Decided by the Prompt Engineer at HH:MM: …`")
 GOAL_ASK = "What should the team work on? (a goal in words, or the plan doc that drives the queue)"
 PLAN_SKILL = "plan"
 SETUP_SKILLS = (READINESS, PLAN_SKILL)          # setup's own units: their send is not the team's first work
@@ -1395,6 +1399,8 @@ def setup_hold(st: dict, said: str) -> tuple[str, str] | None:
             continue
         bad.append(ln)
     return (bad[0], nxt) if bad else None
+    r"|\b(?:go on|carry on|continue|proceed|start)\b[^.?!]{0,40}"            # R-team2-2 N2: a sheet session
+    r"\b(?:alone|with (?:one|\d) (?:worker|session)s?|without (?:the )?(?:\S+ )?(?:worker|session|planner))\b"
 
 
 # --- roster -------------------------------------------------------------------------------------
@@ -3460,8 +3466,9 @@ def cmd_decide(c: Ctx) -> int:
             say(f"FAIL  input  {a.qid} was already asked")
             return EXIT_INPUT
         if a.cls in (TIMED, "none") and setup_on(c.st, c.repo):          # 1.12.0 (CP20 P.jsonl:658)
-            say(f"REFUSED {a.qid}: setup asks the owner nothing of class {a.cls}: take the default and report it as "
-                "`Decided by the Prompt Engineer at HH:MM: …`")
+            say(f"REFUSED {a.qid}: setup asks the owner nothing of class {a.cls}: if it is his ({SETUP_OWNER}), ask it "
+                f"again with its class ({SETUP_CLASSES}); else take the default and report it as `Decided by the "
+                "Prompt Engineer at HH:MM: …`")
             say(f"NEXT      {setup_state(c.st, c.team, c.repo)[1]}")
             return EXIT_REFUSED
         q = {"qid": a.qid, "source": a.source, "class": a.cls, "question": question, "options": options}

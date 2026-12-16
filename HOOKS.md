@@ -140,9 +140,12 @@ your go on the roster, and a goal when none was given. A question recorded with 
 of those classes always passes; the words are only a fallback, and a doubtful line passes. It holds
 only while setup's next step is one the Prompt Engineer can take itself (not while it waits for the
 roll call, your go or the reports). Its reason quotes the reply's line and setup's NEXT line as data,
-with control and invisible characters taken out and cut at 300 and 700 characters, and tells the
-Prompt Engineer to take the default, report it as its own decision and do that step. When it holds,
-it does not also ask to keep the question as the last line: one order per reply.
+with control and invisible characters taken out and cut at 300 and 700 characters. The words can
+misread a line, so the reason never decides it: if the question is yours, the Prompt Engineer
+records it with `team.py decide ask` and its class and keeps it as the reply's last line, and it
+passes; if it is technical, the Prompt Engineer answers it from setup's defaults, reports it as its
+own decision and does that step. A wrong hold costs one turn, never a decision. When it holds, it
+does not also ask to keep the question as the last line: one order per reply.
 
 It never loops. After a hold, Claude Code marks the next stop as a continuation: both question
 checks then let it end, and the send check holds again only while the prompts still waiting are a

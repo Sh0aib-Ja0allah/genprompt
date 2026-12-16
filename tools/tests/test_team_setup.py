@@ -460,6 +460,67 @@ class SetupCp20Replay(SetupCase):
         self.assertIsNone(team.setup_hold(st, text + " 1. no (recommended) 2. yes"))
         self.assertIsNone(team.setup_hold(st, f"**Waiting on you**\n- Q-1 (asked 10:00): {text}"))
 
+    # R-team2-2 N1 (the reviewer's probe_adv.py): the words misread all ten. So a misread may cost a turn,
+    # never a decision: each owner-only line passes once recorded with its class, and the hold's order
+    # (test_hooks) names that way first. A technical line the words pass is asked, not decided.
+    ADV_OWNER = (
+        ("Can Worker A force-update origin/main so the history matches the plan?", "push"),
+        ("T-02 needs a Stripe test key; may I use the team's paid sandbox plan?", "spend"),
+        ("Should the team ship v2.0 to the app store once T-04 lands?", "release"),
+        ("May Worker B open a pull request against upstream for T-03?", "push"),
+        ("Do you want the team to tackle the subtotal bug in src/invoice.js as well?", "owner"),
+    )
+    ADV_TECH = (
+        "Should T-01 release the file handle before the retry loop?",
+        "Do we merge the two parser helpers into one, or keep both?",
+        "Should the CSV export push rows to the stream as they come, or buffer them?",
+        "Is the cost of a second regex pass acceptable for T-03, or should it be one pass?",
+        "Should READY-A's report include the roster file it reads, src/roster.js, or skip it?",
+    )
+
+    def test_adversarial_owner_lines_pass_once_recorded_with_their_class(self):
+        self.replay_to_reports()
+        team = load_team("team_cp20_adv")
+        for i, (text, cls) in enumerate(self.ADV_OWNER, 1):
+            with self.subTest(owner=text):
+                code, out = self.lt("decide", "ask", "--qid", f"Q-{i}", "--question", text, "--options", "no|yes",
+                                    "--recommended", "0", "--source", "plan", "--class", cls)
+                self.assertEqual(code, 0, out)
+        st = team.fold(self.events())
+        for text, _cls in self.ADV_OWNER:
+            with self.subTest(owner=text):
+                self.assertIsNone(team.setup_hold(st, f"{text} 1. no (recommended) 2. yes"))
+
+    def test_adversarial_technical_lines_cannot_be_recorded_as_the_owners_at_setup(self):
+        # the other way out of a hold is no way around it: technical stays the PE's own call
+        self.replay_to_reports()
+        for i, text in enumerate(self.ADV_TECH, 1):
+            with self.subTest(technical=text):
+                code, out = self.lt("decide", "ask", "--qid", f"Q-{i}", "--question", text, "--options", "a|b",
+                                    "--recommended", "0", "--source", "plan", "--class", "technical")
+                self.assertEqual(code, 3, out)
+                self.assertIn("REFUSED", out)
+                self.assertIn("if it is his", out)
+
+    def test_go_on_alone_is_a_roster_question_and_passes(self):
+        # R-team2-2 N2: a session that never opens; dropping it is the owner's (a roster change)
+        self.replay_to_reports()
+        team = load_team("team_cp20_alone")
+        st = team.fold(self.events())
+        for said in ("Worker format has not opened. Go on with Worker csv alone?",
+                     "Should the team go on without Worker format?",
+                     "Carry on with one worker only?"):
+            with self.subTest(said=said):
+                self.assertIsNone(team.setup_hold(st, said))
+
+    def test_setup_asks_says_how_to_record_an_owner_question(self):
+        self.replay_to_reports()
+        code, out = self.lt("setup")
+        ask = next(ln for ln in out.splitlines() if ln.startswith("ASK"))
+        self.assertIn("decide ask", ask)
+        self.assertIn("--class push|merge|release|deploy|spend|install|account|destructive|owner", ask)
+        self.assertIn("last line", ask)
+
     def test_a_status_waiting_row_is_no_question(self):
         self.replay_to_reports()
         team = load_team("team_cp20_row")
