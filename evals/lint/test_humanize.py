@@ -631,7 +631,7 @@ class CP19Fixes(unittest.TestCase):
         """CP20 rule 2: the Opus judge failed two known-good controls. hz-good-pr turned the input's
         plain "and" into "which is why" (a stated cause) and cut "As you pointed out" (the reviewer's
         credit, which may only come back inside the one closing thanks); hz-good-claude kept a "why X
-        matters" frame ("It matters because")."""
+        matters" frame ("It matters because"); the fix keeps the fact and adds no cause."""
         pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
         self.assertIn("stops at len(rows) - 1, and the log you attached shows", pr)
         self.assertNotIn("which is why", pr)
@@ -640,7 +640,8 @@ class CP19Fixes(unittest.TestCase):
         self.assertTrue(last.startswith("Thanks for finding the cause"), last)
         claude = s.hz_text_fences((SAMPLES / "hz-good-claude.md").read_text(encoding="utf-8"))[0]
         self.assertNotIn("matters", claude.lower())
-        self.assertIn("The rota changed because tired staff make more errors.", claude)
+        self.assertIn("weekends. Tired staff make more errors. The ward", claude)
+        self.assertNotIn("because", claude)
 
     def test_an_hz_control_echo_keeps_its_fence(self):
         """The echo, not the graders, broke control-hz-good-pr: the prompt now names the fence and the
