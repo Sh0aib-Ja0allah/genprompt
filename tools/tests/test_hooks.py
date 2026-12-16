@@ -2041,5 +2041,107 @@ class Hooks(unittest.TestCase):
         self.assertEqual(self.starts(log), [])
 
 
+    # --- 1.11.1: :learn's write in the turn of the owner's yes --------------------------------
+    # utilities/learn.md step 5 writes local-rules.md in the turn after the owner's "yes", and a plain
+    # turn carries none of the command's grants (D-handrun D1a), so Edit(~/.genprompt/local-rules.md)
+    # never covered it, in any home, and with GENPROMPT_HOME set it named the wrong home besides.
+    # PermissionRequest[Edit|Write] allows exactly <active home>/local-rules.md in that one turn.
+    def learn_mark(self, sid: str = "s-x") -> Path:
+        return self.home / "tmp" / "learn" / sid
+
+    def perm(self, path: object, tool: str = "Edit", sid: str = "s-x", **env):
+        return self.run_hook("PermissionRequest", {"session_id": sid, "hook_event_name": "PermissionRequest",
+                                                   "tool_name": tool, "tool_input": {"file_path": path}}, **env)
+
+    def assert_allowed(self, result):
+        rc, out, err = result
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out), {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
+                                                                  "decision": {"behavior": "allow"}}})
+
+    def learn_yes(self, sid: str = "s-x", **env) -> None:
+        self.make_repo()
+        self.assertEqual(self.typed("/genprompt:learn make is not on PATH here", sid=sid, **env)[:2], (0, ""))
+        self.assertEqual(self.typed("yes", sid=sid, **env)[:2], (0, ""))
+
+    def test_learn_the_yes_turn_may_write_the_active_homes_rules_and_nothing_else(self):
+        self.learn_yes()
+        rules = self.home / "local-rules.md"
+        for tool in ("Edit", "Write"):
+            with self.subTest(tool=tool):
+                self.assert_allowed(self.perm(str(rules), tool))
+        default = self.user / ".genprompt" / "local-rules.md"           # not the home that is set
+        for path in (str(default), str(self.home / "notes.md"), str(self.home / "tmp" / "local-rules.md"),
+                     str(self.home / "generated-prompts" / "x.md"), "local-rules.md",
+                     str(self.home / "tmp" / ".." / "local-rules.md.bak"), "", None, 7):
+            with self.subTest(path=path):
+                self.assertEqual(self.perm(path), (0, "", ""))
+        for tool in ("Bash", "NotebookEdit", "MultiEdit"):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.perm(str(rules), tool), (0, "", ""))
+        self.assertEqual(self.perm(str(rules), sid="s-other"), (0, "", ""))   # its own session only
+
+    def test_learn_the_unset_home_is_covered_the_same_way(self):
+        self.learn_yes(GENPROMPT_HOME="")
+        home = self.user / ".genprompt"
+        self.assertTrue((home / "tmp" / "learn" / "s-x").is_file())
+        self.assert_allowed(self.perm(str(home / "local-rules.md"), GENPROMPT_HOME=""))
+        self.assertEqual(self.perm(str(self.home / "local-rules.md"), GENPROMPT_HOME=""), (0, "", ""))
+
+    def test_learn_only_after_exactly_yes_and_only_in_that_turn(self):
+        self.make_repo()
+        rules = str(self.home / "local-rules.md")
+        self.typed("/genprompt:learn a rule")
+        self.assertEqual(json.loads(self.learn_mark().read_text(encoding="utf-8"))["state"], "asked")
+        self.assertEqual(self.perm(rules), (0, "", ""))                  # the diff's own turn: no
+        for answer in ("no", "yes please", "<task-notification>yes</task-notification>", "/genprompt:fix x"):
+            with self.subTest(answer=answer):
+                self.typed("/genprompt:learn a rule")
+                self.typed(answer)
+                self.assertFalse(self.learn_mark().exists())
+                self.assertEqual(self.perm(rules), (0, "", ""))
+        self.learn_yes()
+        self.assert_allowed(self.perm(rules))
+        self.typed("thanks")                                             # the next turn: gone
+        self.assertFalse(self.learn_mark().exists())
+        self.assertEqual(self.perm(rules), (0, "", ""))
+        self.typed("yes")                                                # a yes to nothing marks nothing
+        self.assertFalse(self.learn_mark().exists())
+
+    def test_learn_another_plugins_command_or_an_old_mark_allows_nothing(self):
+        self.make_repo()
+        rules = str(self.home / "local-rules.md")
+        for prompt in ("/other:learn a rule", "/learn a rule", "/genprompt:learnx a rule"):
+            with self.subTest(prompt=prompt):
+                self.typed(prompt)
+                self.typed("yes")
+                self.assertEqual(self.perm(rules), (0, "", ""))
+        self.learn_yes()
+        old = time.time() - self.gp().TURN_LIFE_S - 60
+        os.utime(self.learn_mark(), (old, old))
+        self.assertEqual(self.perm(rules), (0, "", ""))
+        self.assertFalse(self.learn_mark().exists())
+
+    @unittest.skipIf(WINDOWS, "symlinks need a privilege on Windows")
+    def test_learn_a_rules_file_that_is_a_link_is_never_allowed(self):
+        self.learn_yes()
+        outside = self.tmp / "elsewhere.md"
+        outside.write_text("x", encoding="utf-8")
+        (self.home / "local-rules.md").symlink_to(outside)
+        self.assertEqual(self.perm(str(self.home / "local-rules.md")), (0, "", ""))
+
+    def test_learn_a_dialog_with_no_mark_starts_no_interpreter(self):
+        self.make_repo()
+        stub, log = self.counting_python()
+        self.assertEqual(self.perm(str(self.home / "local-rules.md"), GENPROMPT_HOOK_PYTHON=stub), (0, "", ""))
+        self.assertEqual(self.typed("thanks", GENPROMPT_HOOK_PYTHON=stub)[:2], (0, ""))
+        self.assertEqual(self.starts(log), [])
+
+    def test_learn_hooks_json_runs_the_permission_entry_for_edit_and_write(self):
+        spec = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["PermissionRequest"]
+        self.assertEqual([e["matcher"] for e in spec], ["Edit|Write"])
+        self.assertEqual(spec[0]["hooks"][0]["command"],
+                         'sh "${CLAUDE_PLUGIN_ROOT}/hooks/run.sh" PermissionRequest')
+
 if __name__ == "__main__":
     unittest.main()

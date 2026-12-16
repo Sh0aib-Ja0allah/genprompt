@@ -110,6 +110,13 @@ class PathsMatch(unittest.TestCase):
                      f"{H}/local-rules.md", f"{H}/tmp/x.json", f"{H}/tmp/humanize/a.card.json"):
             self.assertFalse(any(matches(s, path) for s in prof), path)
 
+    def test_learns_hook_allows_the_one_file_its_grant_names(self):
+        # 1.11.1: :learn writes in the turn of the owner's yes, which carries no command grant, so the
+        # PermissionRequest hook allows that write; it must name the file the grant names, no other.
+        hook = load(ROOT / "hooks" / "gp_hook.py", "gp_hook_write_grants")
+        self.assertEqual(SHIMS.WRITE_SCOPES["learn"], (hook.LEARN_FILE,))
+        self.assertEqual(hook.LEARN_WRITE_TOOLS, ("Edit", "Write"))
+
     def test_humanize_paths(self):
         hz = scopes_of("humanize")
         for path in (f"{H}/tmp/humanize/20261212-153012-4f2a-orig.txt",

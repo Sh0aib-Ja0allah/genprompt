@@ -4,7 +4,7 @@ genprompt's hooks run in every session, not only in team mode. The [README](READ
 the short version, [SECURITY.md](SECURITY.md) their limits, and
 [KNOWN-ISSUES.md](KNOWN-ISSUES.md) what is known to go wrong in this release.
 
-The plugin ships five hook entries, behind one wrapper:
+The plugin ships six hook entries, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
   `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below). While the team
   waits for your answer or your go (after your yes lapsed too), it also keeps what you type in that
@@ -17,7 +17,9 @@ The plugin ships five hook entries, behind one wrapper:
 - the third restores the team rules after a compaction;
 - the fourth runs after a SendMessage and marks an archived prompt as sent (below);
 - the fifth, the **git rule**, refuses `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR` and a git
-  chained with `cd`, while a typed command's turn runs, for one hour at most (below).
+  chained with `cd`, while a typed command's turn runs, for one hour at most (below);
+- the sixth answers one permission dialog: `:learn`'s write of `local-rules.md` after your `yes`
+  (below).
 
 A session becomes a Prompt Engineer only when you type the command. A turn nobody typed (a report,
 a check-in) never registers or renames a session.
@@ -77,15 +79,31 @@ the marker and exits; no interpreter starts. One exception: if `GENPROMPT_HOME` 
 shell cannot resolve (such as `~otheruser/...`), every prompt and every git call starts Python,
 because only Python can find the marker there.
 
+## `:learn`'s write
+
+`/genprompt:learn` shows its diff, waits for your `yes`, and then writes `local-rules.md`. The turn
+your `yes` starts holds none of the command's permission grants (no plain turn does), so Claude
+Code would ask again before that write, and with `GENPROMPT_HOME` set the grant named the wrong
+home anyway. Since 1.11.1 the hooks carry your yes instead. Typing the command writes a learn
+marker, `<home>/tmp/learn/<session id>`; your next prompt keeps it only if it is exactly `yes`, and
+any later prompt deletes it. While it holds your yes, and for one hour at most, the permission
+dialog for an Edit or Write of exactly `local-rules.md` in the active home (the one
+`GENPROMPT_HOME` names, else `~/.genprompt`) is answered allow. Any other file, tool, session or
+turn gets the dialog as before, and so does a `local-rules.md` that is a link. The hook only ever
+allows; when it cannot check, or crashes, the dialog shows. Claude Code runs it only when a dialog
+would show, so a deny rule still wins; in a mode that shows none (`dontAsk`, `claude -p`) it may not
+run at all, and the write is then refused as before. With no learn marker the shell exits at once
+and no interpreter starts.
+
 ## Outside a typed command
 
 On every other prompt the hooks still start, check your genprompt home with the shell and exit. The
 first other prompt after a typed command deletes that session's turn marker; nothing else is written
-to your repos or your genprompt home. No interpreter starts unless you typed such a command or a
-`prompt-engineer` command, or a send record of that session lives, or a session sends a message
-while a team is registered on this machine; then the guard decides, and blocks the send if it cannot
-check. While `GENPROMPT_HOME` is set to a form the shell cannot resolve, every prompt, every message
-a session sends and every git call starts it.
+to your repos or your genprompt home. No interpreter starts unless you typed such a command, a
+`prompt-engineer` or a `learn` command (or answer one), or a send record of that session lives, or a
+session sends a message while a team is registered on this machine; then the guard decides, and
+blocks the send if it cannot check. While `GENPROMPT_HOME` is set to a form the shell cannot
+resolve, every prompt, every message a session sends and every git call starts it.
 
 ## Switching the hooks off
 

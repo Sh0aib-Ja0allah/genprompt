@@ -6,7 +6,8 @@
 # while any registration exists. Such a send fails closed:
 # no working Python, or a crash in the handler, blocks it (exit 2) instead of letting it through.
 # A Bash call (B12: the git rule) goes on only while its session's turn marker exists, and never
-# fails closed: it is not the send guard. In a home sh cannot tell (UNSURE below), every prompt,
+# fails closed: it is not the send guard. Nor is a permission dialog's hook (1.11.1), which goes on
+# only while its session's learn marker exists and can only allow :learn's one write. In a home sh cannot tell (UNSURE below), every prompt,
 # send and Bash call goes on to Python, which knows its own home (B-183 for the prompts).
 #   GENPROMPT_HOOKS=off, or a file named hooks-off in the genprompt home, switches them off.
 #   GENPROMPT_HOOK_PYTHON names the interpreters to try, in order (default by OS).
@@ -50,6 +51,23 @@ for H in "$H1" ${H2:+"$H2"}; do
   done
   [ -n "$TURN" ] && break
 done
+# 1.11.1: this session's learn marker, <home>/tmp/learn/<session id>: gp_hook.py writes it on a typed
+# /<plugin>:learn and keeps it only through the owner's exact `yes` right after.
+LEARN=""
+for H in "$H1" ${H2:+"$H2"}; do
+  for f in "$H/tmp/learn"/*; do
+    [ -e "$f" ] || break
+    sid=${f##*/}
+    case "$IN" in *"\"session_id\":\"$sid\""*|*"\"session_id\": \"$sid\""*) LEARN=$f; break;; esac
+  done
+  [ -n "$LEARN" ] && break
+done
+# PermissionRequest[Edit|Write] goes on only with that marker, or a home sh cannot tell.
+PERMREQ=""
+if [ "$EV" = PermissionRequest ]; then
+  [ -n "$LEARN" ] || [ -n "$UNSURE" ] || exit 0
+  PERMREQ=1
+fi
 # PreToolUse[Bash] (hooks.json's `if`: Bash(git *), which 2.1.89+ matches inside a chain too; every Bash call on a CLI without `if`)
 # goes on only with a marker, or a home sh cannot tell. It reads no registry and never blocks for a
 # missing or broken Python. A send never comes here: its input always holds its own tool_name.
@@ -65,7 +83,7 @@ if [ "$EV" = PreToolUse ]; then
   esac
 fi
 
-if [ -z "$BASHCALL" ]; then
+if [ -z "$BASHCALL$PERMREQ" ]; then
 # HC-p (1.7.0): a typed `/<plugin>:<cmd>` for a command whose Step 0 takes --where's rows goes on to
 # Python, which checks the plugin's name and the command, then attaches the rows. A bare `/fix`
 # names no plugin and may be another plugin's, so it gets none (Step 0 falls back to --where).
@@ -119,9 +137,11 @@ if [ -z "$ME" ]; then
   case "$EV:$IN" in
     UserPromptSubmit:*'"prompt":"/'*':prompt-engineer'*) ;;
     UserPromptSubmit:*'"prompt": "/'*':prompt-engineer'*) ;;
+    # A typed `/<plugin>:learn`, and any prompt while a learn marker lives, go on: Python checks the
+    # plugin's name, and whether the prompt is the yes (1.11.1).
     # Any other prompt ends the turn: sh deletes its marker itself, so no interpreter starts (B12).
     # In a home sh cannot tell, the marker is where Python wrote it: Python deletes it (B-183).
-    UserPromptSubmit:*) [ -n "$WHERE" ] || [ -n "$SEND" ] || [ -n "$UNSURE" ] || { [ -z "$TURN" ] || rm -f "$TURN"; exit 0; };;
+    UserPromptSubmit:*) [ -n "$WHERE" ] || [ -n "$SEND" ] || [ -n "$UNSURE" ] || [ -n "$LEARN" ] || [ "$CMD" = learn ] || { [ -z "$TURN" ] || rm -f "$TURN"; exit 0; };;
     PreToolUse:*) [ -n "$ANY" ] || exit 0;;
     PostToolUse:*) [ -n "$SEND" ] || exit 0;;
     *) exit 0;;
@@ -161,7 +181,8 @@ fi
 
 printf '%s' "$OUT"
 # The git rule (B12) only ever denies by its JSON: a crash lets the call run, and shows no error.
-[ -n "$BASHCALL" ] && exit 0
+# The learn write (1.11.1) only ever allows by its JSON: a crash leaves the dialog, and no error.
+[ -n "$BASHCALL$PERMREQ" ] && exit 0
 # A crashed check blocks on any registration, as the no-Python branch does: ME is a raw-text
 # match and can miss a registered session whose id is spelled differently.
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && { [ -n "$ME" ] || [ -n "$ANY" ]; } && [ "$EV" = PreToolUse ]; then
