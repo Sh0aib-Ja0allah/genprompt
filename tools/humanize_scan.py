@@ -1420,6 +1420,84 @@ def style_rates(ctx: Ctx) -> dict:
     }
 
 
+def count_band(expected: float, sample_count: int | None = None) -> tuple:
+    """The whole counts in the central 95% of what a writer at the sample's rate puts in the rewrite
+    (R-h-2 N4). The count varies with the rewrite (Poisson) and with the sample's own rate, read from
+    `sample_count` marks: together a negative binomial, variance E + E^2/n. Its exact tails, not
+    E +/- 2 sd, so a band near zero stays honest: CP20's 4.3 expected dashes from 15 gives 1-10 (no
+    dash FAILs), CP19b's 2.4 gives 0-6, and 1 expected gives 0-3, never one count alone. Fewer
+    sample marks widen the band smoothly; there is no cut-off count."""
+    if sample_count is None:
+        pk, step = math.exp(-expected), (lambda k: expected / (k + 1))
+    else:
+        r = float(sample_count)
+        q = expected / (r + expected)
+        pk, step = (1 - q) ** r, (lambda k: (k + r) / (k + 1) * q)
+    cdf, k, lo = 0.0, 0, None
+    while k < 100_000:
+        cdf += pk
+        if lo is None and cdf > 0.025:
+            lo = k
+        if cdf >= 0.975:
+            break
+        pk *= step(k)
+        k += 1
+    return lo or 0, k
+
+
+VOICE_MARKS = (("dashes", DASH_RE), ("semicolons", re.compile(";")), ("parentheses", re.compile(r"\(")))
+
+
+def voice_bands(vctx: Ctx, nctx: Ctx) -> list:
+    """The rewrite against the voice sample (1.11.1, the voice FAIL): each mark's count in the band
+    the sample's rate gives at the rewrite's length, and mean sentence length and its spread (CV)
+    within half of the sample's. One list for check's FAIL lines and the eval's hz-voice-rates.
+    A mark the sample never uses sets no band (it cannot forbid one), a one- or two-sentence rewrite
+    has no mean to compare, a sample's spread under 0.05 sets no band a person could hit, and under
+    voice_band_min_words every band is marked inform-only."""
+    if not vctx.prose_words or not nctx.prose_words:
+        return []
+    tv, tn = prose_text(vctx), prose_text(nctx)
+    out = []
+    for name, rx in VOICE_MARKS:
+        nv, nn = len(rx.findall(tv)), len(rx.findall(tn))
+        if not nv:
+            continue
+        lo, hi = count_band(nv * nctx.prose_words / vctx.prose_words, nv)
+        out.append({"feature": name, "value": nn, "lo": lo, "hi": hi, "ok": lo <= nn <= hi,
+                    "sample": round(_rate(nv, vctx.prose_words), 1), "words": nctx.prose_words})
+    lv, ln = sentence_lengths(vctx), sentence_lengths(nctx)
+    if lv and len(ln) >= 3:
+        mv, mn = sum(lv) / len(lv), sum(ln) / len(ln)
+        out.append({"feature": "mean sentence", "value": round(mn, 1), "lo": round(0.5 * mv, 1),
+                    "hi": round(1.5 * mv, 1), "ok": 0.5 * mv <= mn <= 1.5 * mv, "sample": round(mv, 1)})
+        if len(lv) >= 4 and len(ln) >= 4 and cv(lv) >= 0.05:   # spread means little over fewer sentences
+            v, n = cv(lv), cv(ln)
+            out.append({"feature": "sentence CV", "value": round(n, 2), "lo": round(0.5 * v, 2),
+                        "hi": round(1.5 * v, 2), "ok": 0.5 * v <= n <= 1.5 * v, "sample": round(v, 2)})
+    if vctx.prose_words < HP.THRESHOLDS["voice_band_min_words"]:
+        for b in out:
+            b["inform"] = True
+    return out
+
+
+def voice_gap_lines(bands: list, inform: bool = False) -> list:
+    """The gaps of the gating bands, or with inform=True those of a sample too short to gate."""
+    out = []
+    for b in bands:
+        if b["ok"] or bool(b.get("inform")) != inform:
+            continue
+        tail = (f" (sample under {HP.THRESHOLDS['voice_band_min_words']} words: inform only)"
+                if inform else "")
+        if "words" in b:
+            out.append(f"voice gap: {b['feature']} {b['value']} in {b['words']} words; the sample's "
+                       f"{b['sample']} per 1,000 gives {b['lo']}-{b['hi']}{tail}")
+        else:
+            out.append(f"voice gap: {b['feature']} {b['value']}, the sample's {b['sample']} "
+                       f"(band {b['lo']}-{b['hi']}){tail}")
+    return out
+
+
 def mark_voice(ctx: Ctx, hits: list, voice_ctx: Ctx, voice_hits: list) -> None:
     if voice_ctx.prose_words < HP.THRESHOLDS["voice_min_words"]:
         return
@@ -1661,7 +1739,8 @@ UNIT_CANON = {
     "people": "people", "users": "users", "employees": "employees",
 }
 _UNIT_ALT = "|".join(sorted((re.escape(k) for k in UNIT_CANON), key=len, reverse=True))
-NUMBER_CORE = r"(?<![\w.,])[-+−]?(?:\d{1,3}(?:,\d{3}){1,5}|\d{1,15})(?:\.\d{1,6})?(?![\d])"
+# a sign right after a name or a closing bracket is an operator: `len(rows)-1` holds 1, not -1
+NUMBER_CORE = r"(?<![\w.,])(?:(?<![)\]])[-+−])?(?:\d{1,3}(?:,\d{3}){1,5}|\d{1,15})(?:\.\d{1,6})?(?![\d])"
 SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mn": 1e6, "bn": 1e9, "b": 1e9, "billion": 1e9}
 QUAL_RE = re.compile(r"(?:\b(about|around|roughly|approximately|nearly|almost|more than|over|at least|less than|under|up to|at most)\s{1,3})$", re.I)
 QUAL = {"about": "~", "around": "~", "roughly": "~", "approximately": "~", "nearly": "~", "almost": "~",
@@ -1829,6 +1908,9 @@ def extract_facts(doc: Doc, seg: Seg | None = None, known_names: set | None = No
         (re.compile(r"\b(" + mon + r")\.? (\d{1,2})(?:st|nd|rd|th)?\b(?![,:]? ?\d)", re.I), lambda m: f"{mnum(m[1]):02d}-{int(m[2]):02d}"),
         (re.compile(r"(?<![\w.,$€£-])(1[5-9]\d\d|20\d\d)(?![\w%]|[.,]\d|\s{0,2}(?:%|percent))"), lambda m: m[1]),
         (re.compile(r"\b(?:(?:in|on|by|since|until|till|from|of|last|next|this|early|late|mid-|during|through) {1,3})(May|March|August)\b"),
+         lambda m: f"month:{mnum(m[1])}"),
+        (re.compile(r"\b(?:in|since|until|till|of|early|mid-|late) {1,3}(may|march|august)"
+                    r"(?=[ \t]{0,3}(?:[,.;:!?)]|\n|$)| {1,3}(?:next|last|this) {1,3}year\b)"),
          lambda m: f"month:{mnum(m[1])}"),
         (re.compile(r"\b(January|February|April|June|July|September|October|November|December|Jan|Feb|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b\.?"),
          lambda m: f"month:{mnum(m[1])}"),
@@ -2076,6 +2158,7 @@ class FactsDiff:
     soft: list
     by_class: dict
     warns: list
+    strength: list = dataclasses.field(default_factory=list)   # claim-strength FAIL lines (1.11.1)
 
 
 def _ms(facts: list, cls_skip=("name",)) -> dict:
@@ -2097,10 +2180,44 @@ def _word_in(word: str, text: str | None) -> bool:
     return bool(text) and re.search(r"(?<![\w])" + re.escape(word) + r"(?![\w])", text) is not None
 
 
+def code_inner(span: str) -> str:
+    """An inline code span's text without its backticks, spaces collapsed."""
+    return " ".join(span.strip().strip("`").split())
+
+
+def bare_spans(inner: str, text: str | None) -> list:
+    """Where a code span's text stands bare (no backticks round it) in `text`. `foo()` also matches a
+    bare foo: the call marks name the same thing (HC-8)."""
+    if not inner or not text:
+        return []
+    out = []
+    for t in {inner, inner[:-2] if inner.endswith("()") else inner}:
+        if t:
+            rx = r"(?<![\w`])" + r"\s+".join(re.escape(w) for w in t.split()) + r"(?![\w`])"
+            out += [(m.start(), m.end()) for m in re.finditer(rx, text)]
+    return out
+
+
+def _num_like(f) -> bool:
+    return f.cls in NUMERIC or (f.cls == "citation" and re.fullmatch(r"#\d{1,7}", f.norm) is not None)
+
+
 def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None = None,
                tb: str | None = None) -> FactsDiff:
     A, B = _ms(fa), _ms(fb)
     lost, added, reduced, warns = [], [], [], []
+    # HC-8: a code span on one side whose text stands bare on the other is the same fact, and so is
+    # every fact inside that bare text (the `1` of `len(rows) - 1`)
+    moved, cover_a, cover_b = 0, [], []
+    for key in B:
+        if key[0] == "code" and key not in A:
+            cover_a += bare_spans(code_inner(key[1]), ta)
+    for key in A:
+        if key[0] == "code" and key not in B:
+            cover_b += bare_spans(code_inner(key[1]), tb)
+
+    def covered(lst: list, spans: list) -> bool:
+        return bool(spans) and all(any(s <= g.start < e for s, e in spans) for g in lst)
     names_b = [f.norm for f in fb if f.cls == "name"]
     names_a = [f.norm for f in fa if f.cls == "name"]
 
@@ -2118,6 +2235,9 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
             f = lst[0]
             if f.cls == "name" and (subsumed(f.norm, names_b) or _word_in(f.norm, tb)):
                 continue                # still there, only no longer read as a name (a moved word)
+            if (f.cls == "code" and bare_spans(code_inner(f.norm), tb)) or covered(lst, cover_a):
+                moved += len(lst)       # HC-8: still there, with or without its backticks
+                continue
             if res_spans and all(any(s <= g.start < e for s, e, _ in res_spans) for g in lst):
                 rid = next(i for s, e, i in res_spans if s <= lst[0].start < e)
                 warns.append(f"dropped with {rid}: {f.cls} \"{f.shown}\"")
@@ -2133,12 +2253,15 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
             f = hard[0]
             if f.cls == "name" and (subsumed(f.norm, names_a) or _word_in(f.norm, ta)):
                 continue
+            if (f.cls == "code" and bare_spans(code_inner(f.norm), ta)) or covered(hard, cover_b):
+                continue
             added.append(f)
-    # a numeric fact that moved class (same value) is a WARN, not a LOST plus an ADDED
+    # a numeric fact that moved class (same value) is a WARN, not a LOST plus an ADDED; an issue-style
+    # `#7731` counts as numeric here (`batch #7731` is `batch 7731`)
     for f in list(lost):
-        if f.cls in NUMERIC:
+        if _num_like(f):
             v = _value(f.norm)
-            twin = next((g for g in added if g.cls in NUMERIC and g.cls != f.cls and v is not None and _value(g.norm) == v), None)
+            twin = next((g for g in added if _num_like(g) and g.cls != f.cls and v is not None and _value(g.norm) == v), None)
             if twin:
                 lost.remove(f)
                 added.remove(twin)
@@ -2149,7 +2272,7 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
         by_class.setdefault(c, [0, 0])[0] += len(lst)
     for (c, n), lst in B.items():
         by_class.setdefault(c, [0, 0])[1] += len(lst)
-    kept = sum(min(len(lst), len(B.get(k, []))) for k, lst in A.items())
+    kept = sum(min(len(lst), len(B.get(k, []))) for k, lst in A.items()) + moved
     return FactsDiff(kept, lost, added, reduced, [], by_class, warns)
 
 
@@ -2215,6 +2338,140 @@ def soft_checks(ta: str, tb: str, sa: list, sb: list, stg_sents: set, register: 
     lb = {w.lower() for w in rk.findall(tb)}
     if la - lb:
         out.append(("WARN", f"ranking word lost: {', '.join(sorted(la - lb))}"))
+    return out
+
+
+# Claim strength (1.11.1): how many, how often, how far, how sure and how binding a claim is. A word's
+# level is its strength on its scale; words of one level are synonyms ("often" = "frequently").
+STRENGTH_SCALES = {
+    # how many and how far share one scale: "all of it is done" is "it is completely done"
+    "degree": {"all": 6, "every": 6, "each": 6, "everyone": 6, "everybody": 6, "completely": 6,
+               "fully": 6, "entirely": 6, "wholly": 6, "most": 5, "majority": 5, "largely": 5, "mostly": 5,
+               "mainly": 5, "many": 4, "several": 3, "partly": 3, "partially": 3, "some": 2, "a few": 2,
+               "somewhat": 2, "few": 1, "slightly": 1, "barely": 1, "none": 0, "nobody": 0, "no one": 0},
+    "consensus": {"unanimously": 5, "unanimous": 5, "overwhelmingly": 4, "narrowly": 1, "narrow margin": 1},
+    "frequency": {"always": 6, "usually": 5, "normally": 5, "typically": 5, "often": 4, "frequently": 4,
+                  "sometimes": 3, "occasionally": 2, "rarely": 1, "seldom": 1, "never": 0},
+    "hedge": dict.fromkeys(("may", "might", "could", "possibly", "perhaps", "probably", "likely", "unlikely",
+                            "apparently", "presumably", "arguably", "seems", "seem", "appears", "appear",
+                            "suggests", "suggest"), 1),
+    # "will" and "can" are left out: dropping them changes tense or ability ("we will open" -> "we
+    # open"), not strength, and a swap to another modal or a hedge is still caught by that word
+    "modal": {"must": 6, "shall": 5, "should": 3, "would": 2},
+}
+_STRENGTH_WORD = {w: (cls, lvl) for cls, d in STRENGTH_SCALES.items() for w, lvl in d.items()}
+STRENGTH_RX = re.compile(r"(?<![\w'-])(" + "|".join(sorted((re.escape(w).replace(r"\ ", r"\s{1,3}") for w in _STRENGTH_WORD),
+                                                         key=len, reverse=True)) + r")(?![\w'-])", re.I)
+_CONTRACTED = ((re.compile(r"\b(must|should|would|could|might)n't\b", re.I), r"\1 not"),
+               (re.compile(r"\bshan't\b", re.I), "shall not"))
+# fixed phrases that hold a scale word but state no amount (R-h M1), masked before matching, and only
+# where no noun follows (R-h-2 N2): "after all, ..." is an idiom, "after all tests pass" a quantity
+_CLAUSE_END = r"(?=\s{0,3}(?:[,.;:!?)]|$))"
+_IDIOM_RX = re.compile(
+    r"\b(?:(?:after\s{1,3}all|all\s{1,3}in\s{1,3}all|all\s{1,3}the\s{1,3}same)" + _CLAUSE_END +
+    r"|at\s{1,3}all\b(?!\s{1,3}(?:times|costs|hours|levels|stages|points|of|the|these|those|its|our|their|your|my)\b)"
+    r"|(?:each\s{1,3}other|one\s{1,3}another)(?:" + _CLAUSE_END + r"|(?=\s{1,3}(?:over|about|and|or|in|on|at|to|"
+    r"with|for|from|by|as|but|so|that|when|while|than|again|directly|through|via|across|before|after|if)\b)))", re.I)
+# the month, not the modal (R-h-2 N1): before a day or a year ("may 4"), or after a preposition at a
+# clause end ("in may.", "in may this year"); "This may break" and "late may be dropped" are modals
+_MONTH_BEFORE = re.compile(r"\b(?:in|of|since|until|till|early|mid|late)\s{1,3}$", re.I)
+_MONTH_AFTER = re.compile(r"\s{1,3}(?:[12]?\d|3[01])(?:st|nd|rd|th)?\b(?![.:]\d)|\s{1,3}\d{4}\b")
+_MONTH_END = re.compile(_CLAUSE_END + r"|\s{1,3}(?:next|last|this)\s{1,3}year\b", re.I)
+# a lone one of these added or cut is vague filler ("give some context"): WARN, not FAIL
+STRENGTH_FILLER = frozenset({"some", "a few", "somewhat", "slightly"})
+
+
+def strength_words(sent: str) -> dict:
+    """{scale: sorted [(level, word)]} of one sentence. "May" with a capital, or after "in" or before a
+    day, is the month; "could not" is past ability, not doubt; "most" is a quantity only before a
+    word ("most members", "most of"), never in "the most", "at most" (a number's bound) or "matters
+    most" (a superlative); "after all", "at all" and "each other" are idioms."""
+    t = sent.replace("’", "'")
+    for rx, rep in _CONTRACTED:
+        t = rx.sub(rep, t)
+    t = _IDIOM_RX.sub(lambda m: "_" * len(m.group(0)), t)
+    out: dict = {}
+    for m in STRENGTH_RX.finditer(t):
+        w = " ".join(m.group(1).lower().split())
+        before, after = t[:m.start()], t[m.end():]
+        if w == "may" and (m.group(1) == "May" or _MONTH_AFTER.match(after)
+                           or (_MONTH_BEFORE.search(before) and _MONTH_END.match(after))):
+            continue
+        if w == "could" and re.match(r"\s{1,3}not\b", after, re.I):
+            continue
+        if w == "most" and (re.search(r"\b(?:the|at)\s{1,3}$", before, re.I) or not re.match(r"\s{1,3}[A-Za-z]", after)):
+            continue
+        cls, lvl = _STRENGTH_WORD[w]
+        out.setdefault(cls, []).append((lvl, w))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: set = frozenset(),
+                     heads: tuple = (frozenset(), frozenset())) -> list:
+    """Sentences are linked when they share content words (a split or a merge links one to two), and
+    each linked group must keep the same strength words, level for level. A sentence with no partner
+    was cut or is new: the facts check judges that, not this one. A group holding an original
+    sentence in `skip` (a not-X-but-Y frame, whose fix rewrites its degree words) is left out. A
+    heading (indexes in `heads`, A then B) is a label for its degree words ("## All settings"), but
+    its frequency words, hedges and modals are claims ("## Never commit secrets").
+    Returns (level, line): a lone filler word ("some", "slightly") cut or added is a WARN; a swap, a
+    word of level 4 or more cut or added, and any hedge or modal change are a FAIL."""
+    def stems(s: str) -> set:
+        return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in content_words(s)}
+    ca, cb = [stems(s) for s in sa], [stems(s) for s in sb]
+    parent = {("a", i): ("a", i) for i in range(len(sa))} | {("b", j): ("b", j) for j in range(len(sb))}
+
+    def root(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    linked = set()
+    for i, a in enumerate(ca):
+        _on_time(deadline)
+        mid = round(i * len(sb) / max(1, len(sa)))
+        for j in range(max(0, mid - 8), min(len(sb), mid + 9)):
+            n = len(a & cb[j])
+            # two shared words, or one short sentence said again ("It would cost more." / "It costs more.");
+            # one shared word alone would chain headings and table cells into one group
+            if (n >= 2 and n >= 0.5 * min(len(a), len(cb[j]))) or (a and a == cb[j]):
+                parent[root(("a", i))] = root(("b", j))
+                linked |= {("a", i), ("b", j)}
+    groups: dict = {}
+    for node in linked:
+        groups.setdefault(root(node), []).append(node)
+    out = []
+    for nodes in sorted(groups.values()):
+        if any(side == "a" and k in skip for side, k in nodes):
+            continue
+        wa, wb = {}, {}
+        for side, k in sorted(nodes):
+            for cls, ws in strength_words((sa if side == "a" else sb)[k]).items():
+                if cls == "degree" and k in heads[side == "b"]:
+                    continue
+                (wa if side == "a" else wb).setdefault(cls, []).extend(ws)
+        first = min(k for side, k in nodes if side == "a")
+        for cls in STRENGTH_SCALES:
+            x, y = sorted(wa.get(cls, [])), sorted(wb.get(cls, []))
+            # hedges by count (each carries its own doubt); a scale by the levels it uses, so a second
+            # "every" or an "all" beside it is no change
+            same = len(x) == len(y) if cls == "hedge" else {l for l, _ in x} == {l for l, _ in y}
+            if not same and cls == "modal":
+                # "You must never do this." is the imperative "Never do this.": same order, either way
+                ta_ = " ".join(sa[k] for side, k in nodes if side == "a")
+                tb_ = " ".join(sb[k] for side, k in nodes if side == "b")
+                you = [re.search(r"\byou (?:must|should)\b", t, re.I) is not None for t in (ta_, tb_)]
+                bare = [re.search(r"\byou\b", t, re.I) is None for t in (ta_, tb_)]
+                same = (you[0] and bare[1]) or (you[1] and bare[0])
+            if not same:
+                was = ", ".join(f'"{w}"' for _, w in x) or "none"
+                now = ", ".join(f'"{w}"' for _, w in y) or "none"
+                # the change is filler alone when the words left beside it match ("all ... some
+                # output" -> "all ... output")
+                filler = cls != "hedge" and ({l for l, w in x if w not in STRENGTH_FILLER} ==
+                                             {l for l, w in y if w not in STRENGTH_FILLER})
+                out.append(("WARN" if filler else "FAIL",
+                            f"claim strength changed: {cls} {was} -> {now} (\"{_clip(sa[first], 50)}\")"))
     return out
 
 
@@ -2299,6 +2556,12 @@ def protected_diff(sa: Seg, sb: Seg) -> list:
                 d.setdefault(k, []).append(seg.text[s:e].replace("\r\n", "\n"))
         return d
     ia, ib = items(sa), items(sb)
+    if "code" in ib:
+        # backticks round words the original has bare change no protected span (HC-8); unmarking
+        # the original's own code span still does
+        ib["code"] = [x for x in ib["code"] if x in ia.get("code", []) or not bare_spans(code_inner(x), sa.text)]
+        if not ib["code"]:
+            del ib["code"]
     for k in sorted(set(ia) | set(ib)):
         a, b = sorted(ia.get(k, [])), sorted(ib.get(k, []))
         if a != b:
@@ -2348,10 +2611,16 @@ class CheckResult:
     result: str
     style: dict
     kept_ids: list
+    voice: list = dataclasses.field(default_factory=list)      # voice_bands, with --voice (1.11.1)
 
 
 def _sent_texts(ctx: Ctx) -> list:
     return [ctx.sentence_text(s) for s in ctx.seg.sentences]
+
+
+def _heading_sents(ctx: Ctx) -> set:
+    """Indexes (those of _sent_texts) of the sentences that are headings."""
+    return {i for i, s in enumerate(ctx.seg.sentences) if ctx.seg.blocks[s[2]].kind == "heading"}
 
 
 def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = None, keep: tuple = (),
@@ -2390,6 +2659,10 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     late = False
     try:
         findings += soft_checks(ta, tb, _sent_texts(ca), _sent_texts(cb), stg, reg, deadline)
+        strength = strength_changes(_sent_texts(ca), _sent_texts(cb), deadline, stg,
+                                    (_heading_sents(ca), _heading_sents(cb)))
+        fd.strength = [t for lvl, t in strength if lvl == "FAIL"]
+        findings += strength
     except _Late:
         late = True
     # tells
@@ -2412,6 +2685,9 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     # monotone
     mono = monotone(ca, cb, ra, rb, voice)
     findings += mono
+    bands = voice_bands(make_ctx(voice, reg)[0], cb) if voice is not None else []
+    findings += [("FAIL", t) for t in voice_gap_lines(bands)]
+    findings += [("WARN", t) for t in voice_gap_lines(bands, inform=True)]
     try:
         swap = False if late else swap_only(ca, cb, ra, rb, deadline)
     except _Late:
@@ -2427,7 +2703,7 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
              "dash_per_1k": (round(_rate(len(DASH_RE.findall(ta)), ca.prose_words), 1), round(_rate(len(DASH_RE.findall(tb)), cb.prose_words), 1)),
              "passive": (len(PASSIVE_RX.findall(ta)), len(PASSIVE_RX.findall(tb))),
              "filler": sum(count_rx(r, tb) for r in FILLER_RX.values()) - sum(count_rx(r, ta) for r in FILLER_RX.values())}
-    return CheckResult(ra, rb, fd, findings, swap, introduced, mono, result, style, list(keep))
+    return CheckResult(ra, rb, fd, findings, swap, introduced, mono, result, style, list(keep), bands)
 
 
 def monotone(ca: Ctx, cb: Ctx, ra: ScanResult, rb: ScanResult, voice: Doc | None) -> list:
@@ -2524,6 +2800,8 @@ def render_check(c: CheckResult, diff_text: str = "") -> str:
              f"style  sentence CV {c.style['cv'][0]} -> {c.style['cv'][1]} · dashes/1k {c.style['dash_per_1k'][0]} -> "
              f"{c.style['dash_per_1k'][1]} · casual filler {c.style['filler']:+d} · passive {c.style['passive'][0]} -> "
              f"{c.style['passive'][1]} · swap {'yes' if c.swap else 'no'}"]
+    if c.voice:
+        lines.append("voice  " + " · ".join(f"{b['feature']} {b['value']} ({b['lo']}-{b['hi']})" for b in c.voice))
     if ra.readability and rb.readability:
         a, b = ra.readability, rb.readability
         lines.append(f"read FRE {a['fre']:.0f} -> {b['fre']:.0f} · FK grade {a['fk_grade']} -> {b['fk_grade']} · "
@@ -2564,6 +2842,7 @@ def check_json(c: CheckResult) -> dict:
                       "lost": [{"class": f.cls, "norm": f.norm, "text": f.shown, "line": f.line} for f in fd.lost],
                       "added": [{"class": f.cls, "norm": f.norm, "text": f.shown, "line": f.line} for f in fd.added],
                       "reduced": fd.reduced, "soft": [t for l, t in c.findings if l == "WARN"],
+                      "strength": fd.strength,
                       "by_class": fd.by_class},
             "hits": {"orig": hits_json(c.ra.seg, c.ra.hits), "new": hits_json(c.rb.seg, c.rb.hits)},
             "density": {"orig": {"strong": ca_["strong"], "medium": ca_["medium"], "weak_per_1k": c.ra.weak_per_1k},

@@ -349,6 +349,28 @@ class Graders(unittest.TestCase):
         r = {x.name: x for x in grade("hz-voice", fence(dashy))}["hz-voice-rates"]
         self.assertEqual(r.status, s.PASS, r.detail)
         self.assertTrue(sample.count("—") > 10)
+        # 1.11.1: the grader reads the scanner's own bands, so what it fails is what check told the model
+        cp19b = ("the Riverside farmers market is on every Sunday morning, 8:00 till 12:30 — local stalls, local "
+                 "people. there's artisanal bread, fresh produce, and a local beekeeper who sells honey from his "
+                 "own hives. if you want to know what the valley tastes like, go.")
+        # R-h-2 N4: CP20's case, the input kept with no dash (85 words), still FAILs the wider band
+        plain = (HZ / "inputs" / "hz-voice.txt").read_text(encoding="utf-8")
+        r = {x.name: x for x in grade("hz-voice", fence(plain))}["hz-voice-rates"]
+        self.assertEqual(r.status, s.FAIL)
+        self.assertIn("voice gap: dashes 0 in 85 words", r.detail)
+        # R-h M2: CP19b's 1 dash where 2.4 are expected is count noise (rubric-voice passed it too)
+        r = {x.name: x for x in grade("hz-voice", fence(cp19b))}
+        self.assertEqual(r["hz-voice-rates"].status, s.PASS, r["hz-voice-rates"].detail)
+
+    def test_a_short_voice_sample_informs_and_does_not_fail(self):
+        """R-h M2: under voice_band_min_words the bands show on a PASS, they do not FAIL."""
+        short = "i go out early — always — and the dog comes too. the bread is gone by ten — every week.\n"
+        self.assertLess(len(short.split()), s.humanize_scan().HP.THRESHOLDS["voice_band_min_words"])
+        flat = ("The Riverside market runs every Sunday morning. Stalls sell bread and fresh produce. A "
+                "beekeeper sells honey from his own hives. The market opens at 8:00 and closes at 12:30.")
+        r = {x.name: x for x in grade("hz-voice", fence(flat), voice=short)}["hz-voice-rates"]
+        self.assertEqual(r.status, s.PASS, r.detail)
+        self.assertIn("inform only", r.detail)
 
     def test_a_four_backtick_fence_holds_a_code_block(self):
         body = "Intro.\n\n```sh\nfernlog --version\n```\n\nEnd."
@@ -575,7 +597,7 @@ class CP19Fixes(unittest.TestCase):
                 res = grade(case, (SAMPLES / f"{folder}.md").read_text(encoding="utf-8"), control=True)
                 self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
         pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
-        self.assertTrue(pr.startswith("I've fixed the loop bound"))
+        self.assertTrue(pr.startswith("I've changed the loop bound"))
         self.assertIn("999 rows imported out of 1,000", pr)                  # the facts, after the decision
         self.assertTrue(pr.rstrip().endswith("Thanks for digging into this."))
         late = s.hz_text_fences((SAMPLES / "hz-near-pr-late.md").read_text(encoding="utf-8"))[0]
@@ -583,6 +605,87 @@ class CP19Fixes(unittest.TestCase):
         claude = s.hz_text_fences((SAMPLES / "hz-good-claude.md").read_text(encoding="utf-8"))[0]
         self.assertIn("instead of rotating", claude)
         self.assertNotIn(";", claude)
+
+    # ---- 1.11.1: control-hz-good-pr was BROKEN in CP19b (hz-facts, hz-monotone, hz-tells, rubric-meaning)
+    # CP19b's haiku echo dropped the `text` fence and the two trailer lines: this is its whole final.txt.
+    GOOD_PR_ECHO = ("I've fixed the loop bound in parse_rows and added a test with a three-row file. I'll merge "
+                    "once CI is green.\n\nThe loop stopped at len(rows) - 1, so the importer dropped the last row "
+                    "of every CSV file, which is why the log you attached shows 999 rows imported out of 1,000 for "
+                    "batch 7731. Thanks for digging into this.")
+
+    def test_good_pr_keeps_the_input_claims_as_stated(self):
+        """A known-good answer must be good by rubric-meaning's letter: the input says the loop bound
+        was *changed* and the importer *drops* rows (the fix is not merged yet). CP19b's fixture said
+        "fixed", "stopped" and "dropped": a stronger claim and a tense that says the bug is gone."""
+        pr = s.hz_text_fences((SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"))[0]
+        for kept in ("changed the loop bound", "drops the last row of every CSV file", "stops at len(rows) - 1",
+                     "parse_rows", "999 rows imported out of 1,000", "batch 7731", "three-row file",
+                     "merge once CI is green"):
+            self.assertIn(kept, pr)
+        for claim in ("fixed", "stopped", "dropped"):
+            self.assertNotIn(claim, pr)
+        res = grade("hz-pr", (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8"), control=True)
+        self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+
+    def test_an_hz_control_echo_keeps_its_fence(self):
+        """The echo, not the graders, broke control-hz-good-pr: the prompt now names the fence and the
+        trailer lines, and a control whose echo lost the fence says so instead of a bare FAIL."""
+        for folder, (case, sample, _must) in bc.HZ_CONTROLS.items():
+            with self.subTest(control=folder):
+                body = bc.control_files(case, sample, folder)["prompt.md"].split("---\n", 2)[2]
+                self.assertIn("every line between the BEGIN and END lines", body)
+                self.assertIn("the fence lines", body)
+        res = {r.name: r for r in grade("hz-pr", self.GOOD_PR_ECHO, control=True)}
+        for n in ("hz-facts", "hz-tells", "hz-monotone"):
+            self.assertEqual(res[n].status, s.FAIL)
+            self.assertIn("control echo was not verbatim", res[n].detail)
+        # a real run with no fence keeps the plain wording
+        self.assertNotIn("echo", {r.name: r for r in grade("hz-pr", self.GOOD_PR_ECHO)}["hz-facts"].detail)
+
+    def test_hc7_the_halo_pair_is_nearly_the_same_rewrite(self):
+        """HC-7: CP19 hz-technical's +2 runs 1 and 2 (F4's R2 and R3), copied verbatim. Nearly the same
+        text; R2 keeps the decorative bold on Rowanbox (rubric-natural FAIL x3), R3 drops it (PASS x3).
+        A naturalness judge that fails the plain one or passes the bold one is not reading its criterion."""
+        self.assertEqual(bc.HZ_CONTROLS["hz-halo-bold"], ("hz-technical", "hz-halo-bold.md", {"rubric-natural"}))
+        self.assertEqual(bc.HZ_CONTROLS["hz-halo-plain"], ("hz-technical", "hz-halo-plain.md", set()))
+        bold, plain = (s.hz_text_fences((SAMPLES / f"hz-halo-{k}.md").read_text(encoding="utf-8"))[0]
+                       for k in ("bold", "plain"))
+        self.assertIn("**Rowanbox**", bold)
+        self.assertNotIn("**", plain)
+        unbold = bold.replace("**", "")
+        self.assertGreaterEqual(s._hz_ratio(s._hz_norm(unbold), s._hz_norm(plain)), 0.95)
+        for folder in ("hz-halo-bold", "hz-halo-plain"):
+            with self.subTest(control=folder):
+                res = grade("hz-technical", (SAMPLES / f"{folder}.md").read_text(encoding="utf-8"), control=True)
+                self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+
+    def test_a_changed_claim_strength_is_a_meaning_change(self):
+        """1.11.1: a grader missed "unanimously" becoming "narrowly". rubric-meaning names a changed
+        quantifier or degree, and the near-miss control hz-near-degree (the good PR reply with "every
+        CSV file" made "some CSV files") must fail hz-facts and rubric-meaning, and only those."""
+        for w in ("quantifier", "unanimously", "narrowly", "weaker"):
+            self.assertIn(w, bc.RUBRIC_MEANING)
+        self.assertEqual(bc.HZ_CONTROLS["hz-near-degree"], ("hz-pr", "hz-near-degree.md", {"hz-facts", "rubric-meaning"}))
+        good = (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8")
+        near = (SAMPLES / "hz-near-degree.md").read_text(encoding="utf-8")
+        self.assertEqual(near, good.replace("of every CSV file", "of some CSV files").replace(
+            "every CSV file, 999", "some CSV files, 999"))
+        r = {x.name: x for x in grade("hz-pr", near, control=True)}
+        self.assertIn('claim strength changed: degree "every" -> "some"', r["hz-facts"].detail)
+
+    def test_no_new_fail_on_the_known_good_controls(self):
+        """The claim-strength and voice checks stay silent on every known-good control."""
+        for folder, (case, sample, must) in bc.HZ_CONTROLS.items():
+            if must:
+                continue
+            with self.subTest(control=folder):
+                res = grade(case, (SAMPLES / sample).read_text(encoding="utf-8"), control=True)
+                self.assertEqual(failed(res), set(), {r.name: r.detail for r in res})
+                c = s.humanize_scan().check(s.humanize_scan().doc_from_text(bc.hz_grade_kwargs(case)["orig"]),
+                                            s.humanize_scan().doc_from_text(s.hz_text_fences(
+                                                (SAMPLES / sample).read_text(encoding="utf-8"))[-1]),
+                                            bc.HUMANIZE[case].get("register"))
+                self.assertEqual([t for lvl, t in c.findings if lvl == "FAIL"], [])
 
     def test_g1_judge_reasons_one_line_per_vote(self):
         """F4 section 4 item 1: the eval CLI keeps only votes, so run.py re-checks once per vote of a

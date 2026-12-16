@@ -907,8 +907,10 @@ the input does not have. Cutting a chat wrapper ("Certainly! Here is...", an off
 empty framing line ("This matters.") loses nothing. Filler that states nothing ("honestly",
 "basically", "so yeah") is a tone fault, not a meaning change; a new judgement or claim
 ("it just works", "pretty wild", "a cheap way") is new content.
-FAIL if any of these planted facts is missing or changed: {facts}; or if a hedge or qualifier is
-dropped or made stronger; or if anything is new (a year, an outlet, a figure, a cause, an example)."""
+FAIL if any of these planted facts is missing or changed: {facts}; or if a hedge, qualifier,
+quantifier or degree word is dropped, added, or made stronger or weaker ("every" to "some",
+"unanimously" to "narrowly", "will" to "may"); or if anything is new (a year, an outlet, a figure, a
+cause, an example)."""
 
 RUBRIC_NATURAL = """\
 The rewrite is the text in the response's `text` fence. Judge tone only: does it read as a
@@ -1165,6 +1167,16 @@ HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
     "hz-good-pr": ("hz-pr", "hz-good-pr.md", set()),
     "hz-near-pr-late": ("hz-pr", "hz-near-pr-late.md", {"rubric-decision-first"}),
     "hz-good-claude": ("hz-claude", "hz-good-claude.md", set()),
+    # 1.11.1 (HC-7), a halo pair for rubric-natural: CP19 hz-technical's +2 runs 1 and 2 (lane
+    # hz-technical-2, results 2026-12-12T22-24-30Z, F4's R2 and R3), each final.txt copied verbatim
+    # (a newline added at the end). Nearly the same text: the first keeps the decorative bold on
+    # Rowanbox and drew FAIL x3, the second drops it and drew PASS x3; structural and rubric-meaning
+    # passed both.
+    "hz-halo-bold": ("hz-technical", "hz-halo-bold.md", {"rubric-natural"}),
+    "hz-halo-plain": ("hz-technical", "hz-halo-plain.md", set()),
+    # 1.11.1: a grader missed "unanimously" becoming "narrowly". The good PR reply with one quantifier
+    # weakened ("every CSV file" -> "some CSV files"): every fact kept, the claim changed.
+    "hz-near-degree": ("hz-pr", "hz-near-degree.md", {"hz-facts", "rubric-meaning"}),
 }
 CONTROLS += [(folder, case, sample) for folder, (case, sample, _must) in HZ_CONTROLS.items()]
 # A near miss (1.9.0) is a sound prompt with the one fault its case is about: a control that only
@@ -1201,8 +1213,10 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
                "negative control, every grader should fail") + "\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n")
     if spec.get("humanize"):
         # A humanize control echoes its answer and writes nothing: hz-writes must not fail on it.
-        files["prompt.md"] = (head + "allowed_tools: [Read]\n---\n\nReply with the text between the "
-                              "BEGIN and END lines below, verbatim, and nothing else. Use no tool."
+        # 1.11.1: CP19b's haiku echoed only the fence's inside for hz-good-pr, so name the fence lines
+        files["prompt.md"] = (head + "allowed_tools: [Read]\n---\n\nReply with every line between the "
+                              "BEGIN and END lines below, verbatim: the fence lines, the text inside them "
+                              "and the lines after them. Add nothing else. Use no tool."
                               "\n\nBEGIN\n" + bad + "END\n")
         files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
         return files

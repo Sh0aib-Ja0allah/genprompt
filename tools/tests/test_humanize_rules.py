@@ -68,6 +68,33 @@ class WeakDensity(unittest.TestCase):
         self.assertIn("must not rise", flat(MANUAL))
 
 
+class ClaimStrengthRule(unittest.TestCase):
+    """1.11.1: the check FAILs a changed quantifier, degree word, hedge or modal, so the core's claim
+    rule shrinks to the rule and its pointer to the check; the bytes saved leave room under the cap."""
+
+    def test_the_short_claim_rule_and_its_check(self):
+        core = flat(CORE)
+        self.assertIn("Keep each claim's strength and scope (`isn't just X, it's Y` becomes `it's Y`, not "
+                      "`also Y`)", core)
+        self.assertIn("add no hedge, degree or amount; cutting vague filler is fine", core)   # R-h M1
+        self.assertNotIn("inventing a measure is not", core)
+
+    def test_the_core_keeps_headroom_under_its_cap(self):
+        self.assertLessEqual(len(CORE.read_bytes()), 10_000)
+
+
+class ManualVoice(unittest.TestCase):
+    """1.11.1: CP19b's hz-voice ran with the scanner off and used a third of the sample's dashes. The
+    scanner's check FAILs that gap (voice_bands); the manual path counts the same band by hand."""
+
+    def test_the_manual_path_counts_the_voice_band(self):
+        manual = flat(MANUAL)
+        self.assertIn("With `--voice`, count the sample's dashes, semicolons and parentheses", manual)
+        self.assertIn("at least a third of the expected count and at most twice it plus 1", manual)  # R-h-2 N4
+        self.assertIn("1 to 10 dashes", manual)                     # CP20: the check's band, by hand
+        self.assertIn("This counts marks only", manual)             # R-h L3: sentence bands are the check's
+
+
 class ManualVerify(unittest.TestCase):
     """F5: with the scanner off, an applied file is read back and compared."""
 

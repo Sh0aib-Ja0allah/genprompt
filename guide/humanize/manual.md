@@ -21,6 +21,11 @@ The output's status line says `scanner manual`. Write no scratch files.
    change`, with the counts.
 6. Count the weak hits and words before you rewrite, and again after: weak hits per 1,000 words
    must not rise. If it rose, cut the weak hits you added, then the ones left in a shorter text.
+7. With `--voice`, count the sample's dashes, semicolons and parentheses per 1,000 words (skip a
+   mark it never uses) and work out each one's expected count at the rewrite's length. The rewrite
+   must hold at least a third of the expected count and at most twice it plus 1, in whole marks
+   (54 per 1,000 over 85 words: 1 to 10 dashes). Close any gap before output. This counts marks
+   only; the scanner's check also bands sentence length and its spread.
 
 ## Lists
 

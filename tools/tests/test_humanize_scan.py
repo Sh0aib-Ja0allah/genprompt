@@ -536,6 +536,23 @@ class Scan(unittest.TestCase):
 
 
 # ------------------------------------------------------------------------------------------ facts
+# The hz-pr input and its known-good rewrite (evals/fixtures/samples/hz-good-pr.md, 1.11.1): PR text is
+# where code names and code-ish numbers meet prose, so a lint reading there is a user-facing false FAIL.
+PR_ORIG = ("You're absolutely right! Great catch. As you pointed out, the importer drops the last row of every "
+           "CSV file because the loop in parse_rows stops at len(rows) - 1, and the log you attached shows 999 "
+           "rows imported out of 1,000 for batch 7731. I really appreciate you taking the time to dig into this. "
+           "I've gone ahead and changed the loop bound and added a test with a three-row file, and I'll merge "
+           "this once CI is green.")
+PR_GOOD = ("I've changed the loop bound in parse_rows and added a test with a three-row file. I'll merge once CI "
+           "is green.\n\nThe importer drops the last row of every CSV file because the loop stops at "
+           "len(rows) - 1, which is why the log you attached shows 999 rows imported out of 1,000 for batch "
+           "7731. Thanks for digging into this.\n")
+
+
+def fact_faults(c) -> list:
+    return [f"{f.cls} {f.shown}" for f in c.facts.lost + c.facts.added]
+
+
 class Facts(unittest.TestCase):
     def assertFact(self, text, cls, norm):
         got = facts(text)
@@ -778,6 +795,43 @@ class Facts(unittest.TestCase):
         c = check_texts(a, b)
         self.assertTrue(any("pairing changed" in t for t in levels(c)), levels(c))
 
+    def test_hc8_a_backticked_code_name_is_the_bare_fact(self):
+        """HC-8 (CP19 hz-pr run 3: "lost number '1'; added code `parse_rows`"): backticks round a
+        name the text already has add no fact and lose none, in either direction."""
+        self.assertEqual(fact_faults(check_texts(PR_ORIG, PR_GOOD, register="pr")), [])
+        marked = PR_GOOD.replace("parse_rows", "`parse_rows`").replace("len(rows) - 1", "`len(rows) - 1`")
+        for new in (marked, PR_GOOD.replace("parse_rows", "`parse_rows()`"),
+                    PR_GOOD.replace("CI is green", "`CI` is green")):
+            with self.subTest(new=new[:60]):
+                c = check_texts(PR_ORIG, new, register="pr")
+                self.assertEqual(fact_faults(c), [])
+                self.assertEqual(c.result, "PASS", levels(c))      # no "protected code changed" either
+        # the other way: the original's code span, written bare, is the same fact ...
+        orig_marked = PR_ORIG.replace("parse_rows", "`parse_rows`").replace("len(rows) - 1", "`len(rows) - 1`")
+        back = check_texts(orig_marked, PR_GOOD, register="pr")
+        self.assertEqual(fact_faults(back), [])
+        # ... but the original's code span is still protected: unmarking it is a changed span
+        self.assertTrue(any(t.startswith("FAIL protected code") for t in levels(back)), levels(back))
+
+    def test_hc8_a_changed_code_name_still_fails(self):
+        for new, want in ((PR_GOOD.replace("parse_rows", "`parse_row`"), "code `parse_row`"),
+                          (PR_GOOD.replace("len(rows) - 1", "`len(rows) - 2`"), "number 1")):
+            with self.subTest(want=want):
+                c = check_texts(PR_ORIG, new, register="pr")
+                self.assertIn(want, fact_faults(c))
+                self.assertEqual(c.result, "FAIL")
+
+    def test_pr_number_shapes_are_the_same_fact(self):
+        """`len(rows)-1` is the number 1, not -1; `batch #7731` is batch 7731. Both directions."""
+        for a, b in ((PR_GOOD, PR_GOOD.replace("len(rows) - 1", "len(rows)-1")),
+                     (PR_GOOD, PR_GOOD.replace("batch 7731", "batch #7731"))):
+            with self.subTest(b=b[150:240]):
+                self.assertEqual(fact_faults(check_texts(PR_ORIG, b, register="pr")), [])
+                self.assertEqual(fact_faults(check_texts(b, a, register="pr")), [])
+        self.assertTrue(fact_faults(check_texts(PR_ORIG, PR_GOOD.replace("batch 7731", "batch #7732"),
+                                                register="pr")))
+        self.assertIn(("number", "-4"), facts("It fell to -4 overnight."))    # a real sign still reads
+
     def test_f5_inventing_afters_are_caught(self):
         """Our own paraphrases of the kind of After that invents a figure, a year and an outlet."""
         cases = (("The redesign made the sidebar wider.", "The redesign widened the sidebar to 320 pixels."),
@@ -788,6 +842,209 @@ class Facts(unittest.TestCase):
                 c = check_texts(a, b)
                 self.assertGreater(len(c.facts.added), 0, levels(c))
                 self.assertEqual(c.result, "FAIL")
+
+
+class ClaimStrength(unittest.TestCase):
+    """1.11.1: a quantifier, degree word, hedge or modal that changes in a matched sentence changes the
+    claim ("passed unanimously" is not "passed narrowly"), so the facts check FAILs it."""
+
+    def assertChanged(self, a, b, word):
+        c = check_texts(a, b)
+        self.assertEqual(c.result, "FAIL", levels(c))
+        self.assertTrue(any(t.startswith("FAIL claim strength changed") and word in t for t in levels(c)), levels(c))
+        self.assertTrue(c.facts.strength, "the facts diff carries it, so hz-facts sees it")
+
+    def assertKept(self, a, b):
+        c = check_texts(a, b)
+        self.assertEqual([t for t in levels(c) if t.startswith("FAIL claim strength")], [], f"{a!r} -> {b!r}")
+        self.assertEqual(c.facts.strength, [])
+
+    def test_a_changed_degree_fails(self):
+        self.assertChanged("The vote passed unanimously.", "The vote passed narrowly.", "unanimously")
+        self.assertChanged(PR_GOOD, PR_GOOD.replace("of every CSV file", "of some CSV files"), "every")
+        self.assertChanged("The job always retries twice.", "The job sometimes retries twice.", "always")
+        self.assertChanged("The fix is mostly done.", "The fix is completely done.", "mostly")
+        self.assertChanged("Most members voted for it.", "All members voted for it.", "most")
+
+    def test_a_hedge_or_modal_added_dropped_or_changed_fails(self):
+        self.assertChanged("The patch may fix the crash.", "The patch fixes the crash.", "may")
+        self.assertChanged("The patch fixes the crash.", "The patch probably fixes the crash.", "probably")
+        self.assertChanged("We will ship on Friday.", "We may ship on Friday.", "may")
+        self.assertChanged("It would cost more.", "It costs more.", "would")
+        self.assertChanged("You must restart the agent.", "You should restart the agent.", "must")
+        self.assertChanged("Every host reads the file.", "Hosts read the file.", "every")
+
+    def test_the_same_strength_in_other_words_passes(self):
+        for a, b in (("The job often fails.", "The job frequently fails."),
+                     ("Every host reads the file.", "Each host reads the file."),
+                     ("I'll merge once CI is green.", "I will merge once CI is green."),
+                     ("You cannot skip it.", "You can't skip it."),
+                     ("We won't ship today.", "We will not ship today."),
+                     ("You shouldn't skip it.", "You should not skip it."),
+                     ("We will open the office in May.", "We open the office in May."),
+                     ("Focus on what matters most, as most teams do.", "Focus, as most teams do."),
+                     ("It sold every week and every month.", "It sold every week, all month."),
+                     ("You must never do this.", "Never do this."),
+                     ("Never stop learning.", "You should never stop learning."),
+                     ("Moreover, the board approved it unanimously.", "The board approved it unanimously.")):
+            with self.subTest(a=a):
+                self.assertKept(a, b)
+
+    def test_r_h_m1_idioms_filler_cuts_and_headings_pass(self):
+        """R-h M1: the reviewer's ordinary rewrites that FAILed. Fixed phrases are not degree words,
+        "could not" is past ability, a lowercase "may" before a day is the month, a heading is a
+        label, and a lone low degree word ("some", "slightly") cut or added is filler: WARN only."""
+        for a, b in (("After all, the tests pass.", "The tests pass."),
+                     ("The agent does not need root at all.", "The agent does not need root."),
+                     ("All in all, the release went well for the team.", "The release went well for the team."),
+                     ("The services talk to each other over gRPC.", "The services communicate over gRPC."),
+                     ("The services call one another over gRPC.", "The services call each other over gRPC."),
+                     ("Give the reviewer some context before the call.", "Give the reviewer context before the call."),
+                     ("The new cache is slightly faster on cold starts.", "The new cache is faster on cold starts."),
+                     ("Last week users could not log in for an hour.", "Last week users were unable to log in for an hour."),
+                     ("Last week users couldn't log in for an hour.", "Last week users were unable to log in for an hour."),
+                     ("may 4 is the release date for the app.", "May 4 is the release date for the app."),
+                     ("We ship the app in may this year.", "We ship the app in May this year."),
+                     ("## All settings\n\nThe agent reads them at start.\n", "## Settings\n\nThe agent reads them at start.\n")):
+            with self.subTest(a=a):
+                self.assertKept(a, b)
+        c = check_texts("Give the reviewer some context before the call.", "Give the reviewer context before the call.")
+        self.assertTrue(any(t.startswith("WARN claim strength") for t in levels(c)), levels(c))
+        # still FAIL: a swap on a scale, a high level dropped, a hedge dropped
+        self.assertChanged("The vote passed unanimously.", "The vote passed narrowly.", "unanimously")
+        self.assertChanged("Some users saw the error.", "Most users saw the error.", "some")
+        self.assertChanged("All users saw the error.", "Users saw the error.", "all")
+        self.assertChanged("The patch could fix the crash.", "The patch fixes the crash.", "could")
+
+    def test_r_h_2_masks_are_anchored_and_headings_keep_their_claims(self):
+        """R-h-2 N1-N3: the M1 masks reach only the idiom, the month and a heading's label. "may" is the
+        month before a day or a year, or after "in" at a clause end; "after all", "at all", "all the
+        same" and "each other" are idioms only where no noun follows; a heading skips the degree scale
+        alone, so its frequency words and modals still count."""
+        for a, b, word in (("This may break the build.", "This breaks the build.", "may"),
+                           ("This breaks the build.", "This may break the build.", "may"),
+                           ("Users who are logged in may see the banner.", "Users who are logged in see the banner.", "may"),
+                           ("Requests that arrive late may be dropped.", "Requests that arrive late are dropped.", "may"),
+                           ("The first run passes and the next may fail.", "The first run passes and the next fails.", "may"),
+                           ("Merge the branch after all tests pass.", "Merge the branch after some tests pass.", "all"),
+                           ("Keep the agent running at all times.", "Keep the agent running at times.", "all"),
+                           ("All the same files are read twice.", "Some of the same files are read twice.", "all"),
+                           ("Each other team uses the tool.", "The other team uses the tool.", "each"),
+                           ("## Never commit secrets\n\nKeys stay in the vault.\n",
+                            "## Rarely commit secrets\n\nKeys stay in the vault.\n", "never"),
+                           ("## You must sign the build\n\nKeys stay in the vault.\n",
+                            "## You should sign the build\n\nKeys stay in the vault.\n", "must")):
+            with self.subTest(a=a):
+                self.assertChanged(a, b, word)
+        for a, b in (("We ship the app in may.", "We ship the app in May."),
+                     ("We ship the app in may this year.", "We ship the app in May this year.")):
+            with self.subTest(a=a):
+                self.assertKept(a, b)
+                self.assertEqual(fact_faults(check_texts(a, b)), [], "the month is the same date fact")
+        # a filler word cut beside another degree word is still filler (nit): WARN, not FAIL
+        pooled = ("All builds give some output on the first run.", "All builds give output on the first run.")
+        self.assertKept(*pooled)
+        self.assertTrue(any(t.startswith("WARN claim strength") for t in levels(check_texts(*pooled))))
+
+    def test_a_split_or_merged_sentence_keeps_its_words(self):
+        """The PR rewrite splits one sentence in two ("..., and I'll merge" -> "I'll merge ..."): the
+        modal moves to the next sentence, it is not dropped."""
+        self.assertKept(PR_ORIG, PR_GOOD)
+        self.assertKept("We will open the office in May, and we may hire later.",
+                        "We will open the office in May. We may hire later.")
+        self.assertKept("The council approved it. It may move the date.", "The council approved it and may move the date.")
+
+    def test_a_cut_sentence_is_the_facts_check_job_not_this_one(self):
+        self.assertKept("The bridge closes on Monday. This will always matter.", "The bridge closes on Monday.")
+
+
+class VoiceBands(unittest.TestCase):
+    """1.11.1: with --voice, check measures the rewrite against the sample's rates in a band scaled
+    to the rewrite's length, and FAILs a feature outside it (CP19b hz-voice: 1 dash in 45 words
+    against a sample's 54 per 1,000, a gap no rule in prose had closed)."""
+    # the hz-voice case's sample and input, and CP19b's rewrite (its `text` fence, verbatim)
+    DASHY = (ROOT / "evals" / "fixtures" / "humanize" / "workspace" / "samples" / "dashy.md").read_text(encoding="utf-8")
+    ORIG = (ROOT / "evals" / "fixtures" / "humanize" / "inputs" / "hz-voice.txt").read_text(encoding="utf-8")
+    CP19B = ("the Riverside farmers market is on every Sunday morning, 8:00 till 12:30 — local stalls, local "
+             "people. there's artisanal bread, fresh produce, and a local beekeeper who sells honey from his "
+             "own hives. if you want to know what the valley tastes like, go.\n")
+
+    def test_a_rewrite_below_the_sample_dash_band_fails(self):
+        """R-h-2 N4: CP20's case, the hz-voice input rewritten with no dash at all (85 words against
+        dashy.md's 15 dashes in 278), still FAILs under the wider band."""
+        c = check_texts(self.ORIG, self.ORIG, voice=doc(self.DASHY))
+        gaps = [t for t in levels(c) if t.startswith("FAIL voice gap: dashes")]
+        self.assertEqual(len(gaps), 1, levels(c))
+        self.assertIn("0 in 85 words", gaps[0])
+        self.assertTrue(c.voice and any(not b["ok"] for b in c.voice))
+        # CP19b's 1 dash where 2.4 are expected is inside the count noise, so it passes
+        ok = check_texts(self.ORIG, self.CP19B, voice=doc(self.DASHY))
+        self.assertEqual([t for t in levels(ok) if "voice gap: dashes" in t], [], levels(ok))
+
+    def test_a_rewrite_in_the_band_passes_and_the_band_holds_a_whole_count(self):
+        good = self.CP19B.replace("own hives. if", "own hives — if")
+        c = check_texts(self.ORIG, good, voice=doc(self.DASHY))
+        self.assertEqual([t for t in levels(c) if "voice gap" in t], [])
+        # R-h-2 N4: the 95% range of the count, the rewrite's noise and the sample's both
+        # (variance E + E^2/n, a negative binomial), so short same-voice text is not FAILed
+        self.assertEqual(HS.count_band(4.3, 15), (1, 10))    # CP20: dashy.md's 15 dashes over 83 words
+        self.assertEqual(HS.count_band(2.43, 15), (0, 6))    # CP19b: 45 words
+        self.assertEqual(HS.count_band(1.0), (0, 3))         # never a band of exactly one count
+        self.assertEqual(HS.count_band(10.0), (4, 17))
+
+    def test_r_h_2_the_band_has_no_cliff_and_one_sentence_sets_no_length(self):
+        """R-h-2 N4: a sample's 2 uses and 3 uses give bands of the same kind (no cliff where 2 meant
+        no band and 3 a tight one); a one-sentence rewrite has no mean to compare."""
+        filler = "The stall opens early and sells bread to the town before the vans come in."
+        for uses in (2, 3):
+            sample = " ".join([filler] * 20).replace("early and", "early — and", uses)
+            new = " ".join([filler] * 20).replace("early and", "early — and", 5)
+            with self.subTest(uses=uses):
+                bands = HS.voice_bands(HS.make_ctx(doc(sample), None)[0], HS.make_ctx(doc(new), None)[0])
+                dash = [b for b in bands if b["feature"] == "dashes"]
+                self.assertEqual(len(dash), 1, bands)
+                self.assertTrue(dash[0]["ok"], dash)
+        one = HS.voice_bands(HS.make_ctx(doc(self.DASHY), None)[0], HS.make_ctx(doc("Done.\n"), None)[0])
+        self.assertNotIn("mean sentence", [b["feature"] for b in one])
+
+    def test_r_h_m2_small_samples_rare_marks_and_flat_rhythm_never_fail(self):
+        """R-h M2: under voice_band_min_words a sample gives bands as WARN only; a mark the sample never
+        uses has no band; a sample CV under 0.05 sets no spread band."""
+        tiny = doc("i go out early — always — and the dog comes too. " * 2)
+        c = check_texts(self.ORIG, self.CP19B.replace(" — local stalls", ", local stalls"), voice=tiny)
+        self.assertEqual([t for t in levels(c) if t.startswith("FAIL voice")], [], levels(c))
+        self.assertTrue(any(t.startswith("WARN voice gap") and "inform" in t for t in levels(c)), levels(c))
+        paren = self.CP19B.replace("fresh produce,", "fresh produce (and eggs),")
+        c = check_texts(self.ORIG, paren, voice=doc(self.DASHY))     # dashy.md has no parentheses
+        self.assertEqual([t for t in levels(c) if "parentheses" in t and t.startswith("FAIL")], [], levels(c))
+        flat = doc(" ".join(["The stall opens at eight and sells good bread to the town."] * 30))
+        bands = HS.voice_bands(HS.make_ctx(flat, None)[0], HS.make_ctx(doc(
+            "The stall opens early. It sells bread, eggs and honey to everyone who comes by before nine. "
+            "It shuts at noon. The vans leave soon after that, and the square is quiet again."), None)[0])
+        self.assertNotIn("sentence CV", [b["feature"] for b in bands])
+
+    def test_r_h_m2_cp20s_278_word_sample_gates(self):
+        """CP20's dashy.md has 278 prose words: over the band floor (150), under the voice-normal
+        floor (300), so its bands gate while its tells are not marked voice-normal."""
+        ctx = HS.make_ctx(doc(self.DASHY), "casual")[0]
+        self.assertGreaterEqual(ctx.prose_words, HP.THRESHOLDS["voice_band_min_words"])
+        self.assertLess(ctx.prose_words, HP.THRESHOLDS["voice_min_words"])
+
+    def test_no_voice_no_gap_and_the_report_prints_the_bands(self):
+        self.assertEqual(check_texts(self.ORIG, self.CP19B).voice, [])
+        a, b = self.put_pair()
+        code, out, _ = cli("check", a, b, "--voice", self.vpath)
+        self.assertIn("voice  dashes 1 (", out)
+
+    def put_pair(self):
+        d = tempfile.mkdtemp(prefix="gp-hz-voice-")
+        self.addCleanup(shutil.rmtree, d, True)
+        paths = []
+        for name, text in (("o.txt", self.ORIG), ("n.txt", self.CP19B), ("v.txt", self.DASHY)):
+            Path(d, name).write_text(text, encoding="utf-8")
+            paths.append(str(Path(d, name)))
+        self.vpath = paths[2]
+        return paths[0], paths[1]
 
 
 # --------------------------------------------------------------------------------------- monotone
@@ -1121,7 +1378,7 @@ class Cli(TempDir):
         self.assertEqual(set(j), {"tool", "version", "catalog", "mode", "register", "words", "protected", "facts",
                                   "hits", "density", "clusters", "monotone", "swap_only", "introduced", "keep",
                                   "voice", "readability", "result", "findings"})
-        self.assertEqual(set(j["facts"]), {"kept", "lost", "added", "reduced", "soft", "by_class"})
+        self.assertEqual(set(j["facts"]), {"kept", "lost", "added", "reduced", "soft", "by_class", "strength"})
         self.assertIn(j["result"], ("PASS", "FAIL"))
 
     def test_c4_human_output_stays_short(self):
@@ -1397,6 +1654,7 @@ class Examples(unittest.TestCase):
                 c = HS.check(doc(p["Before"]), doc(p["After"]), register=reg if reg in HP.REGISTERS else None)
                 self.assertEqual([f.shown for f in c.facts.added], [], "an After adds a fact")
                 self.assertEqual([f.shown for f in c.facts.lost], [], "an After loses a fact")
+                self.assertEqual(c.facts.strength, [], "an After changes a claim's strength")
 
 
 if __name__ == "__main__":

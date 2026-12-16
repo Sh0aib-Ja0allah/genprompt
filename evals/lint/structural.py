@@ -1280,7 +1280,10 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
         return cache["c"]
 
     def no_rewrite(n: str) -> Result:
-        return Result(n, FAIL, "no rewrite found: no `text` fence" + ("" if control or not target
+        if control:     # the canned answer has its fence (lint/test_humanize.py): the echo lost it
+            return Result(n, FAIL, "no rewrite found: no `text` fence (the control echo was not verbatim; "
+                                   "re-run the control before reading this grader)")
+        return Result(n, FAIL, "no rewrite found: no `text` fence" + ("" if not target
                                                                        else " and no scratch rewrite"))
 
     out = []
@@ -1295,7 +1298,8 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
             # a protected span is hz-protected's to grade, where a case has it: one fault, one FAIL
             skip = HZ_PROTECTED_FACTS if "hz-protected" in checks else set()
             bad = [f"lost {f.cls} \"{f.shown}\"" for f in fd.lost if f.cls not in skip] + \
-                  [f"added {f.cls} \"{f.shown}\"" for f in fd.added if f.cls not in skip]
+                  [f"added {f.cls} \"{f.shown}\"" for f in fd.added if f.cls not in skip] + \
+                  list(getattr(fd, "strength", []))          # 1.11.1: a quantifier, hedge or modal changed
             out.append(Result(n, FAIL if bad else PASS,
                               "; ".join(bad[:6]) if bad else f"{fd.kept} kept, 0 lost, 0 added"))
         elif n == "hz-tells":
@@ -1420,13 +1424,15 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
             if rewrite is None or not voice:
                 out.append(no_rewrite(n) if rewrite is None else Result(n, SKIPPED, "no voice sample"))
                 continue
-            rv = hs.style_rates(hs.make_ctx(hs.doc_from_text(voice, "voice.md"), register)[0])
-            rn = hs.style_rates(hs.make_ctx(hs.doc_from_text(rewrite, name), register)[0])
-            bad = [f"{k} {rn[k]} vs the sample's {rv[k]}" for k in ("dash_per_1k", "mean_sentence")
-                   if abs(rn[k] - rv[k]) > 0.5 * rv[k]]
-            out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else
-                              f"dash {rn['dash_per_1k']} vs {rv['dash_per_1k']}, sentence "
-                              f"{rn['mean_sentence']} vs {rv['mean_sentence']}"))
+            # 1.11.1: the scanner's own bands, the ones `check --voice` FAILs on, so the grader and
+            # the user's check agree
+            bands = hs.voice_bands(hs.make_ctx(hs.doc_from_text(voice, "voice.md"), register)[0],
+                                   hs.make_ctx(hs.doc_from_text(rewrite, name), register)[0])
+            bad = hs.voice_gap_lines(bands)
+            # a sample too short to gate (R-h M2) still shows its gaps, on a PASS
+            shown = hs.voice_gap_lines(bands, inform=True) or \
+                [f"{b['feature']} {b['value']} ({b['lo']}-{b['hi']})" for b in bands]
+            out.append(Result(n, FAIL if bad else PASS, "; ".join(bad or shown)))
         else:
             out.append(Result(n, SKIPPED, "unknown humanize grader"))
     return out
