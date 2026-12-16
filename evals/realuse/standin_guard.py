@@ -608,7 +608,8 @@ TEAM_PATH_OPTS = {"--repo", "--file"}
 # H-1 (1.7.0): team.py hands these to git (verify: rev-parse, merge-base, rev-list base..head), so
 # `--base=--output=<file>` made git write a file outside <work>. Their values are revs only (a
 # name or a sha, no leading `-`; --commits a comma list of them), and no team.py value of any
-# option may start with `-`, in the `=` form or as the bare token after the option.
+# option may start with `-`, in the `=` form or as the bare token after the option (but a lone `-`
+# for setup's --goal and --plan, TEAM_DASH_OPTS).
 TEAM_REV_OPTS = {"--base", "--head", "--commits", "--commit"}         # --commit: decide ask (1.9.0)
 TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the git REV_RE
 # 1.11.1 (CP18e P.jsonl:421): team.py stores these values as text (JSON in events.jsonl and its
@@ -616,6 +617,8 @@ TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the 
 # `T-01..T-04`, an ellipsis) is text too. Only there, and only when it does not climb (DOTDOT_RE:
 # `..` alone or beside a slash stays refused); every other check still runs on such a value.
 TEAM_TEXT_OPTS = {"--title", "--question", "--options", "--why", "--words", "--header", "--error", "--goal"}
+# 1.12.0 (R-team2 M3): `team.py setup` names "none" as a lone `-` for these two; no other value starts with `-`
+TEAM_DASH_OPTS = {"--goal", "--plan"}
 
 
 def _rev_ok(name: str, value: str) -> bool:
@@ -658,9 +661,11 @@ def _team_args(a, paths, texts=None):
     take_path = False
     take_rev = ""                  # H-1: a rev option's space form: the next token is its value
     take_text = False              # a TEAM_TEXT_OPTS option's space form: the next token is its value
+    take_dash = False              # a TEAM_DASH_OPTS option's space form: its value may be a lone `-`
     texts = [] if texts is None else texts
     for t in a[1:]:
         was_text, take_text = take_text, False
+        was_dash, take_dash = take_dash, False
         if take_rev:
             if t.prefix.startswith("--") or (t.quote is None and t.text in TEAM_ACTIONS) \
                     or not _rev_ok(take_rev, t.text):
@@ -681,15 +686,17 @@ def _team_args(a, paths, texts=None):
                 texts.append(t)
             if eq:
                 value = t.text.split("=", 1)[1]
-                if value.startswith("-") or (name in TEAM_REV_OPTS and not _rev_ok(name, value)):
+                if (value.startswith("-") and not (value == "-" and name in TEAM_DASH_OPTS)) \
+                        or (name in TEAM_REV_OPTS and not _rev_ok(name, value)):
                     return False
                 if name in TEAM_PATH_OPTS:
                     paths.append(t)
             take_rev = name if name in TEAM_REV_OPTS and not eq else ""
             take_path = name in TEAM_PATH_OPTS and not eq
             take_text = name in TEAM_TEXT_OPTS and not eq
+            take_dash = name in TEAM_DASH_OPTS and not eq
             continue
-        if t.text.startswith("-"):  # H-1: a value never starts with `-` ("--output=x" quoted, -x)
+        if t.text.startswith("-") and not (was_dash and t.text == "-"):  # H-1: a value never starts with `-`
             return False
         if was_text:
             texts.append(t)
