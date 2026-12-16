@@ -164,8 +164,9 @@ prompt instead of one prompt; everything else (Steps 1–4, one TARGET LOCK) is 
 
 ### 8.2 `--pr`: the pull-request step for `:commit`
 
-Read this only when a `:commit` request carries `--pr` (or a bare `pr`), and read §4.23 in
-`guide/03-blocks.md` with it; name both in the grounding notes.
+Read this only when a `:commit` request carries `--pr` (or a bare `pr`); name it in the grounding
+notes. Its §4.23 insert takes H's `<--pr only: APPROVAL PER ACTION …>` wording: do not open
+`guide/03-blocks.md` for it.
 
 - Take the branch name and PR rules from the contract (else `<type>/<short-topic>` from the
   recent branch names), the base from the default branch, and the body from the repo's own

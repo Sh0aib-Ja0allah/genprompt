@@ -19,11 +19,7 @@
   example, "commit directly to main" or "push is authorised for this task only"), say so explicitly
   in the prompt.
 - Offer `--verify` when the work has not been independently checked.
-- `--pr`: read §8.2 and add its PULL REQUEST section. Read only that section of
-  `guide/08-grammar.md`; its approval-per-action insert takes the template's `<--pr only: …>`
-  wording, so `guide/03-blocks.md` is not read for it.
-- "The work is finished" is a claim: the scope diff and the gates' numbers must show it.
-  Unfinished work is not committed here (→ `:slice`).
+- `--pr`: read §8.2 and add its PULL REQUEST section.
 - Name the probe/scratch files that must NOT be swept in. `.env` is excluded; **`.env.example`
   is in scope**.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
@@ -65,10 +61,13 @@ BEFORE COMMITTING
 
 THEN
 - Stage by explicit path. Do not use `git add -A` or `git add .`.
-- Before each commit, check what is staged: `git diff --cached` has no key or token (`BEGIN …
-  PRIVATE KEY`, `AKIA`, `ghp_`, `sk-`, `xox`, `password=`, `api_key`), no `*.pem`/`*.key`/
-  `.env*` file but `.env.example`, and `git diff --cached --numstat` no binary or file over 1 MB
-  without a reason. A hit: unstage it, stop, name the file:line and variable, never the value.
+- Before each commit, check what is staged. These two print nothing (file names only):
+  `git diff --cached --name-only -G"BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}"`
+  `git diff --cached --name-only -G"sk-[A-Za-z0-9_-]{20,}|xox[abprs]-"`
+  No `password`/`api_key` set to a literal (an env lookup is fine), no `*.pem`/`*.key`/`.env*`
+  but `.env.example`, no binary (`-` in `git diff --cached --numstat`) or file over 1 MB
+  (`git cat-file -s :<path>`) without a reason. A hit: unstage it, stop, name the file and
+  variable, never the value.
 - Commit manifest:
   Commit 1: paths <…> · subject "<…>" · body must record <…, especially any breaking contract change>
   <Commit 2: …>

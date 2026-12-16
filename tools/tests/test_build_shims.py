@@ -410,7 +410,7 @@ class BuildShims(unittest.TestCase):
         self.assertNotIn("### 4.23", (ROOT / "guide" / "blocks" / "H-commit.md").read_text(encoding="utf-8"))
         grammar = (ROOT / "guide" / "08-grammar.md").read_text(encoding="utf-8")
         sec = grammar.split("### 8.2 `--pr`", 1)[1]
-        self.assertIn("read §4.23", sec)
+        self.assertIn("<--pr only: APPROVAL PER ACTION", sec)
         self.assertIn("[INSERT §4.23 APPROVAL PER ACTION", sec)
         body = sec.split("PR BODY (", 1)[1].split("Do not merge the PR", 1)[0]
         for line in body.splitlines():
