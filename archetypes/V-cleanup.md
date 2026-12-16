@@ -45,7 +45,8 @@ behaviour change>.
 [INSERT §4.8 MODE or §4.19 gate]
 INVARIANT: <what must be identical before and after: routes, responses, rendered output, public API>.
 Prove it with: <tests / route list diff / snapshot / output diff>. CAPTURE it before any change:
-<route list | export list | snapshot | output> → {scratch}/before.txt; STEP 3 diffs against it.
+<route list | export list | snapshot | output> → {scratch}/before.txt (PowerShell 5.1: `| Out-File
+-Encoding utf8`); STEP 3 diffs against it.
 
 CANDIDATES (references I found; you must re-check before deleting):
 - <path>: referenced by <none | only tests | …>
