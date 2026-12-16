@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import hashlib
 import importlib.util
 import json
 import os
@@ -122,8 +123,14 @@ info_counts: Counter[str] = Counter()
 VERBOSE = False
 
 
+def write(text: str, err: bool = False) -> None:
+    """The one writer for archive.py and doctor.py (R-lint-2): whatever either prints passes redact(),
+    so no output path echoes a secret. tools/tests/test_doctor.py OneWriter keeps it the only one."""
+    (sys.stderr if err else sys.stdout).write(redact(text))
+
+
 def say(msg: str = "") -> None:
-    sys.stdout.write(f"{redact(msg)}\n")
+    write(f"{msg}\n")
 
 
 def add(sev: str, area: str, msg: str) -> None:
@@ -1561,7 +1568,9 @@ def stable_ids_result(body: list[str]) -> tuple[str, str, str]:
 # is a placeholder (<…>, {…}, ${VAR}, $VAR, %VAR%, ***, xxxx, EXAMPLE) or a local default
 # (localhost, 127.0.0.1, .invalid, example.com) is no secret. archive.py raises a hit to a FAIL.
 # Each shape's `v` group is the value: the part tested for a placeholder, and the part redact() hides.
-_MIXED = r"(?=[\w-]*\d)(?=[\w-]*[A-Z])(?=[\w-]*[a-z])"      # a real key mixes digits and both cases
+# A real key mixes digits and both cases, and holds a 20-character run with no `-` or `_`: a mixed-case
+# kebab name (`sk-UserProfile-Card-v2`) does not (R-lint-2 N13).
+_MIXED = r"(?=[\w-]*\d)(?=[\w-]*[A-Z])(?=[\w-]*[a-z])(?=[\w-]*?[A-Za-z0-9]{20})"
 SECRET_SHAPES = (
     ("a GitHub token", re.compile(r"\bgh[pousr]_(?P<v>[A-Za-z0-9]{36,})")),
     ("a GitHub token", re.compile(r"\bgithub_pat_(?P<v>[A-Za-z0-9_]{22,})")),
@@ -1594,13 +1603,22 @@ CONN_STRING_RE = re.compile(r"\b(?:server|data source|host|database|initial cata
 CONN_PWD_RE = re.compile(r"\b(?:password|pwd)\s*=\s*(?:'(?P<q1>[^'\n]+)'|\"(?P<q2>[^\"\n]+)\"|(?P<v>[^;\s'\"`]+))",
                          re.I)
 PLACEHOLDER_SECRET_RE = re.compile(r"^[<{$%*\[(]|x{4,}|X{4,}|\*{3,}|\.{3}|…|example|^(?:pass(?:word|wd)?|pwd|"
-                                   r"secret|token|changeme|user|username|redacted|hidden|none|null)$", re.I)
+                                   r"secret|token|changeme|user|username|redacted|hidden|none|null)$|"
+                                   r"(?:^|[_-])(?:your|here|placeholder|replace|insert)(?:[_-]|$)", re.I)
+# Public samples that are no secret, by their SHA-256 so no key-shaped literal sits in the source: the
+# Azurite storage emulator's documented dev key, and the jwt.io sample token's signature. Exact values
+# only: one character off is a key again.
+KNOWN_PUBLIC = frozenset({
+    "0011cc25eb4320717494d2703e8cba85743e71b500283c21c8b88147992f9059",     # Azurite AccountKey
+    "051d093c4bdedbf23f905ad01d9c6111414d54e2170e1d7f76657c4e76e3e65b",     # jwt.io sample signature
+})
 LOCAL_HOST_RE = re.compile(r"^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:invalid|example|test|local|"
                            r"localhost)|example\.(?:com|org|net))$", re.I)
 
 
 def _placeholder(value: str) -> bool:
-    return bool(PLACEHOLDER_SECRET_RE.search(value)) or len(set(value)) <= 2
+    return bool(PLACEHOLDER_SECRET_RE.search(value)) or len(set(value)) <= 2 or any(
+        hashlib.sha256(part.encode()).hexdigest() in KNOWN_PUBLIC for part in {value, value.rsplit(".", 1)[-1]})
 
 
 def _line_spans(ln: str) -> list[tuple[int, int, str]]:
@@ -2836,7 +2854,7 @@ class FileLock:
 
     def __init__(self, lock: Path, wait: float = LOCK_WAIT_S, stale: float = LOCK_STALE_S, warn=None):
         self.lock, self.wait, self.stale = Path(lock), wait, stale
-        self.warn = warn or (lambda msg: sys.stderr.write(msg + "\n"))
+        self.warn = warn or (lambda msg: write(msg + "\n", err=True))
         self.token = ""
 
     def _age(self, now: float) -> float | None:

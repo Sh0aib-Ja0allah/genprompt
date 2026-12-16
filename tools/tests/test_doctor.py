@@ -1180,6 +1180,51 @@ class BlockGaps(unittest.TestCase):
             self.assertTrue(any(says in e for e in errors), (rel, errors))
 
 
+class OneWriter(unittest.TestCase):
+    """R-lint-2: every line archive.py and doctor.py print goes through doctor.write(), which redacts
+    secrets; a direct print or stream write is how H2 (the dry-run card) leaked."""
+
+    # The Python floor check runs before anything is defined and prints only the version.
+    EXEMPT = {("doctor.py", "sys.exit", None)}
+
+    def direct_writes(self, path: Path) -> list[str]:
+        import ast
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        out = []
+
+        def walk(node, func: str | None) -> None:
+            for child in ast.iter_child_nodes(node):
+                name = child.name if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else func
+                if isinstance(child, ast.Call):
+                    f = child.func
+                    what = (f.id if isinstance(f, ast.Name) else
+                            ast.unparse(f) if isinstance(f, ast.Attribute) else "")
+                    direct = (what == "print"
+                              or re.fullmatch(r"sys\.(?:stdout|stderr|__stdout__|__stderr__)(?:\.buffer)?\.write", what)
+                              or (what == "sys.exit" and child.args and (
+                                  isinstance(child.args[0], ast.JoinedStr)
+                                  or (isinstance(child.args[0], ast.Constant) and isinstance(child.args[0].value, str)))))
+                    if direct and not (path.name == "doctor.py" and func == "write") \
+                            and (path.name, what, func) not in self.EXEMPT:
+                        out.append(f"{path.name}:{child.lineno} {what} in {func}")
+                walk(child, name)
+        walk(tree, None)
+        return out
+
+    def test_no_direct_print_or_stream_write(self):
+        self.assertEqual([w for f in ("archive.py", "doctor.py") for w in self.direct_writes(ROOT / "tools" / f)], [])
+
+    def test_the_writer_redacts_both_streams(self):
+        doc = load_doctor()
+        token = "gh" + "p_" + "a1B2c3D4e5" * 4
+        for err in (False, True):
+            buf = io.StringIO()
+            with contextlib.redirect_stderr(buf) if err else contextlib.redirect_stdout(buf):
+                doc.write(f"origin https://dev:{token}@github.com/o/r.git\n", err=err)
+            self.assertNotIn("a1B2c3D4", buf.getvalue())
+            self.assertIn("<redacted: a GitHub token>", buf.getvalue())
+
+
 class FileRefs(unittest.TestCase):
     """1.11.0 (plan R2): a rules-file path in runtime Markdown must exist, sub-folders included."""
 

@@ -1138,6 +1138,30 @@ class Secrets(Base):
         for line in NOT_SECRETS:
             self.assertEqual(DOC.secret_hits(line), [], line)
 
+    # The two public samples, in pieces: whole, a scanner could take them for real keys.
+    AZURITE = ("Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6" + "IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==")
+    JWT_IO = ("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ."
+              + "SflKxwRJSMeKKF2QT4fw" + "pMeJf36POk6yJV_adQssw5c")
+
+    def test_known_public_samples_and_placeholder_names_pass(self):
+        # R-lint-2 N13: the Azurite dev key and the jwt.io sample are public; a kebab name or a
+        # YOUR_KEY_HERE is no key
+        for line in ("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;Account" + "Key=" + self.AZURITE + ";",
+                     "the jwt.io sample: Bearer " + self.JWT_IO,
+                     "import sk-UserProfile-Card-v2-final and sk-ReactNative-Bridge2-Plugin",
+                     "OPENAI_API_KEY=" + "sk" + "-proj-YOUR_KEY_HERE_1234567890",
+                     "ANTHROPIC_API_KEY=" + "sk" + "-ant-api03-placeholder-goes-here"):
+            self.assertEqual(DOC.secret_hits(line), [], line)
+            self.assertEqual(DOC.redact(line), line, line)
+
+    def test_the_allowlist_is_exact(self):
+        # one character off is a real key, and so is another token signed like the sample's header
+        near = self.AZURITE.replace("Eby8", "Fby8")
+        self.assertEqual(DOC.secret_hits("Account" + "Key=" + near), [(1, "an Azure key")])
+        other = self.JWT_IO.rsplit(".", 1)[0] + "." + FAKE[:43]
+        self.assertEqual(DOC.secret_hits(other), [(1, "a JWT")])
+        self.assertEqual(DOC.secret_hits("Bearer " + "sk" + "-" + "Abc123def456ghi789jkl0"), [(1, "an API key (sk-…)")])
+
     def test_redact_replaces_each_value_with_its_kind(self):
         for kind, line in {**fake_secrets(), **more_secrets()}.items():
             got = DOC.redact(line)
