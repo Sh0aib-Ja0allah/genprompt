@@ -13,7 +13,7 @@ Flags: `--attended` → §4.19 gate, in place of any §4.8 MODE; `--unattended` 
 | `<…>` | Fill from grounding before emitting; none may reach the user. |
 | `[INSERT §x.y]` | That block, adapted to this repo. |
 | `[generator: …]` | An instruction to you; strip it. |
-| `{…}` | A worker-side variable in a command the worker runs (`git show {sha}:{path}`); it stays in the prompt. |
+| `{…}` | A worker-side variable (`git show {sha}:{path}`); it stays in the prompt. |
 | `═══` banner | The only banner character, 79 wide. |
 
 ### 4.1 Header (chat and archive, never in the worker's block)
@@ -26,7 +26,7 @@ Flags: `--attended` → §4.19 gate, in place of any §4.8 MODE; `--unattended` 
 | Worker | <strongest, or standard for a no-code ruling> model, effort <medium|high|xhigh> (advisory; /model) |
 ```
 
-Include every chain field that applies (archive.py orders the file).
+Include every chain field that applies.
 
 ### 4.2 Grounding notes (above the block; never sent to the worker)
 
@@ -49,8 +49,7 @@ If a claim has no line here, it does not belong in the prompt. User-level is
 <decision>. <why the literal words imply it, and what the other reading would destroy>
 ```
 
-It shows a reinterpretation before pasting, because silently turning "disable X" into
-"delete X" is this workflow's costliest failure.
+It shows a reinterpretation ("disable X" read as "delete X") before pasting.
 
 ### 4.8 MODE FOR THIS SESSION (the autonomy contract, unattended)
 
