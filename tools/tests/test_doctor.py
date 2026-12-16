@@ -421,6 +421,17 @@ class Budgets(unittest.TestCase):
         self.doc.check_budgets()
         self.assertEqual([f for f in self.doc.findings if f[1] == "budget"], [])
 
+    def test_the_tight_commands_keep_600_b_of_room(self):
+        # 1.12.0 lane P: at 0981b54f these seven sat 80-412 B under the +5% WARN and redesign 184 B
+        # under its budget, so any one-line rule fix tripped doctor. The cut gave each 600 B or more.
+        room = {}
+        for cmd in ("doctor", "upgrade", "kickoff", "security", "commit", "cleanup", "hotfix"):
+            load, _missing = self.doc.static_bytes(ROOT / "commands" / f"{cmd}.md", ROOT)
+            room[cmd] = int(self.doc.FLOOR_BASE[cmd] * (1 + self.doc.FLOOR_GROWTH_WARN)) - load
+        load, _missing = self.doc.static_bytes(ROOT / "commands" / "redesign.md", ROOT)
+        room["redesign (budget)"] = self.doc.COMMAND_BUDGETS["redesign"] - load
+        self.assertEqual({k: v for k, v in room.items() if v < 600}, {}, room)
+
 
 class Suite(unittest.TestCase):
     def test_suite_passes_on_this_repo(self):
