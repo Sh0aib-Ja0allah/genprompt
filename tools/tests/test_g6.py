@@ -49,18 +49,18 @@ class TreeUnchanged(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_tree_files_lists_untracked_and_ignored_files_one_by_one(self):
-        before = self.g6.tree_files(self.repo)
-        self.assertEqual(before, {"old.pyc"})
+    def test_tree_state_lists_untracked_and_ignored_files_one_by_one(self):
+        before = self.g6.tree_state(self.repo)
+        self.assertEqual(set(before), {"old.pyc"})
         (self.repo / "evals" / "__pycache__").mkdir(parents=True)
         (self.repo / "evals" / "__pycache__" / "stage.cpython-312.pyc").write_bytes(b"x")
         (self.repo / "new.txt").write_text("x\n", encoding="utf-8")
-        self.assertEqual(self.g6.tree_files(self.repo) - before,
+        self.assertEqual(set(self.g6.tree_state(self.repo)) - set(before),
                          {"evals/__pycache__/stage.cpython-312.pyc", "new.txt"})
 
-    def test_tree_files_is_none_outside_a_git_repo(self):
+    def test_tree_state_is_none_outside_a_git_repo(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-            self.assertIsNone(self.g6.tree_files(Path(d)))
+            self.assertIsNone(self.g6.tree_state(Path(d)))
 
     def stand_in_gates(self, leak: str | None):
         py, J = sys.executable, self.g6.Job
@@ -94,6 +94,25 @@ class TreeUnchanged(unittest.TestCase):
         self.assertIn("leak.pyc", out)
         self.assertNotIn("old.pyc", out)               # there before the run: not the run's
         self.assertIn("G6 RED in", out)
+
+    # R-k L2: a gate that rewrites a tracked file is a write too, on a clean or a dirty tree.
+    def test_a_gate_that_rewrites_a_tracked_file_turns_g6_red(self):
+        code, out = self.run_main(self.stand_in_gates("kept.txt"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL  tree", out)
+        self.assertIn("kept.txt", out)
+
+    def test_a_dirty_file_rewritten_again_turns_g6_red(self):
+        (self.repo / "kept.txt").write_text("edited before the run\n", encoding="utf-8")
+        code, out = self.run_main(self.stand_in_gates("kept.txt"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("kept.txt", out)
+
+    def test_a_dirty_tree_the_run_leaves_alone_is_green(self):
+        (self.repo / "kept.txt").write_text("edited before the run\n", encoding="utf-8")
+        code, out = self.run_main(self.stand_in_gates(None))
+        self.assertEqual(code, 0, out)
+        self.assertIn("ok    tree", out)
 
     def test_times_lists_every_process_slowest_first(self):
         self.g6.jobs = lambda: self.stand_in_gates(None)
@@ -134,17 +153,47 @@ class Other(unittest.TestCase):
 class Shards(unittest.TestCase):
     """K-3 (1.11.1): a sharded module still runs every test exactly once."""
 
+    # R-k L1: against the ids unittest's loader finds (imports only, nothing runs), not a second
+    # read of the file: a test from an imported base, a setattr or `test_x = f` is in the loader's
+    # list and would be in no share.
+    @staticmethod
+    def loaded_ids(start: Path, name: str, patterns: list[str] | None = None) -> list[str]:
+        loader = unittest.TestLoader()
+        loader.testNamePatterns = patterns
+        keep = list(sys.path)
+        try:
+            suite = loader.discover(str(start), pattern=name, top_level_dir=str(start))
+        finally:
+            sys.path[:] = keep
+
+        def walk(s):
+            for t in s:
+                yield from walk(t) if isinstance(t, unittest.TestSuite) else [t.id()]
+        return list(walk(suite))
+
+    def assert_shares_cover(self, start: Path, name: str, shares: list[list[str]]) -> None:
+        whole = self.loaded_ids(start, name)
+        self.assertTrue(whole, name)
+        got = [i for share in shares for i in self.loaded_ids(start, name, [f"*.{n}" for n in share])]
+        self.assertEqual(sorted(got), sorted(whole), name)       # every test once: none lost, none twice
+
     def test_the_sharded_modules_are_dealt_out_whole_and_once(self):
         g6 = load_g6()
         for stem, n in g6.SHARDS.items():
             path = next(p for d in ("tools/tests", "evals/lint") for p in (ROOT / d).glob(f"{stem}.py"))
-            names = g6.test_methods(path)
             shares = g6.shards(path, n)
             self.assertEqual(len(shares), n, stem)
             self.assertTrue(all(shares), stem)
-            flat = [x for s in shares for x in s]
-            self.assertEqual(sorted(flat), sorted(names), stem)
-            self.assertEqual(len(flat), len(set(flat)), stem)
+            self.assert_shares_cover(path.parent, path.name, shares)
+
+    def test_the_cover_check_sees_a_test_the_file_parse_misses(self):
+        # the control for the test above: a generated test is found by the loader, not by ast
+        g6 = load_g6()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            mod = Path(d) / "test_gen.py"
+            mod.write_text(MINI + "\n\nsetattr(Other, 'test_made', lambda self: None)\n", encoding="utf-8")
+            with self.assertRaises(AssertionError):
+                self.assert_shares_cover(Path(d), mod.name, g6.shards(mod, 2))
 
     def test_a_sharded_module_runs_the_same_tests_as_a_whole_one(self):
         g6 = load_g6()
