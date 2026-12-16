@@ -64,8 +64,8 @@ PHASE 1 (READ-ONLY): threat model + findings.
 - Check: authz per role (row and column), input validation, uploads (type/extension/origin), output
   encoding, CSRF/CORS/CSP/headers, rate limits, dependency advisories (the ⚠ lookup), logging of
   sensitive data, secrets in the repo/history, never printing a value (`gitleaks git --redact`,
-  else `git log --all -S<pattern> --format="%h %as" --name-only`; each one found → RECORD
-  "rotate <VARIABLE>": deleting it from HEAD does not revoke it).
+  else `git log --all --pickaxe-regex -S<regex> --format="%h %as" --name-only`; each one found
+  → RECORD "rotate <VARIABLE>": deleting it from HEAD does not revoke it).
 - Write <`<PROFILE.docnaming: security doc>` | the findings in your report only: the remote is
   public or unknown> with [INSERT §4.25 findings register] + the threat model.
 [INSERT §4.19 approval gate: show me the FIX-NOW list before Phase 2]

@@ -70,8 +70,9 @@ EVERY STAGE: first record its PRE-STAGE SHA {sha} (`git rev-parse HEAD`).
  non-local run → the rollback steps, written down.>
 
 [INSERT §4.20 STOP/DEFER with revert: a stage that cannot go green is rolled back. Uncommitted:
- `git checkout {sha} -- <every path this stage changed, from git status>`, delete its new files,
- then `<lockfile install>`; committed: `git revert <stage sha>`. Log it; stop and report]
+ `git checkout {sha} -- <the M and D paths from git status>`; new files: `git rm --cached` if
+ staged, then delete them; then `<lockfile install>`; committed: `git revert <stage sha>`. Log it;
+ stop and report]
 WHAT YOU CANNOT DO (do not attempt or fake; stop and say what you need):
 - <a non-local database, a store submission, CI or deploy config>, because each needs my yes per
   action; blocks <stage>; unblocked by that yes.
