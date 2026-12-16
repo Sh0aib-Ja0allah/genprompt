@@ -1024,7 +1024,6 @@ CAUSAL_DROPPED = (
     ("Demand fell as a result of the price increase.", "Demand fell after the price increase."),
     ("The build is red, therefore the release waits.", "The build is red and the release waits."),
     ("The merge caused a regression in the parser.", "The merge came before a regression in the parser."),
-    ("Since the vendor dropped support, we moved to Postgres.", "The vendor dropped support, and we moved to Postgres."),
 )
 CAUSAL_KEPT = (
     (PR_ORIG, PR_GOOD),
@@ -1104,6 +1103,14 @@ class CausalLink(unittest.TestCase):
                 c = check_texts(a, b, register="pr" if a is PR_ORIG else None)
                 self.assertEqual(meaning_fails(c, "causal link"), [], levels(c))
 
+    def test_an_ambiguous_link_made_and_warns(self):
+        """R-hz2: "since" and "as" may be time ("Since the rewrite, ..."), so one made "and" is a WARN,
+        never a FAIL; a firm "because" made "and" still FAILs."""
+        c = check_texts("Since the vendor dropped support, we moved to Postgres.",
+                        "The vendor dropped support, and we moved to Postgres.")
+        self.assertEqual(meaning_fails(c, "causal link"), [], levels(c))
+        self.assertTrue(any(t.startswith("WARN causal link may be dropped") for t in levels(c)), levels(c))
+
     def test_a_link_dropped_with_the_facts_side_by_side_warns(self):
         """"X, so Y" -> "X. Y." still lets the reader infer the link (CP19's hz-technical runs and
         the halo pair cut a ", so" before an imperative): a WARN, never a FAIL."""
@@ -1129,7 +1136,10 @@ ATTRIB_DROPPED = (
     ("The study found that canopy cooled playgrounds by 11 degrees.", "Canopy cooled playgrounds by 11 degrees."),
     ("Per the docs, the flag defaults to off.", "The flag defaults to off."),
     ("The survey suggests most staff want flexible hours.", "Most staff want flexible hours."),
-    ("As you pointed out, the loop stops at the last row.", "The loop stops at the last row."),
+    # R-hz2: the institution frame, the commonest news frame, and a cut opinion frame
+    ("The company said sales fell 4% in May.", "Sales fell 4% in May."),
+    ("The ministry estimates that 40,000 homes are empty.", "40,000 homes are empty."),
+    ("Critics argue the plan will fail.", "The plan will fail."),
     ("Smith said the bridge is safe for traffic.", "The bridge is safe for traffic."),
     ("The log shows 999 rows imported for batch 7731.", "Only 999 rows were imported for batch 7731."),
     ("The plant will reportedly close in June.", "The plant will close in June."),
@@ -1209,6 +1219,16 @@ class Attribution(unittest.TestCase):
     def test_the_corpus_is_big_enough(self):
         self.assertGreaterEqual(len(ATTRIB_DROPPED) + len(ATTRIB_ADDED), 30)
         self.assertGreaterEqual(len(ATTRIB_KEPT), 30)
+
+    def test_credit_to_the_reader_cut_is_not_a_source_cut(self):
+        """R-hz2 A1: "As you pointed out" is credit, not a source (hz-pr's tells list cuts it): a WARN
+        when no thanks is left, nothing when the rewrite thanks the reader."""
+        c = check_texts("As you pointed out, the loop stops at the last row.", "The loop stops at the last row.")
+        self.assertEqual(meaning_fails(c, "attribution"), [], levels(c))
+        self.assertTrue(any(t.startswith("WARN credit to the reader cut") for t in levels(c)), levels(c))
+        c = check_texts("As you pointed out, the loop stops at the last row. Thanks.",
+                        "The loop stops at the last row. Thanks for finding it.")
+        self.assertEqual([t for t in levels(c) if "credit" in t or "attribution" in t], [])
 
     def test_a_source_cut_from_its_claim_fails(self):
         for a, b in ATTRIB_DROPPED:
@@ -1336,7 +1356,9 @@ class Decades(unittest.TestCase):
             with self.subTest(b=b):
                 self.assertEqual(fact_faults(check_texts(base, b)), [])
                 self.assertEqual(fact_faults(check_texts(b, base)), [])
-        self.assertIn(("date", "1990s"), facts("Rents rose in the late '90s."))
+        # the qualifier stays (R-hz2 M2), and a bare "mid-90s" is no decade (R-hz2 D1)
+        self.assertIn(("date", "late 1990s"), facts("Rents rose in the late '90s."))
+        self.assertEqual([n for c, n in facts("Temperatures hit the mid-90s on Tuesday.") if "90" in n], [])
         self.assertIn(("unit", "90 s"), facts("The test took 90s to run."))       # a duration stays one
         self.assertNotIn("date", {c for c, _ in facts("She moved to Leeds in her twenties.")})
 
@@ -1365,6 +1387,156 @@ class Decades(unittest.TestCase):
                 c = check_texts(a, b)
                 self.assertEqual(meaning_fails(c, "decade"), [], levels(c))
                 self.assertEqual(fact_faults(c), [])
+
+
+# R-hz2 (1.12.0 review): the reviewer's adversarial pairs. Everyday edits that must not FAIL, and
+# meaning changes the first claim checks missed. (id, A, B, file name)
+R_PASS = (
+    ("c01", "The build was so slow that we stopped it.", "We stopped the build because it was so slow."),
+    ("c02", "The new docs are clear, and the API is clear too.", "The new docs are clear, and so is the API."),
+    ("c03", "Hi Dana, very sorry for the delay on the invoice.", "Hi Dana, so sorry for the delay on the invoice."),
+    ("c05", "Since the rewrite, the parser handles UTF-8.", "After the rewrite, the parser handles UTF-8."),
+    ("c06", "Since the 2019 rewrite the parser handles UTF-8 input.",
+     "The parser handles UTF-8 input after the 2019 rewrite."),
+    ("c13", "The stairs go up to the attic.", "The stairs lead to the attic."),
+    ("c14", "The report goes to the board on Friday.", "The report is due to the board on Friday."),
+    ("c16", "Big thanks, reviewers! The release is out.", "The release is out. Big thanks to the reviewers!"),
+    ("c18", "Why did the build break? The cache was stale.", "The build broke because the cache was stale."),
+    ("h01", "Since the cache has expired, the page is slow.", "The page is slow because the cache has expired."),
+    ("h02", "The job failed, as the token had expired.", "The job failed because the token had expired."),
+    ("h03", "Given that the token expired, the job failed.", "The job failed because the token expired."),
+    ("a23", "As you pointed out, the importer drops the last row of every CSV file. Thanks for this.",
+     "The importer drops the last row of every CSV file. Thanks for finding the cause."),
+    ("p01", "Delays of this kind are not uncommon in winter.", "Delays of this kind are fairly common in winter."),
+    ("p04", "No user lost data in the outage.", "Users lost no data in the outage."),
+    ("p06", "We did not set up a cron job; the team set up a webhook.", "The team set up a webhook, not a cron job."),
+    ("p07", "The API does not log errors, but the CLI logs them.", "The CLI logs errors; the API does not."),
+    ("p09", "The fix isn't merged yet.", "The fix is still waiting to be merged."),
+    ("p16", "- Do not commit secrets.\n- Rotate keys monthly.\n", "- Never commit secrets.\n- Rotate keys monthly.\n"),
+    ("p18", "Nobody on the team objected to the plan.", "No one on the team objected to the plan."),
+    ("p19", "The import did not finish, and the export did not start.",
+     "Neither the import finished nor the export started."),
+    ("p25", "Users who lack admin rights cannot see the page.", "Only admins can see the page."),
+    ("g06", "Bus lanes are not unlikely to be extended next year.", "Bus lanes may well be extended next year."),
+    ("d15", "In the '20s, remote work became normal for us.", "Remote work became normal for us in the 2020s."),
+)
+R_WARN = (
+    ("g05", "Delays of this kind are not uncommon in winter.", "Delays of this kind are common in winter."),
+)
+R_FAIL = (
+    ("f01", "The job failed, and the token had expired.", "The job failed, as the token had expired."),
+    ("f02", "The token had expired and the job failed.", "Since the token had expired, the job failed."),
+    ("f03", "The timeout came after the deploy.", "The deploy triggered the timeout."),
+    ("f04", "Ridership rose, and the timetable changed.", "Ridership rose, which the timetable change explains."),
+    ("f05", "The bridge was closed and we turned back.", "We turned back, for the bridge was closed."),
+    ("f06", "Sales fell in May and the price went up.", "Sales fell in May given that the price went up."),
+    ("f11", "Critics argue the plan will fail.", "The plan will fail."),
+    ("f12", "Dana confirmed the outage was caused by the DNS change.",
+     "Dana denied the outage was caused by the DNS change."),
+    ("f13", "The ministry estimates that 40,000 homes are empty.", "There are 40,000 empty homes."),
+    ("f14", "The flag is disabled by default.", "The flag is enabled by default."),
+    ("f15", "The backup is unencrypted.", "The backup is encrypted."),
+    ("f16", "Version 2 is no longer supported.", "Version 2 is supported."),
+    ("f17", "Neither the import nor the export finished.", "Both the import and the export finished."),
+    ("f19", "Bus lanes were first proposed in the early 1990s.", "Bus lanes were first proposed in the late 1990s."),
+    ("f20", "Bus lanes were first proposed in the mid-nineties.", "Bus lanes were first proposed in the late nineties."),
+    ("f22", "The patch is harmless to old clients.", "The patch is harmful to old clients."),
+    ("f24", "The service is inactive on weekends.", "The service is active on weekends."),
+    ("g02", "The company said sales fell 4% in May.", "Sales fell 4% in May."),
+    ("g04", "The government says the tax will fall in 2027.", "The tax will fall in 2027."),
+)
+
+
+def _name(a: str) -> str:
+    return "t.md" if a.startswith(("- ", "#", "|", ">")) else "t.txt"
+
+
+class ReviewPairs(unittest.TestCase):
+    """R-hz2: no FAIL on the everyday edits (a WARN at most on "not uncommon" -> "common"), and a FAIL
+    on each meaning change the first claim checks missed."""
+
+    def test_everyday_edits_do_not_fail(self):
+        for pid, a, b in R_PASS + R_WARN:
+            with self.subTest(pid=pid):
+                c = check_texts(a, b, _name(a))
+                self.assertEqual([t for lvl, t in c.findings if lvl == "FAIL"], [], pid)
+
+    def test_a_bare_mid_90s_is_no_decade(self):
+        """d08: "the mid-90s" is no date (base read it as 90 seconds); "about 95 degrees" still adds a
+        number the input does not give, which the facts check FAILs, on base too."""
+        c = check_texts("Temperatures hit the mid-90s on Tuesday.", "On Tuesday temperatures hit about 95 degrees.")
+        self.assertEqual([t for lvl, t in c.findings if lvl == "FAIL"], ['added number "95" (L1 new)'])
+
+    def test_a_double_negative_made_bare_is_a_warn(self):
+        for pid, a, b in R_WARN:
+            c = check_texts(a, b)
+            self.assertTrue([t for lvl, t in c.findings if lvl == "WARN" and t.startswith("polarity")], levels(c))
+
+    def test_the_misses_fail(self):
+        for pid, a, b in R_FAIL:
+            with self.subTest(pid=pid):
+                c = check_texts(a, b, _name(a))
+                self.assertEqual(c.result, "FAIL", f"{pid}: {levels(c)}")
+                self.assertTrue(c.facts.strength or c.facts.lost or c.facts.added, "hz-facts must see it")
+
+
+class ClaimCheckSpeed(unittest.TestCase):
+    """R-hz2 section 4: a 14,000-word run of "so" and "since" took 19.5 s (base 5.2 s): causal_words
+    searched the whole prefix for each one. It is linear now, and check keeps its time budget."""
+    UNIT = "it rained, so we left, and since we left "
+
+    def text(self) -> str:
+        return ("Then " + self.UNIT * (14000 // len(self.UNIT.split()))).strip() + ".\n"
+
+    def test_causal_words_is_linear(self):
+        t = self.text()
+        t0 = time.perf_counter()
+        HS.causal_words(t)
+        self.assertLess(time.perf_counter() - t0, 1.0)
+
+    def test_check_stays_inside_its_budget(self):
+        a = self.text()
+        t0 = time.perf_counter()
+        HS.check(doc(a), doc(a.replace(" so ", " and ", 1)))
+        self.assertLess(time.perf_counter() - t0, HS.HP.THRESHOLDS["time_budget_s"] + 4)
+
+
+MANUAL_MD = ROOT / "guide" / "humanize" / "manual.md"
+# the paragraph a weak tell acts in, as manual.md defines it; the scan marks the same hits `acts:`
+PARA_DEF = ("A paragraph is a blank-line block (a bare `>` line also ends one; a list or a table is one), "
+            "and the reach is about 150 words either side of the tell.")
+
+
+def acts_ids(text: str, register: str = "business", name: str = "t.md") -> set:
+    r = HS.scan(doc(text, name), register)
+    return {ln.split()[1] for ln in HS.render_scan(r).splitlines() if ln.startswith("WEAK") and "acts:" in ln}
+
+
+class WeakReach(unittest.TestCase):
+    """R-hz2 section 2: only an acting strong or medium tell makes a weak one act, a LEAVE verdict
+    never sits beside `acts:`, and "paragraph" has one meaning on both paths."""
+
+    def test_a_medium_tell_that_does_not_act_makes_nothing_act(self):
+        r = HS.scan(doc("hey all. In today's fast-paced world, the rack move went fine. It was a truly great day.\n"),
+                    "casual")
+        self.assertEqual(r.verdict, "leave", HS.render_scan(r))
+        self.assertNotIn("acts:", HS.render_scan(r))
+
+    def test_the_manual_defines_the_paragraph_the_scan_uses(self):
+        self.assertIn(PARA_DEF, " ".join(MANUAL_MD.read_text(encoding="utf-8").split()))
+        strong = "It stands as a testament to the town's maritime heritage."
+        weak = "The hall boasts four rooms."
+        # a list is one paragraph, and so is a table
+        self.assertIn("LEX-02", acts_ids(f"- {strong}\n- {weak}\n"))
+        self.assertIn("LEX-02", acts_ids(f"| a | b |\n|---|---|\n| {strong} | x |\n| {weak} | y |\n"))
+        # a bare `>` line ends a quote paragraph, and a blank line ends any
+        self.assertNotIn("LEX-02", acts_ids(f"> {strong}\n>\n> {weak}\n"))
+        self.assertNotIn("LEX-02", acts_ids(f"{strong}\n\n{weak}\n"))
+        # no blank line at all: about 150 words either side
+        src = (FIX / "human-essay.md").read_text(encoding="utf-8")      # 159 words with no tell of its own
+        filler = " ".join(ln.strip() for ln in src.splitlines() if ln.strip() and not ln.startswith("#"))
+        self.assertIn("LEX-02", acts_ids(f"{strong} {weak} {filler}\n", name="t.txt"))
+        self.assertNotIn("LEX-02", acts_ids(f"{strong} {filler} {weak}\n", name="t.txt"))
 
 
 class VoiceBands(unittest.TestCase):

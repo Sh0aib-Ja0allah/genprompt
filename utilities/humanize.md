@@ -33,7 +33,8 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 - strong: act on one sighting.
 - medium: act on the clear form in technical, academic, business, email or wiki text; in casual,
   chat, fiction or pr text only beside a tell from another family.
-- weak: only in a cluster (a scan cluster or density flag) or in the paragraph of a strong or medium tell.
+- weak: only in a cluster (a scan cluster or density flag) or near an acting strong or medium tell
+  (scan: `acts:`; manual.md rule 3).
 - flag: list under `Verify:` (doubtful citations, links, figures, placeholders); never rewrite or
   fill them.
 - A guarded hit is not a tell.
@@ -68,7 +69,7 @@ quoted with forward slashes, no `cd`, no chaining. `<run>` is Step 0's `run` row
 ## Never a tell on its own
 Perfect grammar; formal or academic prose; one transition word; an em dash, curly quotes, Oxford
 commas or Markdown alone; passive voice; "in order to", "the fact that", "very", "perhaps"; a
-supported "the first" or "the only"; a letter's greeting and sign-off; a real contrast ("not because
+supported "the first" or "the only"; a real contrast ("not because
 it is easy, but because it is hard"); three real items; text from before 30 November 2022; a
 quotation, a title, a name, or a passage that discusses a phrase instead of using it.
 

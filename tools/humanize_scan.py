@@ -25,9 +25,11 @@ tools/humanize_patterns.py. Standard library only; Python 3.9+.
 from __future__ import annotations
 
 import argparse
+import bisect
 import collections
 import dataclasses
 import difflib
+import functools
 import importlib.util
 import json
 import math
@@ -1611,14 +1613,69 @@ def _clip(s: str, n: int) -> str:
     return s if len(s) <= n else s[:n - 3].rstrip() + "..."
 
 
-def _block_at(seg: Seg, pos: int) -> int:
-    return next((s[2] for s in seg.sentences if s[0] <= pos < s[1]), -1)
+_LIST_LINE = re.compile(r"\s{0,6}(?:[-*+]|\d{1,3}[.)])\s")
 
 
-def render_hit_lines(seg: Seg, hits: list, limit: int = 30) -> list:
+def paragraphs_of(text: str) -> list:
+    """(start offset, paragraph number) for each line. A paragraph is a blank-line block; a bare `>`
+    line also ends one (a quote's paragraphs); a list is one even with blank lines between its items,
+    and a table is one (R-hz2 R2: the scan and manual.md use this one meaning)."""
+    lines = text.split("\n")
+    out, pos, para, prev_item = [], 0, 0, False
+    pending_break = False
+    for ln in lines:
+        bare = not ln.strip() or re.fullmatch(r"\s{0,6}>[\s>]{0,20}", ln) is not None
+        if bare:
+            pending_break = True
+        else:
+            item = _LIST_LINE.match(ln) is not None
+            if pending_break and not (item and prev_item):
+                para += 1
+            pending_break = False
+            prev_item = item
+        out.append((pos, para))
+        pos += len(ln) + 1
+    return out
+
+
+def acting_big(hits: list, register: str | None) -> list:
+    """The strong hits, and the medium hits that act by verdict_of's rule (a formal register, two
+    families, or another family's tell beside): only these make a weak tell act (R-hz2 R1)."""
+    counted = [h for h in hits if not h.voice]
+    strong = [h for h in counted if h.strength == "strong"]
+    medium = [h for h in counted if h.strength == "medium"]
+    fams = {h.id.split("-")[0] for h in medium}
+    acts = register in HP.FORMAL or len(fams) >= 2 or any(
+        h.strength == "weak" and h.id.split("-")[0] not in fams for h in counted)
+    return strong + (medium if acts else [])
+
+
+def weak_reach(seg: Seg, hits: list, register: str | None) -> set:
+    """Starts of the weak hits in the paragraph of an acting strong or medium hit, within about 150
+    words of it (the cluster window): the hits the scan marks `acts:`."""
+    big = acting_big(hits, register)
+    if not big:
+        return set()
+    paras = paragraphs_of(seg.text)
+    starts = [p for p, _ in paras]
+    words = [m.start() for m in re.finditer(r"(?<!\S)\S", seg.text)]
+
+    def para(pos: int) -> int:
+        return paras[max(0, bisect.bisect_right(starts, pos) - 1)][1]
+
+    def word(pos: int) -> int:
+        return bisect.bisect_right(words, pos)
+    reach = HP.THRESHOLDS["cluster_window_words"]
+    anchors = [(para(h.start), word(h.start)) for h in big]
+    return {h.start for h in hits if h.strength == "weak" and not h.voice and
+            any(p == para(h.start) and abs(w - word(h.start)) <= reach for p, w in anchors)}
+
+
+def render_hit_lines(seg: Seg, hits: list, limit: int = 30, register: str | None = None,
+                     verdict: str | None = None) -> list:
     by = hits_by_id([h for h in hits if not h.voice])
-    # a weak tell acts in the paragraph of a strong or medium one (CP20: two sentences away still counts)
-    big = {_block_at(seg, h.start) for h in hits if not h.voice and h.strength in ("strong", "medium")} - {-1}
+    # a weak tell acts beside an acting strong or medium one (weak_reach); a LEAVE verdict acts on none
+    near = set() if verdict == "leave" else weak_reach(seg, hits, register)
     order = sorted(by.items(), key=lambda kv: (-max(RANK[h.strength] for h in kv[1]), kv[0]))
     out = []
     for k, (pid, hs) in enumerate(order):
@@ -1636,7 +1693,7 @@ def render_hit_lines(seg: Seg, hits: list, limit: int = 30) -> list:
                 if t not in terms:
                     terms.append(t)
             where = f"L{min(lines)}" + (f"-L{max(lines)}" if max(lines) != min(lines) else "")
-            acts = sorted({line_of(seg.line_starts, h.start) for h in hs if _block_at(seg, h.start) in big})
+            acts = sorted({line_of(seg.line_starts, h.start) for h in hs if h.start in near})
             act = f" · acts: {', '.join(f'L{n}' for n in acts)} (a strong or medium tell's paragraph)" if acts else ""
             out.append(f"{label} {pid} {p.name} ×{len(hs)} ({_clip(', '.join(terms[:5]), 60)}) · {where}{act}")
             continue
@@ -1670,7 +1727,7 @@ def render_scan(r: ScanResult) -> str:
                  f"({r.weak_per_1k} per 1,000{cl})" + (f" · flags {c['flag']}" if c["flag"] else ""))
     if r.reasons:
         lines.append("reasons " + "; ".join(r.reasons))
-    lines += render_hit_lines(r.seg, r.hits)
+    lines += render_hit_lines(r.seg, r.hits, register=r.register["name"], verdict=r.verdict)
     if r.voice:
         v = r.voice
         lines.append(f"voice  {v['name']}: {v['words']} words · dashes/1k {v['dash_per_1k']} · mean sentence {v['mean_sentence']} "
@@ -1911,11 +1968,14 @@ def extract_facts(doc: Doc, seg: Seg | None = None, known_names: set | None = No
          lambda m: f"Q{ORD_WORDS[m[1].lower()]}" + (f"-{m[2]}" if m[2] else "")),
         (re.compile(r"\bQ([1-4])\b"), lambda m: f"Q{m[1]}"),
         (re.compile(r"\bFY ?(\d{2,4})\b"), lambda m: f"FY{m[1]}"),
-        # a decade, however written (1.12.0): "1990s", "1990's", "the '90s", "the 90s", "the nineties"
-        (re.compile(r"\b(\d{3}0)['’]?s\b"), lambda m: f"{m[1]}s"),
-        (re.compile(r"(?:\b(?:the|early|late|mid)[ -]{1,3}['’]?|(?<![\w'’])['’])(\d)0s\b", re.I), lambda m: _decade(m[1])),
-        (re.compile(r"\bthe\s{1,3}(?:(?:early|late|mid)[ -]{1,3})?(twent|thirt|fort|fift|sixt|sevent|eight|ninet)ies\b", re.I),
-         lambda m: _decade(str(DECADE_WORDS.index(m[1].lower()) + 2))),
+        # a decade, however written (1.12.0): "1990s", "1990's", "the '90s", "the 90s", "the nineties";
+        # "early", "mid" and "late" stay in it ("early 1990s" -> "late 1990s" is a change, R-hz2 M2). A
+        # bare "mid-90s" is a temperature or a score as often as a decade, so only "the 90s" reads bare
+        (re.compile(r"\b(?:((?i:early|mid|late))[ -]{1,3})?(\d{3}0)['’]?s\b"), lambda m: _qdec(m[1], f"{m[2]}s")),
+        (re.compile(r"(?:\b(early|mid|late)[ -]{1,3}|(?<![\w'’]))['’](\d)0s\b", re.I), lambda m: _qdec(m[1], _decade(m[2]))),
+        (re.compile(r"\bthe\s{1,3}(\d)0s\b", re.I), lambda m: _decade(m[1])),
+        (re.compile(r"\bthe\s{1,3}(?:(early|late|mid)[ -]{1,3})?(twent|thirt|fort|fift|sixt|sevent|eight|ninet)ies\b", re.I),
+         lambda m: _qdec(m[1], _decade(str(DECADE_WORDS.index(m[2].lower()) + 2)))),
         (re.compile(r"\b(\d{1,2}):(\d{2})(?: ?([ap])\.?m\.?)?", re.I), lambda m: _time(m[1], m[2], m[3])),
         (re.compile(r"\b(\d{1,2}) ?([ap])\.?m\.?(?![a-z])", re.I), lambda m: _time(m[1], "00", m[2])),
         (re.compile(r"\b(" + mon + r")\.? (\d{1,2})(?:st|nd|rd|th)?\b(?![,:]? ?\d)", re.I), lambda m: f"{mnum(m[1]):02d}-{int(m[2]):02d}"),
@@ -1930,6 +1990,9 @@ def extract_facts(doc: Doc, seg: Seg | None = None, known_names: set | None = No
         (re.compile(r"\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)s?\b"),
          lambda m: f"weekday:{WEEKDAYS.index(m[1].lower()) + 1}"),
     ]
+    # a bare "mid-90s" is a temperature, a score or an age as often as a decade: no fact (R-hz2 D1)
+    for m in re.finditer(r"\b(?:early|mid|late)[ -]{1,3}\d0s\b", mk.s, re.I):
+        mk.mask(m.start(), m.end())
     for rx, norm in date_rx:
         for m in _finditer_chunked(rx, mk.s):
             if rx.pattern.startswith(r"\b(January") and m.group(1) in ("May", "March", "August"):
@@ -2006,6 +2069,10 @@ def _time(h: str, mnt: str, ap: str | None) -> str:
 
 
 DECADE_WORDS = ("twent", "thirt", "fort", "fift", "sixt", "sevent", "eight", "ninet")
+
+
+def _qdec(q: str | None, dec: str) -> str:
+    return f"{q.lower()} {dec}" if q else dec
 
 
 def _decade(d: str) -> str:
@@ -2287,6 +2354,19 @@ def diff_facts(fa: list, fb: list, res_spans: list | None = None, ta: str | None
                 lost.remove(f)
                 added.remove(twin)
                 warns.append(f"reclassified {f.cls} \"{f.shown}\" as {twin.cls} \"{twin.shown}\"")
+    # "the '20s" is the 1920s or the 2020s, whichever the other side names (R-hz2 D2)
+    def century_twin(f, pool):
+        m = re.fullmatch(r"((?:early|mid|late) )?(19|20)(\d0s)", f.norm)
+        if f.cls != "date" or not m:
+            return None
+        other = f"{m[1] or ''}{'20' if m[2] == '19' else '19'}{m[3]}"
+        return next((g for g in pool if g.cls == "date" and g.norm == other and
+                     (re.search(r"['’]\d0s", f.shown) or re.search(r"['’]\d0s", g.shown))), None)
+    for f in list(lost):
+        twin = century_twin(f, added)
+        if twin:
+            lost.remove(f)
+            added.remove(twin)
     # a quote whose words survive without the marks
     by_class: dict = {}
     for (c, n), lst in A.items():
@@ -2432,7 +2512,9 @@ def link_groups(sa: list, sb: list, deadline: float | None = None) -> list:
     Returns the linked groups, each a sorted list of ("a", i) and ("b", j). A sentence with no
     partner was cut or is new: the facts check judges that, not the per-claim checks."""
     def stems(s: str) -> set:
-        return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in content_words(s)}
+        # a negation prefix does not unlink a sentence ("is unencrypted" / "is encrypted")
+        ws = {re.sub(r"^(?:un|non|dis)(?=[a-z]{5})", "", w) for w in content_words(s)}
+        return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in ws}
     ca, cb = [stems(s) for s in sa], [stems(s) for s in sb]
     parent = {("a", i): ("a", i) for i in range(len(sa))} | {("b", j): ("b", j) for j in range(len(sb))}
 
@@ -2482,6 +2564,11 @@ def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: se
             # hedges by count (each carries its own doubt); a scale by the levels it uses, so a second
             # "every" or an "all" beside it is no change
             same = len(x) == len(y) if cls == "hedge" else {l for l, _ in x} == {l for l, _ in y}
+            if not same and cls == "frequency" and {w for _, w in x} ^ {w for _, w in y} == {"never"}:
+                # "Do not commit secrets" -> "Never commit secrets": the same rule (R-hz2)
+                side = [sa[k] for sd, k in nodes if sd == "a"] if "never" in {w for _, w in y} else \
+                    [sb[k] for sd, k in nodes if sd == "b"]
+                same = any(re.search(r"\b(?:do|does|did)\s{1,3}not\b|\b(?:don|doesn|didn)['’]t\b", t, re.I) for t in side)
             if not same and cls == "modal":
                 # "You must never do this." is the imperative "Never do this.": same order, either way
                 ta_ = " ".join(sa[k] for side, k in nodes if side == "a")
@@ -2502,26 +2589,39 @@ def strength_changes(sa: list, sb: list, deadline: float | None = None, skip: se
 
 
 # Causal links (1.12.0): "X, which is why Y" says more than "X, and Y" (CP20's known-good PR reply), and
-# "linked to" says less than "causes". "so" counts only as a conjunction (after a comma, "and" or at a
-# sentence start), never as "so fast", "so far" or "so that"; "since" never in a time sense (a date or
-# a time word after it, or a perfect tense in the sentence); "thanks to" never as thanks.
+# "linked to" says less than "causes". A firm connective states a cause. An ambiguous one ("as",
+# "since", "given that", ", for", "so ... that", "lead to", "be due to", "thanks to", a "why"
+# question) may be time, path or thanks as well (R-hz2): it is never a link alone, but it stands in for
+# a firm one ("as the token expired" -> "because the token expired"), and one that replaces "and" or
+# "after" adds a link. "so" counts only when a clause follows it ("so the call was slow"), never "so
+# sorry" or "and so is the API".
+# the verbs that report a claim ("the study found"); attribution frames and "as you pointed out" use them
+REPORT_VERBS = (r"says?|said|tells?|told|notes?|noted|reports?|reported|argues?|argued|claims?|claimed|writes?|wrote|"
+                r"finds?|found|shows?|showed|shown|concludes?|concluded|estimates?|estimated|states?|stated|warns?|"
+                r"warned|suggests?|suggested|believes?|believed|thinks?|thought|insists?|insisted|explains?|"
+                r"explained|observes?|observed|confirms?|confirmed|announces?|announced|predicts?|predicted|"
+                r"recommends?|recommended|indicates?|indicated|agrees?|agreed|points?\s{1,3}out|pointed\s{1,3}out|"
+                r"mentions?|mentioned|reveals?|revealed|records?|recorded|lists?|listed|describes?|described|put\s{1,3}it")
 CAUSAL_RX = re.compile(
     r"\b(?:because|therefore|thus|hence|consequently|as\s{1,3}a\s{1,3}(?:result|consequence)"
     r"|(?:which|that|this)(?:\s{1,3}is|'s)\s{1,3}why|(?:which|this|that|it|should|will|would|could|may|might|can|to)\s{1,3}(?:means|mean|meant)"
     r"|owing\s{1,3}to|on\s{1,3}account\s{1,3}of|due\s{1,3}to(?!\s{1,3}(?:be|start|arrive|begin|open|close|launch|"
     r"end|finish|expire|ship|land|leave|return|retire|report|meet|go|take|run|appear|speak|vote|sign|resume)\b)"
-    r"|thanks\s{1,3}to(?!\s{1,3}(?:you|everyone|everybody|all|those)\b)"
-    r"|lead(?:s|ing)?\s{1,3}to|led\s{1,3}to|result(?:s|ed|ing)?\s{1,3}in|caus(?:es|ed|ing)|cause\s{1,3}of"
+    r"|led\s{1,3}to|leading\s{1,3}to|result(?:s|ed|ing)?\s{1,3}in|caus(?:es|ed|ing)|cause\s{1,3}of"
     r"|cause(?=\s{1,3}(?:the|a|an|it|them|this|that|more|less|problems?|errors?|issues?|delays?)\b)"
-    r"|(?:the|a)\s{1,3}reason(?:\s{1,3}(?:why|is|was|that))?|for\s{1,3}(?:this|that|the\s{1,3}same)\s{1,3}reason|why)\b", re.I)
-_SO_NOT = re.compile(r"\s{0,3}[,-]|\s{1,3}(?:that|far|much|many|long|few|little|on|forth|too|to|as|called|yeah|"
-                     r"anyway|basically|um|uh|well|what|why|how|now|if)\b", re.I)
-_PERFECT = re.compile(r"\b(?:has|have|had)\b|'(?:ve|d)\b|'s\s{1,3}been\b", re.I)
+    r"|(?:the|a)\s{1,3}reason(?:\s{1,3}(?:why|is|was|that))?|for\s{1,3}(?:this|that|the\s{1,3}same)\s{1,3}reason)\b", re.I)
+_CLAUSE_START = r"(?:the|a|an|we|i|you|he|she|it|they|this|that|these|those|our|my|your|their|its|his|her|there)\b"
+_SO_RX = re.compile(r"\b(?i:so)\s{1,3}(?!(?i:that)\b)(?:(?i:" + _CLAUSE_START + r")|[A-Z][\w'-]{0,30}\b)")
+AMBIG_RX = re.compile(
+    r"(?:^|[,;:—–]\s{0,3})as\s{1,3}(?:" + _CLAUSE_START + r"|(?-i:[A-Z]))(?!\s{0,3}(?:a\s{1,3}(?:result|consequence)|well)\b)"
+    r"|\b(?:given|seeing|now)\s{1,3}that\b|\bin\s{1,3}that\b(?=\s{1,3}" + _CLAUSE_START + r")"
+    r"|,\s{0,3}for\s{1,3}" + _CLAUSE_START + r"|\bso\s{1,3}that\b|\bso\s{1,3}[a-z]{2,20}\s{1,3}that\b"
+    r"|\blead(?:s)?\s{1,3}to\b|\bthanks\s{1,3}to\b|\bsince\b|\bwhy\b", re.I)
 _SINCE_TIME = re.compile(
     r"\s{1,3}(?:\d|then\b|last\b|early\b|late\b|mid\b|yesterday\b|today\b|tonight\b|childhood\b|birth\b|"
-    r"(?:the|its|our|their|his|her|my)\s{1,3}(?:start|beginning|end|launch|release|dawn|age|days?|week|month|year|"
+    r"(?:the|its|our|their|his|her|my)\s{1,3}(?:\d{4}\s{1,3})?(?:start|beginning|end|launch|release|dawn|age|days?|week|month|year|"
     r"summer|winter|spring|autumn|fall|morning|afternoon|evening|outage|incident|update|upgrade|migration|move|"
-    r"merger|war|founding|opening)\b|(?:" + "|".join(MONTHS + WEEKDAYS) + r")\b)", re.I)
+    r"merger|war|founding|opening|rewrite|redesign|change|switch|fix|deploy|cutover)\b|(?:" + "|".join(MONTHS + WEEKDAYS) + r")\b)", re.I)
 # a causative verb carries a link too ("A timeout made the job fail" = "The job failed due to a timeout"):
 # a connective that turns into one of these, or back, is the same claim
 CAUSATIVE_RX = re.compile(
@@ -2529,61 +2629,150 @@ CAUSATIVE_RX = re.compile(
     r"forces|forcing|allow(?:s|ed|ing)?|enabled?|enables|enabling|prevent(?:s|ed|ing)?|trigger(?:s|ed|ing)?|"
     r"breaks?|broke|broken|fix(?:es|ed|ing)?|reduced?|reduces|reducing|raised?|raises|raising|lower(?:s|ed|ing)?|"
     r"boost(?:s|ed|ing)?|improved?|improves|improving|kept|keeps?|spur(?:s|red)?|prompt(?:s|ed)|produced?|"
-    r"produces|yield(?:s|ed)?|brought|brings?)\b"
+    r"produces|yield(?:s|ed)?|brought|brings?|explains?|explained|accounts?\s{1,3}for)\b"
     # an -ing tail states a result too ("fell to 95, freeing the team" = "fell to 95, so the team...")
     r"|,\s{1,3}(?:thereby\s{1,3})?(?!(?:including|according|during|regarding|concerning|considering|following|"
     r"excluding|nothing|something|anything|everything|morning|evening|spring|thing|string|being|having)\b)[a-z]{2,30}ing\b",
     re.I)
+# the causatives that state a cause when they replace "and" or "after" ("came after the deploy" ->
+# "the deploy triggered"; "and the timetable changed" -> "which the timetable change explains")
+CAUSE_VERB_RX = re.compile(r"\b(?:trigger(?:s|ed)?|prompt(?:s|ed)|spurred|forced|drove|explains?|explained|"
+                           r"accounts?\s{1,3}for)\b", re.I)
 # what a dropped link turns into when the claim is weakened, not just split ("failed because the token
 # expired" -> "failed and the token expired", "causes" -> "is linked to", "due to" -> "came after")
 WEAK_JOIN_RX = re.compile(r"\b(?:and|but|while|whereas|after|before|when|then|later|alongside|linked|associated|"
                           r"correlat\w{0,6}|tied|related|connected|coincid\w{0,6}|follow(?:s|ed|ing)?|preced\w{0,6})\b", re.I)
+_GRATITUDE = re.compile(r"\b(?:big|many|huge|special|massive|warm|heartfelt|sincere)\s{1,3}$", re.I)
+# "so" after a comma before a verb ("moved, so delete the old folder") is a conjunction too, unless an
+# intensifier follows ("Hi Dana, so sorry")
+_SO_COMMA_RX = re.compile(r"[,;]\s{0,3}(?i:so)\s{1,3}(?!(?i:that|far|much|many|long|few|little|on|forth|too|to|as|"
+                          r"called|yeah|anyway|basically|um|uh|well|what|why|how|now|if|sorry|glad|happy|sad|good|great|"
+                          r"bad|nice|kind|true|cool|excited|grateful|thankful|lucky|pleased|proud|tired|busy|close|"
+                          r"easy|hard|quick|fast|slow|big|small|very|really|is|are|was|were|do|does|did)\b)"
+                          r"(?!" + _CLAUSE_START.replace(r"\b", "") + r"\b)[a-z]{2,30}\b")
+_BE_DUE = re.compile(r"\b(?:is|are|was|were|be|been|being|'s|'re)\s{1,3}$", re.I)
+_TIME_AHEAD = re.compile(r"[^.;!?]{0,40}?\b(?:on\s{1,3}(?:" + "|".join(MONTHS + WEEKDAYS) + r"|the\s{1,3}\d)|by\s{1,3}(?:" +
+                         "|".join(MONTHS + WEEKDAYS) + r"|\d|noon|tomorrow|tonight|the\s{1,3}end|end|next)|next\s{1,3}"
+                         r"(?:week|month|year|quarter)|tomorrow|today|tonight|at\s{1,3}\d|this\s{1,3}(?:week|month|year|"
+                         r"quarter|" + "|".join(WEEKDAYS) + r"))\b", re.I)
+# "as you pointed out", "as we discussed": a frame, not a cause
+_AS_FRAME = re.compile(r"as\s{1,3}(?:[\w'-]{1,30}\s{1,3}){1,3}?(?:already\s{1,3}|just\s{1,3})?(?:" + REPORT_VERBS +
+                       r"|know|knew|discussed|expected|planned|requested|asked|see|saw|can\s{1,3}see)\b", re.I)
 
 
-def causal_words(sent: str) -> list:
-    """The causal connectives of one sentence, lowercased, in order of kind (not of place)."""
+def _deadline_due(t: str, m) -> bool:
+    """"is due to the board on Friday": a deadline, not a cause."""
+    return bool(_BE_DUE.search(t[max(0, m.start() - 8):m.start()]) and _TIME_AHEAD.match(t, m.end(), m.end() + 60))
+
+
+@functools.lru_cache(maxsize=8192)
+def causal_words(sent: str) -> tuple:
+    """The firm causal connectives of one sentence, lowercased, in order of kind (not of place). Each
+    look around a match is a bounded window, so a long sentence costs linear time (R-hz2 S1)."""
     t = sent.replace("’", "'")
-    out = []
-    for m in CAUSAL_RX.finditer(t):
-        w = " ".join(m.group(0).lower().split())
-        if not (w == "thanks to" and re.search(r"\bfor\b", t[m.end():], re.I)):
-            out.append(w)
-    for m in re.finditer(r"\bso\b", t, re.I):
-        if re.search(r"(?:^|[,;:—–]|\band)\s{0,3}$", t[:m.start()], re.I) and not _SO_NOT.match(t[m.end():]):
-            out.append("so")
-    if not _PERFECT.search(t):
-        for m in re.finditer(r"\bsince\b", t, re.I):
-            if not re.search(r"\bever\s{1,3}$", t[:m.start()], re.I) and not _SINCE_TIME.match(t[m.end():]):
-                out.append("since")
-    return out
+    out = [" ".join(m.group(0).lower().split()) for m in CAUSAL_RX.finditer(t)
+           if not (m.group(0).lower().startswith("due") and _deadline_due(t, m))]
+    out += ["so"] * (len(_SO_RX.findall(t)) + len(_SO_COMMA_RX.findall(t)))
+    return tuple(out)
+
+
+@functools.lru_cache(maxsize=8192)
+def ambiguous_words(sent: str) -> tuple:
+    """The ambiguous connectives of one sentence ("as", "since", "given that", ...), lowercased; a
+    "why" question counts as one. "since" with a time after it, "ever since" and thanks ("big thanks
+    to", "thanks to X for", a closing "thanks to the team!") are left out."""
+    t = sent.replace("’", "'")
+    out = ["due to" for m in re.finditer(r"\bdue\s{1,3}to\b", t, re.I) if _deadline_due(t, m)]
+    for m in AMBIG_RX.finditer(t):
+        w = " ".join(m.group(0).lower().strip(",;:—– ").split())
+        if w == "why":
+            if re.search(r"(?:\bis|'s)\s{1,3}$", t[max(0, m.start() - 6):m.start()], re.I):
+                continue                # "that's why" is a firm link
+        elif w == "since":
+            if re.search(r"\bever\s{1,3}$", t[max(0, m.start() - 12):m.start()], re.I) or _SINCE_TIME.match(t[m.end():m.end() + 60]):
+                continue
+        elif w == "thanks to":
+            after = t[m.end():m.end() + 80]
+            if _GRATITUDE.search(t[max(0, m.start() - 12):m.start()]) or re.search(r"\bfor\b", after, re.I):
+                continue
+        elif w.startswith("as "):
+            if _AS_FRAME.match(t, m.start() + m.group(0).lower().index("as"), m.end() + 60):
+                continue
+            w = "as"
+        elif w.startswith("for "):
+            w = "for"
+        elif w.startswith("so ") and w != "so that":
+            w = "so ... that"
+        out.append(w)
+    return tuple(out)
 
 
 def _group_texts(sa: list, sb: list, nodes: list) -> tuple:
     return ([sa[k] for side, k in nodes if side == "a"], [sb[k] for side, k in nodes if side == "b"])
 
 
-def causal_changes(sa: list, sb: list, groups: list, skip: set = frozenset()) -> list:
-    """Each linked group keeps its number of causal links. A link added where the input only joins
-    facts is a FAIL; so is a link the input states that the rewrite weakens into "and", "but",
-    "after" or "linked to". A link dropped where the two facts now stand side by side ("X, so Y" ->
-    "X. Y.") is a WARN: the reader still infers it. A causative verb or an -ing tail gained or lost on
-    the other side takes the link's place. When one group gains what another loses, the link moved
-    to another pair of facts: a WARN. A group in `skip` (a not-X-but-Y frame) is left out."""
-    deltas = []
-    for nodes in groups:
+def _join_questions(sa: list, groups: list) -> list:
+    """An input question links to the group of the sentence after it ("Why did it break? The cache
+    was stale." -> "It broke because the cache was stale."): the answer is its other half (R-hz2 C4)."""
+    where = {k: n for n, nodes in enumerate(groups) for side, k in nodes if side == "a"}
+    merged = [list(g) for g in groups]
+    for i, s in enumerate(sa[:-1]):
+        if s.rstrip().endswith("?") and i + 1 in where:
+            src, dst = where.get(i), where[i + 1]
+            if src is None:
+                merged[dst].append(("a", i))
+            elif src != dst:
+                merged[dst] += merged[src]
+                merged[src] = []
+                where.update({k: dst for side, k in merged[dst] if side == "a"})
+    return [sorted(g) for g in merged if g]
+
+
+def causal_changes(sa: list, sb: list, groups: list, skip: set = frozenset(), deadline: float | None = None) -> list:
+    """Each linked group keeps its number of causal links. A firm link added where the input only joins
+    facts is a FAIL; so is an ambiguous connective or a cause verb ("triggered") that replaces "and" or
+    "after"; and so is a firm link the input states that the rewrite weakens into "and", "but", "after"
+    or "linked to". A link dropped where the two facts now stand side by side ("X, so Y" -> "X. Y.") is
+    a WARN: the reader still infers it. An ambiguous connective, a causative verb or an -ing tail on the
+    other side takes a firm link's place, and an ambiguous one lost alone is nothing. When one group
+    gains what another loses, the link moved to another pair of facts: a WARN. A group in `skip` (a
+    not-X-but-Y frame) is left out."""
+    deltas, added_amb, lost_amb = [], [], []
+    for nodes in _join_questions(sa, groups):
+        _on_time(deadline)
         if any(side == "a" and k in skip for side, k in nodes):
             continue
         ta, tb = _group_texts(sa, sb, nodes)
+        if ta == tb:
+            continue                    # an unchanged group keeps every claim
         wa, wb = [w for s in ta for w in causal_words(s)], [w for s in tb for w in causal_words(s)]
-        d = len(wb) - len(wa)
-        if not d:
-            continue
+        ma, mb = (sum(len(ambiguous_words(s)) for s in x) for x in (ta, tb))
         va, vb = (sum(len(CAUSATIVE_RX.findall(s)) for s in x) for x in (ta, tb))
-        d = max(0, d - max(0, va - vb)) if d > 0 else min(0, d + max(0, vb - va))
+        d = len(wb) - len(wa)
+        if d > 0:
+            d = max(0, d - max(0, ma - mb) - max(0, va - vb))
+        elif d < 0:
+            d = min(0, d + max(0, mb - ma) + max(0, vb - va))
         if d:
             deltas.append((d, nodes, wa, wb))
+        elif not wa and not wb:
+            ja, jb = (sum(len(WEAK_JOIN_RX.findall(s)) for s in x) for x in (ta, tb))
+            ca, cb = (sum(len(CAUSE_VERB_RX.findall(s)) for s in x) for x in (ta, tb))
+            if (mb - ma) + (cb - ca) > 0 and jb < ja:
+                gained = [w for s in tb for w in ambiguous_words(s)] + [m.group(0).lower() for s in tb for m in CAUSE_VERB_RX.finditer(s)]
+                added_amb.append((nodes, gained))
+            elif ma > mb and jb > ja and vb <= va:
+                # "Since the vendor dropped support, we moved" -> "The vendor dropped support, and we
+                # moved": "since" may have been time, so the reader decides
+                lost_amb.append(nodes)
     pos, neg = sum(d for d, *_ in deltas if d > 0), -sum(d for d, *_ in deltas if d < 0)
     out = []
+    for nodes, gained in added_amb:
+        q = _clip(sa[min(k for side, k in nodes if side == "a")], 50)
+        out.append(("FAIL", f"causal link added: \"and\" -> \"{gained[0]}\" (\"{q}\")"))
+    for nodes in lost_amb:
+        q = _clip(sa[min(k for side, k in nodes if side == "a")], 50)
+        out.append(("WARN", f"causal link may be dropped (an ambiguous \"as\" or \"since\" made \"and\"): check meaning (\"{q}\")"))
     for d, nodes, wa, wb in deltas:
         q = _clip(sa[min(k for side, k in nodes if side == "a")], 50)
         was = ", ".join(f'"{w}"' for w in wa) or "none"
@@ -2611,13 +2800,9 @@ SOURCE_NOUNS = (r"stud(?:y|ies)|reports?|surveys?|papers?|reviews?|audits?|analy
                 r"census|records|minutes|memo|articles?|filings?|statement|changelog|readme|tickets?|dashboards?|"
                 r"charts?|graphs?|figures|numbers|results|tests?|team|board|council|committee|court|judge|users|"
                 r"customers|staff|scholars|observers|people|sources|locals|residents|engineers?|managers?|doctors?|"
-                r"lawyers?|cli|vendor")
-REPORT_VERBS = (r"says?|said|tells?|told|notes?|noted|reports?|reported|argues?|argued|claims?|claimed|writes?|wrote|"
-                r"finds?|found|shows?|showed|shown|concludes?|concluded|estimates?|estimated|states?|stated|warns?|"
-                r"warned|suggests?|suggested|believes?|believed|thinks?|thought|insists?|insisted|explains?|"
-                r"explained|observes?|observed|confirms?|confirmed|announces?|announced|predicts?|predicted|"
-                r"recommends?|recommended|indicates?|indicated|agrees?|agreed|points?\s{1,3}out|pointed\s{1,3}out|"
-                r"mentions?|mentioned|reveals?|revealed|records?|recorded|lists?|listed|describes?|described|put\s{1,3}it")
+                r"lawyers?|cli|vendor|compan(?:y|ies)|governments?|ministry|ministries|agenc(?:y|ies)|departments?|"
+                r"firms?|banks?|regulators?|ministers?|president|ceo|unions?|universit(?:y|ies)|institutes?|"
+                r"spokesperson|mayor|governor|senator|secretary|commission|watchdog|inquiry")
 _DEF = r"the|this|that|these|those|our|their|his|her|its|your|my"
 _ATTR_FRAMES = (
     ("as", re.compile(r"\b(?i:as|like)\s{1,3}(?P<src>(?i:you|he|she|they)|[A-Z][\w'’-]{1,30}|(?i:" + _DEF +
@@ -2638,6 +2823,8 @@ _ATTR_FRAMES = (
                         r"(?:(?i:also|recently|later|first|then|again)\s{1,3})?(?i:" + REPORT_VERBS + r")(?![\w'’-])")),
     ("hearsay", re.compile(r"\b(?P<src>(?i:reportedly|allegedly|reputedly|purportedly|supposedly))\b")),
 )
+_OPINION_RX = re.compile(r"\b(?:argues?|argued|claims?|claimed|believes?|believed|insists?|insisted|contends?|"
+                         r"contended|fears?|feared|warns?|warned|predicts?|predicted|thinks?|thought)\b", re.I)
 _NOT_A_NAME = frozenset("it this that these those there here what which who he she they we i you everyone nobody "
                         "someone somebody something nothing everything one each all both it's".split())
 _PRONOUNS = frozenset("he she they him her them his their".split())
@@ -2658,13 +2845,14 @@ _ATTR_HINT = re.compile(r"\b(?:according|per|view|words|opinion|account|estimate
                         r"reputedly|purportedly|supposedly|" + REPORT_VERBS + r")\b", re.I)
 
 
-def attribution_frames(sent: str) -> list:
+@functools.lru_cache(maxsize=8192)
+def attribution_frames(sent: str) -> tuple:
     """(kind, heads, specific, shown) for each source frame in one sentence. `heads` are the words
     that keep the source when they stay anywhere in the matched sentences ("the report" in "the
     report says"); `specific` is True for a named source, False for a vague one."""
     out, taken = [], []
     if not _ATTR_HINT.search(sent):         # most sentences hold no frame: one scan, not seven
-        return out
+        return tuple(out)
     for kind, rx in _ATTR_FRAMES:
         for m in rx.finditer(sent):
             if any(a < m.end() and m.start() < b for a, b in taken):
@@ -2698,17 +2886,21 @@ def attribution_frames(sent: str) -> list:
             if heads:
                 taken.append((m.start(), m.end()))
                 out.append((kind, frozenset(heads), spec, " ".join(m.group(0).split())))
-    return out
+    return tuple(out)
 
 
-def attribution_changes(sa: list, sb: list, groups: list) -> list:
+def attribution_changes(sa: list, sb: list, groups: list, deadline: float | None = None) -> list:
     """Each linked group keeps its sources. A named source whose words are gone from the rewrite's
     sentences, where the rewrite also has fewer named frames, was cut (FAIL); one replaced by a source
     the input never names was changed (FAIL); a named source the input never names was added (FAIL),
     a vague one ("studies show", "reportedly") a WARN. A hearsay word cut is a FAIL, added a WARN."""
     out = []
+    thanks_b = any(re.search(r"\bthank", s, re.I) for s in sb)
     for nodes in groups:
+        _on_time(deadline)
         ta, tb = _group_texts(sa, sb, nodes)
+        if ta == tb:
+            continue                    # an unchanged group keeps every claim
         fa, fb = [f for s in ta for f in attribution_frames(s)], [f for s in tb for f in attribution_frames(s)]
         if not fa and not fb:
             continue
@@ -2716,10 +2908,21 @@ def attribution_changes(sa: list, sb: list, groups: list) -> list:
         na = sum(1 for _, _, spec, _ in fa if spec)
         nb = sum(1 for _, _, spec, _ in fb if spec)
         missing = [f for f in fa if f[2] and not (f[1] & wb)]
+        # "As you pointed out" is credit to the reader, not the source of a claim: hz-pr's tells list
+        # cuts it, and CP20's rule moves the credit into the closing thanks (R-hz2 A1)
+        credit = [f for f in missing if f[0] == "you"]
+        missing = [f for f in missing if f[0] != "you"]
+        # a vague frame on an opinion ("Critics argue") cut makes the opinion the writer's; a vague frame
+        # on evidence ("Studies show") is ATT-01, whose fix is the cut
+        opinion = [f for f in fa if not f[2] and _OPINION_RX.search(f[3]) and not (f[1] & wb)]
         new = [f for f in fb if not (f[1] & wa)]
         new_spec = [f for f in new if f[2] and f[0] != "hearsay"]
         q = _clip(ta[0], 50)
-        if missing and new_spec:
+        if credit and not missing and not new_spec and not thanks_b:
+            out.append(("WARN", f"credit to the reader cut with no thanks left: \"{credit[0][3]}\" (\"{q}\")"))
+        if opinion and not missing:
+            out.append(("FAIL", f"attribution dropped: \"{opinion[0][3]}\" (an opinion now reads as fact) (\"{q}\")"))
+        elif missing and new_spec:
             out.append(("FAIL", f"attribution changed: \"{missing[0][3]}\" -> \"{new_spec[0][3]}\" (\"{q}\")"))
         elif missing and nb < na:
             out.append(("FAIL", f"attribution dropped: \"{missing[0][3]}\" (\"{q}\")"))
@@ -2730,10 +2933,14 @@ def attribution_changes(sa: list, sb: list, groups: list) -> list:
     return out
 
 
-# Polarity (1.12.0, R-h L1): "could not rule out" -> "ruled out" turns a claim round. A negation's scope
-# is the first content word after it plus the next one, inside its clause; a scope pair negated on one
-# side and plain on the other flipped. "never", "none" and "nobody" are on the frequency and degree
-# scales, so the claim-strength check has them.
+# Polarity (1.12.0, R-h L1): "could not rule out" -> "ruled out" turns a claim round. A strict negator
+# ("not", "never", "without", "no longer", "unable to", "fail to", "waiting to") scopes the first content
+# word after it plus the next one, inside its clause; a scope pair negated on one side and plain on the
+# other flipped. A determiner negator ("no user", "nobody", "no one", "neither ... nor") negates its
+# whole clause, so it counts only when the group's number of negators changes ("No user lost data" =
+# "Users lost no data"; "Neither ... nor" -> "Both" flips). "only" leaves its clause neither plain nor
+# negated ("Users who lack rights cannot see it" = "Only admins can see it"). An antonym by prefix or
+# suffix ("disabled"/"enabled", "harmless"/"harmful") with no negation change flips too (R-hz2).
 _POLAR_IDIOM_RX = re.compile(
     r"\b(?:do\s{1,3}not\s{1,3}(?:hesitate|forget)|not\s{1,3}(?:only|just|to\s{1,3}mention|least|bad)|no\s{1,3}(?:doubt|"
     r"matter|wonder|problem|worries|way)|nothing\s{1,3}but|can\s{1,3}not\s{1,3}help|(?:whether|if)\s{1,3}or\s{1,3}not|"
@@ -2741,13 +2948,24 @@ _POLAR_IDIOM_RX = re.compile(
 _UN_WORDS = frozenset("unsure unclear unknown unable unlikely unaware unavailable unsafe unsupported untested "
                       "unresolved unchanged unfinished incomplete incorrect invalid impossible inaccurate "
                       "unnecessary unhappy uncommon unusual unfair unstable unreliable".split())
+# a double negative made bare: a hedged positive ("not uncommon" -> "fairly common") keeps the claim;
+# a bare one loses the understatement, a WARN for a normality word and a FAIL for a word of knowledge
+_NORMALITY = frozenset("common usual typical normal".split())
+_HEDGED_RX = re.compile(r"\b(?:fairly|quite|somewhat|reasonably|relatively|pretty|rather|moderately|may|might|could)\b", re.I)
 _POLAR_SKIP = STOP | frozenset("am being yet always really actually quite entirely fully even ever necessarily "
                                "exactly currently still get got because since though although unless".split())
 _TOKEN_RX = re.compile(r"[a-z][a-z'-]{0,40}|[,;:()—–.!?]")
 _PARTICLES = frozenset("out up down off back away over".split())
+_SOFT_NEG = frozenset("no nobody none neither nor".split())
+# prefix pairs that are not opposites
+_NOT_ANTONYM = frozenset("import export insert invest inform income index intend include install impress indeed "
+                         "into inside issue intent inspect impact discover discuss display dispatch nonce".split())
+_ANTONYM_STEMS = {"enabl": "disabl", "includ": "exclud", "increas": "decreas", "accept": "reject",
+                  "confirm": "deni", "approv": "reject", "admit": "deni", "win": "los", "allow": "forbid"}
 
 
-_NEG_HINT = re.compile(r"\b(?:not|no|without|unable|cannot|lack(?:s|ed|ing)?|fail(?:s|ed|ing)?)\b|n['’]t\b|\b(?:" +
+_NEG_HINT = re.compile(r"\b(?:not|no|never|nobody|none|neither|nor|without|unable|cannot|lack(?:s|ed|ing)?|"
+                       r"fail(?:s|ed|ing)?|wait(?:s|ed|ing)?|pending|yet)\b|n['’]t\b|\b(?:" +
                        "|".join(sorted(_UN_WORDS)) + r")\b", re.I)
 
 
@@ -2763,16 +2981,20 @@ def _un_base(w: str) -> str:
     return w[2:]                    # every _UN_WORDS entry starts with "un", "in" or "im"
 
 
-def polarity_pairs(sent: str) -> tuple:
-    """(negated, doubled, plain, shown): sets of (scope word, next word) stems in one sentence, and each
-    stem's word as written. `doubled` is a negation of an un-word ("not unlikely"): plain, but weaker."""
+def polarity_pairs(sent: str) -> dict:
+    """One sentence's polarity: `negated`, `doubled` (a negated un-word, "not unlikely"), `plain` and
+    `soft` (in a determiner negator's clause) sets of (scope word, next word) stems; `strict` and
+    `nsoft`, the number of each kind of negator; `elided`, a "not" with no content word after it in its
+    clause ("the API does not."); `words`, its plain content stems; and `shown`, each stem's word."""
     t = sent.replace("’", "'").lower()
     t = re.sub(r"\bcan't\b|\bcannot\b", "can not", t)
     t = re.sub(r"\bwon't\b", "will not", t)
     t = re.sub(r"n't\b", " not", t)
+    t = re.sub(r"\bno\s{1,3}one\b", "nobody", t)
     t = _POLAR_IDIOM_RX.sub(lambda m: " " * len(m.group(0)), t)
     toks = _TOKEN_RX.findall(t)
     n = len(toks)
+    shown: dict = {}
 
     def content_after(i: int, limit: int = 6) -> list:
         """Positions of the next two content words after i, inside the clause."""
@@ -2797,62 +3019,139 @@ def polarity_pairs(sent: str) -> tuple:
             return head + " " + toks[k], "*"
         return head, (_pstem(toks[pos[1]]) if len(pos) > 1 else None)
 
-    negated, doubled, used, shown = set(), set(), set(), {}
+    def clause(i: int) -> range:
+        a = i
+        while a > 0 and toks[a - 1][0].isalpha():
+            a -= 1
+        b = i
+        while b + 1 < n and toks[b + 1][0].isalpha():
+            b += 1
+        return range(a, b + 1)
+
+    r = {"negated": set(), "doubled": set(), "plain": set(), "soft": set(), "strict": 0, "nsoft": 0,
+         "elided": False, "words": set(), "shown": shown}
+    used, soft_pos, neutral = set(), set(), set()
     for i, tok in enumerate(toks):
+        if tok in _SOFT_NEG and not (tok == "no" and i + 1 < n and toks[i + 1] == "longer"):
+            r["nsoft"] += 1
+            soft_pos.update(clause(i))
+            continue
+        if tok == "only":
+            neutral.update(clause(i))
+            continue
         start = None
-        if tok in ("not", "no", "without"):
+        if tok in ("not", "never", "without"):
             start = i
-        elif tok in ("unable", "lack", "lacks", "lacked", "lacking") or (
-                tok in ("fail", "fails", "failed", "failing") and i + 1 < n and toks[i + 1] == "to"):
-            start = i + 1 if tok.startswith("fail") or tok == "unable" else i
+        elif tok == "no":                                  # "no longer"
+            start = i + 1
+        elif tok in ("unable", "lack", "lacks", "lacked", "lacking", "pending"):
+            start = i + 1 if tok == "unable" else i
+        elif tok in ("fail", "fails", "failed", "failing", "wait", "waits", "waited", "waiting", "yet") and \
+                i + 1 < n and toks[i + 1] == "to":
+            start = i + 1
         if start is None:
             continue
+        r["strict"] += 1
         pos = content_after(start)
         if not pos:
+            if tok == "not":
+                r["elided"] = True
             continue
         first = toks[pos[0]]
-        used.add(pos[0])
+        used.update(pos)
         if first in _UN_WORDS and first != "unable":
-            doubled.add(pair(pos, _un_base(first)))
+            r["doubled"].add(pair(pos, _un_base(first)))
         else:
-            negated.add(pair(pos))
-    plain = set()
+            r["negated"].add(pair(pos))
     for i, tok in enumerate(toks):
-        if not tok[0].isalpha() or tok in _POLAR_SKIP or len(tok) <= 2:
+        if not tok[0].isalpha() or tok in _POLAR_SKIP or len(tok) <= 2 or tok in _SOFT_NEG:
             continue
         pos = [i] + content_after(i, 6)[:1]
+        if i in soft_pos:
+            r["soft"].add(pair(pos))
+            continue
         if tok in _UN_WORDS and tok != "unable":
             if i not in used:
-                negated.add(pair(pos, _un_base(tok)))
+                r["negated"].add(pair(pos, _un_base(tok)))
             continue
-        if i not in used:
-            plain.add(pair(pos))
-    return negated, doubled, plain, shown
+        if i not in used and i not in neutral:
+            r["plain"].add(pair(pos))
+            r["words"].add(tok)
+    return r
 
 
-def polarity_changes(sa: list, sb: list, groups: list, skip: set = frozenset()) -> list:
-    """A scope pair negated in the input and plain in the rewrite (or the reverse), or a double
-    negative made plain, is a FAIL. A count that changes with no pair flipped ("doesn't work" -> "is
-    broken") is left to the soft WARN."""
+def _antonym(x: str, y: str) -> bool:
+    """x and y (words) are opposites by prefix, by -less/-ful, or by the short list."""
+    for a, b in ((x, y), (y, x)):
+        if a in _NOT_ANTONYM or len(b) < 4:
+            continue
+        if _ANTONYM_STEMS.get(_pstem(a)) == _pstem(b):
+            return True
+        if any(a == p + b for p in ("un", "in", "im", "il", "ir", "dis", "non")):
+            return True
+        if a.endswith("less") and b.endswith("ful") and a[:-4] == b[:-3]:
+            return True
+    return False
+
+
+def polarity_changes(sa: list, sb: list, groups: list, skip: set = frozenset(), deadline: float | None = None) -> list:
+    """A scope pair negated in the input and plain in the rewrite (or the reverse) is a FAIL; a pair
+    negated and plain on one side moved its negation, and is left out ("did not set up a cron job; the
+    team set up a webhook" = "set up a webhook, not a cron job"). A determiner negator's clause counts
+    only when the number of negators changes. A "not" elided at a clause's end makes a flip a WARN. A
+    double negative made bare is a WARN for "common" and "usual", a FAIL for the rest, and nothing when
+    the rewrite hedges ("fairly common"). An antonym with no change in negators is a FAIL. A count that
+    changes with no pair flipped ("doesn't work" -> "is broken") is left to the soft WARN."""
     out = []
     for nodes in groups:
+        _on_time(deadline)
         if any(side == "a" and k in skip for side, k in nodes):
             continue
         ta, tb = _group_texts(sa, sb, nodes)
-        if not any(_NEG_HINT.search(s) for s in ta + tb):
+        if ta == tb:
+            continue                    # an unchanged group keeps every claim
+        if not any(_NEG_HINT.search(s) for s in ta + tb) and not any(
+                re.search(r"\b(?:un|in|im|il|ir|dis|non)[a-z]{4}|less\b|\b(?:enabl|disabl|deni|deny|confirm)", s, re.I)
+                for s in ta + tb):
             continue
         pa, pb = [polarity_pairs(s) for s in ta], [polarity_pairs(s) for s in tb]
-        na, da, la = (set().union(*(p[i] for p in pa)) for i in range(3))
-        nb, db, lb = (set().union(*(p[i] for p in pb)) for i in range(3))
+
+        def union(ps: list, k: str) -> set:
+            return set().union(*(p[k] for p in ps))
+        na, da, la, sfa = (union(pa, k) for k in ("negated", "doubled", "plain", "soft"))
+        nb, db, lb, sfb = (union(pb, k) for k in ("negated", "doubled", "plain", "soft"))
+        if sum(len(re.findall(r"\bnever\b", s, re.I)) for s in ta) != sum(len(re.findall(r"\bnever\b", s, re.I)) for s in tb) \
+                and not any(re.search(r"\bnot\b|n['’]t\b", s, re.I) for s in ta + tb):
+            continue                    # "never" cut or added alone: the frequency scale has it
+        cnt_a = sum(p["strict"] + p["nsoft"] for p in pa)
+        cnt_b = sum(p["strict"] + p["nsoft"] for p in pb)
+        if cnt_a != cnt_b:
+            na, nb = na | sfa, nb | sfb
+        moved = {h for h in na if h in la} | {h for h in nb if h in lb}
         q = _clip(ta[0], 50)
-        shown = {k: v for p in pb + pa for k, v in p[3].items()}     # the input's word wins
-        flips = [(h, "negated", "plain") for h in sorted(na - nb, key=str) if h in lb] + \
-                [(h, "plain", "negated") for h in sorted(nb - na, key=str) if h in la] + \
-                [(h, "doubly negated", "plain") for h in sorted(da - db, key=str) if h in lb] + \
-                [(h, "plain", "doubly negated") for h in sorted(db - da, key=str) if h in la]
+        shown = {k: v for p in pb + pa for k, v in p["shown"].items()}     # the input's word wins
+        flips = [(h, "negated", "plain") for h in sorted(na - nb, key=str) if h in lb and h not in moved] + \
+                [(h, "plain", "negated") for h in sorted(nb - na, key=str) if h in la and h not in moved]
+        level = "WARN" if any(p["elided"] for p in pa + pb) else "FAIL"
         if flips:
             (head, _), was, now = flips[0]
-            out.append(("FAIL", f"polarity changed: \"{shown.get(head, head)}\" {was} -> {now} (\"{q}\")"))
+            out.append((level, f"polarity changed: \"{shown.get(head, head)}\" {was} -> {now} (\"{q}\")"))
+            continue
+        bare = [h for h in sorted(da - db, key=str) if h in lb] + [h for h in sorted(db - da, key=str) if h in la]
+        if bare:
+            head = bare[0][0]
+            hedged = any(_HEDGED_RX.search(s) for s in (tb if bare[0] in lb else ta))
+            if not hedged:
+                lvl = "WARN" if head in _NORMALITY or level == "WARN" else "FAIL"
+                was, now = ("doubly negated", "plain") if bare[0] in lb else ("plain", "doubly negated")
+                out.append((lvl, f"polarity changed: \"{shown.get(head, head)}\" {was} -> {now} (\"{q}\")"))
+            continue
+        if cnt_a == cnt_b:
+            wa, wb = union(pa, "words"), union(pb, "words")
+            pair_ = next(((x, y) for x in sorted(wa - wb) for y in sorted(wb - wa) if _antonym(x, y)), None)
+            if pair_:
+                out.append(("FAIL", f"polarity changed: \"{shown.get(pair_[0], pair_[0])}\" -> "
+                                    f"\"{shown.get(pair_[1], pair_[1])}\" (\"{q}\")"))
     return out
 
 
@@ -2876,8 +3175,9 @@ def decade_changes(fa: list, fb: list, sents_a: list, sents_b: list, groups: lis
     for nodes in groups:
         a = set().union(*(da.get(k, set()) for side, k in nodes if side == "a"))
         b = set().union(*(db.get(k, set()) for side, k in nodes if side == "b"))
-        for dec in sorted(x for x in a - b if re.fullmatch(r"\d{4}s", x)):
-            years = sorted(y for y in b - a if re.fullmatch(r"\d{4}", y) and y[:3] == dec[:3])
+        for dec in sorted(x for x in a - b if re.fullmatch(r"(?:(?:early|mid|late) )?\d{4}s", x)):
+            digits = dec.split()[-1]
+            years = sorted(y for y in b - a if re.fullmatch(r"\d{4}", y) and y[:3] == digits[:3])
             if years and not (dec in lost and years[0] in added):
                 out.append(("FAIL", f"decade made a year: \"{dec}\" -> \"{years[0]}\""))
     return out
@@ -3071,9 +3371,9 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
         groups = link_groups(sta, stb, deadline)
         # claim strength and the 1.12.0 claim checks: fd.strength carries every FAIL, so hz-facts sees it
         strength = strength_changes(sta, stb, deadline, stg, (_heading_sents(ca), _heading_sents(cb)), groups)
-        strength += causal_changes(sta, stb, groups, stg)
-        strength += attribution_changes(sta, stb, groups)
-        polar = polarity_changes(sta, stb, groups, stg)
+        strength += causal_changes(sta, stb, groups, stg, deadline)
+        strength += attribution_changes(sta, stb, groups, deadline)
+        polar = polarity_changes(sta, stb, groups, stg, deadline)
         if polar:                   # one fault, one line: the FAIL names what the soft WARN only counts
             findings = [f for f in findings if not f[1].startswith("negation changed")]
         strength += polar

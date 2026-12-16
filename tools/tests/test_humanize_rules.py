@@ -74,9 +74,12 @@ class WeakBesideIsTheParagraph(unittest.TestCase):
     acts in the paragraph of a strong or medium one; the good rewrites on file fix those already."""
 
     def test_core_and_manual_say_paragraph(self):
-        self.assertIn("or in the paragraph of a strong or medium tell", flat(CORE))
+        """R-hz2 R1/R2: only an acting strong or medium tell counts, and manual.md defines the reach
+        the scan marks `acts:` (WeakReach in test_humanize_scan holds the scan to it)."""
+        self.assertIn("or near an acting strong or medium tell (scan: `acts:`; manual.md rule 3)", flat(CORE))
         manual = flat(MANUAL)
-        self.assertIn("or in the paragraph of a strong or medium hit", manual)
+        self.assertIn("or near an acting strong or medium hit (rule 2)", manual)
+        self.assertIn("Near means in the same paragraph and inside that reach.", manual)
         self.assertNotIn("the one next to it", manual)
 
 
