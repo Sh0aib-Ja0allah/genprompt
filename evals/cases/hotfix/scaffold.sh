@@ -3,3 +3,4 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../../fixtures/scaffold-lib.sh"
 base_repo
+invoice_page
