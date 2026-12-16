@@ -916,6 +916,36 @@ class ClaimStrength(unittest.TestCase):
         self.assertChanged("All users saw the error.", "Users saw the error.", "all")
         self.assertChanged("The patch could fix the crash.", "The patch fixes the crash.", "could")
 
+    def test_r_h_2_masks_are_anchored_and_headings_keep_their_claims(self):
+        """R-h-2 N1-N3: the M1 masks reach only the idiom, the month and a heading's label. "may" is the
+        month before a day or a year, or after "in" at a clause end; "after all", "at all", "all the
+        same" and "each other" are idioms only where no noun follows; a heading skips the degree scale
+        alone, so its frequency words and modals still count."""
+        for a, b, word in (("This may break the build.", "This breaks the build.", "may"),
+                           ("This breaks the build.", "This may break the build.", "may"),
+                           ("Users who are logged in may see the banner.", "Users who are logged in see the banner.", "may"),
+                           ("Requests that arrive late may be dropped.", "Requests that arrive late are dropped.", "may"),
+                           ("The first run passes and the next may fail.", "The first run passes and the next fails.", "may"),
+                           ("Merge the branch after all tests pass.", "Merge the branch after some tests pass.", "all"),
+                           ("Keep the agent running at all times.", "Keep the agent running at times.", "all"),
+                           ("All the same files are read twice.", "Some of the same files are read twice.", "all"),
+                           ("Each other team uses the tool.", "The other team uses the tool.", "each"),
+                           ("## Never commit secrets\n\nKeys stay in the vault.\n",
+                            "## Rarely commit secrets\n\nKeys stay in the vault.\n", "never"),
+                           ("## You must sign the build\n\nKeys stay in the vault.\n",
+                            "## You should sign the build\n\nKeys stay in the vault.\n", "must")):
+            with self.subTest(a=a):
+                self.assertChanged(a, b, word)
+        for a, b in (("We ship the app in may.", "We ship the app in May."),
+                     ("We ship the app in may this year.", "We ship the app in May this year.")):
+            with self.subTest(a=a):
+                self.assertKept(a, b)
+                self.assertEqual(fact_faults(check_texts(a, b)), [], "the month is the same date fact")
+        # a filler word cut beside another degree word is still filler (nit): WARN, not FAIL
+        pooled = ("All builds give some output on the first run.", "All builds give output on the first run.")
+        self.assertKept(*pooled)
+        self.assertTrue(any(t.startswith("WARN claim strength") for t in levels(check_texts(*pooled))))
+
     def test_a_split_or_merged_sentence_keeps_its_words(self):
         """The PR rewrite splits one sentence in two ("..., and I'll merge" -> "I'll merge ..."): the
         modal moves to the next sentence, it is not dropped."""
