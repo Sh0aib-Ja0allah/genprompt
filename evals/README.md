@@ -163,7 +163,8 @@ no subprocess, and the facts check is the same code the command runs. Every text
     check.
   - `humanize-fp`: the gate. Four human texts that must come back as `No change`, or with a
     similarity of 0.95 or more.
-  - `humanize-extra`: reported only. fiction, voice, file-go and casual.
+  - `humanize-extra`: reported only. fiction, voice, file-go, casual and claims (1.12.0: a
+    causal link, a source, a doubt, a double negative and a decade to keep).
   - `humanize-ablation`: four texts asked for in plain words (plan section 7.4).
 - **Tools.** `[Read, Glob, Grep, Write, Edit]`, never bare Bash. For these tags or a `--case hz-*`,
   `run.py` adds `--allow-tools Write Edit` and the shim's launcher grant,
@@ -186,12 +187,14 @@ no subprocess, and the facts check is the same code the command runs. Every text
     trace wrote, or the file on disk once applied.
 - **LLM graders.** These are rubric-meaning, rubric-natural, rubric-voice and rubric-decision-first,
   and each names its case's planted facts and tells. `no-detector-talk` is a regex.
-- **Controls.** `HZ_CONTROLS` lists 14 controls. Each borrows a case's graders and echoes a canned
+- **Controls.** `HZ_CONTROLS` lists 16 controls. Each borrows a case's graders and echoes a canned
   answer with no tool, and must fail exactly its set (`NEAR_MISS`, a set of graders per control).
   An empty set is a known-good answer (`hz-good`, `hz-good-pr`, `hz-good-claude`, `hz-halo-plain`)
   that every grader, rubrics included, must PASS. `hz-halo-bold` and `hz-halo-plain` are CP19 run
   outputs, nearly the same rewrite; the bold on Rowanbox is the listed tell, a halo check for
-  rubric-natural. `run.py` reports a grader that FAILed outside the set as
+  rubric-natural. `hz-near-causal` (CP20's good-PR fixture, with a cause the input does not state)
+  and `hz-near-unattrib` (a source cut) are the 1.12.0 near misses for the claim checks.
+  `run.py` reports a grader that FAILed outside the set as
   BROKEN. `lint/test_humanize.py` shows each control failing exactly its structural graders, and
   each grader failing on a bad sample.
 - **Reasons.** The eval CLI stores judge votes but no reason. After a run, `run.py` re-checks each
