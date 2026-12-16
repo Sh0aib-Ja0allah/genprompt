@@ -53,13 +53,23 @@ class Hotfix(unittest.TestCase):
         # R-cmds M3: no command grants `git tag`; `git log:*` is granted.
         u = flat("U-hotfix")
         self.assertNotIn("git tag", u)
-        self.assertIn("git log --tags --no-walk", u)
+        # R-cmds-2 N1: a count after --no-walk turns the walk back on; it goes first.
+        self.assertIn('git log -5 --tags --no-walk --format="%h %D"', u)
+        self.assertNotIn("--no-walk --date-order", u)
 
 
 class Commit(unittest.TestCase):
     # The reviewer's tested key shapes, split over two commands so each line fits in 100 columns.
     KEY_SHAPES = ('git diff --cached --name-only -G"BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|'
-                  'ghp_[A-Za-z0-9]{36}"', 'git diff --cached --name-only -G"sk-[A-Za-z0-9_-]{20,}|xox[abprs]-"')
+                  'ghp_[A-Za-z0-9]{36}"',
+                  # R-cmds-2 N2: anchored, so long kebab-case names (risk-assessment-…) pass.
+                  'git diff --cached --name-only -G"(^|[^A-Za-z0-9_-])sk-[A-Za-z0-9_-]{20,}|xox[abprs]-"')
+
+    def test_a_key_on_a_removed_line_only_does_not_stop(self):
+        # R-cmds-2 L2: -G also matches removed lines; count added lines only, never print them.
+        t = tpl("H-commit")
+        self.assertIn("git diff --cached -U0 -- <file> | grep -cE", t)
+        self.assertIn("count of added lines is 0 is a removal", t)
 
     def test_a_failing_hook_stops_instead_of_fixing(self):
         h = flat("H-commit")
@@ -110,7 +120,9 @@ class Upgrade(unittest.TestCase):
         # R-cmds M4: restoring only the manifest and lockfile left the stage's code edits behind.
         t = tpl("S-upgrade")
         self.assertIn("PRE-STAGE SHA", t)
-        self.assertIn("every path this stage changed", t)
+        # R-cmds-2 L1: new files make `git checkout {sha} --` fail; they are removed apart.
+        self.assertIn("the M and D paths from git status", t)
+        self.assertIn("git rm --cached", t)
         self.assertIn("git revert", t)
 
     def test_one_rule_for_reading_the_guides(self):
@@ -139,6 +151,7 @@ class Security(unittest.TestCase):
         # R-cmds H3: `git log -p` and gitleaks without --redact print the secret.
         t = tpl("Q-security")
         self.assertNotIn("git log -p", t)
+        self.assertIn("--pickaxe-regex", t)      # R-cmds-2: -S alone takes a literal
         self.assertIn("--redact", t)
         self.assertIn("--name-only", t)
         self.assertIn("rotate", t)
