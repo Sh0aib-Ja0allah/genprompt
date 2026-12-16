@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Marketplace for the genprompt Claude Code plugin",
-    "version": "1.11.0"
+    "version": "1.11.1"
   },
   "plugins": [
     {
       "name": "genprompt",
       "source": "./",
       "description": "Generates grounded, ready-to-paste Claude Code prompts for a separate worker chat: 27 archetypes, a target lock derived from the repo, literal quality gates, and a self-check on every prompt, plus a humanize utility that removes AI tells from text and checks its facts by script. Read-only on your repos (`:humanize --file` edits one named file, after your yes).",
-      "version": "1.11.0",
+      "version": "1.11.1",
       "author": {
         "name": "Sh0aib-Ja0allah",
         "url": "https://github.com/Sh0aib-Ja0allah"
