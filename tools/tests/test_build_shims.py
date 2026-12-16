@@ -1368,6 +1368,10 @@ class UtilityCore(unittest.TestCase):
         self.assertIn("\n@${CLAUDE_PLUGIN_ROOT}/guide/blocks/derive.md\n", prof)
         for f in ("guide/01-target-profile.md", "stacks/stack-matrix.md"):
             self.assertNotIn(f"@${{CLAUDE_PLUGIN_ROOT}}/{f}", prof, f)
+        # R-g P-1: no step cites a section of a file it no longer loads (§1's list is inlined)
+        util = (ROOT / "utilities" / "profile.md").read_text(encoding="utf-8")
+        self.assertNotIn("§1", util)
+        self.assertIn("credentials and third-party account state", util)
         for cmd in ("help", "doctor"):                                       # unchanged
             self.assertNotIn(self.CORE, self.shim(cmd), cmd)
 
