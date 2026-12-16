@@ -60,7 +60,7 @@ SCHEMA = 1
 FIXED_KEYS = ("v", "seq", "ts", "tz", "ev", "by")
 EVENT_KINDS = ("init", "registration", "roster", "queued", "sent", "report", "verified", "blocked",
                "unreachable", "confirm_again", "asked", "decided", "yes", "yes_expired", "stop",
-               "tick", "resume", "drafted", "resource", "interface")
+               "tick", "resume", "drafted", "resource", "interface", "built")
 BY = ("pe", "owner", "hook", "tool")
 YES_IDLE_S = 8 * 3600              # ruling 1, §10.9 item 2: the yes ends after 8 h with no send
 YES_SEND_RESULTS = ("delivered",)  # the `sent` results that count as a send (a copy is not one)
@@ -71,7 +71,7 @@ TZ_RE = re.compile(r"^[+-]\d\d:\d\d$")
 # Fields fold() indexes directly, per kind: a line without them is damaged (skipped, never repaired).
 KIND_FIELDS = {"roster": ("name",), "confirm_again": ("name", "new_ref"), "unreachable": ("name",),
                "queued": ("unit",), "asked": ("qid",), "decided": ("qid",), "drafted": ("unit", "file"),
-               "resource": ("name", "action"), "interface": ("id", "text")}
+               "resource": ("name", "action"), "interface": ("id", "text"), "built": ("unit", "to", "file")}
 ADDRESS_RE = re.compile(r"^(?P<name>.+) \[(?P<ref>[0-9a-f]{6})\]$")
 REPLACE_RETRY_S = 0.05             # temp file + os.replace: Windows refuses while a reader holds it
 RESOURCE_STALE_MIN = 60            # PE-E12, DECIDE 7: a slot held longer shows stale (per resource)
@@ -532,7 +532,8 @@ def _fold_work(st: dict, e: dict) -> None:
                      report=None)
             u["sends"] += 1
             u.pop("draft", None)                                   # PE-E4: the draft went out
-            u.pop("built", None)                                   # 1.11.1: the built text went out
+        if u is not None:                                          # 1.11.1: any recorded send ends a pending one
+            u.pop("built", None)
     elif kind == "built":
         # 1.11.1 (CP18e H5): `message` built the text; until a `sent` of this unit it is pending, NOT SENT
         u = units.get(e.get("unit"))
@@ -1365,10 +1366,19 @@ def has_contract(repo: str) -> bool:
 
 
 def pending_sends(st: dict) -> list[tuple[str, str, str]]:
-    """(unit, `name [ref]`, file) of each text `message` built that no `sent` has recorded yet. What
-    the hook reads to hold a turn that ends with a send still to make (1.11.1, CP18e H5)."""
-    return [(x, u["built"]["to"], u["built"]["file"]) for x in st["order"] for u in [st["units"][x]]
-            if u.get("built")]
+    """(unit, `name [ref]`, file) of each text `message` built that no `sent` has recorded yet, while
+    that send can still be made: never after a stop or pause, nor to a session not confirmed at that ref.
+    What the hook reads to hold a turn that ends with a send still to make (1.11.1, CP18e H5)."""
+    if st["stopped"] or st["paused"]:
+        return []
+    out = []
+    for x in st["order"]:
+        b = st["units"][x].get("built")
+        m = ADDRESS_RE.match((b or {}).get("to") or "")
+        r = st["roster"].get(m["name"]) if m else None
+        if r and r.get("state") == "confirmed" and r.get("ref") == m["ref"]:
+            out.append((x, b["to"], b["file"]))
+    return out
 
 
 def off_roster_question(name: str) -> str:
@@ -1742,7 +1752,7 @@ def faster_line(st: dict, srows: list[list[str]]) -> str:
     """PE-E15 (DECIDE 5, ruled as recommended): the one change the state shows would free the most
     work, from the first rule that fires. Computed, never guessed; it names no outward action."""
     for name, text, *_ in srows:                            # 0. a built prompt no one sent (1.11.1)
-        m = re.match(r"NOT SENT: (\S+) \(built (\S+), no SendMessage yet\)", text)
+        m = re.match(r"NOT SENT: (\S+) \(built ([^,]+), no SendMessage yet\)", text)
         if m:
             return f"Faster: send {m[1]} to {name}: built at {m[2]}, never sent"
     for name, text, *_ in srows:                            # 1. an owner answer frees an idle worker
@@ -1986,8 +1996,7 @@ def cmd_queue(c: Ctx) -> int:
         say(f"FAIL  input  {a.unit} depends on {', '.join(unknown)}, which is not queued")
         return EXIT_INPUT
     skill = re.sub(r"^/?(?:genprompt)?:?", "", a.skill.strip()).lower()
-    if (skill != ONBOARD and not has_contract(c.repo)
-            and not any(u.get("skill") == ONBOARD for u in st["units"].values())):
+    if skill != ONBOARD and not st["units"] and not has_contract(c.repo):    # not mid-run (R-t M3)
         say(f"REFUSED {a.unit}: the repo has no contract file ({', '.join(CONTRACT_AT_ROOT[:-1])} or "
             f"{CONTRACT_AT_ROOT[-1]}), so the team's first unit is :onboard")
         say(f'ADD     first: queue add --unit <id> --worker "<name>" --size Focused --skill onboard --title "map the '
@@ -3432,9 +3441,10 @@ def cached_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str]) -> int:
-    reconfigure = getattr(sys.stdout, "reconfigure", None)
-    if callable(reconfigure):
-        reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8")
     try:
         args = cached_parser().parse_args(argv)
     except SystemExit as exc:                          # argparse: bad input, nothing written

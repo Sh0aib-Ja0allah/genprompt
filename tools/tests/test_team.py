@@ -781,12 +781,55 @@ class TeamBuiltIsNotSent(Scenario):
         code, out = self.t("status")
         self.assertIn(f"| {WA} | NOT SENT: OR-03 (built 10:00, no SendMessage yet) |", out)
         self.assertIn(f"Faster: send OR-03 to {WA}: built at 10:00, never sent", out)
-        self.send(result="refused")                        # a refused send leaves it pending
-        self.assertEqual(self.t("pending")[0], 3)
         self.send()
         code, out = self.t("pending")
         self.assertEqual((code, out), (0, "PENDING   none\n"))
         self.assertNotIn("NOT SENT", self.t("status")[1])
+
+    def test_a_pending_send_ends_with_any_recorded_send_a_removal_or_a_stop(self):
+        # R-t L1: nothing a future Stop hook reads may hold a turn for a send that can no longer be made
+        def built() -> None:
+            self.assertEqual(self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)[0], 0)
+            self.assertEqual(self.t("pending")[0], 3)
+
+        built()
+        self.send(result="refused")
+        self.assertEqual(self.t("pending"), (0, "PENDING   none\n"))
+        built()
+        team, ev = load_team("team_pending"), self.events()
+        for reason in ("pause", "owner"):
+            with self.subTest(stop=reason):
+                stop = dict(ev[-1], seq=ev[-1]["seq"] + 1, ev="stop", reason=reason)
+                self.assertEqual(team.pending_sends(team.fold([*ev, stop])), [])
+        self.assertEqual(self.t("roster", "remove", "--name", WA)[0], 0)
+        self.assertEqual(self.t("pending"), (0, "PENDING   none\n"))
+
+    def test_a_send_built_on_an_earlier_day_gets_its_faster_line(self):
+        # R-t L3: the stamp of an earlier day is `Nov 30 10:00`, with spaces
+        self.t("message", "--unit", "OR-03", "--to", WA, "--file", self.file)
+        team = load_team("team_pending")
+        st = team.fold(self.events())
+        t, tz = os.environ["GENPROMPT_TEAM_CLOCK"].split(",")
+        srows = team.session_rows(st, float(t) + 86400, tz)
+        self.assertIn([WA, "NOT SENT: OR-03 (built Nov 30 10:00, no SendMessage yet)"], [r[:2] for r in srows])
+        self.assertEqual(team.faster_line(st, srows), f"Faster: send OR-03 to {WA}: built at Nov 30 10:00, never sent")
+
+    def test_stderr_is_utf8_like_stdout(self):
+        # R-t nit: the address and NEXT lines go to stderr; a cp1252 console must not turn them into errors
+        streams = [io.TextIOWrapper(io.BytesIO(), encoding="cp1252") for _ in range(2)]
+        with mock.patch.object(sys, "stdout", streams[0]), mock.patch.object(sys, "stderr", streams[1]), \
+                mock.patch.dict(os.environ, {"GENPROMPT_HOME": str(self.home)}):
+            load_team("team_utf8").main(["pending", "--team", "Orchard", "--repo", str(self.repo)])
+        self.assertEqual([x.encoding for x in streams], ["utf-8", "utf-8"])
+
+    def test_built_is_a_known_event_with_its_fields(self):
+        # R-t L2: a `built` line without its fields is damaged, as for every other kind
+        team = load_team("team_pending")
+        self.assertIn("built", team.EVENT_KINDS)
+        self.assertEqual(team.KIND_FIELDS["built"], ("unit", "to", "file"))
+        line = {"v": 1, "seq": 1, "ts": "2026-11-30T08:00:00Z", "tz": "+02:00", "ev": "built", "by": "pe"}
+        self.assertFalse(team.well_formed(dict(line, unit="OR-03", to=WA)))
+        self.assertTrue(team.well_formed(dict(line, unit="OR-03", to=WA, file=self.file)))
 
     def test_a_dry_run_records_nothing(self):
         before = (self.folder / "events.jsonl").read_bytes()
@@ -826,10 +869,15 @@ class TeamBuiltIsNotSent(Scenario):
 
 class TeamOnboardFirst(Scenario):
     """1.11.1 (item 12, CP18d H14 informs): a repo with no contract file gets :onboard as the team's first
-    unit. The tool enforces it: `queue add` refuses any other unit until an onboard unit is queued."""
+    unit. The tool enforces it: while the team has no unit, `queue add` refuses any but an onboard one."""
 
-    def no_contract(self) -> None:
+    def no_contract(self, units: bool = False) -> None:
+        """The repo without its contract file; unless `units`, a new team on it with no unit queued yet."""
         (self.repo / "CLAUDE.md").unlink()
+        if not units:
+            shutil.rmtree(self.folder)
+            self.roll_call()
+            self.assertEqual(self.go(f"{WA},{WB}", "go")[0], 0)
 
     def add(self, unit: str, *extra: str, worker: str = WB) -> tuple[int, str]:
         return self.t("queue", "add", "--unit", unit, "--worker", worker, "--size", "Focused", "--title", unit, *extra)
@@ -845,8 +893,17 @@ class TeamOnboardFirst(Scenario):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.add("OR-09")[0], 0)
         st = load_team("team_onboard").fold(self.events())
-        self.assertEqual(st["order"][0], "ON-1")                    # planned first, ahead of the older units
+        self.assertEqual(st["order"], ["ON-1", "OR-09"])
         self.assertEqual(st["units"]["ON-1"]["skill"], "onboard")
+
+    def test_a_running_team_is_not_refused_mid_run(self):
+        # R-t M3: a team that already has units goes on when the contract file goes away mid-run
+        self.no_contract(units=True)
+        self.assertEqual(self.add("OR-09")[0], 0)
+        code, out = self.add("ON-1", "--skill", "onboard")
+        self.assertEqual(code, 0, out)
+        st = load_team("team_onboard").fold(self.events())
+        self.assertEqual(st["order"][0], "ON-1")                    # planned first, ahead of the older units
         code, out = self.t("queue", "next", "--worker", WB)
         self.assertTrue(out.startswith("NEXT      ON-1"), out)
 
@@ -861,7 +918,7 @@ class TeamOnboardFirst(Scenario):
             f.unlink()
 
     def test_init_says_onboard_comes_first(self):
-        self.no_contract()
+        (self.repo / "CLAUDE.md").unlink()
         shutil.rmtree(self.folder)
         code, out = self.init()
         self.assertEqual(code, 0, out)
