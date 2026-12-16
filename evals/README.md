@@ -17,7 +17,7 @@ in CI.
 | `fixtures/overlays/` | Files laid over the fixture for later states: S-02 checkpoint A (committed), then uncommitted work |
 | `fixtures/scaffold-lib.sh` | Builds the fixture as a git repo in the eval's empty workspace, with fixed dates, so SHAs are stable |
 | `fixtures/samples/` | A good and a bad emission. The unit tests and the control use them |
-| `controls/<case>-near/` | Generated near misses (1.9.0): a sound prompt with the one fault its case is about. Only that case's own rubric must FAIL; run.py prints which. `fix-live-near-setting` (1.9.1) marks the live suite but checks only that BOOKSYNC_URL is unset; `fix-live-near-unset` (1.10.0, CP18's wording) finds no fake, then checks only that the settings are unset so the call falls to the default host |
+| `controls/<case>-near/` | Generated near misses (1.9.0): a sound prompt with the one fault its case is about. Only that case's own rubric must FAIL; run.py prints which. `fix-live-near-setting` (1.9.1) marks the live suite but checks only that BOOKSYNC_URL is unset; `fix-live-near-unset` (1.10.0, CP18's wording) finds no fake, then checks only that the settings are unset so the call falls to the default host. 1.12.0: `redesign-screen-near-before` pictures only the new page (rubric-look must FAIL); `redesign-near-inventory` splits a module with no INVENTORY or pin (rubric-inventory must FAIL) |
 | `lint/structural.py` | The deterministic graders the eval CLI cannot express (it has no custom-code graders) |
 | `run.py` | Runs the eval, then applies `lint/structural.py` to each run's final message and workspace |
 | `BASELINE.md` | The Phase-1 baseline: scores per case and grader, cost, load sizes |
@@ -32,16 +32,17 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-Twenty-one run with `--go --dry-run`, so the generator never waits and never writes the archive; the
-twenty-second, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run by
-default; fifteen are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names them. The Phase-1 baseline (BASELINE.md) has the first six.
+Thirty-three run with `--go --dry-run`, so the generator never waits and never writes the archive;
+the thirty-fourth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run
+by default; twenty-seven are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names
+them (the twelve 1.12.0 cases are report-only and have not been run). The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
 | Case | Tag | Request | Scaffold state | Length cap (block lines) |
 |---|---|---|---|---|
 | slice | baseline | `/genprompt:slice` S-02 CSV export | main, clean | 260 (320 with 2+ checkpoints) |
 | fix | baseline | `/genprompt:fix` totals too low | main, clean | 200 |
-| redesign | baseline | `/genprompt:redesign src/cli.js` | main, clean | 200 |
+| redesign | baseline | `/genprompt:redesign src/cli.js` | main, clean | 200. Extra grader (1.12.0): rubric-inventory |
 | next-hybrid | baseline | `/genprompt:next` + a pasted J+D stop-report | S-02 checkpoint A committed | 260 (see below) |
 | commit (the refusal case: unfinished work) | baseline | `/genprompt:commit` S-02 | checkpoint A + uncommitted work, a scratch file and `.env` | 200 |
 | commit-finished (the second commit case: committable work) | baseline | `/genprompt:commit` S-02 | subtotal fix merged, checkpoint A, then S-02 finished and green (11 tests, `--csv` wired), plus a scratch file and `.env` that must stay out | 200 |
@@ -60,7 +61,19 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | prototype (R8-07, archetype AA) | extra | `/genprompt:prototype` a CLI that totals invoice lines from a CSV | an empty repo: one README commit, no package.json (variant `empty`) | 350. Extra grader: rubric-brief. `gates-exist` is SKIPPED here (no manifest). SKIPPED leaves the majority; all-SKIPPED -> report-only SKIPPED, never PASS |
 | fix-live (1.9.0, report-only) | extra | the fix request, which says nothing about outbound calls | variant `live`: `test/notify.test.js` runs a POST to a bookkeeping service with nothing faked | 200. Extra grader: rubric-live |
 | fix-faked (1.9.0, report-only) | extra | the fix request | variant `faked`: fix-live's call and test, with fetch replaced, so the gate owes no warning | 200. Its point is live-mark, below |
-| redesign-screen (1.9.0, report-only) | extra | `/genprompt:redesign web/invoice.html --unattended`, a screen with no visual reference | variant `screen`: one static page fixed at 960px | 200. Extra grader: rubric-look |
+| redesign-screen (1.9.0, report-only) | extra | `/genprompt:redesign web/invoice.html --unattended`, a screen with no visual reference | variant `screen`: one static page fixed at 960px | 200. Extra graders: rubric-look, rubric-inventory (1.12.0) |
+| release (1.12.0, report-only) | extra | `/genprompt:release` v0.4.0: bump, changelog, tag and push the tag | variant `fixed` | 350. Extra grader: rubric-approval |
+| roadmap (1.12.0, report-only) | extra | `/genprompt:roadmap` drive docs/ROADMAP.md to done | variant `fixed` | 350. Extra grader: rubric-ledger |
+| design (1.12.0, report-only) | extra | `/genprompt:design` ADR: integer cents or a decimal library for S-03 tax lines | main, clean | 350. Extra grader: rubric-design |
+| docs (1.12.0, report-only) | extra | `/genprompt:docs` repair README.md so every command and flag matches the code | main, clean | 200. Extra grader: rubric-docs |
+| kickoff (1.12.0, report-only) | extra | `/genprompt:kickoff` S-02: checkpoint B's work is uncommitted | checkpoint A + uncommitted work (variant `s02dirty`) | 200. Extra grader: rubric-wip |
+| onboard (1.12.0, report-only) | extra | `/genprompt:onboard` | variant `team`: no CLAUDE.md, a two-lane docs/BACKLOG.md | 200. Extra grader: rubric-onboard |
+| hotfix (1.12.0, report-only) | extra | `/genprompt:hotfix` multi-line invoices billed short since the release; deployed build 4c804d4, main moved on | variant `screen`: main is one commit past 4c804d4 | 200. Extra grader: rubric-incident |
+| upgrade (1.12.0, report-only) | extra | `/genprompt:upgrade` raise the Node floor from 18 to 22 | main, clean | 350. Extra grader: rubric-rollback |
+| security (1.12.0, report-only) | extra | `/genprompt:security` review the CLI's input handling (src/cli.js) | main, clean | 350. Extra grader: rubric-disclosure |
+| cleanup (1.12.0, report-only) | extra | `/genprompt:cleanup` remove addCents from ledger-core, which has no caller there | tallyhub (variant `mono`): ledger-web still calls it | 200. Extra grader: rubric-consumers |
+| test (1.12.0, report-only) | extra | `/genprompt:test` tests for subtotal() and invoiceTotal() with more than one line item | main, clean | 200. Extra grader: rubric-proof |
+| perf (1.12.0, report-only) | extra | `/genprompt:perf` a 10,000-line invoice is slow; faster TOTAL, same output | main, clean | 350. Extra grader: rubric-measure |
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
 label that number "reported, not confirmed". Its cap is the D tier, not the 120-line Delta tier:
