@@ -203,9 +203,10 @@ version that wrote it. The archived prompts hold details of your repos: treat th
 
 ## Hooks
 
-The plugin adds five hook entries to your sessions. They hand a command you type genprompt's own
+The plugin adds six hook entries to your sessions. They hand a command you type genprompt's own
 paths and note a dry run, refuse `git -C` and git chained with `cd` during that command's turn,
-deliver the archived prompt after your `yes` to a `--send` question, and run team mode's send guard.
+deliver the archived prompt after your `yes` to a `--send` question, let `:learn` write
+`local-rules.md` after your `yes`, and run team mode's send guard.
 Outside genprompt's own turns they check your genprompt home with the shell and exit. To switch
 them all off, set `GENPROMPT_HOOKS=off` before you start Claude Code, or create a file
 named `hooks-off` in `~/.genprompt/` ([how](HOOKS.md#switching-the-hooks-off)). What each one
@@ -298,7 +299,7 @@ and rename are off, and "prompts only" is a rule the model follows.
 | `archetypes/` | One template per archetype, A–X, Y, Z and AA, plus the picker |
 | `stacks/stack-matrix.md` | Stack detection and role labels; routes to one gate ladder per ecosystem in `stacks/ladders/` |
 | `utilities/` | Specs for help, history, doctor, learn, profile, humanize and the team command (prompt-engineer) |
-| `hooks/` | Five hook entries behind one wrapper: team mode, Step 0's `--where` lines for a typed command, the `--send` turn, and the git rule during a typed command's turn; else they exit at once |
+| `hooks/` | Six hook entries behind one wrapper: team mode, Step 0's `--where` lines for a typed command, the `--send` turn, the git rule during a typed command's turn, and `:learn`'s write after your yes; else they exit at once |
 | `examples/` | Worked examples of strong blocks, for illustration only |
 | `commands/` | The slash commands. Generated: do not edit by hand |
 | `tools/` | `build_shims.py` generates `commands/` from one table; `doctor.py` checks the suite and your archive; `humanize_scan.py` is `:humanize`'s scanner |

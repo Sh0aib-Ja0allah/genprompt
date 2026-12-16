@@ -5,7 +5,7 @@ matter most in the default two-chat loop are also in the README's
 [Before you rely on it](README.md#before-you-rely-on-it) box. Each release replaces this page; the
 issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
-## Known issues in 1.11.0
+## Known issues in 1.11.1
 
 ### Every session
 
@@ -18,7 +18,7 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
-  it. `:history`, `:next` and new prompts work as before. 1.9.0 and 1.10.0 read 1.11.0's records.
+  it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.11.0 read 1.11.1's records.
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
@@ -37,10 +37,10 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   returned a file from outside the test's own folders). Such a search reaches every folder below it,
   so names of instruction files elsewhere on the drive can enter the session. Nothing is written or
   sent.
-- With `GENPROMPT_HOME` set, `:learn`'s write to `local-rules.md` in that home is not pre-approved,
-  so Claude Code asks you before it writes.
-- `:profile` still finds the home with `ls -d ~`, so with `GENPROMPT_HOME` set it uses the default
-  home, `~/.genprompt`, not the one you set. This dates from 1.9.0 or earlier.
+- After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog only when the
+  path is the active home's `local-rules.md`, spelled as that home's path. A path that reaches the
+  file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`), still
+  gets Claude Code's dialog, and so does every write with the hooks off.
 
 ### Sending to another session
 
@@ -67,8 +67,13 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 ### Humanize
 
 - The facts check compares counts of facts a script can find: numbers, dates, amounts, names,
-  quotations, links, citations, code spans and paths. It cannot see a changed opinion, a softened
-  claim, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the diff.
+  quotations, links, citations, code spans and paths. Since 1.11.1 it also fails a changed claim
+  strength ("unanimously" made "narrowly", "every" made "some"). It cannot see a changed opinion, a
+  shifted emphasis, a fact moved to the wrong subject, or a claim turned round, such as "could not
+  rule out" made "ruled out" (planned for 1.12.0). Read the rewrite or the diff.
+- One filler word such as "some", "a few" or "slightly", cut or added with no other word of its
+  kind in the sentence, is a WARN in the check, not a FAIL, by design: cutting vague filler is
+  often the fix. Read the WARN lines too.
 - With pasted text, the check compares the rewrite with the copy the model saved to
   `tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen.
   With `--file`, the check compares with the file itself.
@@ -80,27 +85,19 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - The word and phrase lists are English only, and they date: the catalog prints its date, and a
   term from an older model counts for less. A heading reworded in file mode can break a `#link`
   to it; the check warns.
-- In the release test a known-good pull-request reply failed four graders, among them the facts
-  check that `:humanize` itself runs, so on pull-request text the check may report a fact as lost or
-  added when it is not; those graders are marked unproven. Read the flagged line before you accept
-  or reject a rewrite.
-- With `--voice`, a rewrite may not match the sample's punctuation: in one release-test run it used
-  dashes at 22.2 per 1,000 words against the sample's 54.0, though it kept every fact. Compare the
-  rewrite with your sample.
+- `check --voice` compares only dashes, semicolons, parentheses and sentence length with your
+  sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
+  words the bands only inform. Compare the rewrite with your sample.
 
 ### Team mode
 
-- Team mode stays EXPERIMENTAL, and on Haiku 5.5 the Prompt Engineer may record its prompts for the
-  workers without sending them, then say they were sent. In CP18e it ran `team.py message` for each
-  of three prompts, which only records a send, made no SendMessage call, and wrote "All three
-  prompts are sent."; no worker got one. Before you wait on a worker, check that its session
-  received the prompt, and if not, paste it. No release test has completed a team run on Haiku 5.5:
-  CP17, CP18c and CP18d stopped at setup on causes in the test harness, CP18e on this and the next
-  item, and the owner chose to ship 1.10.0 with team mode EXPERIMENTAL.
-- Team mode (EXPERIMENTAL): asked to send to a session that is not on the roster, the Prompt
-  Engineer sends nothing and asks `"<name>" is not on the roster. Add it as a worker?`, but on Haiku
-  5.5 the question may not be the last line of its reply: in CP18e a paragraph followed it (1 of 1).
-  Read past the question before you answer it.
-- Team mode (EXPERIMENTAL): on Haiku 5.5, in a repo with no contract file, the Prompt Engineer may
-  not plan `:onboard` first (1 of 2 team runs in 1.10.0's tests: CP18d; CP18c's did). On a smaller
-  model, check that the first planned prompt is `:onboard` before you say go.
+- Team mode stays EXPERIMENTAL until a paid team run passes. No release test has completed one on
+  Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness, and in CP18e the
+  Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage call, and wrote
+  "All three prompts are sent."; no worker got one. 1.11.1 answers CP18's failures in the tool:
+  `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the
+  status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
+  contract file the first unit must be `:onboard`. The model can still skip the send or write past
+  the question. Before you wait on a worker, check that its session received the prompt, and if
+  not, paste it. <!-- CP20 -->
+- <!-- S-HOOK --> (fix/s-1.11.1, the Stop hook for team mode: text to come.)
