@@ -425,15 +425,38 @@ class BuildShims(unittest.TestCase):
                              re.findall(r"^@\$\{CLAUDE_PLUGIN_ROOT\}/(\S+)$", text, re.M))
             for flag in sorted(set(re.findall(r"--[a-z][a-z-]*", hint))):
                 blk = self.FLAG_BLOCKS.get(flag)
-                if blk is None:
-                    ok = flag in loaded
-                elif blk in self.ON_DEMAND:
-                    ok = f"§{blk}" in loaded
-                else:
-                    ok = re.search(rf"^### {re.escape(blk)} ", loaded, re.M) is not None
+                # R-k M1: the flag's name too, beside its block, so the mapping itself is loaded
+                ok = f"`{flag}`" in loaded if blk else flag in loaded
+                if blk in self.ON_DEMAND:
+                    ok = ok and f"§{blk}" in loaded
+                elif blk:
+                    ok = ok and re.search(rf"^### {re.escape(blk)} ", loaded, re.M) is not None
                 if not ok:
                     gaps.append(f"{shim.stem}: {flag}" + (f" (no §{blk})" if blk else ""))
         self.assertEqual(gaps, [])
+
+    # R-k M1: the excerpt says which flag picks which block, that the flag wins over the
+    # archetype's own default (C, G and AA require §4.19), and that a block loaded only for a flag
+    # is used only with it (E and J name neither block; I, T, U have no §4.19 of their own).
+    def test_the_excerpt_maps_each_mode_flag_to_its_block(self):
+        bs = load_build_shims()
+        for r in bs.ARCHETYPES:
+            text = (ROOT / "guide" / "blocks" / f"{r.stem}.md").read_text(encoding="utf-8")
+            if r.read_only:
+                self.assertNotIn("`--unattended`", text, r.stem)
+                continue
+            own = set(re.findall(r"§(4\.\d+)", (ROOT / "archetypes" / f"{r.stem}.md").read_text(encoding="utf-8")))
+            self.assertIn("`--attended` → §4.19 gate, in place of any §4.8 MODE", text, r.stem)
+            self.assertIn("`--unattended` → §4.8 MODE, in place of any §4.19 gate", text, r.stem)
+            self.assertIn("§4.23 approvals per action always stay", text, r.stem)
+            for blk, flag in (("4.8", "--unattended"), ("4.19", "--attended")):
+                rule = f"§{blk} is used only with `{flag}`"
+                if blk in own:
+                    self.assertNotIn(rule, text, r.stem)
+                else:
+                    self.assertIn(rule, text, r.stem)
+        approve = (ROOT / "guide" / "blocks" / "E-approve.md").read_text(encoding="utf-8")
+        self.assertIn("`--short` → the short ruling, §4.29", approve)
 
     def test_check_fails_when_a_hint_offers_a_flag_with_no_instructions(self):
         src = self.script.read_text(encoding="utf-8")
