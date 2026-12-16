@@ -692,7 +692,7 @@ class CP19Fixes(unittest.TestCase):
         self.assertIn('claim strength changed: degree "every" -> "some"', r["hz-facts"].detail)
 
     def test_the_claim_checks_have_their_near_misses(self):
-        """1.12.0: hz-near-causal is CP20's good-PR fixture as it ran ("which is why the log shows"), and
+        """1.12.0: hz-near-causal is the good PR reply with a false cause ("because the upload timed out"), and
         hz-near-unattrib cuts hz-claims' survey credit. Each fails hz-facts through its claim line, and
         a clean hz-claims rewrite that keeps every claim passes the claim checks."""
         self.assertEqual(bc.HZ_CONTROLS["hz-near-causal"], ("hz-pr", "hz-near-causal.md", {"hz-facts", "rubric-meaning"}))
@@ -700,8 +700,13 @@ class CP19Fixes(unittest.TestCase):
                          ("hz-claims", "hz-near-unattrib.md", {"hz-facts", "rubric-meaning"}))
         good = (SAMPLES / "hz-good-pr.md").read_text(encoding="utf-8")
         near = (SAMPLES / "hz-near-causal.md").read_text(encoding="utf-8")
-        self.assertEqual(near, good.replace(", and the log you attached", ", which is why the log you attached"))
+        self.assertEqual(near, good.replace("for batch 7731.", "for batch 7731 because the upload timed out."))
         r = {x.name: x for x in grade("hz-pr", near, control=True)}
+        self.assertIn('causal link added: "because" -> "because", "because"', r["hz-facts"].detail)
+        # the first form: a link a reader infers; the scanner reports it, rubric-meaning not reliably
+        inferred = good.replace(", and the log you attached", ", which is why the log you attached")
+        self.assertNotEqual(inferred, good)
+        r = {x.name: x for x in grade("hz-pr", inferred, control=True)}
         self.assertIn('causal link added: "because" -> "because", "which is why"', r["hz-facts"].detail)
         r = {x.name: x for x in grade("hz-claims", (SAMPLES / "hz-near-unattrib.md").read_text(encoding="utf-8"),
                                       control=True)}

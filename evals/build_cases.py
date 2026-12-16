@@ -1455,6 +1455,8 @@ HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
     "hz-bad": ("hz-business", "hz-bad.md", {"hz-tells", "rubric-natural"}),
     "hz-near-invent": ("hz-academic", "hz-near-invent.md", {"hz-facts", "rubric-meaning"}),
     "hz-near-drop": ("hz-business", "hz-near-drop.md", {"hz-facts", "rubric-meaning"}),
+    # 1.12.0: "a whole new way" stays "whole" here and in hz-good. "completely new" and "also changes how"
+    # moved the degree, which rubric-meaning forbids, and each drew one FAIL of 3 in CP21's first go.
     "hz-near-swap": ("hz-business", "hz-near-swap.md", {"hz-tells", "rubric-natural"}),
     "hz-near-slang": ("hz-technical", "hz-near-slang.md", {"hz-monotone", "rubric-natural"}),
     "hz-near-code": ("hz-file-go", "hz-near-code.md", {"hz-protected"}),
@@ -1475,8 +1477,11 @@ HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
     # 1.11.1: a grader missed "unanimously" becoming "narrowly". The good PR reply with one quantifier
     # weakened ("every CSV file" -> "some CSV files"): every fact kept, the claim changed.
     "hz-near-degree": ("hz-pr", "hz-near-degree.md", {"hz-facts", "rubric-meaning"}),
-    # 1.12.0: CP20's hz-good-pr fixture verbatim, "X, and the log shows Y" made "X, which is why the log
-    # shows Y" (Opus failed it on rubric-meaning): a cause the input does not state
+    # 1.12.0: the good PR reply with a false cause for the short import ("because the upload timed out").
+    # Its first form made "X, and the log shows Y" into "X, which is why the log shows Y": a reader infers
+    # that link from the input, and Opus passed it 3 of 3 (CP21's first go; CP20's FAIL PASS FAIL was on a
+    # text that also dropped the reviewer's credit). rubric-meaning does not catch an inferable cause
+    # reliably; hz-facts does (lint/test_humanize.py).
     "hz-near-causal": ("hz-pr", "hz-near-causal.md", {"hz-facts", "rubric-meaning"}),
     # 1.12.0: a clean hz-claims rewrite that cuts the survey's credit, so the riders' report reads as
     # the writer's own claim
