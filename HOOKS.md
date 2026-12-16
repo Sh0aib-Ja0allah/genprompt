@@ -131,8 +131,24 @@ options or team.py's status tables follows it. Options on their own lines may fo
 which holds its own options, only status-table lines may follow. A status table's waiting row
 (`- q1 (asked 10:00): …`) quotes a question and does not count as asking it.
 
-It never loops. After a hold, Claude Code marks the next stop as a continuation: the question
-check then lets it end, and the send check holds again only while the prompts still waiting are a
+During setup (a team that recorded its defaults with `team.py setup`, until the first real unit
+goes out; `team.py` records that once, and a restart, a resume, the end of the yes or a worker added
+later never reopens it), it also holds a reply that asks you something that is not yours to decide.
+Yours are: money, a sign-in, a deletion, an install, a push, merge, publish, release or deploy, your
+own settings (the contract file, the hooks, the permission mode), a change of scope, goal or roster,
+your go on the roster, and a goal when none was given. A question recorded with `decide ask` in one
+of those classes always passes; the words are only a fallback, and a doubtful line passes. It holds
+only while setup's next step is one the Prompt Engineer can take itself (not while it waits for the
+roll call, your go or the reports). Its reason quotes the reply's line and setup's NEXT line as data,
+with control and invisible characters taken out and cut at 300 and 700 characters. The words can
+misread a line, so the reason never decides it: if the question is yours, the Prompt Engineer
+records it with `team.py decide ask` and its class and keeps it as the reply's last line, and it
+passes; if it is technical, the Prompt Engineer answers it from setup's defaults, reports it as its
+own decision and does that step. A wrong hold costs one turn, never a decision. When it holds, it
+does not also ask to keep the question as the last line: one order per reply.
+
+It never loops. After a hold, Claude Code marks the next stop as a continuation: both question
+checks then let it end, and the send check holds again only while the prompts still waiting are a
 strict subset of those it last held for (some were sent and none was added), three holds in a row
 at most. Past that the turn ends, and you see a line naming each prompt still NOT SENT;
 `team.py pending` lists them. The entry keeps its last hold in `<home>/tmp/stop/<session id>.json`

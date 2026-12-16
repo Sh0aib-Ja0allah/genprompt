@@ -1238,6 +1238,28 @@ class GuardShapes(unittest.TestCase):
             with self.subTest(want="deny", cmd=repr(cmd.replace(self.work.as_posix(), "<work>"))):
                 self.assertIsNotNone(self.v("Bash", cmd, "P"))
 
+    def test_team_setup_shapes(self):
+        # 1.12.0 (R-team2 M3): setup prints --goal "<…, or ->" and --plan "<…, or ->"; a lone `-` is the
+        # "none" setup's own NEXT names, and no other value of those two, or of any team option, starts with `-`
+        t = f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py"'
+        s = f'{t} setup --team ledgerlite --repo "{self.cwd.as_posix()}"'
+        allow = [f'{s} --goal "-" --plan "-" --workers 2 --planner no', f"{s} --goal - --plan - --workers 1",
+                 f'{s} --goal="-" --plan=- --workers 2 --planner yes', f"{s} --goal '-' --workers 2",
+                 f'{s} --goal "Goal: the BACKLOG queue T-01..T-04; docs/BACKLOG.md drives it (not ROADMAP)" '
+                 '--plan docs/BACKLOG.md --workers 2 --planner no',
+                 f"{s} --goal 'fix a|b & c > d' --workers 1", f"{s} --ready", s, f"{t} setup --help"]
+        for cmd in allow:
+            with self.subTest(want="allow", cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                self.assertIsNone(self.v("Bash", cmd, "P"))
+        deny = [f'{s} --goal "$(id)" --workers 2', f'{s} --goal "`id`" --workers 2', f"{s} --goal '$(id)'",
+                f'{s} --goal "../x" --workers 2', f"{s} --plan ../../x --workers 2", f'{s} --goal "a$HOME"',
+                f"{s} --goal -x --workers 2", f"{s} --goal=-x", f'{s} --goal "--plan=x"', f"{s} --plan=-x",
+                f"{s} --goal -- --workers 2", f"{s} --workers -1", f"{s} --workers=-1", f"{s} --planner -",
+                f'{s} --goal "a"; rm -rf x', f"{s} --goal a|b", f'{s} --goal "~/x"', f"{s} --ready --bogus"]
+        for cmd in deny:
+            with self.subTest(want="deny", cmd=repr(cmd.replace(self.work.as_posix(), "<work>"))):
+                self.assertIsNotNone(self.v("Bash", cmd, "P"))
+
     def test_h1_team_revs_are_revs_and_no_team_value_starts_with_a_dash(self):
         # H-1 (1.7.0): `verify --base=--output=<file>` ran, and git wrote <file> outside <work>
         out = (self.work.parent / "elsewhere").as_posix()

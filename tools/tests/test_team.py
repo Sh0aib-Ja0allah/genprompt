@@ -1468,7 +1468,9 @@ class TeamSettled(Scenario):
         code, out = self.report(commits=self.commit("api/login.py", "rate limit"))
         self.assertEqual(code, 0, out)
         self.assertIn("VERIFIED  ok: 1 commits, 1 files, all in lane; the gate figures are still the worker's word\n", out)
-        self.assertIn(f'NEXT      queue next --worker "{WA}": its next prompt goes out in this turn', out)
+        # 1.12.0 (CP20 P.jsonl:637): the next unit as whole calls, not "queue next", which P never ran
+        self.assertIn(f'NEXT      OR-04 to "{WA}" in this turn: team.py block --team "Orchard"', out)
+        self.assertIn(f'--unit OR-04 --to "{WA}" --file <the archive file> and make the SendMessage its NEXT names', out)
         self.assertEqual([e["ev"] for e in self.events()][-2:], ["report", "verified"])
         self.assertIn("NEXT      OR-05", self.t("queue", "next", "--worker", WB)[1], "its dependant is free")
 

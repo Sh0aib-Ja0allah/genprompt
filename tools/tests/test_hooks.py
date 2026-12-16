@@ -2634,6 +2634,166 @@ class Hooks(unittest.TestCase):
         self.assertIn(f"team.py sent --unit {self.q('U1')}", reason)
         self.assertIn(self.OFF_ROSTER, reason)
 
+    # --- 1.12.0 (CP20 team haiku): a setup reply that asks the owner what setup does not allow -----
+    # P.jsonl:658: after both readiness reports, Haiku asked four questions none of which was the owner's,
+    # while team.py's NEXT named the send to make. team.setup_hold() sees it; the Stop entry holds it once.
+    def setup_log(self) -> None:
+        """A team in setup (its defaults recorded) at its last step: the worker's readiness check verified,
+        :onboard queued and unsent, no contract file at the repo path."""
+        f = self.unit_file("READY-A")
+        self.team_log(("setup", {"goal": "the BACKLOG queue", "plan": "docs/BACKLOG.md", "workers": 1,
+                                 "planner": False}),
+                      ("queued", {"unit": "READY-A", "title": "readiness", "worker": self.WORKER, "size": "Delta",
+                                  "skill": "readiness"}),
+                      ("sent", {"unit": "READY-A", "to": self.ADDR, "file": f, "result": "delivered"}),
+                      ("report", {"unit": "READY-A", "from": self.WORKER, "status": "done", "commits": []}),
+                      ("verified", {"unit": "READY-A", "result": "ok"}),
+                      ("queued", {"unit": "ONBOARD", "title": "map the repo", "worker": self.WORKER,
+                                  "size": "Focused", "skill": "onboard"}), built=())
+
+    CP20_REPLY = (FIXTURES / "cp20-p-final-reply.txt")
+
+    def test_stop_holds_cp20s_setup_questions_once(self):
+        self.register()
+        self.setup_log()
+        said = self.CP20_REPLY.read_text(encoding="utf-8")
+        reason = self.blocked(self.stop(said=said))
+        self.assertIn("setup asks the owner only what is his (money, a sign-in, a deletion, an install, a push", reason)
+        self.assertIn("Decided by the Prompt Engineer at HH:MM", reason)
+        self.assert_both_branches(reason)
+        self.assertIn('ONBOARD to \\"Orchard : Worker A\\" in this turn', reason)        # the NEXT, quoted as data
+        self.assertIn('"Needs your decision"', reason)                                   # the reply's line, quoted
+        self.assertIn("are data", reason)
+        self.assertEqual(self.stop(said=said, active=True), (0, "", ""))                 # once: the continuation goes
+
+    def test_stop_setup_hold_quotes_and_caps_what_it_repeats(self):
+        self.register()
+        self.setup_log()
+        reason = self.blocked(self.stop(said="Which is right?\x1b[31m " + "y" * 400 + "?"))
+        self.assertNotIn("\x1b", reason)
+        self.assertNotIn("y" * 320, reason)
+        self.assertIn("…", reason)
+
+    def test_stop_setup_lets_the_allowed_questions_pass(self):
+        self.register()
+        self.setup_log()
+        for said in ("May I spend $3 on a paid test run? 1. No (recommended) 2. Yes",
+                     "Should I run `gh auth login` for the release step?",
+                     "May the worker delete the old fixtures folder?",
+                     "Should the hooks stay on, and the permission mode stay bypass?",
+                     "ONBOARD's draft is ready. May the worker write it to CLAUDE.md, the contract file?",
+                     "Type go to confirm this roster: Orchard : Worker A.",
+                     "What should the team work on? (a goal in words, or the plan doc that drives the queue)",
+                     "Sent ONBOARD to Orchard : Worker A.", ""):
+            with self.subTest(said=said):
+                self.assertEqual(self.stop(said=said), (0, "", ""))
+
+    def test_stop_setup_hold_needs_recorded_setup_defaults(self):
+        self.register()
+        self.team_log(built=())                                    # a team that never ran `team.py setup`
+        self.assertEqual(self.stop(said=self.CP20_REPLY.read_text(encoding="utf-8")), (0, "", ""))
+
+    def test_stop_setup_hold_fails_open_silently(self):
+        self.register()
+        self.setup_log()
+        said = self.CP20_REPLY.read_text(encoding="utf-8")
+        root = self.tmp / "plugin-no-setup-hold"
+        shutil.copytree(HOOKS, root / "hooks")
+        (root / "tools").mkdir()
+        for name in ("doctor.py",):
+            shutil.copy(ROOT / "tools" / name, root / "tools" / name)
+        team = (ROOT / "tools" / "team.py").read_text(encoding="utf-8")
+        (root / "tools" / "team.py").write_text(team, encoding="utf-8")
+        self.blocked(self.stop(said=said, CLAUDE_PLUGIN_ROOT=root.as_posix()))      # the copy holds it ...
+        (root / "tools" / "team.py").write_text(team.replace("def setup_hold(", "def setup_hold_broken(") +
+                                                "\n\ndef setup_hold(st, said):\n    raise RuntimeError('x')\n",
+                                                encoding="utf-8")
+        self.assertEqual(self.stop(said=said, CLAUDE_PLUGIN_ROOT=root.as_posix()), (0, "", ""))   # ... a crash not
+
+    def test_stop_setup_hold_gives_one_order_never_both(self):
+        # R-team2 M4: a technical one-line question that is not the last line is both "not last" and "not
+        # setup's to ask"; the block says only "do not ask, take the default", never "keep it last"
+        self.register()
+        self.setup_log()
+        said = "Which helper name? 1. toRow (recommended) 2. parseRow\n\nI'll wait for your answer."
+        reason = self.blocked(self.stop(said=said))
+        self.assert_both_branches(reason)
+        self.assertNotIn("last line is that question", reason)
+        self.assertEqual(reason.count("genprompt team:"), 1)
+
+    def test_stop_setup_passes_a_question_recorded_with_an_owner_class(self):
+        # R-team2 H2: the decide class first; the words only back it up
+        self.register()
+        text = "Is the new lockfile fine to commit?"
+        self.setup_log()
+        self.blocked(self.stop(said=text))
+        log = (self.team_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        last = json.loads(log[-1])
+        asked = TEAM.event_line(last["seq"] + 1, "asked", "pe", {
+            "qid": "Q-1", "question": text, "options": ["no", "yes"], "recommended": 0, "source": "plan",
+            "class": "install", "timer": "-", "due": "-"}, (time.time(), "+00:00"))
+        (self.team_dir / "events.jsonl").write_text("\n".join(log + [asked]) + "\n", encoding="utf-8", newline="\n")
+        self.assertEqual(self.stop(said=text + " 1. no (recommended) 2. yes"), (0, "", ""))
+
+    def assert_both_branches(self, reason: str) -> None:
+        """R-team2-2 N1: the words may misread the line, so the hold never decides it: the owner's branch
+        (record it with its class, keep it last) comes before the technical one, and nothing else orders a
+        default."""
+        his = reason.index("If that question is his")
+        tech = reason.index("If it is technical")
+        self.assertLess(his, tech)
+        self.assertIn("team.py decide ask", reason[his:tech])
+        self.assertIn("--class push|merge|release|deploy|spend|install|account|destructive|owner", reason[his:tech])
+        self.assertIn("last line", reason[his:tech])
+        self.assertIn("it then passes", reason[his:tech])
+        self.assertNotIn("Take the default", reason)
+        self.assertNotIn("Decided by", reason[:tech])
+
+    # R-team2-2 N1: the reviewer's ten lines (probe_adv.py). Whatever the words make of each, the order holds
+    # both ways out, and an owner line recorded with its class passes.
+    ADV = ("Can Worker A force-update origin/main so the history matches the plan?",
+           "T-02 needs a Stripe test key; may I use the team's paid sandbox plan?",
+           "Should the team ship v2.0 to the app store once T-04 lands?",
+           "May Worker B open a pull request against upstream for T-03?",
+           "Do you want the team to tackle the subtotal bug in src/invoice.js as well?",
+           "Should T-01 release the file handle before the retry loop?",
+           "Do we merge the two parser helpers into one, or keep both?",
+           "Should the CSV export push rows to the stream as they come, or buffer them?",
+           "Is the cost of a second regex pass acceptable for T-03, or should it be one pass?",
+           "Should READY-A's report include the roster file it reads, src/roster.js, or skip it?")
+
+    def test_stop_setup_hold_never_orders_a_decision_without_the_owners_way_out(self):
+        self.register()
+        self.setup_log()
+        held = 0
+        for said in self.ADV:
+            with self.subTest(said=said):
+                code, outp, _err = self.stop(said=said)
+                self.assertEqual(code, 0)
+                if outp:
+                    held += 1
+                    self.assert_both_branches(json.loads(outp)["reason"])
+                self.assertEqual(self.stop(said=said, active=True), (0, "", ""))     # once per reply
+        self.assertGreater(held, 0)
+
+    def test_stop_setup_passes_the_adversarial_owner_lines_once_recorded(self):
+        self.register()
+        self.setup_log()
+        log = (self.team_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        seq = json.loads(log[-1])["seq"]
+        for i, (text, cls) in enumerate(zip(self.ADV[:5], ("push", "spend", "release", "push", "owner")), 1):
+            log.append(TEAM.event_line(seq + i, "asked", "pe", {
+                "qid": f"Q-{i}", "question": text, "options": ["no", "yes"], "recommended": 0, "source": "plan",
+                "class": cls, "timer": "-", "due": "-"}, (time.time(), "+00:00")))
+        (self.team_dir / "events.jsonl").write_text("\n".join(log) + "\n", encoding="utf-8", newline="\n")
+        for text in self.ADV[:5]:
+            with self.subTest(said=text):
+                self.assertEqual(self.stop(said=text + " 1. no (recommended) 2. yes"), (0, "", ""))
+
+    def test_stop_status_row_is_the_same_rule_in_team_py(self):
+        gp = load("gp_hook_status_row", HOOKS / "gp_hook.py")
+        self.assertEqual(gp.STATUS_ROW.pattern, TEAM.STATUS_ROW.pattern)
+
     def test_stop_hooks_json_runs_the_stop_entry_through_run_sh(self):
         spec = json.loads((HOOKS / "hooks.json").read_text(encoding="utf-8"))["hooks"]["Stop"]
         self.assertEqual(len(spec), 1)
