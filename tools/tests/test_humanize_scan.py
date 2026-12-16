@@ -940,20 +940,47 @@ class VoiceBands(unittest.TestCase):
              "own hives. if you want to know what the valley tastes like, go.\n")
 
     def test_a_rewrite_below_the_sample_dash_band_fails(self):
-        c = check_texts(self.ORIG, self.CP19B, voice=doc(self.DASHY))
+        nodash = self.CP19B.replace(" — local stalls", ", local stalls")
+        c = check_texts(self.ORIG, nodash, voice=doc(self.DASHY))
         gaps = [t for t in levels(c) if t.startswith("FAIL voice gap: dashes")]
         self.assertEqual(len(gaps), 1, levels(c))
-        self.assertIn("1 in 45 words", gaps[0])
+        self.assertIn("0 in 45 words", gaps[0])
         self.assertTrue(c.voice and any(not b["ok"] for b in c.voice))
+        # R-h M2: CP19b's 1 dash where 2.4 are expected is inside Poisson noise, so it passes now
+        ok = check_texts(self.ORIG, self.CP19B, voice=doc(self.DASHY))
+        self.assertEqual([t for t in levels(ok) if "voice gap: dashes" in t], [], levels(ok))
 
     def test_a_rewrite_in_the_band_passes_and_the_band_holds_a_whole_count(self):
         good = self.CP19B.replace("own hives. if", "own hives — if")
         c = check_texts(self.ORIG, good, voice=doc(self.DASHY))
         self.assertEqual([t for t in levels(c) if "voice gap" in t], [])
-        self.assertEqual(HS.count_band(2.43), (2, 3))    # CP19b: 54 per 1,000 over 45 words
-        self.assertEqual(HS.count_band(1.0), (1, 1))     # half to one and a half times, whole counts
-        self.assertEqual(HS.count_band(0.4), (0, 1))     # no whole count in 0.2..0.6: widen to one
-        self.assertEqual(HS.count_band(0.0), (0, 0))     # a mark the sample never uses
+        self.assertEqual(HS.count_band(2.43), (1, 3))    # CP19b: 54 per 1,000 over 45 words
+        self.assertEqual(HS.count_band(1.0), (0, 2))     # R-h M2: never a band of exactly one count
+        self.assertEqual(HS.count_band(0.4), (0, 1))
+        self.assertEqual(HS.count_band(10.0), (5, 15))   # half to one and a half times, whole counts
+
+    def test_r_h_m2_small_samples_rare_marks_and_flat_rhythm_never_fail(self):
+        """R-h M2: under VOICE_BAND_MIN_WORDS a sample gives bands as WARN only; a mark the sample uses
+        fewer than 3 times has no band; a sample CV under 0.05 sets no spread band."""
+        tiny = doc("i go out early — always — and the dog comes too. " * 2)
+        c = check_texts(self.ORIG, self.CP19B.replace(" — local stalls", ", local stalls"), voice=tiny)
+        self.assertEqual([t for t in levels(c) if t.startswith("FAIL voice")], [], levels(c))
+        self.assertTrue(any(t.startswith("WARN voice gap") and "inform" in t for t in levels(c)), levels(c))
+        paren = self.CP19B.replace("fresh produce,", "fresh produce (and eggs),")
+        c = check_texts(self.ORIG, paren, voice=doc(self.DASHY))     # dashy.md has no parentheses
+        self.assertEqual([t for t in levels(c) if "parentheses" in t and t.startswith("FAIL")], [], levels(c))
+        flat = doc(" ".join(["The stall opens at eight and sells good bread to the town."] * 30))
+        bands = HS.voice_bands(HS.make_ctx(flat, None)[0], HS.make_ctx(doc(
+            "The stall opens early. It sells bread, eggs and honey to everyone who comes by before nine. "
+            "It shuts at noon. The vans leave soon after that, and the square is quiet again."), None)[0])
+        self.assertNotIn("sentence CV", [b["feature"] for b in bands])
+
+    def test_r_h_m2_cp20s_278_word_sample_gates(self):
+        """CP20's dashy.md has 278 prose words: over the band floor (150), under the voice-normal
+        floor (300), so its bands gate while its tells are not marked voice-normal."""
+        ctx = HS.make_ctx(doc(self.DASHY), "casual")[0]
+        self.assertGreaterEqual(ctx.prose_words, HP.THRESHOLDS["voice_band_min_words"])
+        self.assertLess(ctx.prose_words, HP.THRESHOLDS["voice_min_words"])
 
     def test_no_voice_no_gap_and_the_report_prints_the_bands(self):
         self.assertEqual(check_texts(self.ORIG, self.CP19B).voice, [])

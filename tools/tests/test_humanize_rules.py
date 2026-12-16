@@ -91,6 +91,8 @@ class ManualVoice(unittest.TestCase):
         manual = flat(MANUAL)
         self.assertIn("With `--voice`, count the sample's dashes, semicolons and parentheses", manual)
         self.assertIn("half to one and a half times", manual)
+        self.assertIn("or one mark either side", manual)            # R-h M2: the check's count band
+        self.assertIn("This counts marks only", manual)             # R-h L3: sentence bands are the check's
 
 
 class ManualVerify(unittest.TestCase):

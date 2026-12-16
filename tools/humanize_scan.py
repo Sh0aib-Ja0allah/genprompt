@@ -1421,10 +1421,13 @@ def style_rates(ctx: Ctx) -> dict:
 
 
 def count_band(expected: float) -> tuple:
-    """Whole counts from half to one and a half times `expected`; widened to the nearest whole counts
-    when that range holds none, so a short rewrite always has a count that fits."""
-    lo, hi = math.ceil(0.5 * expected - 1e-9), math.floor(1.5 * expected + 1e-9)
-    return (lo, hi) if lo <= hi else (math.floor(0.5 * expected), math.ceil(1.5 * expected))
+    """Whole counts from half to one and a half times `expected`, or within its count noise (one
+    standard deviation, at least one mark) where that is wider: a short rewrite expecting 1 dash may
+    hold 0 to 2 (R-h M2), and one expecting 2.4 may hold 1 to 3."""
+    w = max(1.0, math.sqrt(expected))
+    lo = min(math.ceil(0.5 * expected - 1e-9), math.ceil(expected - w - 1e-9))
+    hi = max(math.floor(1.5 * expected + 1e-9), math.floor(expected + w + 1e-9))
+    return max(0, lo), hi
 
 
 VOICE_MARKS = (("dashes", DASH_RE), ("semicolons", re.compile(";")), ("parentheses", re.compile(r"\(")))
@@ -1433,13 +1436,17 @@ VOICE_MARKS = (("dashes", DASH_RE), ("semicolons", re.compile(";")), ("parenthes
 def voice_bands(vctx: Ctx, nctx: Ctx) -> list:
     """The rewrite against the voice sample (1.11.1, the voice FAIL): each mark's count in the band
     the sample's rate gives at the rewrite's length, and mean sentence length and its spread (CV)
-    within half of the sample's. One list for check's FAIL lines and the eval's hz-voice-rates."""
+    within half of the sample's. One list for check's FAIL lines and the eval's hz-voice-rates.
+    A mark the sample uses under 3 times has no rate to hold to, and a sample's spread under 0.05
+    no band a person could hit; under voice_band_min_words every band is marked inform-only."""
     if not vctx.prose_words or not nctx.prose_words:
         return []
     tv, tn = prose_text(vctx), prose_text(nctx)
     out = []
     for name, rx in VOICE_MARKS:
         nv, nn = len(rx.findall(tv)), len(rx.findall(tn))
+        if nv < 3:
+            continue
         lo, hi = count_band(nv * nctx.prose_words / vctx.prose_words)
         out.append({"feature": name, "value": nn, "lo": lo, "hi": hi, "ok": lo <= nn <= hi,
                     "sample": round(_rate(nv, vctx.prose_words), 1), "words": nctx.prose_words})
@@ -1448,24 +1455,30 @@ def voice_bands(vctx: Ctx, nctx: Ctx) -> list:
         mv, mn = sum(lv) / len(lv), sum(ln) / len(ln)
         out.append({"feature": "mean sentence", "value": round(mn, 1), "lo": round(0.5 * mv, 1),
                     "hi": round(1.5 * mv, 1), "ok": 0.5 * mv <= mn <= 1.5 * mv, "sample": round(mv, 1)})
-        if len(lv) >= 4 and len(ln) >= 4:       # spread means little over fewer sentences
+        if len(lv) >= 4 and len(ln) >= 4 and cv(lv) >= 0.05:   # spread means little over fewer sentences
             v, n = cv(lv), cv(ln)
             out.append({"feature": "sentence CV", "value": round(n, 2), "lo": round(0.5 * v, 2),
                         "hi": round(1.5 * v, 2), "ok": 0.5 * v <= n <= 1.5 * v, "sample": round(v, 2)})
+    if vctx.prose_words < HP.THRESHOLDS["voice_band_min_words"]:
+        for b in out:
+            b["inform"] = True
     return out
 
 
-def voice_gap_lines(bands: list) -> list:
+def voice_gap_lines(bands: list, inform: bool = False) -> list:
+    """The gaps of the gating bands, or with inform=True those of a sample too short to gate."""
     out = []
     for b in bands:
-        if b["ok"]:
+        if b["ok"] or bool(b.get("inform")) != inform:
             continue
+        tail = (f" (sample under {HP.THRESHOLDS['voice_band_min_words']} words: inform only)"
+                if inform else "")
         if "words" in b:
             out.append(f"voice gap: {b['feature']} {b['value']} in {b['words']} words; the sample's "
-                       f"{b['sample']} per 1,000 gives {b['lo']}-{b['hi']}")
+                       f"{b['sample']} per 1,000 gives {b['lo']}-{b['hi']}{tail}")
         else:
             out.append(f"voice gap: {b['feature']} {b['value']}, the sample's {b['sample']} "
-                       f"(band {b['lo']}-{b['hi']})")
+                       f"(band {b['lo']}-{b['hi']}){tail}")
     return out
 
 
@@ -2639,6 +2652,7 @@ def check(orig: Doc, new: Doc, register: str | None = None, voice: Doc | None = 
     findings += mono
     bands = voice_bands(make_ctx(voice, reg)[0], cb) if voice is not None else []
     findings += [("FAIL", t) for t in voice_gap_lines(bands)]
+    findings += [("WARN", t) for t in voice_gap_lines(bands, inform=True)]
     try:
         swap = False if late else swap_only(ca, cb, ra, rb, deadline)
     except _Late:

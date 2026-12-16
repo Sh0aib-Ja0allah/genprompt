@@ -1427,8 +1427,10 @@ def grade_humanize(text: str, *, checks, orig: str, name: str = "text.txt", regi
             bands = hs.voice_bands(hs.make_ctx(hs.doc_from_text(voice, "voice.md"), register)[0],
                                    hs.make_ctx(hs.doc_from_text(rewrite, name), register)[0])
             bad = hs.voice_gap_lines(bands)
-            out.append(Result(n, FAIL if bad else PASS, "; ".join(bad) if bad else
-                              "; ".join(f"{b['feature']} {b['value']} ({b['lo']}-{b['hi']})" for b in bands)))
+            # a sample too short to gate (R-h M2) still shows its gaps, on a PASS
+            shown = hs.voice_gap_lines(bands, inform=True) or \
+                [f"{b['feature']} {b['value']} ({b['lo']}-{b['hi']})" for b in bands]
+            out.append(Result(n, FAIL if bad else PASS, "; ".join(bad or shown)))
         else:
             out.append(Result(n, SKIPPED, "unknown humanize grader"))
     return out

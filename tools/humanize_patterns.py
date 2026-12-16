@@ -92,6 +92,7 @@ THRESHOLDS = {
     "cluster_window_words": 150, "cluster_min_hits": 3, "cluster_min_ids": 2, "cluster_same_id": 4,
     "weak_density_per_1k": 8.0, "min_words_for_density": 200,
     "voice_min_words": 300,            # SHOULD 5: below this a voice sample gives rates only
+    "voice_band_min_words": 150,       # R-h M2: below this check's voice bands WARN, they do not FAIL
     "time_budget_s": 8.0,              # scan stops matching past this and says `partial scan`
     "chunk_chars": 2000,               # no regex sees more than this many characters at once
     "lex03_window_words": 300, "lex03_medium_hits": 3,

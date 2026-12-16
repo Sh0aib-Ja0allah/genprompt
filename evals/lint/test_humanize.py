@@ -353,11 +353,22 @@ class Graders(unittest.TestCase):
         cp19b = ("the Riverside farmers market is on every Sunday morning, 8:00 till 12:30 — local stalls, local "
                  "people. there's artisanal bread, fresh produce, and a local beekeeper who sells honey from his "
                  "own hives. if you want to know what the valley tastes like, go.")
-        r = {x.name: x for x in grade("hz-voice", fence(cp19b))}["hz-voice-rates"]
+        r = {x.name: x for x in grade("hz-voice", fence(cp19b.replace(" — local", ", local")))}["hz-voice-rates"]
         self.assertEqual(r.status, s.FAIL)
-        self.assertIn("voice gap: dashes 1 in 45 words", r.detail)
-        r = {x.name: x for x in grade("hz-voice", fence(cp19b.replace("own hives. if", "own hives — if")))}
+        self.assertIn("voice gap: dashes 0 in 45 words", r.detail)
+        # R-h M2: CP19b's 1 dash where 2.4 are expected is count noise (rubric-voice passed it too)
+        r = {x.name: x for x in grade("hz-voice", fence(cp19b))}
         self.assertEqual(r["hz-voice-rates"].status, s.PASS, r["hz-voice-rates"].detail)
+
+    def test_a_short_voice_sample_informs_and_does_not_fail(self):
+        """R-h M2: under voice_band_min_words the bands show on a PASS, they do not FAIL."""
+        short = "i go out early — always — and the dog comes too. the bread is gone by ten — every week.\n"
+        self.assertLess(len(short.split()), s.humanize_scan().HP.THRESHOLDS["voice_band_min_words"])
+        flat = ("The Riverside market runs every Sunday morning. Stalls sell bread and fresh produce. A "
+                "beekeeper sells honey from his own hives. The market opens at 8:00 and closes at 12:30.")
+        r = {x.name: x for x in grade("hz-voice", fence(flat), voice=short)}["hz-voice-rates"]
+        self.assertEqual(r.status, s.PASS, r.detail)
+        self.assertIn("inform only", r.detail)
 
     def test_a_four_backtick_fence_holds_a_code_block(self):
         body = "Intro.\n\n```sh\nfernlog --version\n```\n\nEnd."
