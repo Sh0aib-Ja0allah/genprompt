@@ -43,7 +43,8 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
      present/unreadable/none is a FAIL, not a WARN. So is a likely secret (1.12.0: a token in a
      remote URL, a known key prefix, a connection string's password), in the record or the task
      (a status row's task too, checked before it is cut to 200 characters); it is named by kind and
-     line, every printed line is redacted, and a --card section holding one is not written.
+     line, every printed line is redacted, and a --card section holding one, a stamp_files entry
+     included, is not written (exit 4).
   IMP-02 (1.6.0): these checks run on the composed text BEFORE anything is written; a FAIL ->
   "NOT ARCHIVED", nothing written, the parts file kept, exit 4. After the write, a FAIL that only
   the written state can show (the shard row, the lock) -> "ARCHIVED WITH ERRORS", exit 1. WARN only
@@ -101,7 +102,8 @@ nothing too (1.7.0, P1-4); prompt parts keep the lint's header-vocab WARN.
 
 Exit codes: 0 archived (warnings allowed) · 1 archived with errors (or dry run with errors) ·
 2 bad input, nothing written · 3 refused: the file exists and --replace was not given ·
-4 refused: a check FAILED on the composed prompt, nothing written (IMP-02).
+4 refused: a check FAILED on the composed prompt, nothing written (IMP-02); also a dry run whose
+secret or user-level check FAILED, and a --card section holding a likely secret (1.12.0).
 Standard library only.
 """
 from __future__ import annotations
@@ -356,21 +358,32 @@ def grounding_of(text: str) -> str:
     return " ".join(" ".join(lines[start:end]).split())
 
 
-def model_reasons(text: str) -> list[tuple[str, str]]:
-    """(verdict, reason) of the self-check rows the model wrote, so not rows 15, 16, 21 and 22."""
-    return [(cells[1].upper(), " ".join(cells[-1].lower().split()).rstrip(" .;"))
+def model_rows(text: str) -> list[tuple[str, str, str]]:
+    """(verdict, reason compared, reason as written) of the self-check rows the model wrote, so not rows
+    15, 16, 21 and 22. The compared form is lowercased; only the written one is ever quoted."""
+    return [(cells[1].upper(), " ".join(cells[-1].lower().split()).rstrip(" .;"),
+             " ".join(cells[-1].split()).rstrip(" .;"))
             for r, (_i, cells) in sorted(self_check_rows(text)[1].items())
             if r not in (*TOOL_ROWS, 22) and len(cells) > 2]
 
 
+def model_reasons(text: str) -> list[tuple[str, str]]:
+    """(verdict, reason) of the self-check rows the model wrote, the reason lowercased to compare."""
+    return [(verdict, why) for verdict, why, _raw in model_rows(text)]
+
+
 def one_reason(text: str) -> tuple[int, int, str] | None:
-    """(rows sharing it, PASS rows, the reason) when one reason fills at least half the PASS rows."""
-    reasons = [why for verdict, why in model_reasons(text) if verdict.startswith("PASS")]
+    """(rows sharing it, PASS rows, the reason as first written) when one reason fills at least half the
+    PASS rows. R-lint-2 M3: the quote is the written reason, never the lowercased key, which redact()
+    cannot read (a lowercased key matches no shape)."""
+    rows = [(why, raw) for verdict, why, raw in model_rows(text) if verdict.startswith("PASS")]
+    reasons = [why for why, _raw in rows]
     if len(reasons) < 5:
         return None
     top = max(set(reasons), key=lambda w: (reasons.count(w), w))
     n = reasons.count(top)
-    return (n, len(reasons), top) if n >= ONE_REASON_SHARE * len(reasons) else None
+    return (n, len(reasons), next(raw for why, raw in rows if why == top)) \
+        if n >= ONE_REASON_SHARE * len(reasons) else None
 
 
 @functools.lru_cache(maxsize=4096)
@@ -447,7 +460,7 @@ def record_warnings(text: str, p: dict, target: Path, dry: bool = False) -> list
     same = one_reason(text)
     if same:
         n, total, why = same
-        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {why[:60]!r}: name what in the "
+        out.append(("one-reason", f"{n} of {total} PASS rows give one reason, {doctor.quote(why, 60)!r}: name what in the "
                                   f"prompt meets each row; {mend}"))
     # after the write, the record's own mtime is the folder's clock (a share may run on another one)
     copied = copied_from(text, target, None if dry else target.stat().st_mtime)
@@ -496,7 +509,7 @@ def prune_tmp(home: Path, keep: Path | None, now: float | None = None) -> int:
 
 
 def say(msg: str = "") -> None:
-    sys.stdout.write(f"{doctor.redact(msg)}\n")     # R-lint M1: no line printed echoes a secret
+    doctor.write(f"{msg}\n")      # R-lint M1: the one redacting writer, so no line printed echoes a secret
 
 
 # A folder with no git still names its card when it holds a manifest (PROTOCOL Step 1 rule 3):
@@ -865,6 +878,18 @@ def stamp_file_problem(f: str) -> str | None:
                      f"file name inside the card's folder")
 
 
+def card_secrets(c: dict) -> list[str]:
+    """A likely secret in any card field, `stamp_files` entries included (R-lint-2 H2): a card is read
+    into every prompt for the repo. 1.12.0: `repo` may be a remote URL that `git remote -v` printed."""
+    out = []
+    for k, v in c.items():
+        for name, s in ([(f"{k} entry", x) for x in v if isinstance(x, str)] if isinstance(v, list) else [(k, v)]):
+            if isinstance(s, str) and (hits := doctor.secret_hits(s)):
+                out.append(f"card: {name} holds {hits[0][1]}; a card is read into every prompt for the repo: "
+                           f"drop it (a remote URL without its user:token@ part)")
+    return out
+
+
 def card_problems(c) -> list[str]:
     """Why a card section cannot be written (nothing is written then)."""
     if not isinstance(c, dict):
@@ -884,10 +909,7 @@ def card_problems(c) -> list[str]:
         out += [p for p in map(stamp_file_problem, files) if p]
     if c.get("derived") and not doctor.DATE_RE.match(str(c["derived"])):
         out.append(f"card: derived {c['derived']!r} is not YYYY-MM-DD")
-    for k, v in c.items():          # 1.12.0: `repo` may be a remote URL that `git remote -v` printed
-        if isinstance(v, str) and (hits := doctor.secret_hits(v)):
-            out.append(f"card: {k} holds {hits[0][1]}; a card is read into every prompt for the repo: drop it "
-                       f"(a remote URL without its user:token@ part)")
+    out += card_secrets(c)
     key = c.get("key") or card_key(str(c.get("path") or ""))
     if not KEY_RE.match(key):
         out.append(f"card: key {key!r} is not lowercase kebab-case (§10.1)")
@@ -937,7 +959,7 @@ def write_card(p: dict, dry: bool) -> int:
         say(f"FAIL  card  {msg}")
     if problems:
         say("CARD NOT WRITTEN: fix the card section and re-run.")
-        return EXIT_INPUT
+        return EXIT_REFUSED if isinstance(c, dict) and card_secrets(c) else EXIT_INPUT
     stamps = card_stamps(c["path"], [f.strip() for f in c["stamp_files"]])
     text = card_text(c, stamps)
     home, key = doctor.genprompt_home(), c.get("key") or card_key(c["path"])
@@ -949,7 +971,7 @@ def write_card(p: dict, dry: bool) -> int:
         say(f"WARN  card  git unavailable: stamps are '{STAMP_NO_GIT}', so this card is re-derived every run")
     if dry:
         say(f"DRY RUN: would write {card}")
-        sys.stdout.write(text)
+        doctor.write(text)
         say(CARD_DRY)
         return EXIT_OK
     card.parent.mkdir(parents=True, exist_ok=True)
@@ -1190,13 +1212,16 @@ def main(argv: list[str]) -> int:
     if dry:
         say("DRY RUN: nothing written.")
         say_tool_rows(verdicts, notes)
-        fails = 0
+        fails, refused = 0, False
         if target is not None:
             exists = " (exists: needs --replace)" if target.exists() else ""
             say(f"would write  {target}  ({len(text.splitlines())} lines){exists}")
             say(f"line 1       {text.splitlines()[0]}")
-            fails, _warns = report_lint(archive_checks(text, target.name, p, cmd_by_letter)
-                                        + record_checks(text, p, target, dry=True))
+            checks = archive_checks(text, target.name, p, cmd_by_letter)
+            fails, _warns = report_lint(checks + record_checks(text, p, target, dry=True))
+            # R-lint-2 N12: a check the real run refuses on (a secret, a user-level path) exits 4 here too,
+            # not 1, which §10.6 reads as "archived, re-run with --replace"
+            refused = any(c in STRICT_CHECKS and s == doctor.FAIL for c, s, _d in checks)
         # Only the dry run reads the shard outside the hold, for its preview; a real run reads it
         # in the hold below, so a parallel writer's half-done write is never read (BU-50b).
         try:
@@ -1207,7 +1232,7 @@ def main(argv: list[str]) -> int:
             return EXIT_INPUT
         say(f"would update {shard} ({how})")
         say(f"row          {row}")
-        return EXIT_ERRORS if fails else EXIT_OK
+        return EXIT_REFUSED if refused else EXIT_ERRORS if fails else EXIT_OK
 
     # 0. IMP-02 (1.6.0): check the composed text first; a FAIL writes nothing. The parts file stays
     # in tmp/ (never deleted), so the prompt is never lost: fix it there and re-run.
