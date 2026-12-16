@@ -65,10 +65,10 @@ AUTONOMY: read-only on the source tree. You may write only under <the contract's
 STEP 1: REPRO. Reproduce it with <literal command or steps>. Record the exact output, observed vs
   expected, and the environment (runtime, OS, versions). If it does not reproduce, stop and report
   what you tried (see the stop-list below).
-STEP 2: NARROW by <bisect: `git worktree add --detach {scratch dir}/bisect <bad sha>`, the lockfile
-  install there, `git bisect start <bad sha> <good sha>`, `git bisect run <repro script>` (exit 125
-  skips a commit that does not build), `git bisect reset`, `git worktree remove` | input shrinking
-  | config diff>. Record each step.
+STEP 2: NARROW by <bisect: `git worktree add --detach {scratch dir}/bisect <bad sha>`, `git bisect
+  start <bad sha> <good sha>`, `git bisect run <repro script>` (the script installs from the
+  lockfile per step; 125 skips a commit that does not build; a crash exits 1, as 128+ aborts),
+  `git bisect reset`, `git worktree remove` | input shrinking | config diff>. Record each step.
 STEP 3: TRACE from <entry point file:line> to the faulty code. Test each hypothesis:
   - H1 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
   - H2 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
