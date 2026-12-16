@@ -1266,10 +1266,42 @@ class SecretRefused(unittest.TestCase):
         out = self.assert_refused(parts(task=f"push to {TOKEN_URL}"))
         self.assertIn("the task", out)
 
-    def test_the_dry_run_fails_it_too(self):
+    def test_the_dry_run_refuses_a_task_too(self):
         code, out = self.run_archive(parts(task=f"push to {TOKEN_URL}"), "--dry-run")
-        self.assertEqual(code, 1, out)
-        self.assertNotIn(FAKE_TOKEN, out)
+        self.assertEqual(code, 4, out)
+        self.assertNotIn("a1B2c3D4", out)
+
+    def test_a_status_row_holding_a_token_is_refused(self):
+        # R-lint H1: a status row has no record, so the record's checks never ran on its task
+        for flags in ((), ("--dry-run",)):
+            code, out = self.run_archive({"key": "lint-demo", "path": "/srv/repos/lint-demo", "date": "2026-10-08",
+                                          "archetype": "none", "slug": "s02-status",
+                                          "task": f"status: pushed to {TOKEN_URL}"}, *flags)
+            self.assertEqual(code, 4, out)
+            self.assertRegex(out, r"FAIL  secret\s+.*a GitHub token")
+            self.assertIn("NOT ARCHIVED", out)
+            self.assertNotIn("a1B2c3D4", out)
+            self.assertFalse((self.home / "generated-prompts" / "by-repo" / "lint-demo.tsv").exists())
+
+    def test_a_long_task_is_checked_before_it_is_cut(self):
+        # R-lint N2: the 200-character cut left a token too short for its shape, and wrote that part
+        task = "Slice S02: " + "x" * 175 + " " + TOKEN_URL
+        self.assertLess(len(task) - len(TOKEN_URL), 200)
+        self.assert_refused(parts(task=task))
+
+    def test_no_output_echoes_a_value(self):
+        # R-lint M1: install-mark quoted the line, cut to 60 characters, in the real run and the dry run;
+        # the dry run printed line 1 (repo=) whole
+        install = f"STAGE 2: `npm install left-pad --registry https://u:{FAKE_TOKEN}@npm.corp.dev/`.\n\n"
+        data = parts(archetype="D+S", body=BODY.replace("WHAT YOU CANNOT DO:", install + "WHAT YOU CANNOT DO:"))
+        for flags in ((), ("--dry-run",)):
+            _code, out = self.run_archive(data, *flags)
+            self.assertIn("install-mark", out)
+            self.assertNotIn("a1B2c3D4", out)
+        _code, out = self.run_archive(parts(repo=TOKEN_URL), "--dry-run")
+        self.assertIn("line 1", out)
+        self.assertIn("<redacted: a GitHub token>", out)
+        self.assertNotIn("a1B2c3D4", out)
 
     def test_a_clean_record_archives(self):
         code, out = self.run_archive(parts(body=BODY.replace("WHAT YOU CANNOT DO:",

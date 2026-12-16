@@ -41,8 +41,9 @@ writers at once keep both rows; a lock that stays busy for 10 s is a FAIL (exit 
      FAIL (home-path; the header's `path` value, a `Repo:` line and anything at or under the repo
      are exempt; other home paths are fine), and a `user-level:` slot that is not
      present/unreadable/none is a FAIL, not a WARN. So is a likely secret (1.12.0: a token in a
-     remote URL, a known key prefix, a connection string's password), in the record or the task;
-     it is named by kind and line, never echoed, and a --card section holding one is not written.
+     remote URL, a known key prefix, a connection string's password), in the record or the task
+     (a status row's task too, checked before it is cut to 200 characters); it is named by kind and
+     line, every printed line is redacted, and a --card section holding one is not written.
   IMP-02 (1.6.0): these checks run on the composed text BEFORE anything is written; a FAIL ->
   "NOT ARCHIVED", nothing written, the parts file kept, exit 4. After the write, a FAIL that only
   the written state can show (the shard row, the lock) -> "ARCHIVED WITH ERRORS", exit 1. WARN only
@@ -495,7 +496,7 @@ def prune_tmp(home: Path, keep: Path | None, now: float | None = None) -> int:
 
 
 def say(msg: str = "") -> None:
-    sys.stdout.write(f"{msg}\n")
+    sys.stdout.write(f"{doctor.redact(msg)}\n")     # R-lint M1: no line printed echoes a secret
 
 
 # A folder with no git still names its card when it holds a manifest (PROTOCOL Step 1 rule 3):
@@ -1147,6 +1148,15 @@ def main(argv: list[str]) -> int:
     if problems:
         say("NOT ARCHIVED: these fields name the record, so nothing could be written. Fix them and re-run.")
         return EXIT_INPUT
+    # R-lint H1/N2: the task goes into the shard row for every record, a status row included, which
+    # has no record for archive_checks to read; and it is checked whole, before normalise_task cuts it
+    # to 200 characters, which could leave a token too short for its shape.
+    task_hits = doctor.secret_hits(str(p["task"]))
+    if task_hits:
+        say(f"FAIL  secret               the task (the shard row) holds {task_hits[0][1]}: remove it (a remote "
+            f"URL without its user:token@ part), and rotate it if it was real")
+        say("NOT ARCHIVED: a likely secret; nothing was written. Fix the parts file and re-run.")
+        return EXIT_REFUSED
     p["task"], notes = normalise_task(p["task"])
     for note in notes:
         say(f"WARN  task  {note}")
@@ -1196,8 +1206,7 @@ def main(argv: list[str]) -> int:
             say(unreadable_shard(shard, exc))
             return EXIT_INPUT
         say(f"would update {shard} ({how})")
-        say(f"row          {row}" if not doctor.secret_hits(row) else
-            "row          (not shown: it holds a likely secret)")
+        say(f"row          {row}")
         return EXIT_ERRORS if fails else EXIT_OK
 
     # 0. IMP-02 (1.6.0): check the composed text first; a FAIL writes nothing. The parts file stays
