@@ -80,7 +80,9 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-import claude_cli
+# Its own folder, as teamrun.py does: a caller that loads this file by path under -I has none
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import claude_cli  # noqa: E402
 
 EVALS = Path(__file__).resolve().parents[1]
 ROOT = EVALS.parent
