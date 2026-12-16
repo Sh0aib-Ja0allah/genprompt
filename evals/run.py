@@ -438,7 +438,17 @@ EXPLAIN_TOOLS_OFF = ["Bash", "PowerShell", "Read", "Glob", "Grep", "Write", "Edi
 # cap the call carries (CLAUDE_CODE_MAX_OUTPUT_TOKENS, thinking included) at the output price.
 # Prices are each family's dearest member's, $ per MTok (claude-api skill table, 2026-11-03), so an
 # alias cannot name a model dearer than its row; a model matching no row is never run.
-EXPLAIN_PRICES = (("fable", 10.0, 50.0), ("mythos", 10.0, 50.0), ("opus", 5.0, 25.0),
+# $ per MTok (input, output), claude-api skill table 2026-11-03. A listed id has its own price
+# (Haiku 5.5 at its beyond-100K rate); any other id of a family, an alias or an older or dated
+# one, has the family's dearest known price (Opus 4 and 4.1: $15/$75, R-g); no family: no call.
+EXPLAIN_ID_PRICES = {
+    "claude-fable-5-2": (8.0, 40.0), "claude-mythos-5-2": (8.0, 40.0),
+    "claude-opus-5-5": (4.0, 20.0), "claude-opus-5": (5.0, 25.0), "claude-opus-4-8": (5.0, 25.0),
+    "claude-opus-4-7": (5.0, 25.0), "claude-opus-4-6": (5.0, 25.0),
+    "claude-sonnet-5-5": (2.0, 10.0), "claude-sonnet-5": (2.0, 10.0), "claude-sonnet-4-6": (3.0, 15.0),
+    "claude-haiku-5-5": (0.5, 2.5), "claude-haiku-4-5": (1.0, 5.0),
+}
+EXPLAIN_PRICES = (("fable", 10.0, 50.0), ("mythos", 10.0, 50.0), ("opus", 15.0, 75.0),
                   ("sonnet", 3.0, 15.0), ("haiku", 1.0, 5.0))
 EXPLAIN_SYSTEM = ("You re-check one eval grader's verdict. Use no tools. Answer with one JSON "
                   "object only.")
@@ -448,8 +458,10 @@ EXPLAIN_MIN_OUT = 1024              # below this the answer would be cut off: do
 
 
 def explain_price(model: str) -> tuple[float, float] | None:
-    """(input, output) $ per MTok for the model's family, or None when no row names it."""
-    m = model.lower()
+    """(input, output) $ per MTok: the listed id's own, else its family's ceiling, else None."""
+    m = model.strip().lower()
+    if m in EXPLAIN_ID_PRICES:
+        return EXPLAIN_ID_PRICES[m]
     for name, inp, out in EXPLAIN_PRICES:
         if name in m:
             return inp, out

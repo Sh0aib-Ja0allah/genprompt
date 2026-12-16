@@ -470,15 +470,24 @@ class ExplainHardCapTest(unittest.TestCase):
         sp.assert_not_called()
         self.assertIn("no price for model some-new-model", notes[0]["error"])
 
-    def test_prices_are_the_family_ceiling(self):
-        # The cap must hold for every model of a family the alias may name, so each family's price
-        # is its dearest member's (per MTok, claude-api skill table, 2026-11-03).
-        self.assertEqual(er.explain_price("claude-opus-5-5"), (5.0, 25.0))
-        self.assertEqual(er.explain_price("opus"), (5.0, 25.0))
-        self.assertEqual(er.explain_price("claude-sonnet-5-5"), (3.0, 15.0))
+    def test_prices_never_under_count(self):
+        # A listed id has its own price (per MTok, claude-api skill table, 2026-11-03; Haiku 5.5 at
+        # its beyond-100K rate). Anything else of a family, an alias or a dated or older id, has the
+        # family's dearest known price (R-g: Opus 4 and 4.1 were $15/$75); no family: never run.
+        self.assertEqual(er.explain_price("claude-opus-5-5"), (4.0, 20.0))
+        self.assertEqual(er.explain_price("claude-sonnet-4-6"), (3.0, 15.0))
+        self.assertEqual(er.explain_price("claude-haiku-5-5"), (0.5, 2.5))
+        self.assertEqual(er.explain_price("claude-fable-5-2"), (8.0, 40.0))
+        for model in ("opus", "Opus", "claude-opus-4-1", "claude-3-opus-20240229", "claude-opus-5-5[1m]",
+                      "claude-opus-5-5-20260401"):
+            with self.subTest(model=model):
+                self.assertEqual(er.explain_price(model), (15.0, 75.0))
+        self.assertEqual(er.explain_price("sonnet"), (3.0, 15.0))
         self.assertEqual(er.explain_price("haiku"), (1.0, 5.0))
-        self.assertEqual(er.explain_price("claude-fable-5-2"), (10.0, 50.0))
-        self.assertIsNone(er.explain_price("gpt-5"))
+        self.assertEqual(er.explain_price("fable"), (10.0, 50.0))
+        for model in ("gpt-5", "", "claude-next"):
+            with self.subTest(model=model):
+                self.assertIsNone(er.explain_price(model))
 
     def test_a_call_over_its_cap_halts_every_later_call_in_every_dir(self):
         with tempfile.TemporaryDirectory() as d:
@@ -503,7 +512,7 @@ class ExplainHardCapTest(unittest.TestCase):
             self._dir(d)
             with mock.patch.object(er.subprocess, "run", return_value=mock.Mock(stdout="not json")), \
                     mock.patch.object(er, "claude", return_value="claude"):
-                notes, spent = er.explain_notes(d, "claude-opus-5-5", 0.30, 0.50)
+                notes, spent = er.explain_notes(d, "claude-opus-5", 0.30, 0.50)   # $5/$25: one worst case > 0.20
         self.assertGreater(spent, 0.0)              # unknown is not free: its worst case is booked
         self.assertLessEqual(spent, 0.30)
         self.assertEqual(sum(1 for n in notes if "answer" in n), 1)   # 2nd: spent + 0.30 > 0.60

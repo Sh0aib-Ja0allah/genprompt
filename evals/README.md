@@ -184,8 +184,10 @@ no subprocess, and the facts check is the same code the command runs. Every text
   (`reasons`). It does this for `--controls --case "control-hz-*"` too, unless `--no-auto-explain`.
   `--explain-budget` (default $0.30) is a hard cap per re-check: a call starts only when its worst
   case fits (every prompt byte as an input token at twice the input price, plus the output cap the
-  call carries), and a call that still costs more stops every later one. An Opus re-check of a long
-  answer may not fit $0.10; its note then says `skipped: worst case`.
+  call carries), and a call that still costs more stops every later one. Prices are per model id;
+  an id the table does not list (an alias such as `opus`, or an older model) is priced at its
+  family's dearest known rate (Opus $15/$75), and a model of no known family is never run. An Opus
+  re-check of a long answer may not fit $0.10; its note then says `skipped: worst case`.
 - **Escalation.** A humanize case gates on all of its own graders (`run.py gated_for`). A failing
   case gets two more runs, and the majority decides.
 
