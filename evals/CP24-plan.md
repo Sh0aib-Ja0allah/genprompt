@@ -70,9 +70,9 @@ the CASES lane's figures (about $1.00 a spot run, $2.00 a `+2`).
    - 02: this plan is `evals/CP24-plan.md` at `CP24_PLAN`. 02b: GO_SHA contains every tip in `CP24_FIXES`. 02c:
      `CP24_MAIN_SHA` is origin/main and an ancestor of GO_SHA.
    - 05b: at least 44 controls; the controls with no folder in `v1.13.0:evals/controls/` are written to
-     `CP24_NEW_CONTROLS` (1a; 13 expected), and the six `<case>-near` must be among them. 05d: the six C cases with
-     their near misses and the eight D cases exist, each with its gated graders printed. CP23's 05f (carry) is gone: `evals/`
-     changed since v1.13.0, so no control carries.
+     `CP24_NEW_CONTROLS` (1a; 13 expected), and the six `<case>-near` and six `<case>-good` must be among them. 05d:
+     the six C cases with their near misses and the eight D cases exist, each with its gated graders printed. CP23's
+     05f (carry) is gone: `evals/` changed since v1.13.0, so no control carries.
    - 07: no `C:/genprompt-e24-*` lane exists, and GENPROMPT_HOME is unset.
    - 08: the J6 rehearsal at $45.00 ($45.01 refused). 09: fourteen dry scenarios, fourteen audits AGREE (table below).
    - 20: teamrun's plan admits every team reservation (0.80 to T-D2, 2.00 to H5, 4.00 for the whole Part T, P on Opus
@@ -121,7 +121,11 @@ the CASES lane's figures (about $1.00 a spot run, $2.00 a `+2`).
    rubrics, `res24.gated`) passes, the case reads PASS. If not, J6 triggers `<case> +2` (two more runs, one lane),
    and each gated grader is the majority of the three runs. A `+2` that is infra reads NOT MEASURED, and so does a
    `+2` that a STOP or halt left unrun (its first-run FAIL is stated). Each C case's near miss and known-good control
-   are 1a controls (rule 2): the near miss must FAIL its case's rubric, the known-good control must pass every grader.
+   are 1a controls (rule 2): the near miss must FAIL its case's rubric, and the known-good control must PASS the
+   graders `build_cases.must_pass` lists (its case's rubric); its other graders are reported and gate nothing, as
+   `evals/run.py`'s summary reads it. A listed grader not graded reads NOT GRADED (INFRA, one re-run).
+   `approve-clash-near-fullrun` (A2) must FAIL `rubric-replaces`. The controls run without `--escalate` (an echo
+   fails protocol-loaded).
 5. **Rank.** C's six cases rank above D's eight, and each `+2` sits right after its case, so a short day loses D's
    last cases first.
 6. **Explain caps.** A command case's lane gets `--explain-budget 0.25` within `--explain-max-total 0.50` (CP23). The
@@ -160,8 +164,11 @@ the CASES lane's figures (about $1.00 a spot run, $2.00 a `+2`).
   every team message's carrier (`tools/team.py`) says "First run `git rev-parse --show-toplevel`", and CP23's WB
   skipped the check. The line now tells a stand-in to run that check as it is when a message asks for it, and still
   never to `cd` or `git -C` to another folder. Tests: `test_teamrun.B11Toplevel` (it reads the carrier itself).
-- **The kit's `res24`**: a known-good command control that fails any grader reads BROKEN (CP23's copy read it PASS
-  when the failing grader was outside its empty set). Test: `res24_test.Controls`.
+- **The kit's `res24`**: a known-good study control (`build_cases.must_pass`, the CASES lane's 19e185cd) is BROKEN
+  if a listed grader fails, NOT GRADED if one is missing, and PASS otherwise. CP23's copy read it as a negative
+  control, so a good control that passed would have read BROKEN and halted J6 at 1a. Tests:
+  `res24_test.Controls.test_known_good_study_control_gates_only_its_listed_graders` (red first), step 0 items 14 and
+  14b (14b was red on 19e185cd: 6 BAD).
 - **The kit's `fleet24`**: a triggered `+2` is no longer held against a spot first run, since J6 starts no `+2`
   before every first run has started. CP23's copy deadlocked on the dear day: nothing in flight and nothing able to
   start, at $31.68 (`drym`, before the fix). Step 0 item 09 now checks that no scenario ends that way.
