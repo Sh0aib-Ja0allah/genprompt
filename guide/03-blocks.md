@@ -393,6 +393,10 @@ You are "<team> : <role>" of <n> sessions working in this repository at once.
 Base: <sha> on <branch>. Commits since base that you may build on: <sha subject>, … (or none).
 - Touch only your own paths. Another session is writing the rest right now: do not stage, stash,
   check out or review its files.
+- Other sessions commit here while you work: a HEAD after <base>, or a changed or untracked file
+  outside your own paths, is no mismatch, whatever a check in this prompt says. Look with `git diff
+  --name-only <base> HEAD` and go on. Stop and report only when it lists a path of yours that you
+  did not commit.
 - Commit by path, never `git add -A`, and commit locally only: push, merge, tags, releases and pull
   requests are the Prompt Engineer's, run from its chat after the owner's yes.
 - Git: one plain git command per call, run from this repository's folder; never `git -C`, a `cd`,
