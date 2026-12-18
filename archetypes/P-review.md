@@ -45,7 +45,7 @@
 - §4.13, §4.14 (gates + report)
 - §4.20 explicit tool allow-list (inline: "Read-only. You may only")
 - §4.20 epistemics (inline: "You were asked to find problems")
-- §4.27 when occupied
+- §4.27 when occupied (guide/blocks/occupied.md)
 
 ## Template
 
@@ -59,7 +59,7 @@ severity-ranked findings register and a verdict. You change nothing.
 
 [INSERT §4.22 VERIFY BEFORE STARTING: HEAD and base SHAs (HEAD moving is EXPECTED drift: keep the
  range pinned); the tree state (expected drift if occupied)]
-[INSERT §4.27 OCCUPIED TREE, if the occupancy check fired]
+[INSERT §4.27 OCCUPIED TREE (guide/blocks/occupied.md), if the occupancy check fired]
 
 WHAT THE RANGE CLAIMS. Read each full message (`git log -1 --format=%B {sha}`); hold the code to it:
 - <sha>  <claim, with any claimed numbers>                    (brief: <file> | no brief)

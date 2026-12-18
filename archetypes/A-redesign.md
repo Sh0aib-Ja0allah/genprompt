@@ -23,14 +23,17 @@
         grep -E ':[^;]*#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|oklch)\(|\b([2-9]|[1-9][0-9]+)px\b' |
         wc -l
   expect 0, or each hit at `file:line` in the report, approved in the plan or with why no token
-  fits. With axe (axe-core, `@axe-core/*`, jest-axe, pa11y) in the lockfile, a `(derived)` a11y
-  gate. A module, service or controller gets the non-UI lines.
-- A team prompt (it carries TEAM, IN A SHARED TREE): LOOK FIRST stops for the owner's yes, by
-  that word, never "my yes" (in a team, the Prompt Engineer's), whatever the request says, and no
-  later line lifts it, because a look the owner had not seen caused most redesign redos.
+  fits. In a team (no git pipe): add `--output={scratch dir}/drift.diff` to the `git diff`, then
+  grep that file. With axe (axe-core, `@axe-core/*`, jest-axe, pa11y) in the lockfile, a
+  `(derived)` a11y gate. A module, service or controller gets the non-UI lines.
+- A team prompt (it carries TEAM, IN A SHARED TREE): LOOK FIRST's stop is §4.32's team form,
+  never "my yes" (in a team, the Prompt Engineer's), whatever the request says, and no later line
+  lifts it, because a look the owner had not seen caused most redesign redos.
 - No git: an existing pin, or a new one written first and quoted in the report.
 - Name genprompt's own tools bare (`archive.py`), not as repo paths. A missing input is "a path
   that does not exist", never an invented name, because that reads as a citation.
+- Never write a path from your own environment (your scratchpad, temp dir or home) into the
+  prompt, because it leaks this machine's user home.
 
 ## Required blocks
 

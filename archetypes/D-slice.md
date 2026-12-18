@@ -57,7 +57,9 @@ one full run at start records the failing tests (or name the last known list and
 at the end is compared with it; a new failure blocks done, an old one is listed in the report. In
 a team the Prompt Engineer may own that run once per wave: say who runs it.>
 <Monorepo, one package in scope: each gate command line carries its own scope (`cd <pkg dir> && …`
-or the manager's filter), VERIFICATION included; a heading, comment or "(in <pkg>)" does not.
+or the manager's filter; in a team the filter or the tool's folder flag, never `cd`, because the
+shell keeps that folder for the next git call), VERIFICATION included; a heading, comment or "(in
+<pkg>)" does not.
 A contract or workspace-wide gate stays as stacks/workspaces.md names it.>
 
 <repeat the banner for each checkpoint>
@@ -66,7 +68,7 @@ OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO, if anything is blocked]
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 DO/DON'T + DEFINITION OF DONE + REPORT starting with the GENPROMPT-REPORT line]
-<A shared tree (an OCCUPIED lock or a team): done also needs `git status --porcelain -- <the
+<A shared tree (an OCCUPIED lock or a team): done also needs `git status --porcelain -uall -- <the
 unit's paths>` to print nothing; the report lists each of those paths still uncommitted, as
 landed partly.>
 

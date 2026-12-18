@@ -1213,6 +1213,7 @@ LOOK_UNNEEDED_RE = re.compile(rf"^\s*{_PART}LOOK FIRST\b\s*(?:\([^)]*\)\s*)?:\s*
 LOOK_SHORT_RE = re.compile(rf"^\s*{_PART}LOOK:\s*\S")     # §4.32: a request with an approved design
 LOOK_LABEL_RE = re.compile(r"^(?:═+|[A-Z][A-Z ,'/-]{3,}(?:\([^)]*\))?(?::|$))")
 TEAM_HEAD_RE = re.compile(r"^\s*TEAM, IN A SHARED TREE\b")       # §4.28's first line
+NOT_OWNER_RE = re.compile(r"\b(?:not|never|nor|instead of)\s+(?:the\s+|an?\s+)?owner", re.I)
 _YES = r"\b(?:yes|approv(?:e|al))\b"
 LOOK_STOP_RE = re.compile(rf"\b(?:stop|wait|pause)\b.*{_YES}|\bone yes\b.*\bcovers?\b", re.I)
 NO_STOP = r"(?:\b(?:not|never|without)|n't)\s+(?:\w+\s+){0,2}(?:stop|wait|paus)\w*\b"
@@ -1310,10 +1311,14 @@ def look_first_result(body: list[str], letters: list[str]) -> tuple[str, str, st
                                     "before the real screen changes, under MODE too)")
     # 1.13.0 (study R1): in a team "my yes" is the Prompt Engineer's, and a look the owner had not
     # seen caused most redesign redos, so a team prompt's stop must name the owner.
+    # R-integ113 S2: an owner named only to be ruled out ("my yes, not the owner's") is no owner's yes.
     stops = [x for x in said if LOOK_STOP_RE.search(x)]
-    if stops and any(TEAM_HEAD_RE.match(ln) for ln in rest) and not any(re.search(r"\bowner", x, re.I) for x in stops):
+    if stops and any(TEAM_HEAD_RE.match(ln) for ln in rest) and not any(
+            re.search(r"\bowner", x, re.I) and not NOT_OWNER_RE.search(x) for x in stops):
         return ("look-first", WARN, f"a team prompt's LOOK FIRST stops for a yes that is not the owner's: "
-                                    f"{quote(stops[0], 90)} (§4.32: in a team only the owner's yes counts)")
+                                    f"{quote(stops[0], 90)} (§4.32: in a team only the owner's yes counts: send "
+                                    "the pictures to the Prompt Engineer and wait for a prompt whose OWNER'S WORDS "
+                                    "approve them)")
     missing = [what for what, ok in (("its sizes", names_sizes("\n".join(para))),
                                      ("a stop for a yes", any(LOOK_STOP_RE.search(x) for x in said)))
                if not ok]

@@ -513,9 +513,10 @@ class SliceGateScope(unittest.TestCase):
     # read), and stacks/workspaces.md's contract and workspace-wide gates left as it names them.
     def test_each_monorepo_gate_command_carries_its_own_scope(self):
         self.assertIn("<Monorepo, one package in scope: each gate command line carries its own scope "
-                      "(`cd <pkg dir> && …` or the manager's filter), VERIFICATION included; a heading, "
-                      "comment or \"(in <pkg>)\" does not. A contract or workspace-wide gate stays as "
-                      "stacks/workspaces.md names it.>", self.gate())
+                      "(`cd <pkg dir> && …` or the manager's filter; in a team the filter or the tool's "
+                      "folder flag, never `cd`, because the shell keeps that folder for the next git call), "
+                      "VERIFICATION included; a heading, comment or \"(in <pkg>)\" does not. A contract or "
+                      "workspace-wide gate stays as stacks/workspaces.md names it.>", self.gate())
 
     def test_only_slice_at_includes_the_rule(self):
         loaders = [p.stem for p in (ROOT / "commands").glob("*.md")

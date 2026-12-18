@@ -21,10 +21,12 @@
   `owner:` the user's words verbatim; a claim from the report alone is ASSUMED.
 - A ruling that changes a running prompt names the line it replaces: `REPLACES <prompt file>
   <item or quoted line>`. Before emitting, check each ruling against the parent's DON'T and OUT
-  OF SCOPE lines: one that clashes with a standing line it does not replace fails §6 row 23.
+  OF SCOPE lines: one that clashes with a standing line it does not replace fails §6 row 10.
 - A ruling that clears a push, merge or release asks for one full, unfiltered suite run compared
-  with the failing set recorded at the unit's start: a test failing now that was not then blocks
-  it, whatever a filtered gate showed.
+  with the failing set recorded at the unit's start; with none recorded, the worker first runs the
+  full suite at the base SHA in a throwaway worktree (or names the last green full run, its date
+  and SHA) and compares with that. A test failing now that was not then blocks it, whatever a
+  filtered gate showed. In a team the Prompt Engineer owns that run once per wave: say who runs it.
 - Sequencing decisions carry their rationale (§4.20). Order is load-bearing when one ordering
   ships a disclosure.
 - Amendment mode (a prompt is already running):

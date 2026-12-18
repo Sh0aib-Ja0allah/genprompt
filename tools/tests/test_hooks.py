@@ -2970,7 +2970,9 @@ class Hooks(unittest.TestCase):
         self.write_guard()
         ctx = self.owner_types("/genprompt:prompt-engineer  --go")
         self.assertEqual([t["text"] for t in self.turns()], ["/genprompt:prompt-engineer  --go"])
-        self.assertIn('`roster yes` takes it as typed, `--words "/genprompt:prompt-engineer --go"`', ctx)
+        # R-integ113 N1: a question may be what waits, and `roster yes` then FAILs
+        self.assertIn('`roster yes` or `decide answer`, whichever waits, takes it as typed, '
+                      '`--words "/genprompt:prompt-engineer --go"`', ctx)
         self.assertIn("His typed `--go` is his accept, as a plain go", ctx)
         for prompt in ("/genprompt:prompt-engineer status", "/genprompt:prompt-engineer --go now please"):
             with self.subTest(prompt=prompt):
@@ -3024,6 +3026,63 @@ class Hooks(unittest.TestCase):
         os.utime(log, None)                                                # written now: read, and it ends
         self.assertEqual(self.stop(sid="s-cp21", said=self.cp21_reply(1)), (0, "", ""))
         self.assertNotIn("pre_init", self.reg_of())
+
+    def test_retyping_the_teams_own_package_repo_is_not_another_repo(self):
+        # R-integ113 S6: the guard keeps `--repo` as typed at init (a package folder in a monorepo), and the
+        # typed side was compared by its git top, so the same `--repo` read as another team's repo
+        mono = self.tmp / "mono"
+        web = mono / "apps" / "web"
+        web.mkdir(parents=True)
+        (mono / ".git").mkdir()
+        self.guard["repo_path"] = web.as_posix()
+        self.owner_types(self.CP21_TURN_1)
+        self.team_led_by()
+        for value in (web.as_posix(), mono.as_posix()):
+            with self.subTest(repo=value):
+                ctx = self.owner_types(f'/genprompt:prompt-engineer --repo "{value}"')
+                self.assertIn("already leads team", ctx)
+                self.assertNotIn("not the team this session leads", ctx)
+        other = self.tmp / "other-repo"
+        (other / ".git").mkdir(parents=True)
+        self.assertIn("not the team this session leads",
+                      self.owner_types(f'/genprompt:prompt-engineer --repo "{other.as_posix()}"'))
+
+    def test_pre_init_holds_on_when_a_team_log_cannot_be_read(self):
+        # R-integ113 S7: an unreadable log counted as one holding the nonce, and since 1.13.0 that ends the
+        # pre-init hold for good; a read error is "not found", so the hold stands and pre_init stays
+        self.owner_types(self.CP21_TURN_1)
+        (self.home / "teams" / "locked@log" / "events.jsonl").mkdir(parents=True)   # read_bytes fails
+        self.blocked(self.stop(sid="s-cp21", said=self.cp21_reply(1)))
+        self.assertIs(self.reg_of().get("pre_init"), True)
+
+    def test_nonce_logged_reads_past_a_missing_or_locked_log(self):
+        gp = load("gp_hook_s7_test", HOOKS / "gp_hook.py")
+        hook = gp.Hook(TEAM, self.home, {"session_id": "s-s7"})
+        nonce = "0123456789ab"
+        gone, locked, holds = (self.home / "teams" / f"{n}@k" / "events.jsonl"
+                               for n in ("a-gone", "b-locked", "c-holds"))
+        for log in (gone, locked, holds):
+            log.parent.mkdir(parents=True)
+            log.write_text("", encoding="utf-8")
+        holds.write_text(TEAM.event_line(1, "init", "pe", {"team": "C", "pe_nonce": nonce}, (time.time(), "+00:00"))
+                         + "\n", encoding="utf-8", newline="\n")
+        real_stat, real_read = Path.stat, Path.read_bytes
+
+        def stat(path, *a, **k):
+            if Path(path) == gone:
+                raise FileNotFoundError("deleted between glob and stat")
+            return real_stat(path, *a, **k)
+
+        def read_bytes(path):
+            if Path(path) == locked:
+                raise PermissionError("locked by a scanner")
+            return real_read(path)
+        since = dt.datetime.now(dt.timezone.utc)
+        with mock.patch.object(Path, "stat", stat), mock.patch.object(Path, "read_bytes", read_bytes):
+            self.assertTrue(hook.nonce_logged(nonce, since))            # read on past both to the log that holds it
+            holds.write_text("", encoding="utf-8")
+            self.assertFalse(hook.nonce_logged(nonce, since))           # and neither error counts as found
+            self.assertFalse(hook.nonce_logged(nonce))
 
     def test_pre_init_ends_once_the_guard_matches_and_setup_has_its_defaults(self):
         # MUST 2: stop() clears it, so nothing pre-init outlives setup's defaults

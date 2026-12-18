@@ -32,12 +32,26 @@ def tpl(stem: str) -> str:
     return t[t.index("## Template"):]
 
 
+def blocks_section(sec: str) -> str:
+    """One `### <sec> ` section of guide/03-blocks.md, flattened."""
+    t = (ROOT / "guide" / "03-blocks.md").read_text(encoding="utf-8")
+    start = t.index(f"\n### {sec} ")
+    end = t.find("\n### ", start + 1)
+    return " ".join(t[start:end if end > 0 else len(t)].split())
+
+
 class Redesign(unittest.TestCase):
     def test_r1_a_team_look_stops_for_the_owner_never_my_yes(self):
         g = gen("A-redesign")
-        self.assertIn("A team prompt (it carries TEAM, IN A SHARED TREE): LOOK FIRST stops for the owner's yes, "
-                      "by that word, never \"my yes\" (in a team, the Prompt Engineer's)", g)
+        self.assertIn("A team prompt (it carries TEAM, IN A SHARED TREE): LOOK FIRST's stop is §4.32's team form, "
+                      "never \"my yes\" (in a team, the Prompt Engineer's)", g)
         self.assertIn("whatever the request says, and no later line lifts it", g)
+        # R-integ113 S2 + N6: one wording, in §4.32, says how the owner's yes reaches a worker
+        look = blocks_section("4.32")
+        self.assertIn("In a team only the owner's yes counts and the Prompt Engineer never gives it, so the stop "
+                      "reads: \"stop, send the pictures to the Prompt Engineer and wait for a prompt whose OWNER'S "
+                      "WORDS approve them\".", look)
+        self.assertNotIn("OWNER'S WORDS approve", flat("A-redesign"))
 
 
 class Slice(unittest.TestCase):
@@ -53,9 +67,55 @@ class Slice(unittest.TestCase):
 
     def test_s2_done_in_a_shared_tree_means_committed(self):
         t = tpl("D-slice")
-        self.assertIn("A shared tree (an OCCUPIED lock or a team): done also needs `git status --porcelain -- <the unit's "
-                      "paths>` to print nothing", t)
+        # R-integ113 N5: the same form as J-next's
+        self.assertIn("A shared tree (an OCCUPIED lock or a team): done also needs `git status --porcelain -uall -- "
+                      "<the unit's paths>` to print nothing", t)
         self.assertIn("the report lists each of those paths still uncommitted, as landed partly", t)
+
+
+class ReviewFixes(unittest.TestCase):
+    """R-integ113: the review of integ/1.13.0 before its paid test (S1, S3-S5)."""
+
+    def test_s1_the_team_git_line_forbids_chained_git_not_every_pipe(self):
+        team = blocks_section("4.28")
+        self.assertIn("Git: one plain git command per call, run from this repository's folder; never `git -C`, a "
+                      "`cd`, or a git command chained with `&&`, `;` or a pipe.", team)
+        self.assertNotIn("a second command chained", team)
+        pe = " ".join((ROOT / "utilities" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn("never write `git -C`, a `cd`, a chained git command or a message file in `.git/` into one "
+                      "(other commands may pipe).", pe)
+
+    def test_s1_each_git_pipe_and_cd_the_archetypes_write_has_a_team_form(self):
+        # §4.15: one git command per call, and the diff kept so it can be re-applied
+        fals = blocks_section("4.15")
+        self.assertIn("reverse-apply the fix to your own paths only, one git command per call: `git diff {base} "
+                      "--output={scratch dir}/fix.diff -- {paths}`, `git apply -R {scratch dir}/fix.diff`, run the "
+                      "test, then `git apply {scratch dir}/fix.diff`.", fals)
+        self.assertNotIn("| git apply", fals)
+        self.assertIn("(in a team, where git takes no pipe: run that `git diff` alone and count its matching `+` "
+                      "lines)", tpl("H-commit"))
+        self.assertIn("In a team (no git pipe): add `--output={scratch dir}/drift.diff` to the `git diff`, then "
+                      "grep that file.",
+                      gen("A-redesign"))
+        self.assertIn("in a team the filter or the tool's folder flag, never `cd`, because the shell keeps that "
+                      "folder for the next git call", tpl("D-slice"))
+        # every git pipe left in a template sits beside its team form
+        for stem in ("A-redesign", "H-commit"):
+            self.assertIn("in a team", flat(stem).lower(), stem)
+
+    def test_s4_investigate_names_the_test_that_should_have_failed(self):
+        t = tpl("X-investigate")
+        step4 = t[t.index("STEP 4: ROOT CAUSE"):t.index("STEP 5:")]
+        self.assertIn("plus the test that should have failed and why it did not: a green suite is no evidence "
+                      "here, because the bug lives where the tests miss.", step4)
+
+    def test_s5_the_occupied_tree_inserts_name_their_file(self):
+        for stem in ("P-review", "Z-sync"):
+            a = flat(stem)
+            self.assertIn("[INSERT §4.27 OCCUPIED TREE (guide/blocks/occupied.md), if the occupancy check fired]",
+                          a, stem)
+            self.assertIn("- §4.27 when occupied (guide/blocks/occupied.md)", a, stem)
+            self.assertTrue((ROOT / "guide" / "blocks" / "occupied.md").is_file())
 
 
 if __name__ == "__main__":

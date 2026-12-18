@@ -207,8 +207,9 @@ Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas 
 - Prove the fix is load-bearing in a throwaway worktree (`git worktree add --detach {tmp} HEAD`):
   restore only the fix's source files from `{base}`, run the new test, confirm exactly the right
   cases go red, then remove the worktree. Never stash: in a shared tree it takes others' work.
-  Where the contract forbids worktrees, reverse-apply the fix to your own paths only
-  (`git diff {base} -- {paths} | git apply -R`), run the test, then re-apply.
+  Where the contract forbids worktrees, reverse-apply the fix to your own paths only, one git
+  command per call: `git diff {base} --output={scratch dir}/fix.diff -- {paths}`, `git apply -R
+  {scratch dir}/fix.diff`, run the test, then `git apply {scratch dir}/fix.diff`.
 - Adding a check where none existed → a positive control suffices. REPLACING one check with another
   → compare the admitted sets in both directions and test the delta, because a widening passes
   every existing test.
@@ -394,8 +395,8 @@ Base: <sha> on <branch>. Commits since base that you may build on: <sha subject>
   check out or review its files.
 - Commit by path, never `git add -A`, and commit locally only: push, merge, tags, releases and pull
   requests are the Prompt Engineer's, run from its chat after the owner's yes.
-- Git: one plain git command per call, run from this repository's folder; never `git -C`, a `cd`
-  or a second command chained with `&&`, `;` or a pipe. Commit with the message in `-m` and your
+- Git: one plain git command per call, run from this repository's folder; never `git -C`, a `cd`,
+  or a git command chained with `&&`, `;` or a pipe. Commit with the message in `-m` and your
   own paths after `--`. Write no file in `.git/`, a commit message file included, and none outside
   this repository unless this prompt names the place.
 - List every commit SHA of this unit in your report: `git log --oneline <base>..HEAD`, as printed.
@@ -575,7 +576,9 @@ A series unit is still a full archive file with its own 23-row self-check: rows 
 Not for a module, a behaviour fix or a change the request spells out. An approved design in the
 request keeps only the Reference line and the last bullet, under `LOOK:`. MODE's `Stop and ask
 only for` line names LOOK FIRST; with §4.19, one yes after the pictures covers plan and look. In
-a team only the owner's yes counts; the Prompt Engineer never gives it.
+a team only the owner's yes counts and the Prompt Engineer never gives it, so the stop reads:
+"stop, send the pictures to the Prompt Engineer and wait for a prompt whose OWNER'S WORDS approve
+them".
 
 ```text
 LOOK FIRST: before you build or change the real screen, show me pictures of <today's screen and

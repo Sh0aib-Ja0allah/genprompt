@@ -225,8 +225,10 @@ class SetupSteps(SetupCase):
         self.assertIn("team.py message", nxt)
         self.assertIn("SendMessage", nxt)
         # 1.13.0 (CP22b WA.jsonl:12, PL.jsonl:11): the readiness checks chained git with `&&` and `ls`
-        self.assertIn("each read by one plain `git <verb>` call from the repo folder, never `git -C` or a chained "
-                      "command", nxt)
+        # R-integ113 N3: git reads repo, branch and HEAD; the mode and model are the session's to state
+        self.assertIn("its report states repo, branch and HEAD, each read by one plain `git <verb>` call from the "
+                      "repo folder, never `git -C` or a chained git command, and its permission mode and model as "
+                      "the session states them", " ".join(nxt.split()))
 
     def test_a_built_message_is_sent_before_anything_else(self):
         self.to_queue()
