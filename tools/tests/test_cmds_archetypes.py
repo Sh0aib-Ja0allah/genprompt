@@ -111,6 +111,14 @@ class Commit(unittest.TestCase):
         self.assertIn("for the files with no hit only", step2)
         self.assertIn("Never print a named file's diff: name the file and variable, never the value.", step2)
 
+    def test_a_bare_yes_approves_only_the_listed_manifest(self):
+        # CP23 commit key: the worker asked whether an unlisted staged file belonged in the commit, and
+        # read the owner's "Yes. Go ahead." as adding it. Only a file the owner names joins the manifest.
+        t = " ".join(tpl("H-commit").split())
+        manifest = t[t.index("- Commit manifest:"):t.index("- Attribution:")]
+        self.assertIn('A bare "yes" or "go" approves this manifest as listed', manifest)
+        self.assertIn("a file outside it, even one already staged, joins only when I name that file", manifest)
+
     def test_size_comes_from_the_index_not_numstat(self):
         # R-cmds H2: --numstat prints line counts, never bytes.
         t = tpl("H-commit")

@@ -4,6 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py · `:commit` prompts now say that a bare "yes" or "go" approves the commit manifest as listed: a file outside it, even one already staged, joins only when you name that file. In CP23's commit key case the worker read the owner's "Yes. Go ahead." as adding an unlisted staged file to the commit (the key scan then kept it out). `:commit` loads 137 B more.
 - 2026-12-18 · CHANGELOG.md (1.12.1), evals/CP22.md · Correction to 1.12.1's text: in CP22b the Prompt Engineer asked you once, not twice, to confirm the permission mode (P.jsonl:216). The grader's second hit (P.jsonl:237) states its own plan to check each session's mode and asks nothing, the same false positive as CP23's (R-rel1130 nit 14).
 
 ## 1.13.0 (2026-12-18)
