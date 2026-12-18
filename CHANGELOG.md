@@ -297,8 +297,9 @@ two `:humanize` cases ran before the manual rule above. The other older cases ke
 results, in the records of the releases that ran them. Never run: the cases for `:roadmap`,
 `:design`, `:docs`, `:onboard`, `:security`, `:cleanup`, `:test` and `:perf`. Hooks: the Stop entry
 changed (hooks/gp_hook.py, and the description in hooks/hooks.json), and the registration in the
-UserPromptSubmit entry; there are still seven entries.
-<!-- Linux: PE fills -->
+UserPromptSubmit entry; there are still seven entries. Linux: every gate in tools/g6.py and
+hand-run check 3 (the launcher on Linux) in containers on 7338cd4 (tools 1,459 tests, evals/lint
+738), and CI's Linux job on the release commit.
 
 - 2026-12-18 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py, CHANGELOG.md,
   KNOWN-ISSUES.md, evals/CP22.md · R-rel1121 M4 (CP22b commit key): `:commit`'s step 2 runs the two
