@@ -22,6 +22,9 @@ still "isn't just X, it's Y"): 'delves into'; 'pivotal role'; 'Experts agree' wi
 ("honestly", "basically", "so yeah"), slang or a quip ("pretty wild", "Classic."), a framing label
 ("this matters", "why X matters", "here's the thing"), a new triad, synonyms swapped into
 otherwise unchanged sentences, or sentences that all share one length and shape.
+In (a), for a contrast frame ("isn't just X, it's Y", "is more than X, it is Y"),
+the frame is the tell, not the claim inside it: the claim Y said plainly without the frame is
+not the tell surviving (R-P24-1).
 PASS otherwise. Plain sentences that state their point in the register's ordinary words pass,
 even if dry.
 PASS example: "Prices go up 4% on 1 March. Most customers will pay under $2 more a month."

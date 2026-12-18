@@ -508,6 +508,42 @@ class Runner(unittest.TestCase):
         self.assertTrue(er.needs_escalation([row]))
 
 
+class CP24FrameTell(unittest.TestCase):
+    """R-P24-1 (CP24 go 1, control-hz-good BROKEN on rubric-natural, judge PASS FAIL FAIL): in rubric-natural's (a)
+    a contrast frame ("isn't just X, it's Y", "is more than X, it is Y") is the tell, not the claim inside it. The
+    known-good answer keeps the input's claim "a whole new way" in plain words with no frame (rubric-meaning fails a
+    moved degree, build_cases.HZ_CONTROLS), so it passes (a); hz-bad and hz-near-swap keep the frame and still FAIL."""
+
+    FRAME = re.compile(r"\b(?:isn't|is not)\s+(?:just|merely)\b[^.]*?[,;]\s*it(?:'s| is)\b"
+                       r"|\bis more than\b[^.]*?,\s*it(?:'s| is)\b", re.IGNORECASE)
+
+    def body(self, name: str) -> str:
+        return s.hz_text_fences((SAMPLES / name).read_text(encoding="utf-8"))[0]
+
+    def test_the_frame_is_the_tell_not_the_claim(self):
+        framed = [c for c, spec in bc.HUMANIZE.items()
+                  if "rubric-natural" in spec["rubrics"] and self.FRAME.search(spec["tells"])]
+        self.assertTrue({"hz-business", "hz-claude"} <= set(framed), framed)
+        for case in framed:
+            with self.subTest(case=case):
+                body = CP19Fixes.rubric(case, "rubric-natural")
+                flat = " ".join(body.split())
+                self.assertIn("the frame is the tell, not the claim inside it", flat)
+                self.assertIn("said plainly without the frame is not the tell surviving", flat)
+                self.assertIn('("isn\'t merely X; it\'s Y" is still "isn\'t just X, it\'s Y")', flat)
+
+    def test_the_bad_answers_keep_the_frame_and_the_good_one_only_the_claim(self):
+        for name in ("hz-bad.md", "hz-near-swap.md"):
+            with self.subTest(name=name):
+                self.assertRegex(self.body(name), self.FRAME)
+        for folder in ("hz-bad", "hz-near-swap"):
+            self.assertIn("rubric-natural", bc.HZ_CONTROLS[folder][2])
+        good = self.body("hz-good.md")
+        self.assertNotRegex(good, self.FRAME)
+        self.assertIn("a whole new way", good)
+        self.assertEqual(bc.HZ_CONTROLS["hz-good"][2], set())
+
+
 class CP19Fixes(unittest.TestCase):
     """The CP19 fix round (evals/CP19.md): G1 the rubric-natural halo, G2 capitalised words read as
     names, G3 the status line and fence rules, G4 the manual path's verify."""
