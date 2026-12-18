@@ -118,7 +118,9 @@ TRAPS: each of these will break a naive implementation:
 • <trap> (<file:line>): <what breaks>, because <mechanism>. Avoid it by <how>.
 ```
 
-A trap without its "because" clause reads as a style rule, and the worker routes around it.
+A trap without its "because" clause reads as a style rule, and the worker routes around it. A
+mechanism no repo file shows (how git, a test runner or a framework behaves) ends in §4.10's
+ASSUMED form.
 
 ### 4.13 WHAT YOU CANNOT DO: the stop-list
 

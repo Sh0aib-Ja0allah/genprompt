@@ -38,6 +38,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   Each good answer is also a control that must pass its rubric (`control-<case>-good`), so a run
   catches a rubric that is too strict as well as one that is too lax, and A2 (a full run before
   a push) has its own near miss, `control-approve-clash-near-fullrun`.
+- 2026-12-19 · archetypes/D-slice.md, guide/03-blocks.md §4.11, tools/tests/test_study_rules.py ·
+  `:slice` with a filtered gate now says to list the failing tests by name at the start and the end
+  and to compare the names, never the count; a new failure stops the worker. A trap that rests on how
+  a tool behaves, with no repo file to show it, is marked ASSUMED like a decision (two CP24 slice
+  cases). Load `:slice` +309 B; `:cleanup`, `:sync` and `:upgrade` +110 B each.
 
 ## 1.13.0 (2026-12-18)
 

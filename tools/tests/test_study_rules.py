@@ -64,8 +64,14 @@ class Slice(unittest.TestCase):
         t = tpl("D-slice")
         self.assertIn("A filtered gate (a test filter, a file list, only the tests the change reaches) adds "
                       "SUITE DELTA", t)
-        self.assertIn("one full run at start records the failing tests", t)
-        self.assertIn("a new failure blocks done, an old one is listed in the report", t)
+        # CP24 slice-filtered-gate: "record any failing tests ... compares the two" named neither the
+        # names nor the empty list, so a pass count could stand in for the comparison
+        self.assertIn("one full run at start, before any change, lists the failing tests by name, or \"none "
+                      "failing, <n> passed\" (or name the last known list and its date)", t)
+        self.assertIn("one at the end, after the last change, is compared with that list by name, never by count",
+                      t)
+        self.assertIn("a new failure blocks done, whatever the filtered gate showed: stop and report it", t)
+        self.assertIn("the report gives both lists, an old failure marked already failing", t)
         self.assertIn("In a team the Prompt Engineer may own that run once per wave", t)
         # it follows the GATE line, so each checkpoint's gate carries it
         self.assertLess(t.index("GATE: <literal commands>"), t.index("SUITE DELTA"))
@@ -76,6 +82,20 @@ class Slice(unittest.TestCase):
         self.assertIn("A shared tree (an OCCUPIED lock or a team): done also needs `git status --porcelain -uall -- "
                       "<the unit's paths>` to print nothing", t)
         self.assertIn("the report lists each of those paths still uncommitted, as landed partly", t)
+
+
+class Traps(unittest.TestCase):
+    def test_a_trap_resting_on_a_tools_behaviour_is_assumed(self):
+        # CP24 slice-shared-tree: a TRAPS line stated which files `node --test` picks up as fact; the
+        # ASSUMED form stood only in §4.10's decisions
+        traps = blocks_section("4.11")
+        self.assertIn("A mechanism no repo file shows (how git, a test runner or a framework behaves) ends in "
+                      "§4.10's ASSUMED form.", traps)
+        # every excerpt with the block carries the form it names
+        for ex in sorted((ROOT / "guide" / "blocks").glob("*.md")):
+            t = ex.read_text(encoding="utf-8")
+            if "\n### 4.11 " in t:
+                self.assertIn("\n### 4.10 ", t, ex.name)
 
 
 class ReviewFixes(unittest.TestCase):

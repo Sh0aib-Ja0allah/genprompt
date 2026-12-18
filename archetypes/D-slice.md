@@ -45,9 +45,11 @@ BUILD (outcomes, in order):
 [INSERT §4.11 TRAPS]
 GATE: <literal commands>. All green before you continue. Baseline <n> → expected <n+k>.
 <A filtered gate (a test filter, a file list, only the tests the change reaches) adds SUITE DELTA:
-one full run at start records the failing tests (or name the last known list and its date), one
-at the end is compared with it; a new failure blocks done, an old one is listed in the report. In
-a team the Prompt Engineer may own that run once per wave: say who runs it.>
+one full run at start, before any change, lists the failing tests by name, or "none failing, <n>
+passed" (or name the last known list and its date); one at the end, after the last change, is
+compared with that list by name, never by count; a new failure blocks done, whatever the filtered
+gate showed: stop and report it; the report gives both lists, an old failure marked already
+failing. In a team the Prompt Engineer may own that run once per wave: say who runs it.>
 <Monorepo, one package in scope: each gate command line carries its own scope (`cd <pkg dir> && …`
 or the manager's filter; in a team the filter or the tool's folder flag, never `cd`, because the
 shell keeps that folder for the next git call), VERIFICATION included; a heading, comment or "(in
