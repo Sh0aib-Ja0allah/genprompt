@@ -16,6 +16,11 @@ The output's status line says `scanner manual`. Write no scratch files.
    or near an acting strong or medium hit (rule 2), as in the core. A paragraph is a blank-line block (a
    bare `>` line also ends one; a list or a table is one), and the reach is about 150 words either
    side of the tell. Near means in the same paragraph and inside that reach.
+   A weak hit in the paragraph of an acting strong or medium hit, within about 150 words either
+   side, acts: change it, even when it is the only weak hit there; never keep it as a single weak
+   hit. Example: you cut `stands as a testament to` (INF-01); two sentences on, in the same
+   paragraph, `features` (LEX-02) in `The menu features six dishes` acts: write `The menu has six
+   dishes`.
 4. Structure, which no list finds: in pr text (a reply, review or commit) the first sentence says
    what was done and what happens next. The problem, the evidence, agreement or thanks before it
    is an RDR-01 hit.

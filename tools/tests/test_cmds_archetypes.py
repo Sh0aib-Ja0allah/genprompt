@@ -1,4 +1,5 @@
 """1.12.0 (Worker C, audit RANK-A2 and review R-cmds): the ten hardened worker-prompt commands.
+1.12.1 adds two CP21 fixes: :upgrade's grounding rule and :profile's step 6.
 
 Each test pins one audit or review claim on the archetype source, its generated excerpt, §8.2 or
 the eval spec, so a later edit cannot quietly undo it. Reads files only; nothing runs.
@@ -144,6 +145,18 @@ class Upgrade(unittest.TestCase):
         self.assertIn("WHAT YOU CANNOT DO", tpl("S-upgrade"))
         self.assertIn("## Traps", arch("S-upgrade"))
 
+    def test_outside_behaviour_is_assumed_where_it_first_appears(self):
+        # 1.12.1, CP21 upgrade: the judge failed 2 of 3 prompts on rubric-grounding. They stated how
+        # npm or Node behaves as fact ("npm writes a lockfile on install"), some before their ASSUMED
+        # line and some inside TRAPS bullets. The rule names both places, and the TRAPS slot says it.
+        s = flat("S-upgrade")
+        self.assertIn("How npm, Node, a framework or a tool behaves, or what a command would print", s)
+        self.assertIn("`ASSUMED: check <command, file or doc> first; if it is false, stop and report` "
+                      "in that same line", s)
+        self.assertIn("a TRAPS bullet and its \"because\" clause included", s)
+        self.assertIn("Never state it as fact first and qualify it later", s)
+        self.assertRegex(tpl("S-upgrade"), r"\[INSERT §4\.11 TRAPS:[^\]]*ASSUMED \+ its check")
+
 
 class Security(unittest.TestCase):
     def test_the_one_outside_call_is_named_and_warned(self):
@@ -280,6 +293,29 @@ class EvalCases(unittest.TestCase):
         self.assertIn("4c804d4", spec["request"])
         self.assertNotEqual(head, "4c804d4")
         self.assertNotIn(head, spec["request"])
+
+
+class ProfileUnknowns(unittest.TestCase):
+    """1.12.1, CP21 profile: step 6 of utilities/profile.md lists seven kinds of open question. The
+    answer named five and dropped the two the fixture lacks, so the step names all seven every time."""
+
+    # The seven kinds, as CP21's check looked for them in the answer.
+    KINDS = (r"landing branch", r"priorit", r"blocker", r"credentials and third-party account state",
+             r"switching on an inert feature", r"destructive gate against the current database",
+             r"design direction")
+
+    def step6(self) -> str:
+        text = (ROOT / "utilities" / "profile.md").read_text(encoding="utf-8")
+        m = re.search(r"^6\. (.*?)(?=^\d+\. |\Z)", text, re.S | re.M)
+        self.assertIsNotNone(m)
+        return " ".join(m.group(1).split())
+
+    def test_all_seven_every_time_with_none_here(self):
+        s = self.step6()
+        for kind in self.KINDS:
+            self.assertRegex(s, kind)
+        self.assertIn("Name all seven every time", s)
+        self.assertIn("`none here`", s)
 
 
 if __name__ == "__main__":
