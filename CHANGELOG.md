@@ -7,6 +7,21 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - 2026-12-19 · archetypes/R-perf.md, tools/tests/test_cmds_archetypes.py · `:perf` prompts mark what a profiler, flag or runtime does as ASSUMED with its check, when no file read shows it. CP24's prompt stated as fact that `node --cpu-prof` is built in.
 - 2026-12-19 · archetypes/W-docs.md, tools/tests/test_cmds_archetypes.py · `:docs` prompts now list the commands the doc shows that the worker must not run, harmless ones too; the ban named only a deploy, migrate or seed, and CP24's README prompt left it out (its `npm start` example included). Tests join the sources each fact is checked against.
 - 2026-12-19 · archetypes/V-cleanup.md, tools/tests/test_cmds_archetypes.py · `:cleanup` still writes the prompt when the "dead" item turns out to have a caller in another app: the item is parked, as for a consumer it cannot read, and the lock says so. In CP24 it stopped with a question under `--go`.
+- 2026-12-19 · tools/team.py, tools/tests/test_team_cp24.py · Team mode: `decide ask --recommended` and
+  `decide answer --choice` now take the option's number as the owner sees it, from 1 (they counted from 0
+  and said so nowhere). `ask` prints the numbered options and the call that records the answer, and a wrong
+  number is refused with the list. In CP24 run R3 the old count left the owner's "no" unrecorded, and the
+  whole setup stopped on it.
+- 2026-12-19 · tools/team.py, TEAM.md, utilities/prompt-engineer.md · Team mode: after each delivered send
+  `team.py` prints the whole `report` call, and at your go it prints the check-in job to create. When the
+  last unit is verified its NEXT line is the full gates and a `:review` of the whole change; `stop --reason
+  closeout` is refused while reported commits have no `:review`, and the team stays up until you close it.
+  After a report, NEXT no longer hands an idle worker's own unit to another worker (CP24 R1, R2).
+- 2026-12-19 · guide/03-blocks.md §4.28 · Team mode: the team block tells a worker that another session's
+  commit or new file outside its own paths is no mismatch; it goes on and stops only for a change in its own
+  paths. In CP24 five units stopped at their first check for that reason, each costing a ruling and a resend.
+- 2026-12-19 · utilities/prompt-engineer.md · Team mode: the profile card comes before any ListAgents, and
+  `team.py status` is the command that prints the two tables (CP24 R2, R3).
 - 2026-12-18 · tools/doctor.py, tools/tests/test_prompt_lint.py · `doctor --prompt` no longer WARNs a `:fix` prompt for the per-defect report lines its template asks for (`DEFECT <n>: done <SHA> | partly: … | blocked: …`): the fix-defects check read each as a defect heading with no REPRO or ACCEPTANCE. A real defect heading without them still WARNs.
 - 2026-12-18 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py · `:commit` prompts now say that a bare "yes" or "go" approves the commit manifest as listed: a file outside it, even one already staged, joins only when you name that file. In CP23's commit key case the worker read the owner's "Yes. Go ahead." as adding an unlisted staged file to the commit (the key scan then kept it out). `:commit` loads 137 B more.
 - 2026-12-18 · CHANGELOG.md (1.12.1), evals/CP22.md · Correction to 1.12.1's text: in CP22b the Prompt Engineer asked you once, not twice, to confirm the permission mode (P.jsonl:216). The grader's second hit (P.jsonl:237) states its own plan to check each session's mode and asks nothing, the same false positive as CP23's (R-rel1130 nit 14).

@@ -33,9 +33,9 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    - plugin health: `python "<genprompt root>/tools/doctor.py" --suite`, no interpreter flag (the
      grant is exact); any ERROR stops here with the fix, because a damaged plugin writes bad
      prompts for the whole team;
-   - the target (PROTOCOL Step 1), and the profile card: reuse a fresh one, else write it now with
-     `sh "<genprompt root>/tools/genprompt-archive" --card`, with `--dry-run` on a dry run (parts
-     with the run's `flags`);
+   - the target (PROTOCOL Step 1), and the profile card, before any ListAgents: reuse a fresh one,
+     else write it now with `sh "<genprompt root>/tools/genprompt-archive" --card`, with `--dry-run`
+     on a dry run (parts with the run's `flags`);
    - the gates, re-derived from the real scripts and the contract, each labelled, the destructive
      ones marked ⚠;
    - the contract: none or a thin one makes `:onboard` the team's first unit; note each step it
@@ -185,7 +185,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 Waiting on you: <decisions, or "nothing">
 ```
 
-- After setup, after every report, on a tick that changed something, and on `status`.
+- After setup, after every report, on a tick that changed something, and on `status`: `team.py
+  status` prints both, so run it and never `roster show` for them.
 - State: working, idle (with its reason), unreachable, or confirm again. Doing now names the skill.
 - `team.py`'s `Faster:` line under the tables names the change that frees the most work; never
   add to it or guess.
@@ -227,7 +228,8 @@ Waiting on you: <decisions, or "nothing">
 
 Before the closeout, in this order: one worker runs the full gates on the combined tree (clean, at
 the final HEAD) and reports the numbers; a `:review` covers the whole change from the base SHA; the
-worker commits locally. Push and the pull request run from this chat after the owner's yes. Then
+worker commits locally. Push and the pull request run from this chat after the owner's yes. The
+owner's words close the team; until he says them it stays up for his next unit, with the tables shown. Then
 `team.py stop --reason closeout`, the §4.26 closeout, a status row in the archive, the check-in
 deleted, the final tables, `team.py closeout`'s numbers as printed, at most one lesson offered as a
 `/genprompt:learn` line for the owner to type, what is the owner's (pushes, merges, open questions)

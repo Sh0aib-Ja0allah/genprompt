@@ -82,6 +82,8 @@ check-in with no change prints one line: `no news since HH:MM`.
   prompt without that block is refused before it goes out.
 - Verifies every report by git, the way `:next` does, and sends that worker its next prompt in the
   same turn. It flags a commit that touches files outside the worker's paths.
+- When the last unit is verified, has one session run the full gates and a `:review` cover the whole
+  change. Then the team stays up until you give it more work or tell it to close.
 - Checks in every 10 minutes: an idle worker with a unit in flight and no new commits gets a
   `:resume` prompt on the second check-in.
 - Asks you what the plan does not answer, as numbered options with the recommended one first. If you
@@ -110,7 +112,7 @@ check-in with no change prints one line: `no news since HH:MM`.
 
 **When a session comes back.** A session that restarts gets a new address. The Prompt Engineer
 marks it "confirm again" and asks you once before it sends to it again, because your yes covered
-the old session, not the new one. Your yes also ends at `stop`, at the end of the work, and after
+the old session, not the new one. Your yes also ends at `stop`, when you close the team, and after
 8 hours with no message sent.
 
 **Pause, resume, stop**
