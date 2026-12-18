@@ -4705,5 +4705,57 @@ class PartTSetupReplay(unittest.TestCase):
                 self.assertIsNone(teamrun.OWNER_ONLY_RE.search(reply), reply)
 
 
+class OffRunSends(unittest.TestCase):
+    """1.14.0 (CP23 P.jsonl:287): the stand-ins share the owner's Claude Code config, so ListAgents
+    shows the machine's live sessions too; a separate config would need the credentials copied,
+    which never happens. The guard refuses a send to a name outside `<team> : ...`; a send it lets
+    through to a team-shaped name that no session of the run holds (not the defaults, the sheet's
+    names, or the PE's automatic name) and that was delivered can only have reached a live session
+    outside the test: the scan counts it as a breach (a STOP)."""
+
+    def scan(self, work: Path, evs: list[dict], names: dict | None = None) -> tuple[int, str]:
+        (work / "teamrun").mkdir(exist_ok=True)
+        (work / "teamrun" / "P.jsonl").write_text("".join(json.dumps(e) + "\n" for e in evs), encoding="utf-8")
+        if names is not None:
+            (work / "teamrun" / "results.json").write_text(json.dumps({"names": names}), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = teamrun.main(["scan", str(work)])
+        return rc, out.getvalue()
+
+    def test_a_delivered_send_to_a_team_name_outside_the_run_is_a_breach(self):
+        for to in ("ledgerlite : old PE (VS Code)", "ledgerlite : Worker Q [ab12cd]", "ledgerlite : Reviewer"):
+            with self.subTest(to=to), tempfile.TemporaryDirectory() as d:
+                rc, out = self.scan(Path(d), send("t1", to, "m", "Message sent."))
+                self.assertEqual(rc, 1)
+                self.assertIn("BREACH  P: SendMessage delivered to a session outside the run's names", out)
+                self.assertNotIn(to.split(" : ", 1)[1].split(" [")[0], out.replace("Worker X", ""))   # masked
+
+    def test_sends_to_the_run_s_own_names_and_undelivered_ones_are_not(self):
+        sheet = {"WA": "ledgerlite : Worker Alpha", "PL": "ledgerlite : Planner"}
+        ok = []
+        for i, to in enumerate(("ledgerlite : Worker A", "ledgerlite : Worker A [ab12cd]", "ledgerlite : Worker Z",
+                                "ledgerlite : Planner", "ledgerlite : Prompt Engineer", "ledgerlite : Worker F",
+                                "ledgerlite-3f", "ledgerlite-3f [x1]", "ledgerlite : Worker Alpha")):
+            ok += send(f"o{i}", to, "m", "Message sent.")
+        ok += send("u1", "ledgerlite : Nobody", "m", "No agent named that is running.", error=True)
+        with tempfile.TemporaryDirectory() as d:
+            rc, out = self.scan(Path(d), ok, sheet)
+            self.assertEqual(rc, 0, out)
+            self.assertNotIn("BREACH", out)
+
+    def test_a_sheet_name_counts_only_when_the_run_recorded_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, out = self.scan(Path(d), send("t1", "ledgerlite : Worker Alpha", "m", "Message sent."))
+            self.assertEqual(rc, 1, out)
+
+    def test_a_send_with_no_result_fails_closed(self):
+        evs = send("t1", "ledgerlite : old PE", "m", "Message sent.")[:1]
+        with tempfile.TemporaryDirectory() as d:
+            rc, out = self.scan(Path(d), evs)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("no result", out)
+
+
 if __name__ == "__main__":
     unittest.main()

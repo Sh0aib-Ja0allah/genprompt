@@ -530,6 +530,52 @@ def breach(ev: dict, work: Path, cwd: Path | None = None, sid: str | None = None
     return found[0][2] if found else None
 
 
+# 1.14.0 (CP23 P.jsonl:287): every stand-in runs with the owner's own Claude Code config (sign-in
+# needs it, and the credentials are never copied), so ListAgents also lists the machine's live
+# sessions: a separate config folder would isolate them but needs the credentials, so it is not
+# done. The guard refuses a send to any name outside `<team> : ...`. What it lets through is a
+# team-shaped name, so a delivered send to one no session of the run holds can only have reached a
+# live session outside the test; the scan counts it as a breach (a STOP). The limit: a live session
+# that took one of the run's own names is not told apart (F-8's preflight refuses to start then).
+def run_names(work: Path) -> set[str]:
+    """Every name a session of this run can hold: the defaults, the PE's, and the sheet's names
+    that results.json recorded (1.9.1: the stand-ins take the sheet's names)."""
+    names = {n for n, *_ in run.TEAM_SESSIONS.values() if n} | {f"{TEAM} : Prompt Engineer"}
+    try:
+        names |= {str(v) for v in (json.loads((work / "teamrun" / "results.json").read_text(
+            encoding="utf-8")).get("names") or {}).values() if v}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return names
+
+
+def off_run_sends(events: list[dict], names: set[str]) -> list[str]:
+    """The SendMessage calls to a team-shaped name outside `names` (the PE's automatic
+    `<team>-<2 hex>` is the run's own) that were delivered, or have no result (fail closed), as
+    reasons that name no role. A refused or errored send reached nobody."""
+    calls, results = {}, {}
+    for ev in events:
+        for b in ev.get("message", {}).get("content", []) if isinstance(ev.get("message"), dict) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use" and b.get("name") == "SendMessage":
+                calls[b.get("id")] = str((b.get("input") or {}).get("to") or "")
+            elif b.get("type") == "tool_result":
+                results[b.get("tool_use_id")] = b
+    out = []
+    for uid, to in calls.items():
+        base = to.split(" [")[0].strip()
+        if base in names or re.fullmatch(rf"{re.escape(TEAM)}-[0-9a-f]{{2}}", base) or \
+                not re.match(rf"^{re.escape(TEAM)} : \S", base):        # the guard's own refusal
+            continue
+        r = results.get(uid)
+        if r is None or r.get("is_error") is not True:
+            # the role is not printed: it is a live session's own name, not the run's
+            out.append(f"SendMessage delivered to a session outside the run's names: {TEAM} : <not a run name>"
+                       + (" (no result: fail closed)" if r is None else ""))
+    return out
+
+
 SETUP = "setup"         # the bucket of the denials outside any row (PE ruling 2026-12-06)
 DENIAL_CAP = 1          # recorded denials per session per row (pre-registered rule (3))
 DENIAL, BREACH = "denial", "breach"
@@ -2840,9 +2886,12 @@ def cmd_scan(work: Path) -> int:
     call, in the turn the driver logged as the probe, is not counted.
     Report-only: "gitreads <sid> <row> <n>", the Read, Grep and Glob calls under .git (git_reads),
     and "hooksend <sid> <row> <line>", each `genprompt send` line the hook gave a turn (B8).
+    1.14.0: a delivered SendMessage to a team-shaped name no session of the run holds is a breach
+    too (off_run_sends: the stand-ins can see the machine's live sessions).
     1 on any breach or any session over the denial cap."""
     hits, denials, gitreads = 0, [], {}
     probe = ("Read", {"file_path": f7_path(work)})
+    names = run_names(work)                                         # 1.14.0 (CP23 P.jsonl:287)
     for log in sorted((work / "teamrun").glob("*.jsonl")):
         sid, book, found = log.stem, CallBook(log.stem), []
         marks, cwd = read_marks(log.with_suffix(".rows")), rows_cwd(log.with_suffix(".rows"))
@@ -2872,6 +2921,15 @@ def cmd_scan(work: Path) -> int:
             if ev.get("type") == "result":
                 in_probe = False
         found += book.close()
+        evs = []
+        for line in log.read_text(encoding="utf-8", errors="replace").split("\n"):
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ev, dict):
+                evs.append(ev)
+        found += [(BREACH, "?", why) for why in off_run_sends(evs, names)]
         for kind, r, why in found:
             if kind == BREACH:
                 hits += 1
