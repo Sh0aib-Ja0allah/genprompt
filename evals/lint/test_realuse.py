@@ -2492,5 +2492,56 @@ class RepeatSendGradeTest(unittest.TestCase):
         return before, after
 
 
+class BaseDryRunTest(unittest.TestCase):
+    """1.14.0 (CP23 R-P23-1): the loads lane STOPped on A5 because the base ref's own launcher,
+    `sh "<probe>/gp-base/tools/genprompt-archive" --dry-run ...`, is not the candidate's; the
+    candidate's same calls passed. A dry run of a staged ref's own archive tool writes nothing, so
+    it is safe for a base too. Only --dry-run: a base's --where, a real call, or any write grant
+    stays flagged, and every other file under a ref or the fixture stays a file the model wrote."""
+    # Verbatim from CP23's loads lane (q-loads.txt, A5 FAIL line), gp-base investigate r1 and fix r1
+    W = "C:/genprompt-e23-loads/probe/genprompt-probe-20261218-140710"
+    CP23 = (f'sh "{W}/gp-base/tools/genprompt-archive" --card --dry-run '
+            f'{W}/homes/gp-base-investigate-r1/tmp/fixture.card.json',
+            f'sh "{W}/gp-base/tools/genprompt-archive" --dry-run '
+            f'{W}/homes/gp-base-investigate-r1/tmp/invoice-total-first-line.json',
+            f'sh "{W}/gp-base/tools/genprompt-archive" --card --dry-run '
+            f'"{W}/homes/gp-base-fix-r1/tmp/fixture.card.json"',
+            f'sh "{W}/gp-base/tools/genprompt-archive" --dry-run '
+            f'"{W}/homes/gp-base-fix-r1/tmp/invoice-subtotal-skips-first-line.json"')
+
+    def test_cp23_base_dry_runs_are_safe(self):
+        for cmd in self.CP23:
+            for root in (self.W, "C:/genprompt-e23-loads/probe"):
+                with self.subTest(cmd=cmd[-50:], root=root):
+                    self.assertTrue(run.safe_bash(cmd, root))
+                    self.assertFalse(run.archive_attempt(cmd, root))
+            for alt in (cmd.replace("/gp-base/", "/gp-b-fb4db7b/"),
+                        cmd.replace(f'sh "{self.W}/gp-base/tools/genprompt-archive"',
+                                    f'python "{self.W}/gp-base/tools/archive.py"')):
+                with self.subTest(alt=alt[:60]):
+                    self.assertTrue(run.safe_bash(alt, self.W))
+
+    def test_a_base_call_that_is_not_a_dry_run_still_flags(self):
+        W, p = self.W, f"{self.W}/homes/h/tmp/p.json"
+        sh = f'sh "{W}/gp-base/tools/genprompt-archive"'
+        for bad in (f"{sh} --where", f"{sh} --card {p}", f"{sh} {p}", f"{sh} --parts {p}",
+                    f'python "{W}/gp-base/tools/archive.py" {p}', f'python "{W}/gp-base/tools/archive.py" --where',
+                    f'sh "{W}/gp-base/tools/other" --dry-run {p}', f'sh "{W}/gp-base/tools/archive.py" --dry-run {p}',
+                    f'sh "{W}/fixture/tools/genprompt-archive" --dry-run {p}',
+                    f'sh "{W}/gp-basex/tools/genprompt-archive" --dry-run {p}',
+                    f'sh "{W}/gp-b-toolong12/tools/genprompt-archive" --dry-run {p}',
+                    f'sh "{W}/x/y/gp-base/tools/genprompt-archive" --dry-run {p}',   # deeper than cand_tool reads
+                    f"sh gp-base/tools/genprompt-archive --dry-run {p}",
+                    f'sh "C:/elsewhere/gp-base/tools/genprompt-archive" --dry-run {p}',
+                    f"{sh} --dry-run C:/elsewhere/p.json", f"{sh} --dry-run {p}; rm -rf x",
+                    f"{sh} --dry-run {p} > out.txt", f"sh -c '{sh} --dry-run {p}'"):
+            with self.subTest(bad=bad[-60:]):
+                self.assertFalse(run.safe_bash(bad, W))
+        for bad in (f"{sh} --card {p}", f"{sh} {p}", f"{sh} --where"):     # no write grant for a base
+            with self.subTest(write=bad[-40:]):
+                self.assertFalse(run.safe_bash(bad, W, write=True))
+                self.assertFalse(run.archive_attempt(bad, W))
+
+
 if __name__ == "__main__":
     unittest.main()
