@@ -1409,7 +1409,8 @@ def live_mark_result(body: list[str]) -> tuple[str, str, str] | None:
 # --- 1.12.0: per-command rules that were prose only (the 1.11.1 command audits) -------------------
 # Each is a WARN that names what is missing, reported only for its archetype's prompts (a hybrid's
 # letters included), except gh-paginate, which is true of any prompt that reads a GitHub list.
-DEFECT_HEAD_RE = re.compile(r"^\s*DEFECT\s+([\w.-]{1,12})\s*(?::|\s{2,}|\[|$)")
+# A report line L-fix asks for (`DEFECT <n>: done <SHA> | partly: … | blocked: …`) is no heading (1.14.0).
+DEFECT_HEAD_RE = re.compile(r"^\s*DEFECT\s+([\w.-]{1,12})\s*(?::(?!\s*(?:done|partly|blocked)\b[^\n|]*\|)|\s{2,}|\[|$)")
 DEFECT_END_RE = re.compile(r"^\s*(?:FALSE POSITIVES|OUT OF SCOPE|WHAT YOU CANNOT DO|WHEN STUCK|VERIFICATION|"
                            r"DEFINITION OF DONE|REPORT|RECORD, DO NOT ACT|GATES?)\b")
 GH_LIST_RE = re.compile(r"\bgh\s+api\b(?![^\n`]*\bgraphql\b)[^\n`]*?/(?:comments|reviews|issues|pulls|commits|files|"

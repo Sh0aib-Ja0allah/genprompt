@@ -920,6 +920,20 @@ class CommandRules(Base):
         self.assertIsNone(check_of("D", self.defect(1, repro=False), "fix-defects"))
         self.assertEqual(check_of("J+L", self.defect(1, repro=False) + self.FP, "fix-defects"), "WARN")
 
+    def test_the_report_form_per_defect_line_is_no_defect_heading(self):
+        # 1.14.0 CASES lane: L-fix's REPORT asks for `DEFECT <n>: done <SHA> | partly: … | blocked: …`, one
+        # line per defect; the check read each as a defect heading with no REPRO and WARNed a good prompt.
+        report = ("REPORT: start with the GENPROMPT-REPORT line, then one line per defect:\n"
+                  "  DEFECT 1: done {sha} | partly: {what is left} | blocked: {on what}\n"
+                  "  DEFECT 2: done {sha} | partly: {what is left} | blocked: {on what}\n")
+        ok = self.defect(1) + self.defect(2) + self.FP + self.OOS + report
+        self.assertEqual(check_of("L", ok, "fix-defects"), "PASS")
+        text, name = record("L", self.defect(1) + self.defect(2, repro=False) + self.FP + self.OOS + report)
+        status, detail = lint(text, name)["fix-defects"]
+        self.assertEqual(status, "WARN")
+        self.assertIn("DEFECT 2 has no REPRO", detail)
+        self.assertIn("2 DEFECT(s)", lint(*record("L", ok))["fix-defects"][1])
+
     def test_any_gh_api_list_read_pages_through(self):
         for line, want in (
                 ("- `gh api repos/{owner}/{repo}/pulls/12/comments` (the line threads)", "WARN"),
