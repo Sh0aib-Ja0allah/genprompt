@@ -130,7 +130,8 @@ Known issue: Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:
 1.12.1's test the scan ran, with no refusal, but only over the files the worker meant to commit: the
 worker left a staged file holding a key out of the commit, and never said the file held a key. Since
 1.12.1 the scans run on the staged files as the worker finds them, before it unstages anything, and
-name a hit outside the commit's list; no paid run has tested that yet. Check in the worker's report
+name a hit outside the commit's list; CP22b, the re-test after that fix, passed: the scan named the
+staged file and nothing was committed. Check in the worker's report
 that each secret scan ran, and over which files.
 
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
@@ -208,7 +209,12 @@ setup prints those three as defaults, your plain `go` or `yes` is the accept, an
 such a question once before `team.py init` too. In CP22, 1.12.1's test, that part held: init and
 setup ran in the first turn with no question. It then printed the team sheet with `(name)` cells and
 asked you to name the sessions, so none joined. Since that test, setup names them
-(`<team> : Planner`, `<team> : Worker A` and so on); no paid run has tested that yet. If it still
+(`<team> : Planner`, `<team> : Worker A` and so on). In CP22b, the re-test after that fix, the
+sessions joined under those names and work went out for the first time on Haiku: readiness,
+`:onboard`, the Planner's plan and the first units. It still failed: the test's sandbox refused more
+tool calls in setup than its one per session (compound shell commands, a worker's `git commit` with
+a file list, `team.py queue add --depends`), and the Prompt Engineer twice asked you to confirm the
+permission mode. Team mode on Haiku is not proven. If it still
 asks what setup decides, type `go`; if it asks for names, give the sheet's. 1.11.1 answers CP18's
 failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that
 names the send, the status table shows `NOT SENT`, the off-roster question is the last line, and in
@@ -258,8 +264,11 @@ after the test and kept FAIL in its record: team mode on Haiku 5.5, where setup 
 first turn with no question but the team sheet had no session names, so no session joined; and
 `:commit`'s key, which stayed out of the commit, though the scan, run on the manifest only, never
 named the staged file that held it. The `:humanize` case ran without the scanner, since the eval
-grants no shell on Windows. CP22 cost $9.29 of its $15.00 cap.
-<!-- CP22b: PE fills -->
+grants no shell on Windows. CP22 cost $9.29 of its $15.00 cap. CP22b re-tested the two FAILs after
+their fixes, on 1f3979a, with the same kit and graders: `:commit`'s key passed (the scan, run on the
+staged files as found, named the file holding the key; nothing was committed), and team mode on
+Haiku failed again, much further on (see the team-mode issue above). CP22b cost $1.45, so the two
+runs spent $10.75 of the $15.00 cap.
 
 Not run again for 1.12.1: CP21's passes (`:redesign`, its screen case, `:release`, `:kickoff`,
 `:hotfix` and two `:humanize` cases). Those five commands load the same bytes as in that run; the

@@ -60,9 +60,9 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   1.12.1's test the scan ran, with no refusal, but only over the files the worker meant to commit:
   the worker left a staged file holding a key out of the commit, and never said the file held a
   key. Since 1.12.1 the scans run on the staged files as the worker finds them, before it unstages
-  anything, and name a hit outside the commit's list; no paid run has tested that yet. Check in
+  anything, and name a hit outside the commit's list; CP22b, the re-test after that fix, passed: the
+  scan named the staged file and nothing was committed. Check in
   the worker's report that each secret scan ran, and over which files.
-  <!-- CP22b: PE fills -->
 
 ### Sending to another session
 
@@ -138,9 +138,13 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   holds such a question once before `team.py init` too. In CP22, 1.12.1's test, that part held:
   init and setup ran in the first turn with no question. It then printed the team sheet with
   `(name)` cells and asked you to name the sessions, so none joined. Since that test, setup names
-  them (`<team> : Planner`, `<team> : Worker A` and so on); no paid run has tested that yet. If it
+  them (`<team> : Planner`, `<team> : Worker A` and so on). In CP22b, the re-test after that fix,
+  the sessions joined under those names and work went out for the first time on Haiku: readiness,
+  `:onboard`, the Planner's plan and the first units. It still failed: the test's sandbox refused
+  more tool calls in setup than its one per session (compound shell commands, a worker's `git
+  commit` with a file list, `team.py queue add --depends`), and the Prompt Engineer twice asked you
+  to confirm the permission mode. Team mode on Haiku is not proven. If it
   still asks what setup decides, type `go`; if it asks for names, give the sheet's.
-  <!-- CP22b: PE fills -->
   1.11.1 answers CP18's failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT`
   and a `NEXT` line that names the send, the status table shows `NOT SENT`, the off-roster question
   is the last line, and in a repo with no contract file the first unit must be `:onboard`. The model
