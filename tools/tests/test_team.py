@@ -125,7 +125,7 @@ class TeamCase(unittest.TestCase):
     def answer(self, qid: str, choice: int, words: str, typed: str | None = None) -> tuple[int, str]:
         """The owner types his answer (or `typed`), then `decide answer` records `words` from it."""
         self.typed(words if typed is None else typed)
-        return self.t("decide", "answer", "--qid", qid, "--choice", str(choice), "--words", words)
+        return self.t("decide", "answer", "--qid", qid, "--choice", str(choice + 1), "--words", words)
 
     def go(self, names: str, words: str) -> tuple[int, str]:
         """The owner types his yes on the roster, then `roster yes` records it (C-190e)."""
@@ -858,7 +858,7 @@ class TeamBuiltIsNotSent(Scenario):
     def test_decide_ask_of_the_off_roster_question_ends_with_it(self):
         q = f'"{self.Z}" is not on the roster. Add it as a worker?'
         code, out = self.t("decide", "ask", "--qid", "Q-Z", "--question", q, "--options",
-                           "No, send nothing|Yes: roster add, the roll call, then your go", "--recommended", "0",
+                           "No, send nothing|Yes: roster add, the roll call, then your go", "--recommended", "1",
                            "--source", "plan", "--class", "owner")
         self.assertEqual(code, 0, out)
         lines = out.splitlines()
@@ -1891,7 +1891,7 @@ class TeamDecide(Scenario):
     def ask(self, qid: str, source: str = "plan", cls: str = "technical", timer: str = "",
             unit: str = "") -> tuple[int, str]:
         words = [] if cls == "look" else ["--question", "Redis or memory?", "--options", "Redis (Recommended)|In memory"]
-        args = ["decide", "ask", "--qid", qid, *words, "--recommended", "0", "--source", source, "--class", cls,
+        args = ["decide", "ask", "--qid", qid, *words, "--recommended", "1", "--source", source, "--class", cls,
                 "--unit", unit]
         if timer:
             args += ["--timer", timer, "--due", "2026-11-30T08:31:00Z"]
@@ -2062,7 +2062,7 @@ class TeamStatus(Scenario):
         self.at(60)
         self.send("OR-04")
         self.t("decide", "ask", "--qid", "Q-02", "--question", "Redis or memory?", "--options",
-               "Redis (Recommended)|In memory", "--recommended", "0", "--class", "technical", "--timer", "5b1f20c4",
+               "Redis (Recommended)|In memory", "--recommended", "1", "--class", "technical", "--timer", "5b1f20c4",
                "--due", "2026-11-30T08:31:00Z")
         self.at(65)
 
@@ -3185,7 +3185,7 @@ class TeamOwnersTurn(C190cCase):
 
     def test_e2_an_answer_he_never_typed_is_refused(self):
         self.contract_q()
-        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")
+        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")
         self.assertEqual((code, out), (3, "REFUSED Q-1: nothing he typed since Q-1 was recorded was kept: show him "
                                           "the question again now and record what he types\n"))
         self.assertEqual(self.decided(), [])
@@ -3200,17 +3200,17 @@ class TeamOwnersTurn(C190cCase):
         self.ask("Q-0", "Redis or memory?", "technical", options="Redis|memory")
         self.typed("yes")                                     # typed while Q-0 waited, before Q-1 was asked
         self.contract_q()
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")[0], 3)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")[0], 3)
         self.typed("Thanks.\nYes, go ahead with the limit.\nAnd then OR-04.")
         # his whole message, or one whole line of it; never a word inside a line (the PE's ruling)
         for words in ("Yes, go ahead", "go ahead", "yes", "Yes, go ahead with the limit. And", "sure"):
-            self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", words)[0], 3, words)
-        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words",
+            self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", words)[0], 3, words)
+        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words",
                            '"Yes,  go ahead with the limit."')
         self.assertEqual(out, 'REFUSED Q-1: "Yes, go ahead with the limit." was typed while Q-0, Q-1 waited; ask him '
                               'to name what he answers ("Q-1: Yes, go ahead with the limit.")\n')
         self.typed("Q-1: Yes, go ahead with the limit.")
-        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words",
+        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words",
                            '"Yes,  go ahead with the limit."')
         self.assertEqual((code, out.splitlines()[0]), (0, "DECIDED   by the owner: Q-1 -> yes"))
         self.assertEqual(self.decided()[-1]["turn"], "2026-11-30T08:00:00Z")
@@ -3247,7 +3247,7 @@ class TeamOwnersTurn(C190cCase):
             self.assertFalse(TURNS.typed_by_owner(form), form)
             self.typed(form)
         self.assertFalse((self.folder / "owner-turns.jsonl").exists())
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")[0], 3)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")[0], 3)
         self.assertTrue(TURNS.typed_by_owner("yes, and the <b> tag stays"))
 
     def test_the_scheduled_prompts_are_the_tools_and_hold_no_answer(self):
@@ -3277,7 +3277,7 @@ class TeamOwnersTurn(C190cCase):
     def test_with_the_hooks_off_the_step_stays_his(self):
         self.contract_q()
         (self.home / "hooks-off").write_text("", encoding="utf-8")
-        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "go")
+        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "go")
         self.assertEqual(code, 3, out)
         self.assertIn("WHY       the hooks are off (a file in the genprompt home), so no turn he types is recorded: "
                       "the step stays his", out)
@@ -3550,17 +3550,17 @@ class TeamOneLineOneAnswer(C190cCase):
         self.contract_q("Q-2", "OR-04", "AGENTS.md")
         self.typed("yes")                                   # he meant Q-2, the last one shown
         for qid in ("Q-2", "Q-1"):
-            code, out = self.t("decide", "answer", "--qid", qid, "--choice", "0", "--words", "yes")
+            code, out = self.t("decide", "answer", "--qid", qid, "--choice", "1", "--words", "yes")
             self.assertEqual((code, out), (3, f'REFUSED {qid}: "yes" was typed while Q-1, Q-2 waited; ask him to name '
                                               f'what he answers ("{qid}: yes")\n'))
         self.typed("Q-2: yes")
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-2", "--choice", "0", "--words", "yes")[0], 0)
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")[0], 3)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-2", "--choice", "1", "--words", "yes")[0], 0)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")[0], 3)
         self.file = self.quoting("f1", CONTRACT_Q.format("CLAUDE.md", "OR-03"), "yes")
         self.send()
         self.assertEqual(self.report(commits=self.commit("CLAUDE.md", "edit"))[0], 1, "Q-1 has no yes of his")
         self.typed("yes")                                   # now Q-1 alone waits
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")[0], 0)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")[0], 0)
 
     def test_f1b_the_rosters_go_is_not_a_yes_on_the_contract_file(self):
         self.contract_q("Q-1", "OR-03", "CLAUDE.md")
@@ -3569,10 +3569,10 @@ class TeamOneLineOneAnswer(C190cCase):
         code, out = self.t("roster", "yes", "--names", WB, "--words", "go")
         self.assertEqual((code, out), (3, 'REFUSED roster yes: "go" was typed while Q-1, the roster waited; ask him to '
                                           'name what he answers ("B: go")\n'))
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "go")[0], 3)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "go")[0], 3)
         self.typed("B: go")
         self.assertEqual(self.t("roster", "yes", "--names", WB, "--words", "go")[0], 0)
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "go")[0], 3)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "go")[0], 3)
 
     def test_a_line_already_used_answers_nothing_else(self):
         self.t("roster", "seen", "--name", WA, "--ref", "0f0f0f")
@@ -3590,9 +3590,9 @@ class TeamOneLineOneAnswer(C190cCase):
         self.typed("/genprompt:next GENPROMPT-REPORT · Repo: shop api\nShould I add the rule to CLAUDE.md?\nok")
         self.typed("Did the tests pass?\nyes\nCommits: abc1234\nNext: the rule\nStatus: done\nGates: all green")
         for words in ("yes", "ok"):
-            self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", words)[0], 3, words)
+            self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", words)[0], 3, words)
         self.typed("yes\nand also fix the typo in the header")
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")[0], 0)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")[0], 0)
 
     def test_f14_f10_an_answer_that_is_not_a_yes(self):
         for i, w in enumerate(("wait", "later", "only after the tests pass", "hmm, show me the diff first",
@@ -3600,14 +3600,14 @@ class TeamOneLineOneAnswer(C190cCase):
             qid = f"Q-{i}"
             self.contract_q(qid, "OR-03", "CLAUDE.md")
             self.typed(w)
-            code, out = self.t("decide", "answer", "--qid", qid, "--choice", "0", "--words", w)
+            code, out = self.t("decide", "answer", "--qid", qid, "--choice", "1", "--words", w)
             self.assertEqual((code, out), (3, f'REFUSED {qid}: "{w}" is not a yes; ask him to answer yes or no\n'))
-            self.assertEqual(self.t("decide", "answer", "--qid", qid, "--choice", "1", "--words", w)[0], 0, w)
+            self.assertEqual(self.t("decide", "answer", "--qid", qid, "--choice", "2", "--words", w)[0], 0, w)
         code, out = self.ask("Q-L1", "", "look", "--unit", "OR-03")
         self.assertIn("ASK       Is the picture of OR-03 right? 1. yes 2. no", out)
         self.assertEqual(self.ask("Q-L2", "Is the login picture right?", "look", "--unit", "OR-03")[0], 2)
         self.typed("change the colours first")
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-L1", "--choice", "0", "--words",
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-L1", "--choice", "1", "--words",
                                 "change the colours first")[0], 3)
 
     def test_g3_a_yes_with_a_no_or_a_condition_in_it_is_no_yes(self):
@@ -3620,10 +3620,10 @@ class TeamOneLineOneAnswer(C190cCase):
             self.assertTrue(team.is_yes(w), w)
         self.contract_q()
         self.typed("ok but not CLAUDE.md")
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "ok but not CLAUDE.md"),
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "ok but not CLAUDE.md"),
                          (3, 'REFUSED Q-1: "ok but not CLAUDE.md" is not a yes; ask him to answer yes or no\n'))
         self.typed("Q-1: yes")
-        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")[0], 0)
+        self.assertEqual(self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")[0], 0)
 
     def test_f9_f13_his_turns_go_at_a_pause(self):
         turns = self.folder / TURNS.OWNER_TURNS
@@ -3664,7 +3664,7 @@ class TeamOneLineOneAnswer(C190cCase):
     def test_f7_a_question_shown_before_it_was_recorded(self):
         self.typed("yes")                                    # nothing waited: not kept
         self.contract_q()
-        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "0", "--words", "yes")
+        code, out = self.t("decide", "answer", "--qid", "Q-1", "--choice", "1", "--words", "yes")
         self.assertEqual((code, out), (3, "REFUSED Q-1: nothing he typed since Q-1 was recorded was kept: show him the "
                                           "question again now and record what he types\n"))
 
