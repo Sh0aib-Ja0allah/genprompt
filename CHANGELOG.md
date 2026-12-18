@@ -49,6 +49,52 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   clears a push, merge or release asks for one full, unfiltered suite run compared with the
   failing set at the unit's start; a new failure blocks it, whatever a filtered gate showed. Load
   `:approve` 32,745 to 33,345 B with A1.
+- 2026-12-18 · tools/build_shims.py, guide/blocks/occupied.md, PROTOCOL.md,
+  tools/tests/test_load_diet.py · Load diet C1: §4.27 OCCUPIED TREE is read on demand from its own
+  generated file, `guide/blocks/occupied.md` (1.7 KB), which PROTOCOL Step 4 names at the occupancy
+  trigger. `:review` and `:sync` no longer load it on every run (-1,706 B each: 39,759 to 38,053
+  and 37,810 to 36,104); every other prompt command -4 B; an occupied run of the other 25
+  commands reads 1.7 KB, not all of guide/03-blocks.md (34 KB). The block text is unchanged.
+- 2026-12-18 · tools/build_shims.py, archetypes/P-review.md, archetypes/B-audit.md, guide/blocks/,
+  tools/tests/test_load_diet.py · Load diet C2: a §4.20 row whose Required item says `(inline: …)`
+  is written out by the template, so the excerpt no longer loads the row's wording beside it, and
+  build_shims fails when an inline item's quoted words are not in the template. `:review` writes
+  its allow-list and epistemics sentence as template text (no `[INSERT §4.20 …]`); `:audit`'s
+  generator bullet points at the template's "You may only" paragraph. Loads: review -877, audit
+  -605, docs -499, onboard -499, design -368, release -314, commit -279 B.
+- 2026-12-18 · guide/03-blocks.md, guide/blocks/, tools/tests/test_protocol_rules.py,
+  tools/tests/test_load_diet.py · Load diet C14: §4.0's notation table is a five-line legend with
+  the same six meanings. -89 B on each of the 27 archetype commands.
+- 2026-12-18 · tools/build_shims.py, guide/blocks/, tools/tests/test_protocol_rules.py,
+  tools/tests/test_load_diet.py · Load diet C15: the 27 archetype excerpts drop their
+  `<!-- generated … do not edit -->` line (CI's `build_shims.py --check` already fails on a hand
+  edit); derive.md, picker.md and occupied.md keep theirs. -57 B on each archetype command.
+- 2026-12-18 · archetypes/X-investigate.md, archetypes/Y-feedback.md, guide/blocks/,
+  tools/tests/test_cmds_archetypes.py, tools/tests/test_build_shims.py,
+  tools/tests/test_load_diet.py · Load diet C13: `:investigate` writes its read-only
+  FALSIFIABILITY line itself (repro fails first and stays out of the tree, each hypothesis names
+  its refuting check, a confirmed one shows the legitimate case still succeeds) instead of loading
+  all of §4.15 and dropping three of its four lines; `:feedback` drops its §4.17 citation, as its
+  bullet and THREADS slot already quote each thread verbatim, and a style thread the contract
+  settles now quotes the rule with its `path:line`. Loads: investigate -833, feedback -460 B.
+- 2026-12-18 · archetypes/P-review.md, archetypes/X-investigate.md, archetypes/Y-feedback.md,
+  archetypes/Z-sync.md, tools/tests/test_load_diet.py · Load diet C3: the Traps lists of
+  `:review`, `:investigate`, `:feedback` and `:sync` are gone; each trap restated a generator
+  bullet or a template line, and what one added moved into that line (X's TRACE step goes to the
+  first point where state diverges; Y's contract-settled style thread is answered, never fixed,
+  when the contract does not back it; Z's §4.11 TRAPS line counts each side's tests). Loads: review
+  -451, investigate -226, sync -168, feedback -162 B.
+- 2026-12-18 · archetypes/Y-feedback.md, guide/feedback-gh.md, tools/tests/test_cmds_archetypes.py,
+  tools/tests/test_build_shims.py, tools/tests/test_load_diet.py · Load diet C17: `:feedback`'s
+  `gh` read lines (REST with `--paginate`, the conversation, the checks, the GraphQL threads
+  query) move whole to `guide/feedback-gh.md`, which the generator Reads only when nothing is
+  pasted and the worker may use `gh`. Archive-time lint still warns on a `gh api` read without
+  `--paginate`. Load: feedback -643 B.
+- 2026-12-18 · tools/build_shims.py, guide/blocks/, tools/tests/test_build_shims.py,
+  tools/tests/test_load_diet.py · Load diet C5 (narrowed): compact §6 rows 15, 16, 21 and 22 read
+  "Tool row (archive.py)"; PROTOCOL Step 6.2 already says to copy archive.py's verdicts for all
+  four. Row 8 stays whole (each clause is pinned by an eval-driven fix), as do rows 7 and 23.
+  -56 B on each of the 27 archetype commands.
 
 ## 1.12.1 (2026-12-18)
 

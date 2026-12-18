@@ -225,7 +225,8 @@ class BuildShims(unittest.TestCase):
             text = (ROOT / "archetypes" / f"{r.stem}.md").read_text(encoding="utf-8")
             excerpt = (ROOT / "guide" / "blocks" / f"{r.stem}.md").read_text(encoding="utf-8")
             heads = set(re.findall(r"^### (4\.\d+) ", excerpt, re.M))
-            for sec in set(insert.findall(text)) | set(bs.COMMON_BLOCKS):
+            # C1 (1.13.0): a block with its own on-demand file is read from it (test_load_diet)
+            for sec in (set(insert.findall(text)) - set(bs.ON_DEMAND_FILES)) | set(bs.COMMON_BLOCKS):
                 self.assertIn(sec, heads, f"{r.stem}: §{sec} missing from its excerpt")
 
     def test_excerpt_sections_match_03_blocks_byte_for_byte(self):
@@ -334,7 +335,7 @@ class BuildShims(unittest.TestCase):
         # so, and the full table keeps its 23 rows (doctor's checklist_rows(), the eval lint).
         bs = load_build_shims()
         for n in (15, 16, 21, 22):
-            self.assertTrue(bs.CHECK_COMPACT[n].startswith("Tool row: copy archive.py's verdict"), n)
+            self.assertTrue(bs.CHECK_COMPACT[n].startswith("Tool row (archive.py)"), n)   # C5 (1.13.0)
         self.assertEqual(bs.checklist_ids(), list(range(1, 24)))
         self.assertEqual(bs.checklist_errors(), [])
         self.assertIn("archive.py grades rows 15, 16, 21 and 22 itself",
@@ -738,8 +739,9 @@ class BuildShims(unittest.TestCase):
         # E-14: archetype X needs the defect chain, falsifiability and the findings register.
         excerpt = (ROOT / "guide" / "blocks" / "X-investigate.md").read_text(encoding="utf-8")
         heads = set(re.findall(r"^### (4\.\d+) ", excerpt, re.M))
-        for sec in ("4.9", "4.13", "4.14", "4.15", "4.20", "4.25"):
+        for sec in ("4.9", "4.13", "4.14", "4.20", "4.25"):
             self.assertIn(sec, heads, f"§{sec} missing from the X excerpt")
+        self.assertNotIn("4.15", heads)   # C13 (1.13.0): X writes its read-only form inline
 
     def test_every_archetype_shim_includes_its_excerpt(self):
         bs = load_build_shims()
@@ -1520,7 +1522,9 @@ class FeedbackAndSyncReads(unittest.TestCase):
 
     def test_feedback_reads_inline_threads_and_the_conversation(self):
         # Y-1: `gh pr view --comments` lists the conversation only; line threads need the API.
-        g = self.generator("Y-feedback")
+        # C17 (1.13.0): the generator Reads guide/feedback-gh.md for the lines
+        self.assertIn("Read `guide/feedback-gh.md`", self.generator("Y-feedback"))
+        g = " ".join((ROOT / "guide" / "feedback-gh.md").read_text(encoding="utf-8").split())
         self.assertIn("`gh api repos/{owner}/{repo}/pulls/<n>/comments`", g)
         self.assertIn("`gh pr view <n> --comments`", g)
 

@@ -251,14 +251,20 @@ class Feedback(unittest.TestCase):
              "{hasNextPage endCursor}nodes{isResolved isOutdated path line comments(first:20){nodes"
              "{author{login}body}}}}}}}")
 
+    # C17 (1.13.0): the gh reads live in guide/feedback-gh.md, read when nothing is pasted
+    @staticmethod
+    def gh() -> str:
+        return (ROOT / "guide" / "feedback-gh.md").read_text(encoding="utf-8")
+
     def test_paginated_rest_read_stays(self):
-        y = flat("Y-feedback")
+        y = " ".join(self.gh().split())
+        self.assertIn("Read `guide/feedback-gh.md`", flat("Y-feedback"))
         self.assertIn("`gh api repos/{owner}/{repo}/pulls/<n>/comments`", y)
         self.assertIn("--paginate", y)
 
     def test_review_threads_query_is_literal_and_shell_safe(self):
         # R-cmds M5: a runnable query with $endCursor, single-quoted, values passed as -F.
-        a = arch("Y-feedback")
+        a = self.gh()
         self.assertIn(f"-f query='{self.QUERY}'", a)
         self.assertIn("-F owner='{owner}' -F name='{repo}' -F n=<n>", a)
 
@@ -280,7 +286,8 @@ class Sync(unittest.TestCase):
 class Investigate(unittest.TestCase):
     def test_read_only_falsifiability_bisect_and_timebox(self):
         t = tpl("X-investigate")
-        self.assertIn("§4.15 falsifiability, read-only form", t)
+        # C13 (1.13.0): written inline, so §4.15 (fix, keep-the-test, restore) is not loaded
+        self.assertIn("FALSIFIABILITY (read-only: nothing is fixed here)", t)
         self.assertIn("git bisect run", t)
         self.assertIn("git bisect reset", t)
         self.assertIn("3 hypotheses refuted", flat("X-investigate"))

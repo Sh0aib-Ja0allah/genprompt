@@ -11,7 +11,7 @@
 
 ## Generator: before emitting
 
-- Enforce read-only by enumeration, not by adjective: the §4.20 explicit tool allow-list.
+- Enforce read-only by enumeration, not by adjective: the template's "You may only" paragraph.
 - Invert §2.5: the worker must NOT run builds, tests or installs. List the gates only as facts
   the doc records.
 - Build a reading manifest with depth (READ FULLY / SKIM / CONTEXT ONLY) from the real `docs/`.
