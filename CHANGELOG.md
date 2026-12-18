@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · evals/build_cases.py · Six eval cases for 1.13.0's new rules, so the next test can
+  check them: slice-filtered-gate, slice-shared-tree, next-partial, fix-look, fix-multi and
+  approve-clash. Each has a rubric with numbered rows and a near-miss control that must fail it;
+  `evals/lint/test_study_cases.py` shows, at no cost, a good answer meeting every row and each near
+  miss missing only its own.
+
 ## 1.13.0 (2026-12-18)
 
 **In short**

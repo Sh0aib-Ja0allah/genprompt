@@ -1089,8 +1089,9 @@ class V190CasesTest(unittest.TestCase):
         import io
         import json
         er = load_eval_runner()
+        # 1.14.0: fix-look's first defect is a look on web/invoice.html, so look-first reads it as a screen
         self.assertEqual([n for n, sp in {**build_cases.SPEC, **build_cases.EXTRA}.items() if sp.get("screen")],
-                         ["redesign-screen"])
+                         ["redesign-screen", "fix-look"])
         self.assertEqual(er.report_for(build_cases.EXTRA["team-dry-run"], "x", {}, []), [])
         text = "```text\nRepo: x\n" + self.HEAD + self.SIZES + self.STOP + "```\n"
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as shown:
