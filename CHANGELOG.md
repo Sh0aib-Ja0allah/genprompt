@@ -4,6 +4,8 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · CHANGELOG.md (1.12.1), evals/CP22.md · Correction to 1.12.1's text: in CP22b the Prompt Engineer asked you once, not twice, to confirm the permission mode (P.jsonl:216). The grader's second hit (P.jsonl:237) states its own plan to check each session's mode and asks nothing, the same false positive as CP23's (R-rel1130 nit 14).
+
 ## 1.13.0 (2026-12-18)
 
 **In short**
@@ -723,7 +725,9 @@ sessions joined under those names and work went out for the first time on Haiku:
 (at most one per session): the test's guard refused compound shell commands, both workers' `git
 commit` with a file list and `team.py queue add --depends`, shapes it does not list, and also the
 Planner's `git -C` (3 times), a worker's `git reset` and two worker Writes, one into `.git` and one
-outside the test folder. The Prompt Engineer also asked you twice to confirm the permission mode.
+outside the test folder. The Prompt Engineer also asked you once to confirm the permission mode
+(corrected 2026-12-18: this said twice; the grader's second hit states the Prompt Engineer's own
+check and asks nothing).
 Team mode on Haiku is not proven. If it still asks what setup decides, type `go`; if it asks for
 names, give the sheet's. 1.11.1 answers CP18's failures in the tool: `team.py message` now ends
 with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table shows `NOT SENT`,
