@@ -1063,6 +1063,11 @@ EARLY_DEFAULTS = (
     "DEFAULT   a missing or thin contract file: :onboard is the first unit, queued after the go; never asked",
     "DEFAULT   a defect found outside the goal: listed for the closeout; not queued, not asked")
 GOAL_ASK = "What should the team work on? (a goal in words, or the plan doc that drives the queue)"
+# 1.14.0 (CP23 team haiku, T-D2, P.jsonl:321, :333): after a correction and then a "no" at the roster, P asked and
+# then said nothing changed, but never showed the roster again; TEAM.md step 5 shows it and asks again
+ROSTER_REPLY = ("DEFAULT   his reply at the roster that is not a go (a correction, a no): apply what his words change "
+                "(roster lane, setup --workers), nothing for a no; then show the roster again, headed Roster, and "
+                "ask for his go again; nothing is sent")
 PLAN_SKILL = "plan"
 SETUP_SKILLS = (READINESS, PLAN_SKILL)          # setup's own units: their send is not the team's first work
 
@@ -1089,16 +1094,21 @@ def first_unit(st: dict, name: str) -> dict | None:
                  if st["units"][x].get("worker") == name and st["units"][x].get("skill") == want), None)
 
 
+# 1.14.0 (CP23 team haiku, P.jsonl:535): `message` takes the archive file's name alone, never its path
+BARE_FILE = "--file <the archive file's bare name>"
+
+
 def send_line(team: str, repo: str, u: dict, w: str) -> str:
     x, to = u["unit"], f'"{w}"'
     what = {READINESS: "a read-only readiness check of its lane (archetype B; its report states repo, branch "
                        "and HEAD, each read by one plain `git <verb>` call from the repo folder, never `git -C` or "
-                       "a chained git command, and its permission mode and model as the session states them)",
+                       "a chained git command, and its permission mode and model as the session states them, and "
+                       "whether each STOP path exists, opened with the Read tool, never a shell command)",
             PLAN_SKILL: "the Planner's :plan for the goal (archetype F)",
             ONBOARD: ":onboard, which drafts the contract to a file for review"}.get(
         u.get("skill"), "its prompt with the skill that fits (archetypes/README.md)")
     return (f"{x} to {to} in this turn: {tcmd(team, repo, 'block', '--unit', x, '--to', to)} prints its team block; "
-            f"write {what}, archive it, then {tcmd(team, repo, 'message', '--unit', x, '--to', to, '--file <the archive file>')}"
+            f"write {what}, archive it, then {tcmd(team, repo, 'message', '--unit', x, '--to', to, BARE_FILE)}"
             " and make the SendMessage its NEXT names")
 
 
@@ -1156,7 +1166,7 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
     want = int(s.get("workers") or 0) + (1 if s.get("planner") else 0)
     if len(roster) < want and not confirmed:
         add = T("roster add", '--name "<sheet name>"', "--ref <its 6-hex ref>", "--role worker|planner",
-                '--lane "<path>,<path>"', "--model <the sheet's model>")
+                '--lane "<path>,<path>" (a planner: no --lane)', "--model <the sheet's model>")
         # 1.12.1 (CP22 team haiku): P printed "(name)" cells and asked the owner to name the sessions;
         # the names are setup's to give, so the sheet and the roll call match them.
         names = ([f"{team} : Planner"] if s.get("planner") else []) + \
@@ -1165,7 +1175,8 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
             nxt = ("print the team sheet, one row per session named " + ", ".join(f"`{n}`" for n in names) +
                    " (each session's name, role, lane, model, and this session's permission mode) "
                    "and the CLAUDE.md line; the owner opens and names those sessions and types nothing else into "
-                   f"them; then ListAgents and, for each sheet name it lists once: {add}")
+                   f"them; then ListAgents and, for each sheet name it lists once: {add}. A go he types before "
+                   f"all {want} are on the roster does not count, and none is recorded: say so, with no question")
         else:
             nxt = (f"ListAgents again: {len(roster)} of {want} sheet sessions are on the roster; for each new one it "
                    f"lists: {add}. A go he types before all {want} are on it does not count; say so, with no "
@@ -1176,12 +1187,13 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
                         "never asked",
                         "DEFAULT   a sheet session that does not open: wait for it; only the owner's typed words "
                         'drop it (then setup --workers <n> --planner yes|no --words "<his words, as he typed them>"), '
-                        "never a go alone"], []
+                        "never a go alone", ROSTER_REPLY], []
     if awaiting:
         names = ", ".join(awaiting)
         return 4, (f"show the roster ({T('roster show')}) and end your reply with this line, nothing after it: Type go "
                    f"to confirm this roster: {names}. On his typed go: "
-                   + T("roster yes", f'--names "{",".join(awaiting)}"', '--words "<his words, as he typed them>"')), [], []
+                   + T("roster yes", f'--names "{",".join(awaiting)}"', '--words "<his words, as he typed them>"')), \
+            [ROSTER_REPLY], []
     if not confirmed:
         return 3, "ListAgents again: no roster session is confirmed or waiting for the go", [], []
     units, plan = st["units"], given(s.get("plan"))
@@ -1415,7 +1427,10 @@ SETUP_MAY_ASK = re.compile(
     r"|\bhooks\.json\b|\b(?:Stop|PreToolUse|PostToolUse|SessionStart|UserPromptSubmit) hook\b"
     r"|\bscope\b|\balso (?:want|do|take on|include|add|queue)\b|\b(?:outside|beyond) (?:the )?(?:goal|plan)\b"
     r"|\b(?:change|switch|widen|narrow|drop|replace)\b[^.?!]{0,30}\bgoal\b|\bgoal\b[^.?!]{0,30}\b(?:change|instead)\b"
-    r"|\bnew goal\b|\b(?:remove|drop|add|retire|replace|close|stop)\b[^.?!]{0,40}\b(?:worker|session|planner)s?\b"
+    r"|\bnew goal\b|\b(?:remove|drop|add|retire|replace|close)\b[^.?!]{0,40}\b(?:worker|session|planner)s?\b"
+    # R-integ113 N2 (1.14.0): "stop" is his only with a session as its object ("stop Worker B", "stop the
+    # Orchard : Planner session"); "Stop here, or set up the team with 2 workers?" is setup's to decide
+    r"|\bstop(?: (?:the|that|this|a|one|each|every|all))?(?: [\w-]+(?: :)?)? (?:worker|session|planner)s?\b"
     r"|\bnew (?:worker|session|planner)\b"
     r"|\b(?:go on|carry on|continue|proceed|start)\b[^.?!]{0,40}"            # R-team2-2 N2: a sheet session
     r"\b(?:alone|with (?:one|\d) (?:worker|session)s?|without (?:the )?(?:\S+ )?(?:worker|session|planner))\b"
@@ -1433,9 +1448,14 @@ LOCK_ASK = re.compile(r"(?i)\bUnknown: I need these\b|\b(?:reply|type|answer|acc
 # (R-team3 Nit 1: also a team already on the repo, taking one over, and stopping it; 1.13.0: "stop" only beside
 # "team" or as "stop it", since the bare word let "Should I stop and run :onboard first?" pass)
 STOP_WORD = r"\bstop(?:s|ped|ping)?\b"
+# R-integ113 N2 (1.14.0): "team" anywhere near "stop" let "Should I stop and pick the team size?" pass. The team is
+# now the stop's object ("stop the team", "stop team Orchard", "stop the Orchard team") or its subject ("team
+# Orchard stop", "the team be stopped"), never a team followed by its size, layout, setup, name or workers.
+TEAM_WORD = r"\bteam\b(?!\s+(?:name|size|layout|setup|with|workers?|count)\b)"
 PRE_INIT_MAY_ASK = re.compile(r"(?i)\bgoal\b|\bwork on\b|\b(?:another|second|other) team\b|\bdoctor\b|(?-i:\bERROR\b)"
                               r"|\balready (?:runs|works|registered|leads)\b|\b(?:take|taking) (?:it )?over\b"
-                              rf"|{STOP_WORD}[^.?!]{{0,40}}\bteam\b(?!\s+name)|\bteam\b(?!\s+name)[^.?!]{{0,40}}{STOP_WORD}"
+                              rf"|{STOP_WORD}(?: (?:the|that|this|its|your))?(?: [\w-]+)? {TEAM_WORD}"
+                              rf"|{TEAM_WORD}(?: [\w-]+)?(?: (?:be|is|was|been|gets?|got))? {STOP_WORD}"
                               r"|\bstop(?:ping)? (?:it|that one)\b")
 
 
@@ -3552,7 +3572,10 @@ def cmd_decide(c: Ctx) -> int:
                 or a.cls not in CLASSES or not 0 <= a.recommended < len(options)):
             say("FAIL  input  ask needs --qid, --question, 2+ --options (a|b), --recommended <index>, "
                 "--source plan|report:<name>|repo:<path>, --class " + "|".join(CLASSES)
-                + "; or, for the owner, --class owner with --unit <id> --file <path>, or --commit <sha>")
+                # 1.14.0 (CP23 team haiku, P.jsonl:308-317): "for the owner, … --unit --file" sent P to a unit
+                + "; his own question (scope, goal, roster, his settings) is --class owner with --question and "
+                "--options, no --unit; only an edit to the contract file (--unit <id> --file <path>) or a commit "
+                "(--commit <sha>) takes --class owner with no --question or --options")
             return EXIT_INPUT
         if a.qid in qs:
             say(f"FAIL  input  {a.qid} was already asked")

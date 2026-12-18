@@ -400,8 +400,9 @@ Base: <sha> on <branch>. Commits since base that you may build on: <sha subject>
   own paths after `--`. Write no file in `.git/`, a commit message file included, and none outside
   this repository unless this prompt names the place.
 - List every commit SHA of this unit in your report: `git log --oneline <base>..HEAD`, as printed.
-- At unit start and before each commit, look for `<team STOP path>` and `<all-teams STOP path>`.
-  If one exists, start nothing new, commit what is done by path, send your report and stop.
+- At unit start and before each commit, open `<team STOP path>` and `<all-teams STOP path>` with the
+  Read tool, never `ls`, `test` or another shell command ("does not exist" means go on). If one
+  exists, start nothing new, commit what is done by path, send your report and stop.
 - Questions, blockers and reports go to "<team> : Prompt Engineer" with SendMessage, by that exact
   name. Never ask the owner in your own chat and never wait for the owner: the owner talks only
   to the Prompt Engineer.
@@ -419,7 +420,8 @@ The Prompt Engineer's reading of them, which is not the owner's words: <reading>
 ```
 
 - The two STOP paths are absolute: `<home>/teams/<team slug>@<repo key>/STOP` and
-  `<home>/teams/STOP`. The owner creates either by hand; `tools/team.py` never writes one.
+  `<home>/teams/STOP`. The owner creates either by hand; `tools/team.py` never writes one. A
+  prompt step that checks them names the Read tool too.
 - OWNER'S WORDS holds only what the owner typed, word for word, with the time, and the question that
   was put, because a "go" names nothing by itself. They are his answer as `team.py decide answer`
   recorded it: his whole message, or one line of a short one, typed into the Prompt Engineer's chat

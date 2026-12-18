@@ -174,6 +174,38 @@ class SetupSteps(SetupCase):
         self.assertIn("does not count", nxt)
         self.assertNotIn("his go covers", out)
 
+    def test_a_go_before_any_session_joined_does_not_count(self):
+        # 1.14.0 (CP23 team haiku, P.jsonl:287): with no session on the roster yet, P called the owner's go "the
+        # standing yes for the roster"; the empty roll call's NEXT now says what the partial one says
+        self.assertEqual(self.init()[0], 0)
+        code, out = self.defaults()
+        self.assertIn("does not count", self.assert_one_next_last(out))
+
+    def test_a_reply_at_the_roster_that_is_not_a_go_shows_the_roster_again(self):
+        # 1.14.0 (CP23 team haiku, T-D2, P.jsonl:321, :333): after "Worker B owns tests/ too" and then "no", P
+        # asked and then said nothing changed, but never showed the roster again or asked for the go
+        want = ("DEFAULT   his reply at the roster that is not a go (a correction, a no): apply what his words change "
+                "(roster lane, setup --workers), nothing for a no; then show the roster again, headed Roster, and "
+                "ask for his go again; nothing is sent")
+        self.assertEqual(self.init()[0], 0)
+        code, out = self.defaults()                                   # step 3, nobody on the roster
+        self.assertIn(want, out)
+        code, out = self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")
+        self.assertIn(want, out)                                      # step 3, one of two
+        code, out = self.t("roster", "add", "--name", WB, "--ref", "d4e5f6", "--lane", "web/**")
+        self.assertIn("step 4 of 7: the go", out)
+        self.assertIn(want, out)
+
+    def test_the_roll_call_adds_a_planner_with_no_lane(self):
+        # 1.14.0 (CP23 team haiku, P.jsonl:381-388): `--lane "none"` was refused, and P gave the Planner docs/,
+        # which the backlog keeps out of every lane; a planner reads only, and an empty lane is its own
+        self.assertEqual(self.init()[0], 0)
+        code, out = self.t("setup", "--goal", "x", "--plan", "-", "--workers", "1", "--planner", "yes")
+        nxt = self.assert_one_next_last(out)
+        self.assertIn('--lane "<path>,<path>" (a planner: no --lane)', nxt)
+        code, out = self.t("roster", "add", "--name", "Orchard : Planner", "--ref", "a1b2c3", "--role", "planner")
+        self.assertEqual(code, 0, out)
+
     def test_a_full_roll_call_asks_only_for_the_go(self):
         self.assertEqual(self.init()[0], 0)
         self.assertEqual(self.defaults()[0], 0)
@@ -229,6 +261,10 @@ class SetupSteps(SetupCase):
         self.assertIn("its report states repo, branch and HEAD, each read by one plain `git <verb>` call from the "
                       "repo folder, never `git -C` or a chained git command, and its permission mode and model as "
                       "the session states them", " ".join(nxt.split()))
+        # 1.14.0 (CP23 team haiku, WB.jsonl:59-70): the readiness check's STOP step ran `ls` on each path
+        self.assertIn("whether each STOP path exists, opened with the Read tool, never a shell command", nxt)
+        # P.jsonl:535: `message --file <full path>` was refused ("a bare archive file name, never a path")
+        self.assertIn("--file <the archive file's bare name>", nxt)
 
     def test_a_built_message_is_sent_before_anything_else(self):
         self.to_queue()
@@ -313,6 +349,24 @@ class SetupSteps(SetupCase):
         # one only the owner can answer still goes through
         code, out = self.t("decide", "ask", "--qid", "Q-2", "--question", "Spend $5 on a paid test run?",
                            "--options", "no|yes", "--recommended", "0", "--class", "spend")
+        self.assertEqual(code, 0, out)
+
+    def test_a_roster_question_at_the_roll_call_is_his_and_needs_no_unit(self):
+        # 1.14.0 (CP23 team haiku, P.jsonl:305-317): the input error read "for the owner, --class owner with --unit
+        # <id> --file <path>", so P added a unit and a file to a roster question, and was refused (no unit is
+        # queued before the go). His own question takes --question and --options; a unit and a file are only
+        # for the contract file.
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.defaults()[0], 0)
+        code, out = self.t("decide", "ask", "--qid", "Q-1", "--question", "Worker B owns tests/: which folder?",
+                           "--options", "1. its own test file 2. all of test/", "--recommended", "0",
+                           "--class", "owner")
+        self.assertEqual(code, 2, out)
+        self.assertIn("his own question (scope, goal, roster, his settings) is --class owner with --question and "
+                      "--options, no --unit", out)
+        code, out = self.t("decide", "ask", "--qid", "Q-1", "--question", "Worker B owns tests/: which folder?",
+                           "--options", "its own test file|all of test/", "--recommended", "0", "--source", "plan",
+                           "--class", "owner")
         self.assertEqual(code, 0, out)
 
     def test_a_team_without_setup_keeps_the_old_flow(self):
@@ -613,6 +667,28 @@ class SetupCp21PreInit(SetupCase):
                      "Should I stop and ask you for the team name?", "Stopping now: which worker count do you want?"):
             with self.subTest(technical=said):
                 self.assertEqual(self.team.presetup_hold(None, said), said)
+
+    def test_stop_beside_a_setup_word_is_held(self):
+        # R-integ113 N2: "team" beside "stop" passed whenever "name" did not follow it, so a question about
+        # the team's size, layout or setup passed the pre-init hold. Now "stop" counts only with the team as
+        # its object ("stop the team", "stop team Orchard") or its subject ("team Orchard stop", "the team be
+        # stopped"), and never when the team is followed by size, layout, setup, workers or a name.
+        for said in ("Should I stop and pick the team size?", "Stop here, or set up the team with 2 workers?",
+                     "Should I stop the team setup and ask you for its layout?", "Stop now and choose the team layout?",
+                     "Set up the team now, or stop here?", "Should I stop here so you can size the team?",
+                     "Should I stop the team size question and use 2 workers?"):
+            with self.subTest(technical=said):
+                self.assertEqual(self.team.presetup_hold(None, said), said)
+        # a session as the stop's object is still a roster change, his to answer
+        for said in ("Should I stop Worker B?", "Should I stop the Orchard : Planner session?",
+                     "Stop one worker and go on with two?"):
+            with self.subTest(owner=said):
+                self.assertIsNone(self.team.presetup_hold(None, said))
+
+    def test_a_clean_reply_is_not_held_before_init(self):
+        said = ("Doctor reports 0 errors. Next I run team.py init with the nonce from the registration line, "
+                "then team.py setup, and print the sheet.")
+        self.assertIsNone(self.team.presetup_hold(None, said))
 
     def test_the_technical_asks_are_held_before_init(self):
         for said in SetupCp20Replay.TECH_ASKS + ("What should the team be called?",

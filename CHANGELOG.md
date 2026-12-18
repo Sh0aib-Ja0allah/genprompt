@@ -4,6 +4,20 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · guide/03-blocks.md §4.28, TEAM.md, tools/team.py · Team mode: a worker checks the two STOP
+  files with the Read tool, never `ls` or another shell call ("does not exist" means go on), and the
+  readiness check's STOP step says so; in CP23's team run two sessions ran `ls` on the STOP paths.
+- 2026-12-18 · utilities/prompt-engineer.md, TEAM.md, tools/team.py · Team mode: after a correction or a
+  `no` at the roster, the Prompt Engineer applies what it changes, shows the roster again and asks for
+  the go again (CP23 T-D2); a go typed before anyone joined the roster is said not to count.
+- 2026-12-18 · tools/team.py · Team mode: before setup, "stop" passes the hold only with the team as its
+  object or subject, so "Should I stop and pick the team size?" is held (R-integ113 N2).
+- 2026-12-18 · tools/team.py · Team mode: setup's roll call adds a Planner with no lane, `message` asks
+  for the archive file's bare name, and `decide ask`'s input error says the owner's own question needs
+  no unit (three refused calls in CP23's team run).
+- 2026-12-18 · archetypes/F-plan.md · `:plan` reads files and git and runs no code, script or gate (in
+  CP23 the team's Planner ran `node -e` to try two defects).
+
 ## 1.13.0 (2026-12-18)
 
 **In short**

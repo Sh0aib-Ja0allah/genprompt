@@ -69,10 +69,11 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    **Send nothing before the name is right**, because workers reply to that name.
 4. **Roll call:** local rows only (no hook can see where a session runs); show only the team's
    rows. The owner's go on the roster is the standing yes (§10.9), taken only as he typed it here
-   after the roster was shown; a step the contract keeps for him is named in that line. Compare each
-   readiness report's repo, branch, HEAD, permission mode and model with this session's and the
-   sheet (`roster seen --model`; a model on the owner's `init --hold-model` list holds the session
-   until he says go).
+   after the roster was shown; a step the contract keeps for him is named in that line. Any other
+   reply there (a correction, a `no`): apply what it changes, then show the roster again and ask for
+   the go again. Compare each readiness report's repo, branch, HEAD, permission mode and model with
+   this session's and the sheet (`roster seen --model`; a model on the owner's `init --hold-model`
+   list holds the session until he says go).
 5. **The plan file** goes in the repo's `docs/`, uncommitted, and the first prompt that writes there
    adds `docs/` to `.gitignore`, unless the repo tracks files under `docs/`: then the genprompt home.
    A repo rule for new docs wins. No Planner and no plan doc: the units come from the goal's words.

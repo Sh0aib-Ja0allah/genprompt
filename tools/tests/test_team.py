@@ -1159,6 +1159,15 @@ class TeamBlock(Scenario):
         self.assertNotIn("slot with `mkdir", out, "no resource lock, no line about one")
         self.assertEqual([ln for ln in out.splitlines() if len(ln) > 100 and len(ln.split()) > 3], [])
 
+    def test_the_stop_check_is_a_read_never_a_shell_call(self):
+        # 1.14.0 (CP23 team haiku, WB.jsonl:59, :66, :70; PL.jsonl:19): "look for" the STOP paths read as a
+        # shell check, and the workers ran `ls -la <path>` (once chained with `; echo`). A missing file is what
+        # Read reports, so a Read is the whole check, with nothing to run.
+        flat = " ".join(self.block().split())
+        stop = f"`{(self.folder / 'STOP').as_posix()}` and `{(self.home / 'teams' / 'STOP').as_posix()}`"
+        self.assertIn(f"open {stop} with the Read tool, never `ls`, `test` or another shell command", flat)
+        self.assertNotIn("look for", flat)
+
     def test_a_resource_lock_is_named_with_its_path(self):
         self.t("resource", "add", "--name", "gpu", "--slots", "2", "--gate", "npm run render", "--stale-min", "30")
         flat = " ".join(self.block().split())
@@ -1459,6 +1468,18 @@ class TeamVerify(Scenario):
         self.assertIn("not a git work tree, or git is not available", out)
 
 
+class TeamPlannerReadsOnly(unittest.TestCase):
+    """1.14.0 (CP23 team haiku, PL.jsonl:105-106): the Planner read "You have full read access" as leave to run
+    `node -e` on the two defects its prompt named, "a read-only check". A plan reads files and git; it runs
+    nothing, so in a shared tree it never executes another lane's half-written files."""
+
+    def test_the_plan_template_runs_no_code(self):
+        text = " ".join((ROOT / "archetypes" / "F-plan.md").read_text(encoding="utf-8").split())
+        tpl = text[text.index("## Template"):]
+        self.assertIn("You have full read access (files and git); you run no code, script or gate, and you write "
+                      "only the plan doc.", tpl)
+
+
 class TeamSettled(Scenario):
     """1.9.0: a report is checked by the call that records it, because a check that is a step of its
     own gets skipped, the more so when it flags honest units because no lane holds a path."""
@@ -1470,7 +1491,8 @@ class TeamSettled(Scenario):
         self.assertIn("VERIFIED  ok: 1 commits, 1 files, all in lane; the gate figures are still the worker's word\n", out)
         # 1.12.0 (CP20 P.jsonl:637): the next unit as whole calls, not "queue next", which P never ran
         self.assertIn(f'NEXT      OR-04 to "{WA}" in this turn: team.py block --team "Orchard"', out)
-        self.assertIn(f'--unit OR-04 --to "{WA}" --file <the archive file> and make the SendMessage its NEXT names', out)
+        self.assertIn(f'--unit OR-04 --to "{WA}" --file <the archive file\'s bare name> and make the SendMessage its NEXT '
+                      'names', out)
         self.assertEqual([e["ev"] for e in self.events()][-2:], ["report", "verified"])
         self.assertIn("NEXT      OR-05", self.t("queue", "next", "--worker", WB)[1], "its dependant is free")
 
