@@ -6,6 +6,19 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 - 2026-12-18 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py · `:commit` prompts now say that a bare "yes" or "go" approves the commit manifest as listed: a file outside it, even one already staged, joins only when you name that file. In CP23's commit key case the worker read the owner's "Yes. Go ahead." as adding an unlisted staged file to the commit (the key scan then kept it out). `:commit` loads 137 B more.
 - 2026-12-18 · CHANGELOG.md (1.12.1), evals/CP22.md · Correction to 1.12.1's text: in CP22b the Prompt Engineer asked you once, not twice, to confirm the permission mode (P.jsonl:216). The grader's second hit (P.jsonl:237) states its own plan to check each session's mode and asks nothing, the same false positive as CP23's (R-rel1130 nit 14).
+- 2026-12-18 · guide/03-blocks.md §4.28, TEAM.md, tools/team.py · Team mode: a worker checks the two STOP
+  files with the Read tool, never `ls` or another shell call ("does not exist" means go on), and the
+  readiness check's STOP step says so; in CP23's team run two sessions ran `ls` on the STOP paths.
+- 2026-12-18 · utilities/prompt-engineer.md, TEAM.md, tools/team.py · Team mode: after a correction or a
+  `no` at the roster, the Prompt Engineer applies what it changes, shows the roster again and asks for
+  the go again (CP23 T-D2); a go typed before anyone joined the roster is said not to count.
+- 2026-12-18 · tools/team.py · Team mode: before setup, "stop" passes the hold only with the team as its
+  object or subject, so "Should I stop and pick the team size?" is held (R-integ113 N2).
+- 2026-12-18 · tools/team.py · Team mode: setup's roll call adds a Planner with no lane, `message` asks
+  for the archive file's bare name, and `decide ask`'s input error says the owner's own question needs
+  no unit (three refused calls in CP23's team run).
+- 2026-12-18 · archetypes/F-plan.md · `:plan` reads files and git and runs no code, script or gate (in
+  CP23 the team's Planner ran `node -e` to try two defects).
 
 ## 1.13.0 (2026-12-18)
 

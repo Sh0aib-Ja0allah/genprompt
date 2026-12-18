@@ -57,7 +57,8 @@ about another session reaches that worker as an archived genprompt prompt, with 
    found every session does not count, because the yes must come after the last session joined the
    roster: the Prompt Engineer shows the roster and asks again, which costs you one more message.
    A session that never opens blocks the go. You either open it, or type the words that drop it;
-   only your typed words make the sheet smaller.
+   only your typed words make the sheet smaller. After a correction or a `no`, it shows the roster
+   again and asks for your go again.
 6. Each session's first prompt is a read-only readiness check of its own paths, a unit of its own
    (`READY-…`), so the check never counts as one of the plan's units. Its report states its repo,
    branch, HEAD, permission mode and model, because the session list shows none of them. The Prompt
@@ -128,7 +129,8 @@ the old session, not the new one. Your yes also ends at `stop`, at the end of th
   ```
 
   While a stop file exists, the send guard refuses every send, and each worker starts nothing
-  new, commits what is done and reports. Delete the file to go on.
+  new, commits what is done and reports (each checks both files with the Read tool at unit start
+  and before each commit). Delete the file to go on.
 - **A second Prompt Engineer on the same repo:** the same team name is refused at setup; a
   different team name asks you once, then runs with a warning wherever its lanes overlap.
 

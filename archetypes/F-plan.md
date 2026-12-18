@@ -29,7 +29,8 @@ Repo(s): <PROFILE.path> (branch <…>)  [+ the secondary repo, its branch and it
 [INSERT §4.5 contract precedence]
 
 Prepare <unit>: planning only. Do not implement code.
-You have full read access; you write only the plan doc.
+You have full read access (files and git); you run no code, script or gate, and you write only
+the plan doc.
 
 WHAT THIS REPO IS: <inventory from real counts: N controllers, N models, N routes, N screens, N tests>
 

@@ -154,8 +154,9 @@ Since 1.12.1 it also holds such a reply before setup's defaults are recorded, in
 you typed `/genprompt:prompt-engineer`: before `team.py init` has run, or after it while the team
 has no defaults, roster or unit yet. It uses the same words, plus a TARGET LOCK's own asks (its
 `Unknown` list, or an accept that wants `--go`); a question about the goal, a team already on the
-repo, taking one over, stopping a team (since 1.13.0 "stop" counts only beside "team" or as "stop
-it", so "Should I stop and run `:onboard` first?" is held) or a doctor ERROR passes. Before init
+repo, taking one over, stopping a team (since 1.14.0 "stop" counts only with the team or a session
+as what is stopped, or as "stop it", so "Should I stop and run `:onboard` first?" and "Should I
+stop and pick the team size?" are held) or a doctor ERROR passes. Before init
 no team exists to record a question in, so if the question is yours the Prompt Engineer keeps it
 as the reply's last line and it passes; if it is
 technical, it takes setup's default and runs the `team.py init` line from the registration, then
