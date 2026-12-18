@@ -51,7 +51,9 @@ BEFORE COMMITTING
    other session is working in it): `git fetch`, then `git pull --ff-only`. Otherwise skip the
    sync and say why (no upstream, or the tree is occupied). If the branch has diverged
    (`--ff-only` refuses), stop: report ahead/behind and recommend `/genprompt:sync`.
-2. Inspect `git status --porcelain -uall` and the full diff of staged and unstaged changes.
+2. Inspect `git status --porcelain -uall` and the full diff of staged and unstaged changes. Run
+   the two key scans below on the index as you found it, before you unstage anything, and name
+   each hit, even on a path outside the manifest: it stays out, and I learn it holds a secret.
 3. <Monorepo:> `git status --porcelain -uall -- . ":(exclude)<in-scope path>"` must print nothing.
    If it does, stop and tell me what else is dirty.
 4. Read the recent commit messages, so the new ones match the repo's style.

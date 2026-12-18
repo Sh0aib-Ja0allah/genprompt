@@ -1156,8 +1156,13 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
     if len(roster) < want and not confirmed:
         add = T("roster add", '--name "<sheet name>"', "--ref <its 6-hex ref>", "--role worker|planner",
                 '--lane "<path>,<path>"', "--model <the sheet's model>")
+        # 1.12.1 (CP22 team haiku): P printed "(name)" cells and asked the owner to name the sessions;
+        # the names are setup's to give, so the sheet and the roll call match them.
+        names = ([f"{team} : Planner"] if s.get("planner") else []) + \
+            [f"{team} : Worker {chr(65 + i)}" for i in range(int(s.get("workers") or 0))]
         if not roster:
-            nxt = ("print the team sheet (each session's name, role, lane, model, and this session's permission mode) "
+            nxt = ("print the team sheet, one row per session named " + ", ".join(f"`{n}`" for n in names) +
+                   " (each session's name, role, lane, model, and this session's permission mode) "
                    "and the CLAUDE.md line; the owner opens and names those sessions and types nothing else into "
                    f"them; then ListAgents and, for each sheet name it lists once: {add}")
         else:
@@ -1166,7 +1171,9 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
                    "question, and name each missing session's two ways out: he opens it as the sheet names it, or "
                    "he types the words that drop it")
         # TEAM.md step 5, H3: a missing session blocks; only the owner's own words drop it, a roster change
-        return 3, nxt, ["DEFAULT   a sheet session that does not open: wait for it; only the owner's typed words "
+        return 3, nxt, ["DEFAULT   the sheet names: " + ", ".join(names) + "; never a blank or a placeholder, "
+                        "never asked",
+                        "DEFAULT   a sheet session that does not open: wait for it; only the owner's typed words "
                         'drop it (then setup --workers <n> --planner yes|no --words "<his words, as he typed them>"), '
                         "never a go alone"], []
     if awaiting:

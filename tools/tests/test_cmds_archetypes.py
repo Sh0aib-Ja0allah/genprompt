@@ -94,6 +94,13 @@ class Commit(unittest.TestCase):
         self.assertNotIn("`sk-`, `xox`", t)
         self.assertIn("env lookup", t)
 
+    def test_the_key_scan_runs_on_the_index_as_found(self):
+        # CP22 commit key: the worker unstaged an out-of-manifest file holding a key, then scanned only the
+        # manifest, so nobody learned the file held a secret.
+        t = " ".join(tpl("H-commit").split())
+        self.assertIn("Run the two key scans below on the index as you found it, before you unstage anything", t)
+        self.assertIn("even on a path outside the manifest", t)
+
     def test_size_comes_from_the_index_not_numstat(self):
         # R-cmds H2: --numstat prints line counts, never bytes.
         t = tpl("H-commit")
