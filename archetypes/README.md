@@ -10,7 +10,7 @@ Each archetype is `archetypes/<letter>-<command>.md` (`D-slice.md`).
 | I want to… | Use | # | Autonomy | Length tier |
 |---|---|---|---|---|
 | build one vertical slice | `:slice` | D | MODE or gate | Slice |
-| fix confirmed defects, or a red build | `:fix` | L | MODE or gate | Focused |
+| fix confirmed defects, or a red build (a screen's look: `:redesign`) | `:fix` | L | MODE or gate | Focused |
 | commit and push finished work (optionally verify first) | `:commit` | H | commit-only | Focused |
 | rule on findings, lock decisions, amend a running prompt | `:approve` | E | inherits | Delta |
 | rebuild one screen, component or module | `:redesign` | A | gate (or MODE) | Focused |

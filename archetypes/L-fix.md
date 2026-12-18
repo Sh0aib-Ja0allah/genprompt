@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Use when** | Drive a list of confirmed defects, or a red build or failing gate, to closure, each with a repro and acceptance |
-| **Not when** | A production incident under time pressure → `:hotfix`. A symptom with an unknown cause → `:investigate` first, because a fix built on a guessed cause fixes the wrong line. Unconfirmed suspicions about a diff → `:review` |
+| **Not when** | A production incident under time pressure → `:hotfix`. A symptom with an unknown cause → `:investigate` first, because a fix built on a guessed cause fixes the wrong line. Unconfirmed suspicions about a diff → `:review`. Only how a screen looks is wrong → `:redesign`, picture first |
 | **Autonomy** | Code-writing: §4.8 MODE or §4.19 gate |
 | **Baseline delta** | Up: at least one new failing-then-passing test per defect |
 | **Length tier** | Focused (200). If the defect list is long, split it |
@@ -17,6 +17,11 @@
   FIX, ACCEPTANCE and TRAPS.
 - Carry a `FALSE POSITIVES / DO NOT FIX` section, with the evidence for each. Without it, the
   worker "fixes" a non-defect and calls it done.
+- A defect in how a screen looks (position, size, colour or spacing on a named screen), not in
+  what it does, gets the picture before code: label the prompt `L+A` and give that defect A's
+  LOOK FIRST block. If every defect is a look, emit `:redesign` and say so in the lock.
+- Several defects: each gets its own commit (its message names `DEFECT <n>`) and its own
+  done, partly or blocked line in the REPORT, so a partial landing needs no re-issue.
 - Order the defects deliberately, and say why when order matters. A gate must land before the
   permission it protects.
 - State severity per defect. Flag where you are reporting the worker's severity rather than
@@ -76,7 +81,8 @@ OUT OF SCOPE: fix only the defects above. Do not start these, do not drift into 
 
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14: literal gates, each labelled (script|contract|derived); DEFINITION OF DONE;
- REPORT starting with the GENPROMPT-REPORT line; baseline <n> → at least <n + defects>]
-<git posture: a commit per defect, or leave uncommitted for review>
+ REPORT starting with the GENPROMPT-REPORT line, then `DEFECT <n>: done <SHA> | partly: <what is
+ left> | blocked: <on what>` per defect; baseline <n> → at least <n + defects>]
+<git posture: one commit per defect, or leave uncommitted for review if the user or contract asks>
 Start with DEFECT 1 now.
 ```

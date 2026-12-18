@@ -8,7 +8,7 @@ Each archetype is `archetypes/<letter>-<command>.md` (`D-slice.md`).
 |I want to…|Use|#|
 |---|---|---|
 |build one vertical slice|`:slice`|D|
-|fix confirmed defects, or a red build|`:fix`|L|
+|fix confirmed defects, or a red build (a screen's look: `:redesign`)|`:fix`|L|
 |commit and push finished work (optionally verify first)|`:commit`|H|
 |rule on findings, lock decisions, amend a running prompt|`:approve`|E|
 |rebuild one screen, component or module|`:redesign`|A|
