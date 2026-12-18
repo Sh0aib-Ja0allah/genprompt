@@ -57,7 +57,7 @@ CONFLICTS (each side's intent, from its log):
   2. …
 [INSERT §4.10 DECISIONS ALREADY MADE: the method; never a whole-file ours/theirs without a reason]
 [INSERT §4.11 TRAPS: lockfiles (regenerate, never hand-merge), generated files, migrations numbered
- on both sides]
+ on both sides, a side's tests dropped (count test functions on both sides and in the result)]
 <Lockfile in conflict: merge the manifest, then ⚠ <exact command that regenerates the lockfile, e.g.
  `npm install --package-lock-only`>: resolves packages from the registry; ask me first.>
 
@@ -75,10 +75,3 @@ OUT OF SCOPE: do not start these, do not drift into them: <files and work, each 
  starting with the GENPROMPT-REPORT line, then one row per conflict]
 Start with the VERIFY block now.
 ```
-
-## Traps
-
-- A green gate after dropping the other side's tests. Count the test functions on both sides and
-  in the result.
-- A rebase on a branch others have pulled. It rewrites their history; merge instead unless the
-  contract says otherwise.

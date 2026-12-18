@@ -32,6 +32,13 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   all of §4.15 and dropping three of its four lines; `:feedback` drops its §4.17 citation, as its
   bullet and THREADS slot already quote each thread verbatim, and a style thread the contract
   settles now quotes the rule with its `path:line`. Loads: investigate -833, feedback -460 B.
+- 2026-12-18 · archetypes/P-review.md, archetypes/X-investigate.md, archetypes/Y-feedback.md,
+  archetypes/Z-sync.md, tools/tests/test_load_diet.py · Load diet C3: the Traps lists of
+  `:review`, `:investigate`, `:feedback` and `:sync` are gone; each trap restated a generator
+  bullet or a template line, and what one added moved into that line (X's TRACE step goes to the
+  first point where state diverges; Y's contract-settled style thread is answered, never fixed,
+  when the contract does not back it; Z's §4.11 TRAPS line counts each side's tests). Loads: review
+  -451, investigate -226, sync -168, feedback -162 B.
 
 ## 1.12.1 (2026-12-18)
 

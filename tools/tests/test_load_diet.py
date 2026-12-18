@@ -199,8 +199,42 @@ class CitedBlocksWrittenInline(unittest.TestCase):
         flat_text = flat(text)
         self.assertIn("Quote each thread verbatim, with its file and line at the PR head. A paraphrase "
                       "changes what the reviewer asked for.", flat_text)
-        self.assertIn("a style request the contract settles (quote the rule, `path:line`)", flat_text)
+        self.assertIn("a style request the contract settles (quote the rule, `path:line`;", flat_text)
         self.assertIn("THREADS (quoted verbatim; file:line at <head sha>):", flat_text)
+
+
+class TrapsFoldedIntoTheirRules(unittest.TestCase):
+    """C3: P, X, Y and Z ended in a Traps list whose items each restate a generator bullet or a
+    template line. The lists are gone; what a trap added beyond its bullet moved into the line
+    that carries the rule, so each trap's point still loads."""
+
+    def test_the_four_lists_are_gone(self):
+        for stem in ("P-review", "X-investigate", "Y-feedback", "Z-sync"):
+            self.assertNotIn("## Traps", read(f"archetypes/{stem}.md"), stem)
+        for stem in ("U-hotfix", "S-upgrade"):          # kept: pinned by test_cmds_archetypes
+            self.assertIn("## Traps", read(f"archetypes/{stem}.md"), stem)
+
+    def test_each_trap_s_point_still_loads(self):
+        where = {
+            "P-review": ("the prompt carries the HOW TO READ block and §4.27. The reviewer reads committed "
+                         "content by SHA",                                            # working tree
+                         "A claimed mutation result can never be confirmed read-only: label it reported.",
+                         "confirm mutation claims (needs edits → a :test prompt)",
+                         "GATES: run them only if HEAD is <head_sha> and the tree is clean.",
+                         "Don't run a suite that shares a test database with a live session",
+                         "the tree is occupied, or a doc would land in someone else's commit."),
+            "X-investigate": ("TRACE from <entry point file:line> to the first point where state diverges from "
+                              "what the code intends (the first line that looks wrong is often downstream).",
+                              "plus why the existing tests did not catch it."),
+            "Y-feedback": ("a commit per fixed thread, so each \"fixed\" row cites its sha",
+                           "(quote the rule, `path:line`; one it does not back is answered, never fixed)"),
+            "Z-sync": ("a side's tests dropped (count test functions on both sides and in the result)",
+                       "If it is silent, merge: a merge never rewrites history others may have pulled."),
+        }
+        for stem, rules in where.items():
+            text = flat(read(f"archetypes/{stem}.md"))
+            for rule in rules:
+                self.assertIn(rule, text, f"{stem}: {rule}")
 
 
 if __name__ == "__main__":

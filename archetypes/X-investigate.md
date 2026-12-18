@@ -69,7 +69,8 @@ STEP 2: NARROW by <bisect: `git worktree add --detach {scratch dir}/bisect <bad 
   start <bad sha> <good sha>`, `git bisect run <repro script>` (the script installs from the
   lockfile per step; 125 skips a commit that does not build; a crash exits 1, as 128+ aborts),
   `git bisect reset`, `git worktree remove` | input shrinking | config diff>. Record each step.
-STEP 3: TRACE from <entry point file:line> to the faulty code. Test each hypothesis:
+STEP 3: TRACE from <entry point file:line> to the first point where state diverges from what the
+  code intends (the first line that looks wrong is often downstream). Test each hypothesis:
   - H1 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
   - H2 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
 STEP 4: ROOT CAUSE, as [INSERT §4.9 THE DEFECT: {file:line} {does X}. {causal step}
@@ -88,10 +89,3 @@ OUT OF SCOPE: do not start these, do not drift into them:
  read-only to record the baseline; REPORT starting with the GENPROMPT-REPORT line]
 Start with STEP 1 now.
 ```
-
-## Traps
-
-- The symptom is not the defect. The first line that looks wrong is often a downstream effect;
-  the trace has to reach the first point where state diverges from what the code intends.
-- A green suite proves nothing here, because the bug exists exactly where the tests miss it. Name
-  the test that should have failed.

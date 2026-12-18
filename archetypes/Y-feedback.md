@@ -23,8 +23,9 @@
 - Quote each thread verbatim, with its file and line at the PR head. A paraphrase changes
   what the reviewer asked for.
 - Sort the threads: a defect (fix, with a test, §4.15), a question (answer, no code), a style
-  request the contract settles (quote the rule, `path:line`), a request that widens scope (RECORD, DO NOT ACT:
-  propose a follow-up, never build it here).
+  request the contract settles (quote the rule, `path:line`; one it does not back is answered,
+  never fixed), a request that widens scope (RECORD, DO NOT ACT: propose a follow-up, never
+  build it here).
 - Failing checks: name each check, its log line, and whether the PR's diff touches what failed.
   A check that also fails on the base branch is unrelated; say so with that evidence.
 - A pasted run, log or error (the reviewer's, a CI log): quote the failing test's name and its
@@ -81,9 +82,3 @@ OUT OF SCOPE: do not start these, do not drift into them: <files and items, each
 <git posture: a commit per fixed thread, so each "fixed" row cites its sha; push only after its yes>
 Start with T1 now.
 ```
-
-## Traps
-
-- A reply that says "done" for a thread whose fix is not at the head. Cite the SHA in every
-  "fixed" row.
-- Fixing a style request the contract does not support. Cite the contract line or answer it.

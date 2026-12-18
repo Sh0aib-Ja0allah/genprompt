@@ -127,12 +127,3 @@ the start only in <the live session's paths | nothing>.
 
 Begin with the VERIFY block, then <the first file>.
 ````
-
-## Traps
-
-- Reviewing the working tree instead of the range when another session is editing it. You get
-  citations from someone else's work in progress.
-- Taking "N mutations killed" as evidence. It needs an edit to confirm; that belongs to `:test`.
-- Gates on a dirty or shared tree measure someone else's work, and can break their test run.
-- A review doc in `docs/` during a live phase gets swept into the other worker's commit. Use
-  chat-only.
