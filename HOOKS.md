@@ -154,17 +154,23 @@ Since 1.12.1 it also holds such a reply before setup's defaults are recorded, in
 you typed `/genprompt:prompt-engineer`: before `team.py init` has run, or after it while the team
 has no defaults, roster or unit yet. It uses the same words, plus a TARGET LOCK's own asks (its
 `Unknown` list, or an accept that wants `--go`); a question about the goal, a team already on the
-repo, taking one over, stopping it or a doctor ERROR passes. Before init no team exists to record a question in, so if the
-question is yours the Prompt Engineer keeps it as the reply's last line and it passes; if it is
+repo, taking one over, stopping a team (since 1.13.0 "stop" counts only beside "team" or as "stop
+it", so "Should I stop and run `:onboard` first?" is held) or a doctor ERROR passes. Before init
+no team exists to record a question in, so if the question is yours the Prompt Engineer keeps it
+as the reply's last line and it passes; if it is
 technical, it takes setup's default and runs the `team.py init` line from the registration, then
 `team.py setup`. The reason also says that your plain `go` or `yes` is your accept. These turns end
 at another command you type in that session or a dry run of this one, once setup's defaults are
 recorded, when a team's log holds this session's init or registration (a team it handed away), and
-two hours after the command; a registration written before 1.12.1 never gets this hold. Typing the
-team command again while this session leads a live team (`--go`, `status`, `resume`, `stop`) keeps
-its link: the same nonce and no first-step line, and a bare `--go` is your accept. The first-step
-line uses the folder that holds `.git` above where the session was opened, and a team name or path
-with `"`, `$`, a backtick or a backslash stays a placeholder.
+two hours after the command; a registration written before 1.12.1 never gets this hold. To find that
+init it reads only the team logs written since the command (1.13.0), and none once it has found it.
+Typing the team command again while this session leads a live team (`--go`, `status`, `resume`,
+`stop`) keeps its link: the same nonce and no first-step line, and a bare `--go` is your accept.
+Since 1.13.0 a bare `--go` typed while the team waits for you is kept as a plain `go` is, so
+`team.py roster yes` takes it; a `--team` or `--repo` that names another team makes the Prompt
+Engineer say that this session still leads its own, and start nothing. The first-step line uses
+the folder that holds `.git` above where the session was opened, and a team name or path with
+`"`, `$`, a backtick or a backslash stays a placeholder.
 
 It never loops. After a hold, Claude Code marks the next stop as a continuation: both question
 checks then let it end, and the send check holds again only while the prompts still waiting are a

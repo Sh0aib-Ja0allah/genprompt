@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · guide/03-blocks.md, tools/team.py, utilities/prompt-engineer.md · The team block (§4.28) gains a git line: one plain git command per call from the repo folder, never `git -C` or a chained command, a commit with its message in `-m` and its paths after `--`, and no file in `.git/` or outside the repo unless the prompt names the place. Setup's readiness step and the Prompt Engineer's rules say the same, because in CP22b the Haiku Planner ran `git -C` 3 times, the sessions chained git with `&&`, and a worker wrote its commit message file into `.git/`.
+- 2026-12-18 · hooks/gp_hook.py · A bare `/genprompt:prompt-engineer --go` typed while the team waits for the owner is kept as a plain `go` is, so `team.py roster yes` takes it and the Prompt Engineer no longer asks again (R-team3 round 2 nit).
+- 2026-12-18 · tools/team.py · Before setup's defaults, a question passes the hold for "stop" only beside "team" or as "stop it"; the bare word let "Should I stop and run `:onboard` first?" through (R-team3 round 2 nit).
+- 2026-12-18 · hooks/gp_hook.py · The pre-init nonce check reads only team logs written since the registration, and once it finds this session's init it ends the pre-init turns, so later turn ends read no log (R-team3 round 2 nit).
+- 2026-12-18 · hooks/gp_hook.py, TEAM.md · Typing the team command again with another `--team` or `--repo` while the session leads a live team still keeps that team, and now the context says so: the Prompt Engineer tells the owner that a second team needs the first one's `stop`, and starts nothing (R-team3 round 2 nit).
+
 ## 1.12.1 (2026-12-18)
 
 **In short**

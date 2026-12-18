@@ -2961,6 +2961,70 @@ class Hooks(unittest.TestCase):
         self.assertIs(self.reg_of().get("pre_init"), True)
         self.assertIn("Setup's first step", ctx)
 
+    # --- 1.13.0: R-team3 round 2 nits (CP22's backlog) -----------------------------------------------
+    def test_a_typed_go_at_a_waiting_go_is_kept_for_roster_yes(self):
+        # `roster yes` takes only a kept turn, and the hook kept a plain go but not a typed `--go`, so the
+        # Prompt Engineer asked again. While the team waits for him, a bare `--go` is kept as a plain go is.
+        self.owner_types(self.CP21_TURN_1)
+        self.guard.update(pe_nonce=self.reg_of()["nonce"], waiting=True)
+        self.write_guard()
+        ctx = self.owner_types("/genprompt:prompt-engineer  --go")
+        self.assertEqual([t["text"] for t in self.turns()], ["/genprompt:prompt-engineer  --go"])
+        self.assertIn('`roster yes` takes it as typed, `--words "/genprompt:prompt-engineer --go"`', ctx)
+        self.assertIn("His typed `--go` is his accept, as a plain go", ctx)
+        for prompt in ("/genprompt:prompt-engineer status", "/genprompt:prompt-engineer --go now please"):
+            with self.subTest(prompt=prompt):
+                self.assertNotIn("roster yes", self.owner_types(prompt))
+                self.assertEqual(len(self.turns()), 1)
+        self.guard["waiting"] = False                                   # nothing waits: nothing is kept
+        self.write_guard()
+        ctx = self.owner_types("/genprompt:prompt-engineer --go")
+        self.assertEqual(len(self.turns()), 1)
+        self.assertNotIn("roster yes", ctx)
+        self.assertIn("His typed `--go` is his accept", ctx)
+
+    def test_retyping_for_another_team_or_repo_says_this_session_leads_its_own(self):
+        # Typing the command again for another repo or `--team` kept the old team without a word about it
+        self.owner_types(self.CP21_TURN_1)
+        self.team_led_by()
+        nonce = self.reg_of()["nonce"]
+        other = self.tmp / "other-repo"
+        other.mkdir()
+        (other / ".git").mkdir()
+        home_repo = Path(self.guard["repo_path"]).name                    # "shop api", by name
+        for flags, named in (("--team Ledger", 'team "Ledger"'), (f'--repo "{other.as_posix()}"', "He named repo "),
+                             ("--repo invoices", 'repo "invoices"'), ("--team Ledger --repo invoices",
+                                                                      'team "Ledger" and repo "invoices"'),
+                             ("--team orchard", None), (f'--repo "{home_repo}"', None), ("status", None)):
+            with self.subTest(flags=flags):
+                ctx = self.owner_types(f"/genprompt:prompt-engineer {flags}")
+                self.assertEqual(self.reg_of()["nonce"], nonce)
+                self.assertIn("already leads team", ctx)
+                if named:
+                    self.assertIn(named, ctx.split("\n\n")[0])
+                    self.assertIn("not the team this session leads", ctx)
+                    self.assertIn("another team needs this one's `stop` first", ctx)
+                else:
+                    self.assertNotIn("not the team this session leads", ctx)
+
+    def test_pre_init_reads_no_team_log_older_than_the_registration(self):
+        # the nonce check read every team's log at each such Stop; a log last written before the registration
+        # cannot hold its init, and once the init is found the pre-init turns end, so no later Stop reads one
+        self.owner_types(self.CP21_TURN_1)
+        reg = self.reg_of()
+        log = self.home / "teams" / "handed@away" / "events.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text(TEAM.event_line(1, "init", "pe", {"team": "Handed", "pe_nonce": reg["nonce"]},
+                                       (time.time(), "+00:00")) + "\n", encoding="utf-8", newline="\n")
+        old = dt.datetime.strptime(reg["registered_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=dt.timezone.utc).timestamp() - 3600
+        os.utime(log, (old, old))
+        self.blocked(self.stop(sid="s-cp21", said=self.cp21_reply(1)))     # not read: the hold stands
+        self.assertIs(self.reg_of().get("pre_init"), True)
+        os.utime(log, None)                                                # written now: read, and it ends
+        self.assertEqual(self.stop(sid="s-cp21", said=self.cp21_reply(1)), (0, "", ""))
+        self.assertNotIn("pre_init", self.reg_of())
+
     def test_pre_init_ends_once_the_guard_matches_and_setup_has_its_defaults(self):
         # MUST 2: stop() clears it, so nothing pre-init outlives setup's defaults
         self.owner_types(self.CP21_TURN_1)

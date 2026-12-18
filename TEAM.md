@@ -29,7 +29,9 @@ about another session reaches that worker as an archived genprompt prompt, with 
    you have one. It checks that the plugin is healthy, reads the repo and its contract, and ends
    with an activation summary and a TARGET LOCK, which is not a wait: in the same turn it runs
    `team.py init` and `team.py setup`. At the lock or the roll call your plain `go` or `yes` is
-   enough; you never type `--go`. With `--dry-run` it prints what it would do and the team sheet,
+   enough; you never type `--go`. Typing the command again in a session that leads a live team
+   keeps that team, even with another `--team` or `--repo`: stop it first to start another. With
+   `--dry-run` it prints what it would do and the team sheet,
    then stops: it sends nothing, lists no sessions, writes no profile card, and does not register
    or rename the session.
 2. It asks no setup questions. `team.py setup` walks it through each step and prints the next

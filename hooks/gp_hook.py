@@ -995,6 +995,7 @@ PRE_INIT_NEXT = ('`team.py setup --team "<--team, else the repo folder\'s name>"
 PLAIN_GO = " His plain `go` or `yes` is his accept: never ask him for `--go`."
 GO_TYPED = re.compile(r"(?i)\s*(?:go|yes)[.!]?\s*")                  # P4: a plain go or yes, as he typed it
 PRE_INIT_LIFE_S = 2 * 3600       # R-team3 MUST 2: the pre-init turns end 2 h after the typed command at most
+LOG_MTIME_SLACK_S = 60           # nonce_logged: a log written this long before the registration is still read
 UNSAFE_IN_QUOTES = ('"', "$", "`", "\\")   # R-team3 Nit 5: never pasted inside a printed Bash line's quotes
 
 
@@ -1014,6 +1015,13 @@ def repo_root(cwd: str) -> str:
         except OSError:
             break
     return cwd
+
+
+def keeps_turns(g: dict) -> bool:
+    """Whether a prompt the owner types now is kept for `decide answer` and `roster yes`: while the team waits
+    for him (a question, the roster's go) or his yes has lapsed (R-C190d S-4), never paused or stopped."""
+    until = parse_stamp(g.get("yes_until"))
+    return not (g.get("stopped") or g.get("paused")) and bool(g.get("waiting") or (until and until <= now()))
 
 
 def pre_init_live(reg: dict) -> bool:
@@ -1114,10 +1122,7 @@ class Hook:
                 self.end_pre_init()
             reg = self.registration()
             folder, g, _bad = self.guard_file(reg) if reg and not reg.get("broken") else (None, None, False)
-            until = parse_stamp((g or {}).get("yes_until"))
-            # a lapsed yes waits for his go before team.py has written it (R-C190d S-4)
-            if folder is not None and not (g.get("stopped") or g.get("paused")) \
-                    and (g.get("waiting") or (until and until <= now())):
+            if folder is not None and keeps_turns(g):
                 self.witness(folder, g, prompt)
             title = (g or {}).get("pe_name")
             # Only while the session has no title, so a title the owner typed is never overwritten.
@@ -1146,7 +1151,10 @@ class Hook:
         if not reg or reg.get("broken") or not pre_init_live(reg) or not isinstance(reg.get("first_step"), str):
             return None
         _folder, g, unreadable = self.guard_file(reg)
-        if g is not None or unreadable or self.nonce_logged(reg.get("nonce")):
+        if g is not None or unreadable:
+            return None
+        if self.nonce_logged(reg.get("nonce"), parse_stamp(reg.get("registered_at"))):
+            self.end_pre_init()
             return None
         return ("genprompt team: the owner's plain go or yes before setup is his accept of the TARGET LOCK; ask him "
                 "nothing setup decides (only what is his, such as a missing goal or a second team on this repo), "
@@ -1321,9 +1329,9 @@ class Hook:
     def register(self, prompt: str, where: str | None = None) -> int:
         old = self.registration()
         if old and not old.get("broken"):
-            _f, g, _bad = self.guard_file(old)
+            folder, g, _bad = self.guard_file(old)
             if g is not None and not g.get("stopped"):
-                return self.keep_team(prompt, old, g, where)
+                return self.keep_team(prompt, old, folder, g, where)
         reg = {"v": 1, "session_id": self.sid, "nonce": secrets.token_hex(6),
                "registered_at": stamp(now()), "mode": self.data.get("permission_mode") or "unknown",
                "cwd": str(self.data.get("cwd", "")), "pre_init": True}
@@ -1343,10 +1351,12 @@ class Hook:
         out({"hookSpecificOutput": hso})
         return 0
 
-    def keep_team(self, prompt: str, reg: dict, g: dict, where: str | None) -> int:
+    def keep_team(self, prompt: str, reg: dict, folder: Path, g: dict, where: str | None) -> int:
         """R-team3 MUST 1: the team command typed again in a session whose registration leads a live team (its
         `--go`, as 1.12.0 and PROTOCOL taught, `status`, `pause`, `resume`, `stop`, `add worker`) keeps that link:
-        the same nonce, no pre-init turns, no first-step line; a bare `--go` is his accept, as a plain go."""
+        the same nonce, no pre-init turns, no first-step line; a bare `--go` is his accept, as a plain go, and
+        (1.13.0) is kept as his answer while the team waits for him, as a plain go is. A `--team` or `--repo` that
+        names another team is told apart: this session still leads its own, and starts no second one."""
         if [reg.pop(k) for k in ("pre_init", "first_step") if k in reg]:
             try:
                 write_atomic(self.reg_path, reg)
@@ -1356,10 +1366,22 @@ class Hook:
         setup = (self.team.tcmd(team, repo, "setup") if quotable(team) and quotable(repo, path=True)
                  else 'team.py setup --team "<its team>" --repo "<its repo>"')
         words, run = request_flags(prompt)
-        what = ("His typed `--go` is his accept, as a plain go: ask him nothing setup decides, and do setup's next "
-                "step" if not words and run == ["--go"] else
-                "Do his request on that team with team.py (status, pause, resume, stop, add worker, or his words); "
-                "while setup runs, its next step is")
+        go = not words and run == ["--go"]
+        kept = go and keeps_turns(g)
+        if kept:                                      # CP22 backlog: `roster yes` refused a typed --go it never got
+            self.witness(folder, g, prompt)
+        other = self.other_target(prompt, run, team, repo)
+        if other:
+            what = (f"He named {' and '.join(other)}, not the team this session leads: say so in one line, and that "
+                    "another team needs this one's `stop` first (then the command again) or another session; start "
+                    "nothing for it. Its next step stays")
+        elif go:
+            what = ("His typed `--go` is his accept, as a plain go: ask him nothing setup decides"
+                    + (", and `roster yes` takes it as typed, `--words \"" + " ".join(prompt.split()) + '"`'
+                       if kept else "") + ", and do setup's next step")
+        else:
+            what = ("Do his request on that team with team.py (status, pause, resume, stop, add worker, or his words); "
+                    "while setup runs, its next step is")
         text = (f"genprompt team guard: active for this session; nonce={reg.get('nonce')}, unchanged: this session "
                 f"already leads team {shown(team)}, so no new init and no handover. {what}: `{setup}` and its NEXT.")
         hso = {"hookEventName": "UserPromptSubmit", "additionalContext": text + ("\n\n" + where if where else "")}
@@ -1368,14 +1390,41 @@ class Hook:
         out({"hookSpecificOutput": hso})
         return 0
 
-    def nonce_logged(self, nonce: object) -> bool:
+    def other_target(self, prompt: str, run: list[str], team: str, repo: str) -> list[str]:
+        """What a retyped team command's flag run names that the team this session leads is not: another `--team`,
+        or a `--repo` that is another folder (by its git top) or another name. A value it cannot judge is no other."""
+        other = []
+        named = run[run.index("--team") + 1] if "--team" in run and run.index("--team") + 1 < len(run) else ""
+        if named and named.casefold() != team.casefold():
+            other.append(f"team {shown(named)}")
+        value = repo_value(prompt, run) if "--repo" in run else None
+        if value and repo:
+            try:
+                here = Path(str(self.data.get("cwd") or ".")) / value
+                if not value.replace("/", "\\").startswith(NETWORK_PREFIXES) and here.is_dir():
+                    same = os.path.normcase(os.path.realpath(repo_root(str(here)))) == \
+                        os.path.normcase(os.path.realpath(repo))
+                else:
+                    same = value.casefold() == Path(repo).name.casefold()
+            except (OSError, ValueError):
+                same = True
+            if not same:
+                other.append(f"repo {shown(value)}")
+        return other
+
+    def nonce_logged(self, nonce: object, since: dt.datetime | None = None) -> bool:
         """R-team3 MUST 2 (P01): whether a team log records an init or a registration with this nonce, a team this
-        session started or led and has handed away since. A log it cannot read counts as yes: no hold."""
+        session started or led and has handed away since. A log it cannot read counts as yes: no hold. With
+        `since` (the registration's time) a log last written before it cannot hold the nonce and is not read
+        (1.13.0, R-team3 nit: every team's log was read at each such Stop)."""
         if not isinstance(nonce, str) or not nonce:
             return True
         key = nonce.encode("utf-8")
+        floor = since.timestamp() - LOG_MTIME_SLACK_S if since is not None else None
         for log in sorted(self.team.teams_root(self.home).glob("*@*/events.jsonl")):
             try:
+                if floor is not None and log.stat().st_mtime < floor:
+                    continue
                 data = log.read_bytes()
             except OSError:
                 return True
@@ -1614,7 +1663,10 @@ class Hook:
         """1.12.1 (CP21 P.jsonl:155, :167): before `team.py init`, in the session where the owner typed the team
         command (its registration's pre_init, which another typed command ends), hold once a reply that asks
         him what setup decides (team.presetup_hold). Fails open, as the rest of the Stop entry does."""
-        if not pre_init_live(reg) or self.data.get("stop_hook_active") is True or self.nonce_logged(reg.get("nonce")):
+        if not pre_init_live(reg) or self.data.get("stop_hook_active") is True:
+            return 0
+        if self.nonce_logged(reg.get("nonce"), parse_stamp(reg.get("registered_at"))):
+            self.end_pre_init()                       # its init is found: later stops read no log for it
             return 0
         try:
             asked = self.team.presetup_hold(None, self.said())

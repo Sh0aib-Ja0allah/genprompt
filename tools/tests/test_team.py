@@ -1853,6 +1853,16 @@ class TeamOwnersFile(Scenario):
         self.assertIn("An edit to the repo's contract file, a step it keeps for the owner, or the yes on a look-first "
                       "picture needs OWNER'S WORDS in this prompt whose question or answer names it.", flat)
 
+    def test_the_block_gives_the_git_and_write_rule(self):
+        # 1.13.0 (CP22b team haiku): the Planner ran `git -C <repo>` 3 times, both workers and the Planner chained
+        # git with `&&`, and Worker A wrote its commit message into `.git/` and then outside the run folder.
+        flat = " ".join(self.t("block", "--unit", "OR-03", "--to", WA)[1].split())
+        self.assertIn("Git: one plain git command per call, run from this repository's folder; never `git -C`, a "
+                      "`cd` or a second command chained with `&&`, `;` or a pipe.", flat)
+        self.assertIn("Commit with the message in `-m` and your own paths after `--`.", flat)
+        self.assertIn("Write no file in `.git/`, a commit message file included, and none outside this repository "
+                      "unless this prompt names the place.", flat)
+
 
 class TeamDecide(Scenario):
     def ask(self, qid: str, source: str = "plan", cls: str = "technical", timer: str = "",
