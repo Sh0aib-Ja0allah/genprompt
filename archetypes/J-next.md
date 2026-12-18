@@ -43,7 +43,9 @@
   ASSUMED. Mark every other fact handed on that you did not read this run, in the Situation, task
   and step lines too: a number `reported, not confirmed`; a fact the next unit acts on (how a
   tool behaves, where a thing sits) `ASSUMED: check <command, file or doc> first; if it is false,
-  stop and report.` Each ASSUMED line is also a §4.22 verify-at-start check, run first.
+  stop and report.` Each ASSUMED line is also a §4.22 verify-at-start check, run first. A fact you
+  read this run, with its `path:line`, is stated as fact, never ASSUMED, even when the worker
+  re-checks it.
 - A continuation keeps the running prompt's scope. A defect found outside it, even one the next
   step depends on, goes in an Interpretations line that asks the user, not into the prompt as new
   work, unless the user or the running prompt asked for it.
