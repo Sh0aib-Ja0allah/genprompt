@@ -77,6 +77,8 @@ THEN
 - Commit manifest:
   Commit 1: paths <…> · subject "<…>" · body must record <…, especially any breaking contract change>
   <Commit 2: …>
+  A bare "yes" or "go" approves this manifest as listed: a file outside it, even one already
+  staged, joins only when I name that file.
 - Attribution: use your harness's standard trailer; do not invent one.
 - <Push, or stop before pushing.>
 
