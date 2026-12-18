@@ -42,6 +42,9 @@ class Next(unittest.TestCase):
         self.assertIn(f"a fact the next unit acts on (how a tool behaves, where a thing sits) `{ASSUMED}`", g)
         # each ASSUMED line also becomes a check the worker runs first (the common §4.22 block)
         self.assertIn("Each ASSUMED line is also a §4.22 verify-at-start check, run first.", g)
+        # CP23 next-hybrid: 2 of 3 runs marked a line they had read (src/invoice.js:14) ASSUMED
+        self.assertIn("A fact you read this run, with its `path:line`, is stated as fact, never ASSUMED, even "
+                      "when the worker re-checks it.", g)
         self.assertIn("ends in a row 23 form", g)   # the decision rule it extends stays
 
     def test_n2_a_partial_parent_names_its_uncommitted_paths_and_holder(self):
