@@ -367,7 +367,7 @@ class PointersHeldElsewhere(unittest.TestCase):
         self.assertNotIn("guide/blocks/", (ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8"))
         for p in sorted((ROOT / "guide" / "blocks").glob("*-*.md")):
             head = p.read_text(encoding="utf-8").split("\n", 4)
-            self.assertIn("From `guide/03-blocks.md`", head[3], p.name)
+            self.assertIn("From `guide/03-blocks.md`", head[2], p.name)   # C15: no marker line
             loaders = [c for c in (ROOT / "commands").glob("*.md")
                        if f"@${{CLAUDE_PLUGIN_ROOT}}/guide/blocks/{p.name}" in c.read_text(encoding="utf-8")]
             self.assertEqual(len(loaders), 1, p.name)

@@ -20,6 +20,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - 2026-12-18 · guide/03-blocks.md, guide/blocks/, tools/tests/test_protocol_rules.py,
   tools/tests/test_load_diet.py · Load diet C14: §4.0's notation table is a five-line legend with
   the same six meanings. -89 B on each of the 27 archetype commands.
+- 2026-12-18 · tools/build_shims.py, guide/blocks/, tools/tests/test_protocol_rules.py,
+  tools/tests/test_load_diet.py · Load diet C15: the 27 archetype excerpts drop their
+  `<!-- generated … do not edit -->` line (CI's `build_shims.py --check` already fails on a hand
+  edit); derive.md, picker.md and occupied.md keep theirs. -57 B on each archetype command.
 
 ## 1.12.1 (2026-12-18)
 
