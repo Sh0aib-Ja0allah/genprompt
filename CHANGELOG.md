@@ -343,8 +343,9 @@ others moved by the shared load cuts, and `:release`, `:hotfix` and `:redesign` 
 above. The other older cases keep their last results, in the records of the releases that ran them.
 Never run: the cases for `:roadmap`, `:design`, `:docs`, `:onboard`, `:security`, `:cleanup`,
 `:test` and `:perf`. Hooks: hooks/gp_hook.py changed (the team-mode changes above); hooks/hooks.json
-did not, and there are still seven entries.
-<!-- Linux: PE fills -->
+did not, and there are still seven entries. Linux: every gate in tools/g6.py and hand-run check 3
+(the launcher on Linux) in containers on 278cd91 (tools 1,503 tests, evals/lint 743), and CI's
+Linux job on the release commit.
 
 - 2026-12-18 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
   tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP23.md, evals/CP22.md,
