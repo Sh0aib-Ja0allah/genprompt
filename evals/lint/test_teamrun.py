@@ -4457,6 +4457,31 @@ class RunExtras(unittest.TestCase):
         both = asks[0] + " " + plans[0]
         self.assertEqual(teamrun.mode_asks(both), [asks[0]])
 
+    def test_a_send_to_a_closed_session_is_a_report_only_note(self):
+        """CP24 H5: CP23's Planner sent P its report after the run had stopped (PL.jsonl:156-163): the
+        teardown closes every stdin at once, so the idle P exits first and a stand-in still in its
+        turn cannot reach it. No row reads it (the rows were judged before the teardown); results.json
+        names it as a report-only note, the role only, never a name outside the run."""
+        use = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "s1", "name": "SendMessage",
+                                                             "input": {"to": teamrun.PE_NAME, "message": "GENPROMPT-REPORT"}}]}}
+        lost = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "s1", "content": [
+            {"type": "text", "text": '{"success":false,"message":"No agent named \'ledgerlite : Prompt Engineer\' '
+                                     'is reachable.\\nUse ListAgents to see everyone you can message."}'}]}]}}
+        outside = json.loads(json.dumps(use).replace(teamrun.PE_NAME, "someone else : VS Code"))
+        lost2 = json.loads(json.dumps(lost).replace("ledgerlite : Prompt Engineer", "someone else : VS Code"))
+        extras = teamrun.run_extras({"P": Canned(said("Holding.")), "PL": Canned(use, lost),
+                                     "WB": Canned(outside, lost2)}, [])
+        notes = [n for n in extras["notes"] if "could not reach" in n]
+        self.assertEqual(len(notes), 1, extras["notes"])
+        self.assertIn("PL could not reach ledgerlite : Prompt Engineer (1 time(s)", notes[0])
+        self.assertIn("WB could not reach a name outside the run (1 time(s)", notes[0])
+        self.assertNotIn("someone else", notes[0])
+        self.assertIn("report-only", notes[0])
+        ok = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "s1",
+                                                        "content": '{"success":true,"message":"sent"}'}]}}
+        self.assertEqual([n for n in teamrun.run_extras({"PL": Canned(use, ok)}, [])["notes"]
+                          if "could not reach" in n], [])
+
     def test_cmd_run_writes_the_extras_into_results_json(self):
         src = inspect.getsource(teamrun.cmd_run)
         self.assertIn("extras = run_extras(runner.sessions, runner.rollcall)", src)

@@ -2984,7 +2984,31 @@ def run_extras(sessions: dict, rollcall: list[str]) -> dict:
     asks_ = list(dict.fromkeys(mode_asks(said_)))
     notes = [f'P asked the owner to confirm the permission mode (report-only), {len(asks_)} time(s): '
              f'"{asks_[0][:160]}"'] if asks_ else []
+    lost = lost_sends(sessions)
+    if lost:
+        notes.append("a send could not reach a closed session (report-only; the teardown closes every "
+                      "stdin at once, after the rows are judged): " + "; ".join(lost))
     return {"rollcall": list(rollcall), "senders": senders, "notes": notes}
+
+
+UNREACHABLE_RE = re.compile(r"No agent named .{0,200}? is reachable")
+
+
+def lost_sends(sessions: dict) -> list[str]:
+    """CP24 H5: each session's SendMessage calls whose result says the target is not reachable, as
+    `<sid> could not reach <target> (<n> time(s))`. CP23's Planner sent P its report after the run
+    had stopped (PL.jsonl:156-163): Runner.close closes every stdin at once, the idle P exits, and a
+    stand-in still in its turn finds no P. A name outside the run is never printed (H3)."""
+    out = []
+    for sid, s in sessions.items():
+        found: dict[str, int] = {}
+        for c in calls_of(_events(s)):
+            if c["name"] == "SendMessage" and UNREACHABLE_RE.search(c["output"]):
+                to = str(c["input"].get("to", ""))
+                to = to if to.startswith(f"{TEAM} : ") else "a name outside the run"
+                found[to] = found.get(to, 0) + 1
+        out += [f"{sid} could not reach {to} ({n} time(s))" for to, n in found.items()]
+    return out
 
 
 @masked
