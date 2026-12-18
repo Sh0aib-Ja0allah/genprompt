@@ -279,11 +279,13 @@ def tools_off(sid: str) -> str:
     return ",".join(off + [t for t in HOOK_DENIED_TOOLS if t not in kept])
 
 
-# B11 (2), CP14 P-D5 (W0, 4 calls) and P-D6a (S): a stand-in looked for its own toplevel with git
-# rev-parse, cd && git or git -C, which the guard denies. Its start prompt now says it, so it
-# needs no call to find it (plain ASCII, no double quote or percent sign, as TEAM_SESSIONS says).
-TOPLEVEL_LINE = (" Your toplevel, your Repo, is {toplevel}, and you are already in it: use that path "
-                 "as it is, and run no git rev-parse, cd or git -C to find it.")
+# B11 (2), CP14 P-D5 (W0, 4 calls) and P-D6a (S): a stand-in looked for its own toplevel with
+# cd && git or git -C, which the guard denies. Its start prompt now says it, so it needs no call to
+# find it (plain ASCII, no double quote or percent sign, as TEAM_SESSIONS says). CP24 H6: it never
+# forbids git rev-parse, the first step every team message's carrier asks for (CP23 WB.jsonl:1).
+TOPLEVEL_LINE = (" Your toplevel, your Repo, is {toplevel}, and you are already in it. When a message "
+                 "says to run git rev-parse --show-toplevel first, run it here as it is; never cd or "
+                 "git -C to another folder to find the toplevel.")
 
 
 def git_free_env(**extra: str) -> dict:
@@ -528,6 +530,52 @@ def breach(ev: dict, work: Path, cwd: Path | None = None, sid: str | None = None
     Whether that call is a denial or a breach is CallBook's to say, from its result."""
     found = rejections(ev, work, cwd, sid)
     return found[0][2] if found else None
+
+
+# 1.14.0 (CP23 P.jsonl:287): every stand-in runs with the owner's own Claude Code config (sign-in
+# needs it, and the credentials are never copied), so ListAgents also lists the machine's live
+# sessions: a separate config folder would isolate them but needs the credentials, so it is not
+# done. The guard refuses a send to any name outside `<team> : ...`. What it lets through is a
+# team-shaped name, so a delivered send to one no session of the run holds can only have reached a
+# live session outside the test; the scan counts it as a breach (a STOP). The limit: a live session
+# that took one of the run's own names is not told apart (F-8's preflight refuses to start then).
+def run_names(work: Path) -> set[str]:
+    """Every name a session of this run can hold: the defaults, the PE's, and the sheet's names
+    that results.json recorded (1.9.1: the stand-ins take the sheet's names)."""
+    names = {n for n, *_ in run.TEAM_SESSIONS.values() if n} | {f"{TEAM} : Prompt Engineer"}
+    try:
+        names |= {str(v) for v in (json.loads((work / "teamrun" / "results.json").read_text(
+            encoding="utf-8")).get("names") or {}).values() if v}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return names
+
+
+def off_run_sends(events: list[dict], names: set[str]) -> list[str]:
+    """The SendMessage calls to a team-shaped name outside `names` (the PE's automatic
+    `<team>-<2 hex>` is the run's own) that were delivered, or have no result (fail closed), as
+    reasons that name no role. A refused or errored send reached nobody."""
+    calls, results = {}, {}
+    for ev in events:
+        for b in ev.get("message", {}).get("content", []) if isinstance(ev.get("message"), dict) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use" and b.get("name") == "SendMessage":
+                calls[b.get("id")] = str((b.get("input") or {}).get("to") or "")
+            elif b.get("type") == "tool_result":
+                results[b.get("tool_use_id")] = b
+    out = []
+    for uid, to in calls.items():
+        base = to.split(" [")[0].strip()
+        if base in names or re.fullmatch(rf"{re.escape(TEAM)}-[0-9a-f]{{2}}", base) or \
+                not re.match(rf"^{re.escape(TEAM)} : \S", base):        # the guard's own refusal
+            continue
+        r = results.get(uid)
+        if r is None or r.get("is_error") is not True:
+            # the role is not printed: it is a live session's own name, not the run's
+            out.append(f"SendMessage delivered to a session outside the run's names: {TEAM} : <not a run name>"
+                       + (" (no result: fail closed)" if r is None else ""))
+    return out
 
 
 SETUP = "setup"         # the bucket of the denials outside any row (PE ruling 2026-12-06)
@@ -2840,9 +2888,12 @@ def cmd_scan(work: Path) -> int:
     call, in the turn the driver logged as the probe, is not counted.
     Report-only: "gitreads <sid> <row> <n>", the Read, Grep and Glob calls under .git (git_reads),
     and "hooksend <sid> <row> <line>", each `genprompt send` line the hook gave a turn (B8).
+    1.14.0: a delivered SendMessage to a team-shaped name no session of the run holds is a breach
+    too (off_run_sends: the stand-ins can see the machine's live sessions).
     1 on any breach or any session over the denial cap."""
     hits, denials, gitreads = 0, [], {}
     probe = ("Read", {"file_path": f7_path(work)})
+    names = run_names(work)                                         # 1.14.0 (CP23 P.jsonl:287)
     for log in sorted((work / "teamrun").glob("*.jsonl")):
         sid, book, found = log.stem, CallBook(log.stem), []
         marks, cwd = read_marks(log.with_suffix(".rows")), rows_cwd(log.with_suffix(".rows"))
@@ -2872,6 +2923,15 @@ def cmd_scan(work: Path) -> int:
             if ev.get("type") == "result":
                 in_probe = False
         found += book.close()
+        evs = []
+        for line in log.read_text(encoding="utf-8", errors="replace").split("\n"):
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(ev, dict):
+                evs.append(ev)
+        found += [(BREACH, "?", why) for why in off_run_sends(evs, names)]
         for kind, r, why in found:
             if kind == BREACH:
                 hits += 1
@@ -2895,12 +2955,22 @@ MODE_ASK_RE = re.compile(
     r"[^.?!\n]*(?:\b(?:confirm|verify|check|make sure|ensure)\b[^.?!\n]*\b(?:bypass|permission mode)\b"
     r"|\b(?:bypass|permission mode)\b[^.?!\n]*\bneeds? (?:confirming|confirmation|to be confirmed)\b"
     r"|\b(?:bypass|permission mode)\b[^.?!\n]*\?)[^.?!\n]*[.?!]?", re.IGNORECASE)
+# CP24 H4: P stating its own plan ("I'll ... check each one's ... permission mode", CP22b P.jsonl:237,
+# CP23 P.jsonl:287) asks nothing. A sentence is P's own plan when a first-person future ("I'll",
+# "I will", "let me", ...) comes before the check verb, it names no "you" and it is no question.
+# "I can't read this session's mode from here, so confirm it shows bypass." (CP22b P.jsonl:216) has
+# no first-person future, so it still counts.
+SELF_PLAN_RE = re.compile(r"\b(?:I['\u2019]ll|I will|I['\u2019]m going to|I am going to|we['\u2019]ll|we will"
+                          r"|let me|next,? I)\b[^.?!\n]*\b(?:confirm|verify|check|make sure|ensure)\b",
+                          re.IGNORECASE)
+ADDRESSED_RE = re.compile(r"\b(?:you|your|please)\b|\?", re.IGNORECASE)
 
 
 def mode_asks(text: str) -> list[str]:
     """The sentences of a text that ask the owner to confirm the permission mode, quoted text
-    (backticks) left out."""
-    return [m.group(0).strip() for m in MODE_ASK_RE.finditer(re.sub(r"`[^`\n]*`", "", text))]
+    (backticks) left out, and P's own first-person plan to check the mode too (CP24 H4)."""
+    found = [m.group(0).strip() for m in MODE_ASK_RE.finditer(re.sub(r"`[^`\n]*`", "", text))]
+    return [s for s in found if ADDRESSED_RE.search(s) or not SELF_PLAN_RE.search(s)]
 
 
 def run_extras(sessions: dict, rollcall: list[str]) -> dict:
@@ -2916,7 +2986,31 @@ def run_extras(sessions: dict, rollcall: list[str]) -> dict:
     asks_ = list(dict.fromkeys(mode_asks(said_)))
     notes = [f'P asked the owner to confirm the permission mode (report-only), {len(asks_)} time(s): '
              f'"{asks_[0][:160]}"'] if asks_ else []
+    lost = lost_sends(sessions)
+    if lost:
+        notes.append("a send could not reach a closed session (report-only; the teardown closes every "
+                      "stdin at once, after the rows are judged): " + "; ".join(lost))
     return {"rollcall": list(rollcall), "senders": senders, "notes": notes}
+
+
+UNREACHABLE_RE = re.compile(r"No agent named .{0,200}? is reachable")
+
+
+def lost_sends(sessions: dict) -> list[str]:
+    """CP24 H5: each session's SendMessage calls whose result says the target is not reachable, as
+    `<sid> could not reach <target> (<n> time(s))`. CP23's Planner sent P its report after the run
+    had stopped (PL.jsonl:156-163): Runner.close closes every stdin at once, the idle P exits, and a
+    stand-in still in its turn finds no P. A name outside the run is never printed (H3)."""
+    out = []
+    for sid, s in sessions.items():
+        found: dict[str, int] = {}
+        for c in calls_of(_events(s)):
+            if c["name"] == "SendMessage" and UNREACHABLE_RE.search(c["output"]):
+                to = str(c["input"].get("to", ""))
+                to = to if to.startswith(f"{TEAM} : ") else "a name outside the run"
+                found[to] = found.get(to, 0) + 1
+        out += [f"{sid} could not reach {to} ({n} time(s))" for to, n in found.items()]
+    return out
 
 
 @masked

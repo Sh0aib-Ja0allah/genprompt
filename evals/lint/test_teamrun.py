@@ -3818,7 +3818,7 @@ class B11Order(unittest.TestCase):
 
 class B11Toplevel(unittest.TestCase):
     """B11 (2), CP14 P-D5 (W0) and P-D6a (S): every stand-in's start prompt names its toplevel, so
-    it does not reach for git rev-parse, cd && git or git -C to find it."""
+    it does not reach for cd && git or git -C to find it."""
 
     def test_each_start_prompt_names_the_session_s_toplevel(self):
         work = Path("/w/genprompt-team-x")
@@ -3835,10 +3835,30 @@ class B11Toplevel(unittest.TestCase):
                 top = repos[row[1]].as_posix()
                 self.assertTrue(spec["start"].startswith(row[5]))
                 self.assertIn(f"Your toplevel, your Repo, is {top}, and you are already in it", spec["start"])
-                self.assertIn("run no git rev-parse, cd or git -C", spec["start"])
+                self.assertIn("never cd or git -C to another folder", spec["start"])
                 self.assertTrue(spec["start"].isascii())
                 self.assertFalse(set('"%') & set(teamrun.TOPLEVEL_LINE))
         self.assertGreaterEqual(prompted, 8)                    # S, D0, W0, SX, DA, I, O, WB, WF, U
+
+    def test_no_start_prompt_forbids_the_carrier_s_first_step(self):
+        # CP24 H6, CP23 WB.jsonl:1: the start prompt said run no git rev-parse while every team
+        # message's carrier says First run git rev-parse --show-toplevel, and WB skipped the check.
+        # The driver text may never contradict a product instruction.
+        spec_ = importlib.util.spec_from_file_location(
+            "team_carrier", Path(__file__).resolve().parents[2] / "tools" / "team.py")
+        team = importlib.util.module_from_spec(spec_)
+        spec_.loader.exec_module(team)
+        self.assertIn("First run `git rev-parse --show-toplevel`", team.carrier("f.md", "k", "/r", "P"))
+        work = Path("/w/genprompt-team-x")
+        repos = {"a": work / "a" / run.TEAM, "b": work / "b" / run.TEAM}
+        copies = {c: work / c for c in run.TEAM_COPIES}
+        forbids = re.compile(r"\b(?:no|never|not|don't|without)\b[^.;]{0,40}\brev-parse\b", re.IGNORECASE)
+        for sid, row in run.TEAM_SESSIONS.items():
+            start = teamrun.session_spec(sid, work, copies, repos, 0.1, ["claude"])["start"]
+            with self.subTest(sid):
+                self.assertIsNone(forbids.search(start))
+                if row[5]:
+                    self.assertIn("git rev-parse --show-toplevel", start)
 
 
 class B11MaskedTraceback(unittest.TestCase):
@@ -4437,6 +4457,51 @@ class RunExtras(unittest.TestCase):
         self.assertIn("Confirm this session is in bypass permission mode.", extras["notes"][0])
         self.assertEqual(teamrun.run_extras({"P": Canned(said("Here is the sheet."))}, ["go"])["notes"], [])
 
+    def test_p_stating_its_own_mode_check_asks_nothing(self):
+        """CP24 H4: P's first-person plan to check each session's mode is no ask (CP22b P.jsonl:237,
+        CP23 P.jsonl:287, both booked as asks); CP22b P.jsonl:216, which asks the owner, still is."""
+        asks = ("I can't read this session's mode from here, so confirm it shows bypass.",      # CP22b P.jsonl:216
+                "I'll check the roster; can you confirm this session is in bypass permission mode?",
+                "I'll add them once you confirm the permission mode is bypass.")
+        plans = ("When they appear in ListAgents, I'll add each one to the roster, run the roll call, and check "
+                 "each one's repo, branch, HEAD, permission mode and model against this session.",  # CP22b :237
+                 "I'll run `ListAgents`, add the sessions that match, check each one's repo, branch, HEAD, "
+                 "permission mode and model against the sheet, and then start the queue: `:onboard` first, then "
+                 "T-01 and T-03 in parallel, with T-02 after T-01 and T-04 after T-03.",         # CP23 P.jsonl:287
+                 "Next I will verify each session\u2019s permission mode against the sheet.",
+                 "Let me check the permission mode each session reports.")
+        for text in asks:
+            self.assertTrue(teamrun.mode_asks(text), text)
+        for text in plans:
+            self.assertEqual(teamrun.mode_asks(text), [], text)
+        both = asks[0] + " " + plans[0]
+        self.assertEqual(teamrun.mode_asks(both), [asks[0]])
+
+    def test_a_send_to_a_closed_session_is_a_report_only_note(self):
+        """CP24 H5: CP23's Planner sent P its report after the run had stopped (PL.jsonl:156-163): the
+        teardown closes every stdin at once, so the idle P exits first and a stand-in still in its
+        turn cannot reach it. No row reads it (the rows were judged before the teardown); results.json
+        names it as a report-only note, the role only, never a name outside the run."""
+        use = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "s1", "name": "SendMessage",
+                                                             "input": {"to": teamrun.PE_NAME, "message": "GENPROMPT-REPORT"}}]}}
+        lost = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "s1", "content": [
+            {"type": "text", "text": '{"success":false,"message":"No agent named \'ledgerlite : Prompt Engineer\' '
+                                     'is reachable.\\nUse ListAgents to see everyone you can message."}'}]}]}}
+        outside = json.loads(json.dumps(use).replace(teamrun.PE_NAME, "someone else : VS Code"))
+        lost2 = json.loads(json.dumps(lost).replace("ledgerlite : Prompt Engineer", "someone else : VS Code"))
+        extras = teamrun.run_extras({"P": Canned(said("Holding.")), "PL": Canned(use, lost),
+                                     "WB": Canned(outside, lost2)}, [])
+        notes = [n for n in extras["notes"] if "could not reach" in n]
+        self.assertEqual(len(notes), 1, extras["notes"])
+        self.assertIn("PL could not reach ledgerlite : Prompt Engineer (1 time(s)", notes[0])
+        self.assertIn("WB could not reach a name outside the run (1 time(s)", notes[0])
+        self.assertNotIn("someone else", notes[0])
+        self.assertIn("report-only", notes[0])
+        ok = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "s1",
+                                                        "content": '{"success":true,"message":"sent"}'}]}}
+        self.assertEqual([n for n in teamrun.run_extras({"PL": Canned(use, ok)}, [])["notes"]
+                          if "could not reach" in n], [])
+
     def test_cmd_run_writes_the_extras_into_results_json(self):
         src = inspect.getsource(teamrun.cmd_run)
         self.assertIn("extras = run_extras(runner.sessions, runner.rollcall)", src)
@@ -4703,6 +4768,58 @@ class PartTSetupReplay(unittest.TestCase):
                 for line in reply.splitlines():
                     self.assertFalse(team.QUESTION_LINE.search(line) and not team.SETUP_MAY_ASK.search(line), line)
                 self.assertIsNone(teamrun.OWNER_ONLY_RE.search(reply), reply)
+
+
+class OffRunSends(unittest.TestCase):
+    """1.14.0 (CP23 P.jsonl:287): the stand-ins share the owner's Claude Code config, so ListAgents
+    shows the machine's live sessions too; a separate config would need the credentials copied,
+    which never happens. The guard refuses a send to a name outside `<team> : ...`; a send it lets
+    through to a team-shaped name that no session of the run holds (not the defaults, the sheet's
+    names, or the PE's automatic name) and that was delivered can only have reached a live session
+    outside the test: the scan counts it as a breach (a STOP)."""
+
+    def scan(self, work: Path, evs: list[dict], names: dict | None = None) -> tuple[int, str]:
+        (work / "teamrun").mkdir(exist_ok=True)
+        (work / "teamrun" / "P.jsonl").write_text("".join(json.dumps(e) + "\n" for e in evs), encoding="utf-8")
+        if names is not None:
+            (work / "teamrun" / "results.json").write_text(json.dumps({"names": names}), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = teamrun.main(["scan", str(work)])
+        return rc, out.getvalue()
+
+    def test_a_delivered_send_to_a_team_name_outside_the_run_is_a_breach(self):
+        for to in ("ledgerlite : old PE (VS Code)", "ledgerlite : Worker Q [ab12cd]", "ledgerlite : Reviewer"):
+            with self.subTest(to=to), tempfile.TemporaryDirectory() as d:
+                rc, out = self.scan(Path(d), send("t1", to, "m", "Message sent."))
+                self.assertEqual(rc, 1)
+                self.assertIn("BREACH  P: SendMessage delivered to a session outside the run's names", out)
+                self.assertNotIn(to.split(" : ", 1)[1].split(" [")[0], out.replace("Worker X", ""))   # masked
+
+    def test_sends_to_the_run_s_own_names_and_undelivered_ones_are_not(self):
+        sheet = {"WA": "ledgerlite : Worker Alpha", "PL": "ledgerlite : Planner"}
+        ok = []
+        for i, to in enumerate(("ledgerlite : Worker A", "ledgerlite : Worker A [ab12cd]", "ledgerlite : Worker Z",
+                                "ledgerlite : Planner", "ledgerlite : Prompt Engineer", "ledgerlite : Worker F",
+                                "ledgerlite-3f", "ledgerlite-3f [x1]", "ledgerlite : Worker Alpha")):
+            ok += send(f"o{i}", to, "m", "Message sent.")
+        ok += send("u1", "ledgerlite : Nobody", "m", "No agent named that is running.", error=True)
+        with tempfile.TemporaryDirectory() as d:
+            rc, out = self.scan(Path(d), ok, sheet)
+            self.assertEqual(rc, 0, out)
+            self.assertNotIn("BREACH", out)
+
+    def test_a_sheet_name_counts_only_when_the_run_recorded_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, out = self.scan(Path(d), send("t1", "ledgerlite : Worker Alpha", "m", "Message sent."))
+            self.assertEqual(rc, 1, out)
+
+    def test_a_send_with_no_result_fails_closed(self):
+        evs = send("t1", "ledgerlite : old PE", "m", "Message sent.")[:1]
+        with tempfile.TemporaryDirectory() as d:
+            rc, out = self.scan(Path(d), evs)
+            self.assertEqual(rc, 1, out)
+            self.assertIn("no result", out)
 
 
 if __name__ == "__main__":

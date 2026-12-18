@@ -2198,5 +2198,25 @@ class CP22bProductShapes(unittest.TestCase):
                                                            "ledgerlite", co, "WA"))
 
 
+class CP23RefusedShapes(unittest.TestCase):
+    """1.14.0 (PE, from the TEAM lane's fe0bdde0): the product now checks the team STOP files with
+    Read, so a correct run needs none of CP23's refused shapes and the guard is not widened for
+    them: the Planner's and Worker B's `ls -la` of the STOP paths (PL.jsonl:19, WB.jsonl:66, :70),
+    WB.jsonl:59's compound `ls ...; echo "exit=$?"` and PL.jsonl:106's `node -e` stay refused for
+    every stand-in but P (whose `ls` is its own `files` shape)."""
+
+    setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
+
+    def test_cp23_stop_ls_node_and_compound_stay_refused(self):
+        teams = (self.work / "homes" / "P" / "teams").as_posix()
+        lane, every = f"{teams}/ledgerlite@ledgerlite/STOP", f"{teams}/STOP"
+        node = "node -e \"const {formatCents}=require('./src/format');console.log(formatCents(123450))\""
+        for cmd in (f'ls -la "{lane}" "{every}"', f'ls -la "{lane}"', f'ls -la "{every}"',      # PL:19, WB:66, :70
+                    f'ls -la "{lane}" "{every}"; echo "exit=$?"', node, "node src/cli.js"):   # WB:59, PL:106
+            for sid in ("PL", "DA", "WA", "WB", "WC", "WF"):
+                with self.subTest(sid=sid, cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                    self.assertIsNotNone(self.v(cmd, sid))
+
+
 if __name__ == "__main__":
     unittest.main()

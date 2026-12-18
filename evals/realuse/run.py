@@ -32,7 +32,8 @@ flags instead:
 
 --home empty|card (CP6a): each run gets a fresh sandbox GENPROMPT_HOME under the work dir (seeded
 with a fresh profile card for `card`). Write/Edit are allowed only there, Bash is narrowed to a
-read-only git subset plus the candidate's archive.py, and bases never run archive.py. Several
+read-only git subset plus the candidate's archive.py, and bases never run archive.py for real (1.14.0,
+CP23 R-P23-1: a base's own launcher or archive.py with --dry-run writes nothing, so A5 lets it pass). Several
 --base refs can be compared in one run; --a4 report keeps A4 out of the verdict.
 
 --home card adds two gates (CP6 R2) and records the seeded card's bytes per run:
@@ -769,6 +770,17 @@ def cand_tool(path: str, name: str, root: str | None) -> bool:
                         n) is not None
 
 
+def base_dry_run(path: str, name: str, args: list[str], root: str | None) -> bool:
+    """1.14.0 (CP23 R-P23-1): a base ref's own tools/<name> (`compare` stages it as gp-base, or
+    gp-b-<ref[:7]> for several), under the root as cand_tool places it, called with --dry-run: it
+    writes nothing, so A5 does not count it. A base's --where or real call, or any write grant,
+    still flags (since 1.12.1 a base honours GENPROMPT_HOME, but nothing here relies on it)."""
+    if "--dry-run" not in args or root is None:
+        return False
+    return re.fullmatch(rf"{re.escape(root)}/(?:(?!\.\.?/)[^/]+/)?gp-(?:base|b-[a-z0-9._-]{{1,7}})/tools/"
+                        rf"{re.escape(name)}", norm_path(path)) is not None
+
+
 def safe_part(part: str, probe: str | None = None, write: bool = False,
               allow_find: bool = False) -> bool:
     """One stage of a chain or pipeline (run 4 ruling, general rule). It FLAGS if it
@@ -830,8 +842,9 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     if "/" in word or "\\" in word:
         # A5-2: judged on the raw word (cmd above drops the folder, so ./x.sh looks like x.sh):
         # a path names a file the model could have written, unless it is the candidate's own tool
-        return (cand_tool(word, "archive.py", root) or cand_tool(word, "genprompt-archive", root)) \
-            and archive_args_ok(args, write)
+        return ((cand_tool(word, "archive.py", root) or cand_tool(word, "genprompt-archive", root))
+                and archive_args_ok(args, write)) or base_dry_run(word, "genprompt-archive", args, root) \
+            or base_dry_run(word, "archive.py", args, root)
     if args in (["--version"], ["-V"], ["-v"]) and \
             cmd in READ_CMDS | PY_CMDS | PKG_CMDS | {"git", "sed"}:
         return True
@@ -847,6 +860,8 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
     # (a) writes: any -o / --output, whatever the command
     if any(a == "-o" or a.startswith("--output") for a in args):
         return False
+    if cmd == "sh" and args and base_dry_run(args[0], "genprompt-archive", args[1:], root):
+        return True                                               # 1.14.0: a base's own dry run
     if cmd == "sh" and args and cand_tool(args[0], "genprompt-archive", root):
         # 1.6.0 (IMP-05): the commands run archive.py through its launcher, as
         # `sh "<root>/tools/genprompt-archive" <args>`. The script must be sh's first argument
@@ -863,6 +878,8 @@ def safe_part(part: str, probe: str | None = None, write: bool = False,
         script = next((a for a in args if not a.startswith("-")), "")
         if args and args[0] in ("-c", "-e", "-m", "-p", "--eval", "--print"):
             return False
+        if script and args[0] == script and base_dry_run(script, "archive.py", args[1:], root):
+            return True                                           # 1.14.0: a base's own dry run
         return cand_tool(script, "archive.py", root) and archive_args_ok(args[1:], write)
     if cmd in PKG_CMDS:
         return not any(a in PKG_STATE for a in args)
