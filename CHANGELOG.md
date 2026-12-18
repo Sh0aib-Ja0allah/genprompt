@@ -4,6 +4,27 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · utilities/prompt-engineer.md, tools/team.py, TEAM.md, KNOWN-ISSUES.md,
+  tools/tests/test_team_setup.py, tools/tests/fixtures/team/cp21-p-reply-1.txt, cp21-p-reply-2.txt ·
+  team3 (CP21 team haiku): the TARGET LOCK is facts, not a wait; `team.py init` and `team.py setup`
+  run in the command's own turn, with no question before them but a missing goal. Setup's steps 1
+  and 2 print `:onboard` first and a defect outside the goal as defaults, beside the team name. His
+  plain `go` or `yes` at the lock or the roll call is his accept; never ask for `--go`. Load 39,434
+  to 40,024 B with the entry below.
+- 2026-12-18 · hooks/gp_hook.py, tools/team.py, HOOKS.md, SECURITY.md, tools/tests/test_hooks.py ·
+  The Stop hook's setup hold also runs before setup's defaults, in the session where the owner typed
+  `/genprompt:prompt-engineer` (the registration's `pre_init`, which another typed command or a dry
+  run ends): before `team.py init`, or after it while the team has no defaults, roster or unit. Once
+  per reply, with setup_hold's words plus a lock's own asks (its Unknown list, an accept that wants
+  `--go`). Before init his branch is "keep it last", as no team exists to record it. CP21's two
+  replies, replayed through the hook at $0, are each held once.
+- 2026-12-18 · hooks/gp_hook.py, tools/team.py, tools/build_shims.py, commands/prompt-engineer.md, HOOKS.md,
+  tools/tests/test_hooks.py, tools/tests/test_team_setup.py · team3, with the 1.13.0 planner's P1, P2
+  and P4: the command file says the lock does not wait (PROTOCOL.md is unchanged, so no other load
+  moves); the registration line names setup's first step, the exact `team.py init` line with the
+  nonce (`team.init_line`, which setup's step 1 prints too); and before that step a typed plain `go`
+  or `yes` gets the same line as his accept. The pre-init hold quotes that line as its NEXT.
+
 ## 1.12.0 (2026-12-16)
 
 **In short**

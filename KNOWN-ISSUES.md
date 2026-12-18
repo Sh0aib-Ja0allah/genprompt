@@ -135,14 +135,14 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   "All three prompts are sent."; no worker got one. In CP21, 1.12.0's test, it stopped before
   `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to queue
   a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
-  Nothing was sent. The hook that holds such questions works only once `team.py init` has run. If it
-  asks them, answer them in one message that starts with `/genprompt:prompt-engineer --go`, the form
-  it asked for; no test has run that yet. 1.11.1 answers CP18's failures in the tool: `team.py
-  message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status
-  table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no contract
-  file the first unit must be `:onboard`. The model can still skip the send or write past the
-  question. Before you wait on a worker, check that its session received the prompt, and if not,
-  paste it.
+  Nothing was sent. Since 1.12.1 it runs `team.py init` and `team.py setup` in the command's own
+  turn, setup prints those three as defaults, your plain `go` or `yes` is the accept, and the hook
+  holds such a question once before `team.py init` too. No paid run has tested that yet; if it still
+  asks them, type `go`. 1.11.1 answers CP18's failures in the tool: `team.py message` now ends with
+  `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table shows `NOT SENT`, the
+  off-roster question is the last line, and in a repo with no contract file the first unit must be
+  `:onboard`. The model can still skip the send or write past the question. Before you wait on a
+  worker, check that its session received the prompt, and if not, paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
   ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
@@ -150,7 +150,7 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   hold has not yet been seen in a paid run.
 - Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an install, a
   push, merge, publish, release or deploy, your settings, a change of scope, goal or roster, the go
-  for the roster and a missing goal. Once `team.py init` has run, the same hook holds a setup reply
-  that asks you anything else. It tells the two apart by their words. A doubtful line passes, so a
-  reply may still ask you what setup could decide; a question that is yours may be held once, which
-  costs the Prompt Engineer one turn.
+  for the roster and a missing goal. The same hook holds a setup reply that asks you anything else,
+  and since 1.12.1 one before setup's defaults, in the session where you typed the command. It tells
+  the two apart by their words. A doubtful line passes, so a reply may still ask you what setup
+  could decide; a question that is yours may be held once, which costs the Prompt Engineer one turn.

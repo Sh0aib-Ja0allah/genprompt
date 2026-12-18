@@ -6,7 +6,10 @@ the short version, [SECURITY.md](SECURITY.md) their limits, and
 
 The plugin ships seven hook entries, behind one wrapper:
 - the first registers a session as a Prompt Engineer when you type the command (not with
-  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below). While the team
+  `--dry-run`), and renames it; it also hands Step 0 its `--where` lines (below). Since 1.12.1 its
+  registration line also names setup's first step, the exact `team.py init` line with the team name
+  (`--team`, else the folder's name), the folder and the nonce, and says the TARGET LOCK does not
+  wait; before that step runs, your plain `go` or `yes` gets the same line, as your accept. While the team
   waits for your answer or your go (after your yes lapsed too), it also keeps what you type in that
   chat in `<home>/teams/<team>@<repo>/owner-turns.jsonl`, so your answer can be told from the Prompt
   Engineer's; the file is deleted once nothing waits, and at pause and stop;
@@ -146,6 +149,16 @@ records it with `team.py decide ask` and its class and keeps it as the reply's l
 passes; if it is technical, the Prompt Engineer answers it from setup's defaults, reports it as its
 own decision and does that step. A wrong hold costs one turn, never a decision. When it holds, it
 does not also ask to keep the question as the last line: one order per reply.
+
+Since 1.12.1 it also holds such a reply before setup's defaults are recorded, in the session where you
+typed `/genprompt:prompt-engineer`: before `team.py init` has run, or after it while the team has no
+defaults, roster or unit yet. It uses the same words, plus a TARGET LOCK's own asks (its `Unknown`
+list, or an accept that wants `--go`); a question about the goal, a second team on the repo or a
+doctor ERROR passes. Before init no team exists to record a question in, so if the question is yours
+the Prompt Engineer keeps it as the reply's last line and it passes; if it is technical, it takes
+setup's default and runs the `team.py init` line from the registration, then `team.py setup`. The
+reason also says that your plain `go` or `yes` is your accept. Another command you type in that session, or a dry run of
+this one, ends these turns, and a registration written before 1.12.1 never gets this hold.
 
 It never loops. After a hold, Claude Code marks the next stop as a continuation: both question
 checks then let it end, and the send check holds again only while the prompts still waiting are a

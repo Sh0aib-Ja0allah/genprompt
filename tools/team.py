@@ -1058,6 +1058,10 @@ SETUP_RECORD = (f"record it with `team.py decide ask … --class {SETUP_CLASSES}
                 "roster or his settings) and keep it as your reply's last line, nothing after it; it then passes")
 SETUP_ASK = (f"ASK       the owner nothing at setup but {SETUP_OWNER} (for one of these, {SETUP_RECORD}); every "
              "other choice takes its default, reported as `Decided by the Prompt Engineer at HH:MM: …`")
+# 1.12.1 (CP21 team haiku): P asked these two at the TARGET LOCK, before init; steps 1 and 2 print them
+EARLY_DEFAULTS = (
+    "DEFAULT   a missing or thin contract file: :onboard is the first unit, queued after the go; never asked",
+    "DEFAULT   a defect found outside the goal: listed for the closeout; not queued, not asked")
 GOAL_ASK = "What should the team work on? (a goal in words, or the plan doc that drives the queue)"
 PLAN_SKILL = "plan"
 SETUP_SKILLS = (READINESS, PLAN_SKILL)          # setup's own units: their send is not the team's first work
@@ -1066,6 +1070,12 @@ SETUP_SKILLS = (READINESS, PLAN_SKILL)          # setup's own units: their send 
 def tcmd(team: str, repo: str, sub: str, *rest: str) -> str:
     """A team.py call as the Prompt Engineer types it, the team and repo filled in."""
     return " ".join([f'team.py {sub} --team "{team}" --repo "{Path(repo).as_posix()}"', *rest])
+
+
+def init_line(team: str, repo: str, nonce: str = "<the nonce in the hook's registration line>") -> str:
+    """Setup's first step as the Prompt Engineer types it: setup_state's step 1 and (1.12.1) the hook's
+    registration line, which fills in the nonce, print this one line."""
+    return tcmd(team, repo, "init", f'--pe-name "{team} : Prompt Engineer"', f"--pe-nonce {nonce}")
 
 
 def given(value: object) -> str | None:
@@ -1126,16 +1136,16 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
         return tcmd(team, repo, sub, *rest)
 
     if st["init"] is None:
-        return 1, T("init", f'--pe-name "{team} : Prompt Engineer"',
-                    "--pe-nonce <the nonce in the hook's registration line>"), [
-            "DEFAULT   the team name: --team if the owner gave it, else the repo's folder name; no interview"], []
+        return 1, init_line(team, repo), [
+            "DEFAULT   the team name: --team if the owner gave it, else the repo's folder name; no interview",
+            *EARLY_DEFAULTS], []
     s = st["setup"]
     if s is None:
         return 2, T("setup", "--goal \"<the owner's goal as he typed it, or ->\"",
                     '--plan "<the doc that drives the queue, or ->"', "--workers <n>", "--planner yes|no"), [
             "DEFAULT   workers: one per lane (path sets that share no file), 1 to 4, fewer under machine load (the "
             "count of other sessions ListAgents shows); a Planner only with no plan doc and a goal that needs a "
-            "plan; the owner corrects them by typing, never by a question"], []
+            "plan; the owner corrects them by typing, never by a question", *EARLY_DEFAULTS], []
     done = f"on each report: {T('report', '…')}, then do its NEXT; `status` prints the tables"
     if s.get("done"):                                       # R-team2 H1: no setup step comes back
         return 0, late_step(st, team, repo) or done, [], []
@@ -1406,6 +1416,34 @@ SETUP_MAY_ASK = re.compile(
     r"|\bpassword\b|\bauthori[sz]\w*")
 
 
+# 1.12.1 (CP21 P.jsonl:155, :167): a TARGET LOCK asks too, with no question mark: its Unknown list, and an
+# accept that wants `--go` (a line that tells him to reply with it, or the bare command)
+LOCK_ASK = re.compile(r"(?i)\bUnknown: I need these\b|\b(?:reply|type|answer|accept)\b[^.?!]{0,80}(?<![\w-])--go\b"
+                      r"|^/[\w.-]+:[\w-]+(?:\s+\S+)*\s+--go$")
+# Before init, two more asks are his: a goal he did not give, and a second team on a repo that has one
+# (§1); a doctor ERROR ends the turn with its fix
+PRE_INIT_MAY_ASK = re.compile(r"(?i)\bgoal\b|\bwork on\b|\b(?:another|second|other) team\b|\bdoctor\b|(?-i:\bERROR\b)")
+
+
+def setup_asks(st: dict | None, said: str, may: re.Pattern | None = None) -> list[str]:
+    """The reply's lines that ask the owner what setup does not let the Prompt Engineer ask (SETUP_OWNER), in
+    order: a question line (or a lock's ask) that no open question of his class, no SETUP_MAY_ASK words, no
+    owner-only words and no `may` words cover. A status table's waiting row quotes a question and is none."""
+    owners = [" ".join(str(q.get("question", "")).split()) for q in (st or {}).get("questions", {}).values()
+              if q.get("open") and q.get("class") not in (TIMED, "none")]
+    bad = []
+    for raw in said.splitlines():
+        ln = " ".join(raw.strip().strip("*_`>-").split())
+        if not ln or not (QUESTION_LINE.search(ln) or LOCK_ASK.search(ln)) \
+                or STATUS_ROW.match(raw.strip().lstrip(">").strip()):
+            continue
+        if any(q and q in ln for q in owners) or SETUP_MAY_ASK.search(ln) or owner_only({"question": ln}) \
+                or (may is not None and may.search(ln)):
+            continue
+        bad.append(ln)
+    return bad
+
+
 def setup_hold(st: dict, said: str) -> tuple[str, str] | None:
     """For the Stop hook (1.12.0): (the reply's first line that asks the owner what setup does not let it ask,
     setup's NEXT line) while setup's next step is one the Prompt Engineer can take itself; None otherwise,
@@ -1416,17 +1454,20 @@ def setup_hold(st: dict, said: str) -> tuple[str, str] | None:
     n, nxt, _rules, _waits = setup_state(st, init.get("team", ""), init.get("repo_path", ""))
     if n in (0, 3, 4) or nxt.startswith(("ask the owner", "wait for", "end the turn")):
         return None
-    owners = [" ".join(str(q.get("question", "")).split()) for q in st["questions"].values()
-              if q.get("open") and q.get("class") not in (TIMED, "none")]
-    bad = []
-    for raw in said.splitlines():
-        ln = " ".join(raw.strip().strip("*_`>-").split())
-        if not ln or not QUESTION_LINE.search(ln) or STATUS_ROW.match(raw.strip().lstrip(">").strip()):
-            continue
-        if any(q and q in ln for q in owners) or SETUP_MAY_ASK.search(ln) or owner_only({"question": ln}):
-            continue
-        bad.append(ln)
+    bad = setup_asks(st, said)
     return (bad[0], nxt) if bad else None
+
+
+def presetup_hold(st: dict | None, said: str) -> str | None:
+    """For the Stop hook (1.12.1, CP21 team haiku): the reply's first line that asks the owner what setup
+    decides, in the session that typed the team command, before setup's first steps are done: no team yet
+    (st None), or init alone (no defaults, no roster, no unit). setup_asks' rules, plus PRE_INIT_MAY_ASK.
+    None otherwise: a team from before setup, or one stopped or paused, is never held here."""
+    if st is not None and (st.get("init") is None or st.get("setup") is not None or st.get("roster")
+                           or st.get("units") or st.get("stopped") or st.get("paused")):
+        return None
+    bad = setup_asks(st, said, PRE_INIT_MAY_ASK)
+    return bad[0] if bad else None
 
 
 # --- roster -------------------------------------------------------------------------------------

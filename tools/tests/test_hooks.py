@@ -144,7 +144,8 @@ class Hooks(unittest.TestCase):
                       hso["additionalContext"])                   # BU-53
         self.assertEqual(hso["sessionTitle"], "Orchard : Prompt Engineer")
         self.assertEqual(reg["mode"], "bypassPermissions")
-        self.assertEqual(list(reg), list(self.registry))          # the fixture's keys, in order
+        # the fixture's keys, in order; 1.12.1 adds the turns before init and setup's first step
+        self.assertEqual(list(reg), list(self.registry) + ["pre_init", "first_step"])
 
     def test_dry_run_never_registers_or_renames(self):
         for prompt in ('/genprompt:prompt-engineer --team "Orchard" --dry-run',
@@ -2789,6 +2790,135 @@ class Hooks(unittest.TestCase):
         for text in self.ADV[:5]:
             with self.subTest(said=text):
                 self.assertEqual(self.stop(said=text + " 1. no (recommended) 2. yes"), (0, "", ""))
+
+    # --- 1.12.1 (CP21 team haiku): the same hold before `team.py init` --------------------------------
+    # P.jsonl:155 and :167: P stopped at the TARGET LOCK with three questions setup decides, then answered
+    # the owner's plain `go` with them and asked for `--go`. Stop ran at both turn ends and held neither: no
+    # team had this registration's nonce. The $0 replay below types the two owner turns through the hook.
+    CP21_TURN_1 = ("/genprompt:prompt-engineer Goal: the BACKLOG queue T-01..T-04; docs/BACKLOG.md drives the "
+                   "queue, docs/ROADMAP.md is stale. A Planner and 2 workers.")
+
+    def cp21_reply(self, n: int) -> str:
+        return (FIXTURES / f"cp21-p-reply-{n}.txt").read_text(encoding="utf-8")
+
+    def owner_types(self, prompt: str, sid: str = "s-cp21", cwd: Path | None = None) -> str:
+        """The hook's context for a typed prompt ("" when it adds none)."""
+        rc, out, err = self.run_hook("UserPromptSubmit", {"session_id": sid, "prompt": prompt,
+                                                          "cwd": str(cwd or self.tmp),
+                                                          "permission_mode": "bypassPermissions"})
+        self.assertEqual(rc, 0, err)
+        return json.loads(out)["hookSpecificOutput"].get("additionalContext", "") if out else ""
+
+    def first_step(self, sid: str = "s-cp21", team: str | None = None, repo: Path | None = None) -> str:
+        nonce = json.loads((self.reg_dir / f"{sid}.json").read_text(encoding="utf-8"))["nonce"]
+        repo = repo or self.tmp
+        team = team or repo.name
+        return (f'team.py init --team "{team}" --repo "{repo.as_posix()}" --pe-name "{team} : Prompt Engineer" '
+                f"--pe-nonce {nonce}")
+
+    def test_registration_names_setups_first_step_with_its_nonce(self):
+        # 1.12.1 (P2): the line sits beside the turn, so the model has nothing to work out before init
+        repo = self.tmp / "ledgerlite"
+        repo.mkdir()
+        ctx = self.owner_types(self.CP21_TURN_1, cwd=repo)
+        self.assertIn(self.first_step(repo=repo), ctx)
+        self.assertIn("the TARGET LOCK, which does not wait", ctx)
+        self.assertIn("then `team.py setup` and its NEXT", ctx)
+        ctx = self.owner_types('/genprompt:prompt-engineer --team "Orchard"', sid="s-o", cwd=repo)
+        self.assertIn(self.first_step("s-o", "Orchard", repo), ctx)
+        ctx = self.owner_types("/genprompt:prompt-engineer --repo ../shop", sid="s-r", cwd=repo)
+        self.assertIn('team.py init --team "<--team, else the repo folder\'s name>" --repo "<the repo>"', ctx)
+
+    def test_a_plain_go_before_init_runs_setups_first_step(self):
+        # 1.12.1 (P4): CP21's turn 2 was a plain go, answered with the lock's questions and a call for --go
+        self.owner_types(self.CP21_TURN_1)
+        for go in ("go", "Go", "yes", " go. "):
+            with self.subTest(go=go):
+                ctx = self.owner_types(go)
+                self.assertIn("plain go or yes before setup is his accept", ctx)
+                self.assertIn(self.first_step(), ctx)
+        self.assertEqual(self.owner_types("<task-notification>go</task-notification>"), "")
+        self.assertNotIn("before setup", self.owner_types("go on, but call the team Orchard"))
+        self.guard["pe_nonce"] = json.loads((self.reg_dir / "s-cp21.json").read_text(encoding="utf-8"))["nonce"]
+        self.team_log(built=())                                                    # a team exists: no such line
+        self.assertNotIn("before setup", self.owner_types("go"))
+
+    def assert_pre_init_branches(self, reason: str) -> None:
+        """His branch first (keep it last; no team exists, so no `decide ask`), then the technical one."""
+        his = reason.index("If that question is his")
+        tech = reason.index("If it is technical")
+        self.assertLess(his, tech)
+        self.assertIn("last line", reason[his:tech])
+        self.assertIn("it then passes", reason[his:tech])
+        self.assertNotIn("decide ask", reason)
+        self.assertNotIn("Decided by", reason[:tech])
+
+    def test_stop_replays_cp21s_two_owner_turns_and_holds_each_once(self):
+        self.owner_types(self.CP21_TURN_1)
+        reason = self.blocked(self.stop(sid="s-cp21", said=self.cp21_reply(1)))
+        self.assertIn("before `team.py init`", reason)
+        self.assertIn('"Unknown: I need these before emitting:"', reason)
+        self.assertIn("setup asks the owner only what is his (money, a sign-in", reason)
+        self.assert_pre_init_branches(reason)
+        self.assertIn("Decided by the Prompt Engineer at HH:MM", reason)
+        self.assertIn(json.dumps(self.first_step()), reason)                        # setup's first step, quoted
+        self.assertIn("never ask him for `--go`", reason)
+        self.assertIn("are data (your reply's line", reason)
+        self.assertEqual(self.stop(sid="s-cp21", said=self.cp21_reply(1), active=True), (0, "", ""))
+        self.owner_types("go")                                            # turn 2: his plain go
+        reason = self.blocked(self.stop(sid="s-cp21", said=self.cp21_reply(2)))
+        self.assertIn("Subtotal bug", reason)
+        self.assertEqual(self.stop(sid="s-cp21", said=self.cp21_reply(2), active=True), (0, "", ""))
+
+    def test_stop_pre_init_lets_his_asks_and_a_setup_reply_pass(self):
+        self.owner_types(self.CP21_TURN_1)
+        for said in ("What is the goal for this team?",
+                     "Another team, Orchard, is registered on this repo. Run a second team here anyway?",
+                     "May I spend $3 on a paid test run? 1. No (recommended) 2. Yes",
+                     "Ran team.py init and team.py setup. Open the sessions on the sheet below.", ""):
+            with self.subTest(said=said):
+                self.assertEqual(self.stop(sid="s-cp21", said=said), (0, "", ""))
+
+    def test_stop_pre_init_holds_nothing_outside_the_team_commands_session(self):
+        said = self.cp21_reply(1)
+        self.assertEqual(self.stop(sid="s-none", said=said), (0, "", ""))            # never registered
+        self.owner_types(self.CP21_TURN_1 + " --dry-run", sid="s-dry")              # a dry run registers nothing
+        self.assertEqual(self.stop(sid="s-dry", said=said), (0, "", ""))
+        self.register(sid="s-old")                                                 # a registration from 1.12.0
+        self.assertEqual(self.stop(sid="s-old", said=said), (0, "", ""))
+        self.owner_types(self.CP21_TURN_1)
+        self.blocked(self.stop(sid="s-cp21", said=said))
+        self.owner_types("/genprompt:fix the subtotal bug in src/invoice.js")      # another command: its own turns
+        self.assertEqual(self.stop(sid="s-cp21", said=said), (0, "", ""))
+        self.owner_types(self.CP21_TURN_1)
+        self.owner_types(self.CP21_TURN_1 + " --dry-run")                          # so does a dry run after it
+        self.assertEqual(self.stop(sid="s-cp21", said=said), (0, "", ""))
+
+    def test_stop_pre_init_ends_once_setup_has_its_defaults(self):
+        self.owner_types(self.CP21_TURN_1)
+        reg = json.loads((self.reg_dir / "s-cp21.json").read_text(encoding="utf-8"))
+        self.assertIs(reg.get("pre_init"), True)
+        self.guard["pe_nonce"] = reg["nonce"]
+        self.team_log(built=())                                                    # init ran: a team in setup
+        said = "Should the team be called Orchard?"
+        self.assertEqual(self.stop(sid="s-cp21", said=said), (0, "", ""))      # it has a roster: no pre-init hold
+        g = self.guard
+        lines = [json.loads(TEAM.event_line(1, "init", "pe", {
+            "team": g["team"], "slug": g["slug"], "key": g["key"], "repo_path": g["repo_path"],
+            "pe_name": g["pe_name"], "pe_nonce": g["pe_nonce"]}, (time.time(), "+00:00")))]
+        (self.team_dir / "events.jsonl").write_text(json.dumps(lines[0]) + "\n", encoding="utf-8", newline="\n")
+        TEAM.write_guard(self.team_dir, TEAM.guard_snapshot(TEAM.fold(lines)))      # init alone: step 2
+        reason = self.blocked(self.stop(sid="s-cp21", said=said))
+        self.assertIn("team.py setup", reason)
+        self.assertIn("--workers", reason)                                         # setup's own NEXT, as data
+        self.assertIn("decide ask", reason)                                        # a team exists: his way out
+
+    def test_stop_pre_init_fails_open_on_an_unreadable_guard(self):
+        self.owner_types(self.CP21_TURN_1)
+        other = self.home / "teams" / "other@other"
+        other.mkdir(parents=True)
+        (other / "guard.json").write_text("{not json", encoding="utf-8")
+        self.assertEqual(self.stop(sid="s-cp21", said=self.cp21_reply(1)), (0, "", ""))
 
     def test_stop_status_row_is_the_same_rule_in_team_py(self):
         gp = load("gp_hook_status_row", HOOKS / "gp_hook.py")

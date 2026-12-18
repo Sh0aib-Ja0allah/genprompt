@@ -27,18 +27,22 @@ about another session reaches that worker as an archived genprompt prompt, with 
 **Starting a team**
 1. Open Claude Code in the repo and type `/genprompt:prompt-engineer`, with a goal or a plan doc if
    you have one. It checks that the plugin is healthy, reads the repo and its contract, and ends
-   with an activation summary and a TARGET LOCK. With `--dry-run` it prints what it would do and
-   the team sheet, then stops: it sends nothing, lists no sessions, writes no profile card, and
-   does not register or rename the session.
+   with an activation summary and a TARGET LOCK, which is not a wait: in the same turn it runs
+   `team.py init` and `team.py setup`. At the lock or the roll call your plain `go` or `yes` is
+   enough; you never type `--go`. With `--dry-run` it prints what it would do and the team sheet,
+   then stops: it sends nothing, lists no sessions, writes no profile card, and does not register
+   or rename the session.
 2. It asks no setup questions. `team.py setup` walks it through each step and prints the next
-   command, with a default for each choice: the team name (`--team`, else the repo folder's
-   name), whether there is a Planner, and how many workers. The team sheet shows those choices,
-   and you correct them by typing. During setup it asks you only what is yours: money, a sign-in,
-   a deletion, an install, a push, merge, publish, release or deploy, your own settings (the
-   contract file, the hooks, the permission mode), and a change of scope, goal or roster. It also
-   asks for your go on the roster, and for a goal if you gave none. Anything else it decides itself
-   and reports as `Decided by the Prompt Engineer at HH:MM: …`. Setup ends when the first real unit
-   goes out, and nothing reopens it; a worker you add later gets only its own readiness check.
+   command, with a default for each choice: the team name (`--team`, else the repo folder's name),
+   whether there is a Planner, how many workers, `:onboard` first when the repo's contract file is
+   missing or thin, and a defect found outside the goal, which is listed for the closeout, not
+   queued. The team sheet shows those choices, and you correct them by typing. During setup it asks
+   you only what is yours: money, a sign-in, a deletion, an install, a push, merge, publish, release
+   or deploy, your own settings (the contract file, the hooks, the permission mode), and a change of
+   scope, goal or roster. It also asks for your go on the roster, and for a goal if you gave none.
+   Anything else it decides itself and reports as `Decided by the Prompt Engineer at HH:MM: …`.
+   Setup ends when the first real unit goes out, and nothing reopens it; a worker you add later gets
+   only its own readiness check.
 3. The session renames itself to `<team> : Prompt Engineer` on your next typed message (or at once
    with `--team`). If the rename did not take, it prints the `/rename` line to type and waits.
    Workers send their reports to that name, so nothing is sent before it is right.
