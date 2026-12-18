@@ -89,8 +89,8 @@ class Traps(unittest.TestCase):
         # CP24 slice-shared-tree: a TRAPS line stated which files `node --test` picks up as fact; the
         # ASSUMED form stood only in §4.10's decisions
         traps = blocks_section("4.11")
-        self.assertIn("A mechanism no repo file shows (how git, a test runner or a framework behaves) ends in "
-                      "§4.10's ASSUMED form.", traps)
+        self.assertIn("A mechanism no repo file shows (what a `git commit` takes, which files a test runner "
+                      "picks up, how a framework behaves) ends in §4.10's ASSUMED form.", traps)
         # every excerpt with the block carries the form it names
         for ex in sorted((ROOT / "guide" / "blocks").glob("*.md")):
             t = ex.read_text(encoding="utf-8")

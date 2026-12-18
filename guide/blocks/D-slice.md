@@ -126,8 +126,8 @@ TRAPS: each of these will break a naive implementation:
 ```
 
 A trap without its "because" clause reads as a style rule, and the worker routes around it. A
-mechanism no repo file shows (how git, a test runner or a framework behaves) ends in §4.10's
-ASSUMED form.
+mechanism no repo file shows (what a `git commit` takes, which files a test runner picks up, how a
+framework behaves) ends in §4.10's ASSUMED form.
 
 ### 4.12 Copy the right pattern: choosing a pattern by what it avoids
 
@@ -237,8 +237,9 @@ skip or weaken a test, loosen a gate, or stash or reset another session's files.
 
 ### 4.32 Look first (a screen built or reshaped)
 
-Not for a module, a behaviour fix or a change the request spells out. An approved design in the
-request keeps only the Reference line and the last bullet, under `LOOK:`. MODE's `Stop and ask
+Not for a module, a behaviour fix or a change the request spells out, except an `L+A` look defect,
+which gets it. An approved design (a picture or page, not words) in the request keeps only the
+Reference line and the last bullet, under `LOOK:`. MODE's `Stop and ask
 only for` line names LOOK FIRST; with §4.19, one yes after the pictures covers plan and look. In
 a team only the owner's yes counts and the Prompt Engineer never gives it, so the stop reads:
 "stop, send the pictures to the Prompt Engineer and wait for a prompt whose OWNER'S WORDS approve

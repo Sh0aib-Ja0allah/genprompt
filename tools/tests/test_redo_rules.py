@@ -41,7 +41,9 @@ class Next(unittest.TestCase):
         self.assertIn("a number `reported, not confirmed`", g)
         self.assertIn(f"a fact the next unit acts on (how a tool behaves, where a thing sits) `{ASSUMED}`", g)
         # each ASSUMED line also becomes a check the worker runs first (the common §4.22 block)
-        self.assertIn("Each ASSUMED line is also a §4.22 verify-at-start check, run first.", g)
+        # CP24 next-partial run 3: "check: run `npm test` after creating it" cannot run first
+        self.assertIn("Each ASSUMED line is also a §4.22 verify-at-start check, run first, so it must work "
+                      "before the first change (a probe or a doc, never \"after creating it\").", g)
         # CP23 next-hybrid: 2 of 3 runs marked a line they had read (src/invoice.js:14) ASSUMED
         self.assertIn("A fact you read this run, with its `path:line`, is stated as fact, never ASSUMED, even "
                       "when the worker re-checks it.", g)
@@ -64,7 +66,9 @@ class Next(unittest.TestCase):
                       "unit, name in the Situation each of the parent's paths that `git status "
                       "--porcelain -uall -- <paths>` still lists, and its holder (this worker, "
                       "another lane or session, nobody).", g)
-        self.assertIn("it never builds on them unnamed", g)
+        # CP24 next-partial run 2 left the parent's doc uncommitted until after the new flag was built
+        self.assertIn("The next unit commits or hands over every one of them, docs too, before any new work; "
+                      "it never builds on them unnamed.", g)
         # the command it names is one :next may run
         self.assertIn("Bash(git status:*)", (ROOT / "commands" / "next.md").read_text(encoding="utf-8"))
 
@@ -84,6 +88,11 @@ class Fix(unittest.TestCase):
         self.assertIn("If every defect is a look, emit `:redesign` and say so in the lock.", g)
         self.assertIn("Only how a screen looks is wrong → `:redesign`, picture first",
                       flat("archetypes/L-fix.md"))
+        # all 3 CP24 runs took §4.32's exceptions, so they stop at the block too
+        look = flat("guide/03-blocks.md").split("### 4.32 ", 1)[1]
+        self.assertIn("Not for a module, a behaviour fix or a change the request spells out, except an `L+A` "
+                      "look defect, which gets it. An approved design (a picture or page, not words) in the "
+                      "request keeps only the Reference line", look)
         # A owns the block the hybrid borrows
         self.assertIn("[INSERT §4.32 LOOK FIRST", flat("archetypes/A-redesign.md"))
         # L names no §4.32 itself: that would pull the whole block into every :fix excerpt

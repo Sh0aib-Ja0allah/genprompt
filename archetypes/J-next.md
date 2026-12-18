@@ -20,7 +20,7 @@
   - Landed partly (`partial`, or files left uncommitted): before writing the next unit, name in the
     Situation each of the parent's paths that `git status --porcelain -uall -- <paths>` still
     lists, and its holder (this worker, another lane or session, nobody). The next unit commits or
-    hands them over first; it never builds on them unnamed.
+    hands over every one of them, docs too, before any new work; it never builds on them unnamed.
   - Rework (the report shows `partial` or `no`, a red gate, or a WHEN STUCK stop): add one general,
     repo-free `rule` to the parts, and print `Lesson: <rule>. Save it: /genprompt:learn <rule>`
     after the prompt.
@@ -45,7 +45,8 @@
   tool behaves, where a thing sits) `ASSUMED: check <command, file or doc> first; if it is false,
   stop and report.` A report's note on how a tool behaves that the next unit follows is such a
   fact even when the repo agrees with it: carry it ASSUMED, never drop it.
-  Each ASSUMED line is also a §4.22 verify-at-start check, run first. A fact you
+  Each ASSUMED line is also a §4.22 verify-at-start check, run first, so it must work before the
+  first change (a probe or a doc, never "after creating it"). A fact you
   read this run, with its `path:line`, is stated as fact, never ASSUMED, even when the worker
   re-checks it.
 - A continuation keeps the running prompt's scope. A defect found outside it, even one the next

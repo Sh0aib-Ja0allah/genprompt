@@ -195,8 +195,9 @@ skip or weaken a test, loosen a gate, or stash or reset another session's files.
 
 ### 4.32 Look first (a screen built or reshaped)
 
-Not for a module, a behaviour fix or a change the request spells out. An approved design in the
-request keeps only the Reference line and the last bullet, under `LOOK:`. MODE's `Stop and ask
+Not for a module, a behaviour fix or a change the request spells out, except an `L+A` look defect,
+which gets it. An approved design (a picture or page, not words) in the request keeps only the
+Reference line and the last bullet, under `LOOK:`. MODE's `Stop and ask
 only for` line names LOOK FIRST; with §4.19, one yes after the pictures covers plan and look. In
 a team only the owner's yes counts and the Prompt Engineer never gives it, so the stop reads:
 "stop, send the pictures to the Prompt Engineer and wait for a prompt whose OWNER'S WORDS approve
