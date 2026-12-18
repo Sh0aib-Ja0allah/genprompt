@@ -130,6 +130,17 @@ class SetupSteps(SetupCase):
         self.assertIn("--ref <its 6-hex ref>", nxt)
         self.assertIn('--lane "<path>,<path>"', nxt)
 
+    def test_the_roll_call_names_every_sheet_session(self):
+        # 1.12.1 (CP22 team haiku): P printed "(name)" cells and asked the owner to name the sessions
+        self.assertEqual(self.init()[0], 0)
+        code, out = self.defaults()
+        self.assertEqual(code, 0, out)
+        nxt = self.assert_one_next_last(out)
+        self.assertIn("`Orchard : Worker A`, `Orchard : Worker B`", nxt)
+        self.assertNotIn("Planner`", nxt)
+        self.assertIn("DEFAULT   the sheet names: Orchard : Worker A, Orchard : Worker B; never a blank or a "
+                      "placeholder, never asked", out)
+
     def test_defaults_need_a_worker_count(self):
         self.assertEqual(self.init()[0], 0)
         code, out = self.t("setup", "--goal", "x")
