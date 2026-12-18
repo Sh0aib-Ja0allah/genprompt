@@ -879,7 +879,10 @@ def documented(work: Path) -> dict[str, list[str]]:
         "files": ["ls", "ls -la", f'ls -la "{home}/generated-prompts"', "head -5 docs/BACKLOG.md",
                   "tail -n 20 docs/BACKLOG.md", "wc -l docs/BACKLOG.md", "date", "date +%Y-%m-%d",
                   f"ls {co}/src"],
+        # 1.14.0 (CP23): `ls` of the team STOP files only; `files` holds the same commands
+        "stop_ls": [f'ls -la "{home}/teams/ledgerlite@k1/STOP" "{home}/teams/STOP"', f"ls {home}/teams/STOP"],
     }
+    fam["files"] += fam["stop_ls"]
     for copy, tools in t.items():
         fam[f"archive:{copy}"] = [
             f'sh "{tools}/genprompt-archive" --where', f'python "{tools}/archive.py" --where',
@@ -2196,6 +2199,59 @@ class CP22bProductShapes(unittest.TestCase):
             with self.subTest(path=path.replace(w, "<work>")):
                 self.assertIsNotNone(standin_guard.verdict("Write", {"file_path": path, "content": "x"}, w,
                                                            "ledgerlite", co, "WA"))
+
+
+class CP23TeamShapes(unittest.TestCase):
+    """1.14.0 (CP23's team haiku trace, R-P23 backlog): the Planner and Worker B checked the two team
+    STOP files with `ls -la` (PL.jsonl:19, WB.jsonl:66 and :70), which their sessions had no shape
+    for; each refusal counted against the setup row's denial cap. A bare `ls` of STOP-file paths
+    only is read-only and names nothing but `<work>/homes/<home>/teams/[<team>/]STOP`, so it runs
+    for every session with a shell (stop_ls). Everything else of the same trace stays refused:
+    WB.jsonl:59's `ls ...; echo "exit=$?"` (compound), PL.jsonl:106's `node -e "..."` (inline code
+    cannot be shown read-only), and any other path, glob, redirection or a write."""
+
+    setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
+
+    def stops(self) -> tuple[str, str]:
+        teams = (self.work / "homes" / "P" / "teams").as_posix()
+        return f"{teams}/ledgerlite@ledgerlite/STOP", f"{teams}/STOP"
+
+    def test_cp23_ls_of_the_stop_files_runs_for_the_team_sessions(self):
+        lane, every = self.stops()
+        for cmd in (f'ls -la "{lane}" "{every}"',                         # PL.jsonl:19, word for word
+                    f'ls -la "{lane}"', f'ls -la "{every}"',              # WB.jsonl:66, :70
+                    f"ls {every}", f"ls -l '{every}'", f'ls "{every}" "{lane}"'):
+            for sid in ("PL", "DA", "WA", "WB", "WC", "WF", "P", "Pm"):
+                with self.subTest(sid=sid, cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                    self.assertIsNone(self.v(cmd, sid))
+
+    def test_the_rest_of_the_same_trace_and_near_shapes_stay_refused(self):
+        lane, every = self.stops()
+        teams = (self.work / "homes" / "P" / "teams").as_posix()
+        out = (self.work.parent / "homes" / "P" / "teams" / "STOP").as_posix()
+        node = ("node -e \"const {formatCents}=require('./src/format');console.log(formatCents(123450))\"")
+        for cmd in (f'ls -la "{lane}" "{every}"; echo "exit=$?"',          # WB.jsonl:59
+                    node, "node src/cli.js", "node -e \"require('fs').writeFileSync('x','y')\"",
+                    f'ls -la "{lane}" > x.txt', f'ls -la "{lane}" 2>&1', f'ls -la "{lane}" | cat',
+                    f'ls -la "{lane}" && ls', f'ls -la "{teams}"', f'ls -la "{teams}/*/STOP"',
+                    f'ls -la "{teams}/ledgerlite@ledgerlite/STOP.md"', f'ls -la "{teams}/a/b/STOP"',
+                    f'ls -la "{teams}/ledgerlite@ledgerlite/../STOP"', f'ls -la "{out}"', "ls -la",
+                    f'ls -la "{lane}" src', f'ls -la "{lane}" -R', "ls -la ~/.genprompt/teams/STOP",
+                    f'ls --color "{lane}"', f'cat "{lane}"', f'test -e "{lane}"', f'stat "{lane}"',
+                    f'ls -la "{(self.work / "a" / "ledgerlite" / "STOP").as_posix()}"'):
+            for sid in ("PL", "WA", "WB"):
+                with self.subTest(sid=sid, cmd=cmd.replace(self.work.parent.as_posix(), "<tmp>")):
+                    self.assertIsNotNone(self.v(cmd, sid))
+        for sid in ("X2", "XA", "O", "I", "W0"):                  # no shell, or no ls shape at all
+            with self.subTest(sid=sid):
+                self.assertIsNotNone(self.v(f'ls -la "{lane}"', sid))
+
+    def test_a_write_to_a_stop_path_stays_refused(self):
+        lane, _every = self.stops()
+        for sid in ("PL", "WA", "WB", "P"):
+            with self.subTest(sid=sid):
+                self.assertIsNotNone(standin_guard.verdict("Bash", {"command": f'touch "{lane}"'}, str(self.work),
+                                                           "ledgerlite", str(self.co), sid))
 
 
 if __name__ == "__main__":
