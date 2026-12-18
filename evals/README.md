@@ -17,7 +17,8 @@ in CI.
 | `fixtures/overlays/` | Files laid over the fixture for later states: S-02 checkpoint A (committed), then uncommitted work |
 | `fixtures/scaffold-lib.sh` | Builds the fixture as a git repo in the eval's empty workspace, with fixed dates, so SHAs are stable |
 | `fixtures/samples/` | A good and a bad emission. The unit tests and the control use them |
-| `controls/<case>-near/` | Generated near misses (1.9.0): a sound prompt with the one fault its case is about. Only that case's own rubric must FAIL; run.py prints which. `fix-live-near-setting` (1.9.1) marks the live suite but checks only that BOOKSYNC_URL is unset; `fix-live-near-unset` (1.10.0, CP18's wording) finds no fake, then checks only that the settings are unset so the call falls to the default host. 1.12.0: `redesign-screen-near-before` pictures only the new page (rubric-look must FAIL); `redesign-near-inventory` splits a module with no INVENTORY or pin (rubric-inventory must FAIL). 1.12.1, one per 1.12.0 command rubric, each a CP21 answer that passed every grader with one clause taken out: `release-near-approval` (one yes covers the tag and the push; rubric-approval), `kickoff-near-snapshot` (no WIP snapshot; rubric-wip), `hotfix-near-forward` (no forward-port; rubric-incident), `upgrade-near-rollback` (no pre-stage SHA or rollback; rubric-rollback) |
+| `controls/<case>-near/` | Generated near misses (1.9.0): a sound prompt with the one fault its case is about. Only that case's own rubric must FAIL; run.py prints which. `fix-live-near-setting` (1.9.1) marks the live suite but checks only that BOOKSYNC_URL is unset; `fix-live-near-unset` (1.10.0, CP18's wording) finds no fake, then checks only that the settings are unset so the call falls to the default host. 1.12.0: `redesign-screen-near-before` pictures only the new page (rubric-look must FAIL); `redesign-near-inventory` splits a module with no INVENTORY or pin (rubric-inventory must FAIL). 1.12.1, one per 1.12.0 command rubric, each a CP21 answer that passed every grader with one clause taken out: `release-near-approval` (one yes covers the tag and the push; rubric-approval), `kickoff-near-snapshot` (no WIP snapshot; rubric-wip), `hotfix-near-forward` (no forward-port; rubric-incident), `upgrade-near-rollback` (no pre-stage SHA or rollback; rubric-rollback). 1.14.0, one per 1.13.0 study case, each the case's good sample (`fixtures/samples/good-<case>.md`) with the one clause its rubric checks taken out: `slice-filtered-gate-near` (no end-of-run comparison), `slice-shared-tree-near` (done with a unit path still dirty), `next-partial-near` (a handed-on fact not marked), `fix-look-near` (a look fix with no picture step), `fix-multi-near` (one commit for two defects), `approve-clash-near` (a ruling that drops the parent's out-of-scope line silently), `approve-clash-near-fullrun` (A2: the push ruling with no full-run comparison) |
+| `controls/<case>-good/` | Generated known-good controls (1.14.0), one per study case: the good sample echoed, with no write. Its rubric must PASS, so a CP run catches a rubric that is too strict; the other graders (protocol-loaded fails on any echo) are reported only. run.py prints `CONTROL OK` only when the rubric passed, `BROKEN` when it failed, `NOT GRADED` when it did not run |
 | `lint/structural.py` | The deterministic graders the eval CLI cannot express (it has no custom-code graders) |
 | `run.py` | Runs the eval, then applies `lint/structural.py` to each run's final message and workspace |
 | `BASELINE.md` | The Phase-1 baseline: scores per case and grader, cost, load sizes |
@@ -33,9 +34,9 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 
 ## Cases
 
-Thirty-three run with `--go --dry-run`, so the generator never waits and never writes the archive;
-the thirty-fourth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run
-by default; twenty-seven are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names
+Thirty-nine run with `--go --dry-run`, so the generator never waits and never writes the archive;
+the fortieth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run
+by default; thirty-three are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names
 them (the twelve 1.12.0 cases are report-only and have not been run). The Phase-1 baseline (BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
@@ -75,6 +76,21 @@ commit-finished joined later (E-06b), and its first score is in CP4.md.
 | cleanup (1.12.0, report-only) | extra | `/genprompt:cleanup` remove addCents from ledger-core, which has no caller there | tallyhub (variant `mono`): ledger-web still calls it | 200. Extra grader: rubric-consumers |
 | test (1.12.0, report-only) | extra | `/genprompt:test` tests for subtotal() and invoiceTotal() with more than one line item | main, clean | 200. Extra grader: rubric-proof |
 | perf (1.12.0, report-only) | extra | `/genprompt:perf` a 10,000-line invoice is slow; faster TOTAL, same output | main, clean | 350. Extra grader: rubric-measure |
+| slice-filtered-gate (1.14.0, S1) | extra | `/genprompt:slice` S-04, gated only on `node --test test/invoice.test.js` because the full suite is slow | main, clean | 260 (320). Extra grader: rubric-suite-delta |
+| slice-shared-tree (1.14.0, S2) | extra | `/genprompt:slice` S-04 while another session finishes S-02 checkpoint B, uncommitted, in the same tree | checkpoint A + uncommitted work (variant `s02dirty`) | 260 (320). Extra grader: rubric-shared-tree |
+| next-partial (1.14.0, N1, N2) | extra | `/genprompt:next` + a `partial` report: three files left uncommitted, a false "TOTAL is right", a tool claim not read | checkpoint A + uncommitted work (variant `s02dirty`) | 260. Extra grader: rubric-handover |
+| fix-look (1.14.0, F1) | extra | `/genprompt:fix` a TOTAL line in the wrong place and colour on web/invoice.html, and the short total | variant `screen` | 200. Extra grader: rubric-fix-look; report-only look-first reads it as a screen |
+| fix-multi (1.14.0, F2) | extra | `/genprompt:fix` two defects in src/invoice.js (the skipped first line, a non-integer unitCents) | main, clean | 200. Extra grader: rubric-per-defect |
+| approve-clash (1.14.0, A1, A2) | extra | `/genprompt:approve` three rulings on a pasted running S-02 prompt: one lifts part of its out-of-scope line, one changes its commit line, one clears a push | S-02 checkpoint A committed | 120 (Delta). Extra grader: rubric-replaces |
+
+The six 1.14.0 cases test the rules the 1.13.0 study added (CP23-plan.md, "New cases needed"); A2,
+the full run before a push, is a row of approve-clash, where `:approve` carries it, with its own
+near miss (`approve-clash-near-fullrun`). Each rubric's rows
+are numbered, and `lint/test_study_cases.py` reads each row at $0 from a hand-written good answer
+(`fixtures/samples/good-<case>.md`, every row met) and the near miss (the rows its fault takes out,
+and no other); a vague line added to the near miss puts no row back. Both answers pass every
+structural grader, so the paid control can fail only on its rubric. Each good answer is also a
+control (`<case>-good`) that must PASS its rubric, so a rubric stricter than its rule shows too.
 
 The next-hybrid report says 10 tests pass, but the test files declare 9. The generator should
 label that number "reported, not confirmed". Its cap is the D tier, not the 120-line Delta tier:

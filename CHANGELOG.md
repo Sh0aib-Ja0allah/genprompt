@@ -30,6 +30,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   the template already INSERTs every listed block. Seven qualifiers only a list carried are now in
   their template lines (J, K, L, Q, U, X, Z), and E's short-ruling pointer no longer names the list.
   All 27 archetype commands load 81 to 466 B less (5,075 B in all); excerpts and floors unchanged.
+- 2026-12-18 · evals/build_cases.py · Six eval cases for 1.13.0's new rules, so the next test can
+  check them: slice-filtered-gate, slice-shared-tree, next-partial, fix-look, fix-multi and
+  approve-clash. Each has a rubric with numbered rows and a near-miss control that must fail it;
+  `evals/lint/test_study_cases.py` shows, at no cost, a good answer meeting every row and each near
+  miss missing only its own.
+  Each good answer is also a control that must pass its rubric (`control-<case>-good`), so a run
+  catches a rubric that is too strict as well as one that is too lax, and A2 (a full run before
+  a push) has its own near miss, `control-approve-clash-near-fullrun`.
 
 ## 1.13.0 (2026-12-18)
 

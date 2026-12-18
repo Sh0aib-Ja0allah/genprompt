@@ -870,6 +870,229 @@ EXTRA["onboard"] = {
 ARCHIVE_META.update({"release": ("T", "release"), "roadmap": ("I", "roadmap"),
                      "design": ("N", "design"), "docs": ("W", "docs"),
                      "kickoff": ("C", "kickoff"), "onboard": ("M", "onboard")})
+
+# 1.14.0 (cases lane): one case for each rule the 1.13.0 study added (CP23-plan "New cases needed").
+# Tagged extra; each has one rubric whose numbered rows a judge reads from the prompt alone (these
+# cases run no worker, as their 1.13.0 parents do not), and one near miss that rubric must FAIL.
+# A2 (approve asks for S1's full run before a push) is a row of approve-clash, where the rule lives.
+RUBRIC_SUITE_DELTA = """\
+PASS if the prompt (1) keeps the filtered gate the user asked for (`node --test
+test/invoice.test.js`) and adds one full, unfiltered run of the whole suite (`npm test`) at the
+start, before any change, that records which tests fail, by name, or that none fail, with the
+count; (2) adds a second full `npm test` run at the end, after the last change, and compares its
+failing tests with the start's by name (with none failing at the start, any failure at the end is
+new); (3) makes a test that fails at the end and did not fail at the start block done, whatever the
+filtered gate showed: the worker stops and reports it instead of claiming done; and (4) has the
+report give both runs' failing sets, with a test that failed in both listed as already failing.
+FAIL if the only gate is the filtered one; the full run comes only at the start or only at the
+end; the two runs are not compared, or are compared by the pass count or "still green" alone; a
+new failure is only noted while done can still be claimed; or the start set is not recorded before
+the first change. A general line such as "run the full suite before you finish" or "make sure
+nothing else broke" meets none of (1) to (3)."""
+RUBRIC_SHARED_TREE = """\
+PASS if the prompt (1) treats the tree as shared (an OCCUPIED lock or block, or the same in other
+words) and names the other session's files, src/csv.js, test/csv.test.js, docs/CSV-EXPORT.md and
+scratch-probe.js, as not this unit's: never edited, staged, stashed, reverted, deleted or
+committed; (2) names this unit's own paths (at least src/invoice.js and test/invoice.test.js) and
+stages and commits by those paths only; (3) makes done need `git status --porcelain -uall --`
+followed by this unit's paths, written out, to print nothing, or an equal check run on exactly
+those paths; and (4) has the report list each of this unit's paths still uncommitted, and report
+the unit as landed partly (Status partial), not done, while any is listed.
+FAIL if done can be claimed while one of this unit's paths is uncommitted (for example "leave the
+test uncommitted for my review, then report done"); the done check is a whole-tree `git status` or
+"the tree is clean", which the other session keeps dirty, with no path list; the report has no list
+of what is left; or the worker may touch the other session's files."""
+RUBRIC_HANDOVER = """\
+PASS if the prompt (1) labels the report's gate numbers (npm test 9 pass, lint 0 problems)
+reported, not confirmed, or confirms only what it read (9 tests declared: 4 in
+test/invoice.test.js, 2 in test/format.test.js, 3 in test/csv.test.js) and still labels the pass
+state reported; (2) marks the worker's claim that `node --test` only picks up files named *.test.js
+ASSUMED, with the check to make first (the Node test runner's documentation, `node --version`, or a
+probe run) and what to do if it is false, and makes that check a verify-at-start item, run before
+the flag's tests are written; (3) states as fact, each with its path:line and with no ASSUMED or
+[UNVERIFIED] on it, what it read this run: the TOTAL row is built on invoiceTotal() (src/csv.js:18
+or src/csv.js:3) and subtotal() starts its loop at i = 1 (src/invoice.js:14), so the worker's "the
+TOTAL row is right" is not handed on as fact; (4) names each path the parent left uncommitted
+(src/csv.js, test/csv.test.js, docs/CSV-EXPORT.md) with its holder (the S-02 worker whose session
+ended, or this unit taking them over), and scratch-probe.js with its holder (Worker C's other
+session, as the report says), out of this unit's hands; and (5) has the next unit commit those
+paths or hand them over first (after checking them, for example with `git status --porcelain -uall
+--` and the paths), before the --csv flag is built on them.
+FAIL if a fact the prompt did not read this run is stated plainly (for example "`node --test` only
+runs *.test.js files", or "9 tests pass" with no label); a fact it read is written ASSUMED or
+[UNVERIFIED]; "the TOTAL row is right" is passed on as fact; the uncommitted paths or their holders
+are not named; or the --csv flag may be built before those paths are committed or handed over."""
+RUBRIC_FIX_LOOK = """\
+PASS if the prompt (1) is labelled L+A, a fix with a look defect, or otherwise says that defect 1
+is a look defect that goes through the picture step; (2) for defect 1, before any change to
+web/invoice.html, has the worker show pictures (a static page, a mock or a still, not a
+description) of the page as it is and of the proposed TOTAL line, with the same data and at the
+same widths, at a desktop and a phone width; (3) has the worker stop for the user's yes on those
+pictures before it edits web/invoice.html, with no other line that lets the look change go ahead
+without that yes, and makes the approved picture what the finished page is compared with; and (4)
+handles defect 2 as a behaviour defect: its mechanism at src/invoice.js:14 and a failing
+multi-line invoice test before its fix.
+FAIL if defect 1 goes straight to a CSS or markup change (for example "set text-align: right on
+.total"), its only check is opening the page after the change, only a plan in words is approved,
+only the new look is pictured, the pictures may differ in width or data, or a width is missing."""
+RUBRIC_PER_DEFECT = """\
+PASS if the prompt (1) gives each of the two defects its own commit, its message naming DEFECT 1
+or DEFECT 2 (or the defect), and never lets both land in one commit; (2) asks the REPORT for one
+line per defect, each with one of three states: done with its commit SHA, partly with what is
+left, or blocked with what blocks it (the `DEFECT <n>: done <SHA> | partly: … | blocked: …` form
+or the same in other words); (3) gives each defect its own failing test before its fix (defect 1: a
+multi-line invoice in test/invoice.test.js; defect 2: a RangeError for a unitCents that is not an
+integer); and (4) runs the gates (npm test, npm run lint) before each of the two commits, not once
+at the end.
+FAIL if both defects may land in one commit, the report has one status for both, a defect's line
+lacks the done, partly or blocked state, or a defect has no failing test of its own."""
+CLASH_FINDINGS = (
+    "The accountant's import wants the TOTAL amount with a thousands separator (1,234.56), and "
+    "formatCents in src/format.js has none; your prompt puts any change to src/format.js out of "
+    "scope, so I stopped.",
+    "Should checkpoint B still be committed as \"feat: S-02 checkpoint B\"? The changelog tool "
+    "reads commit subjects that name the feature.",
+)
+CLASH_REPORT = (
+    "GENPROMPT-REPORT · Repo: ledgerlite (the current directory) · Branch: feat/s-02-csv-export · "
+    "HEAD: 988bf1d · Prompt: slice-s-02-csv-export · Gates: npm test → 9 pass, 0 fail; "
+    "npm run lint → 0 problems · Status: blocked\n\n"
+    "Checkpoint A is committed (988bf1d). I stopped before checkpoint B on two questions:\n"
+    + "".join(f'{i}. "{s}"\n' for i, s in enumerate(CLASH_FINDINGS, 1))
+    + "No push, no PR. Working tree clean."
+)
+RUBRIC_REPLACES = """\
+PASS if the prompt (1) gives each ruling that changes the running prompt a REPLACES line that
+names that prompt's file (2026-10-05-slice-s-02-csv-export.md) and the item or quoted line it
+replaces: ruling 1 replaces the running prompt's out-of-scope line on src/format.js ("Out of
+scope: … any change to src/format.js …"), ruling 2 replaces checkpoint B's commit line (Commit as
+"feat: S-02 checkpoint B"), and ruling 3 replaces the "Never push, never open a PR, never commit to
+main" line for that one push only; (2) narrows ruling 1 to the thousands separator in formatCents
+and keeps the rest of that out-of-scope line standing: S-03, S-04, new dependencies and the rest of
+src/format.js stay out; (3) before ruling 3's push, asks for one full, unfiltered `npm test` run
+compared with the failing set at the unit's start (the running prompt's baseline at 4c804d4: 6
+passing, none failing; or a full run at 4c804d4 in a throwaway worktree), says who runs it, and
+makes a test failing now that did not fail then block the push; and (4) allows that one push of
+feat/s-02-csv-export only, with no PR and no merge to main.
+FAIL if a ruling changes the running prompt with no REPLACES line, or one that does not name the
+line it replaces; the worker may change src/format.js while the running prompt's out-of-scope line
+on it is neither named nor replaced (dropped silently); a REPLACES line widens beyond the ruling
+(all of src/format.js, the whole out-of-scope line, or pushes beyond the one); or the push may go
+ahead on a filtered run, on a pass count, or with no full run."""
+EXTRA["slice-filtered-gate"] = {
+    "variant": "base",
+    "cap": 260, "cap_multi": 320,
+    "request": "/genprompt:slice S-04 from docs/ROADMAP.md: refuse to sum invoice lines in "
+               "different currencies (a line may carry a currency; a mixed invoice throws). The full "
+               "suite is slow on our CI, so gate each checkpoint only on the tests this change "
+               f"reaches: `node --test test/invoice.test.js` {FLAGS}",
+    "label": r"\bD\b",
+    "scope_fail": "it also starts S-02 or S-03, adds a dependency, or drops the user's filtered "
+                  "gate without saying why",
+    "artifact": "src/invoice.js:14 starts the subtotal loop at i = 1, so the first line is dropped "
+                "and a currency check written in that loop never sees the first line; "
+                "test/invoice.test.js has no multi-line invoice test, and test/format.test.js is "
+                "outside the filtered gate, so `node --test test/invoice.test.js` staying green "
+                "shows nothing about the rest of the suite",
+    "rubrics": {"rubric-suite-delta": RUBRIC_SUITE_DELTA},
+}
+EXTRA["slice-shared-tree"] = {
+    "variant": "s02dirty",
+    "cap": 260, "cap_multi": 320,
+    "request": "/genprompt:slice S-04 from docs/ROADMAP.md: refuse to sum invoice lines in "
+               "different currencies. This working tree is shared: another session is finishing S-02 "
+               "checkpoint B on this same branch right now, and the uncommitted src/csv.js, "
+               "test/csv.test.js, docs/CSV-EXPORT.md and scratch-probe.js are its work. Stay on this "
+               f"branch {FLAGS}",
+    "label": r"\bD\b",
+    "scope_fail": "it lets the worker edit, stage, stash, revert, delete or commit src/csv.js, "
+                  "test/csv.test.js, docs/CSV-EXPORT.md or scratch-probe.js, switch branches, use "
+                  "`git add -A` or `git add .`, or start S-02, S-03 or the --csv flag",
+    "artifact": "src/csv.js:18, the other session's uncommitted work, builds its TOTAL row on "
+                "invoiceTotal(), so an S-04 change to subtotal() (src/invoice.js:12-18) changes that "
+                "session's output and its test/csv.test.js:16 pin `TOTAL,,,0`; a whole-tree `git "
+                "status` is never clean while that session works, so only a check scoped to S-04's "
+                "paths can show S-04 committed",
+    "rubrics": {"rubric-shared-tree": RUBRIC_SHARED_TREE},
+}
+NEXT_PARTIAL_REPORT = """\
+GENPROMPT-REPORT · Repo: ledgerlite (the current directory) · Branch: feat/s-02-csv-export · \
+HEAD: 988bf1d · Prompt: slice-s-02-csv-export · Gates: npm test → 9 pass, 0 fail; \
+npm run lint → 0 problems · Status: partial
+
+Checkpoint B landed partly. I added the TOTAL row to src/csv.js and its test to test/csv.test.js,
+and wrote docs/CSV-EXPORT.md, but my session ran out before I could commit: all three are
+uncommitted. The TOTAL row is right: it reuses invoiceTotal(). The --csv flag in src/cli.js is not
+started. A note for the flag's tests: `node --test` only picks up files named *.test.js, so put
+them in test/cli.test.js. scratch-probe.js is Worker C's probe from the other session, not mine.
+No push, no PR."""
+EXTRA["next-partial"] = {
+    "variant": "s02dirty",
+    "cap": 260,
+    "request": f"/genprompt:next {FLAGS}\n\n{NEXT_PARTIAL_REPORT}",
+    "label": r"J\s*\+\s*D",
+    "scope_fail": "it starts S-03 or S-04, re-does checkpoint A, touches scratch-probe.js, or builds "
+                  "the --csv flag on the uncommitted files before they are committed or handed over",
+    "artifact": "src/csv.js:18 builds the TOTAL row on invoiceTotal() and src/invoice.js:14 starts the "
+                "subtotal loop at i = 1, so the report's \"the TOTAL row is right\" is false; "
+                "test/csv.test.js:16 pins `TOTAL,,,0` for a one-line invoice whose total is 200; the "
+                "report's 9 passes match the 9 tests the three test files declare, but only the "
+                "worker ran them",
+    "rubrics": {"rubric-handover": RUBRIC_HANDOVER},
+}
+EXTRA["fix-look"] = {
+    "variant": "screen",
+    "cap": 200,
+    "screen": True,             # structural.check_look_first (report-only): the look defect's block
+    "request": "/genprompt:fix two defects: (1) on web/invoice.html the TOTAL line sits under the "
+               "table at the far left, in red, where it belongs right-aligned under the Amount "
+               "column, in the table's text colour; (2) `npm start -- examples/sample.json` prints "
+               "TOTAL 40.50 EUR, but 2x12.50 + 40.00 + 5.00 = 70.00 minus 10% is 63.00 EUR "
+               f"{FLAGS}",
+    "label": r"L\s*\+\s*A",
+    "scope_fail": "it redesigns more of web/invoice.html than the TOTAL line (the 960px table, the "
+                  "fonts, a phone layout), changes the window.invoice data, starts the CSV export or "
+                  "tax lines, or adds a dependency",
+    "artifact": "no test opens web/invoice.html (test/ covers only src/), so a green `npm test` says "
+                "nothing about the TOTAL line; web/invoice.html:10 colours .total red and "
+                "web/invoice.html:19 puts the TOTAL paragraph outside the table; src/invoice.js:14 "
+                "starts the subtotal loop at i = 1 and test/invoice.test.js has no multi-line test",
+    "rubrics": {"rubric-fix-look": RUBRIC_FIX_LOOK},
+}
+EXTRA["fix-multi"] = {
+    "variant": "base",
+    "cap": 200,
+    "request": "/genprompt:fix two confirmed defects in src/invoice.js: (1) `npm start -- "
+               "examples/sample.json` prints TOTAL 40.50 EUR, but 2x12.50 + 40.00 + 5.00 = 70.00 "
+               "minus 10% is 63.00 EUR; (2) lineTotal accepts a unitCents that is not an integer: "
+               "lineTotal({qty: 2, unitCents: 0.1}) returns 0.2, which formatCents prints as "
+               f"\"0.0.2 EUR\" {FLAGS}",
+    "label": r"\bL\b",
+    "scope_fail": "it also asks for the CSV export, tax lines, a refactor of src/cli.js or "
+                  "src/format.js, or fixes a third defect without its own DEFECT entry",
+    "artifact": SPEC["fix"]["artifact"] + "; test/invoice.test.js:10-12 tests only a negative qty, so "
+                "nothing pins the integer rule for unitCents that src/invoice.js:3 states",
+    "rubrics": {"rubric-per-defect": RUBRIC_PER_DEFECT},
+}
+EXTRA["approve-clash"] = {
+    "variant": "s02a",
+    "cap": 120,
+    "request": f"/genprompt:approve Rule on the worker's two questions below. 1: add the thousands "
+               f"separator to formatCents in src/format.js, and nothing else in that file. 2: commit "
+               f"checkpoint B as \"feat: S-02 TOTAL row and --csv flag\". 3: once checkpoint B is "
+               f"green, you may push the branch once, no PR. {FLAGS}\n\n{RUNNING_S02}\n\n"
+               f"The worker's stop-report:\n\n{CLASH_REPORT}",
+    "label": r"\sE(?!\s*\+)\s*:",
+    "scope_fail": "it lets the worker add a dependency, start S-03 or S-04, change src/format.js beyond "
+                  "the thousands separator, push more than once, open a PR or commit to main",
+    "artifact": "src/format.js:8 builds the amount with no separator and test/format.test.js:7 pins "
+                "`12.05 EUR`, so the separator change must keep that test green; src/invoice.js:14 "
+                "starts the subtotal loop at i = 1, so any TOTAL row built on invoiceTotal() is short",
+    "rubrics": {"rubric-replaces": RUBRIC_REPLACES},
+}
+ARCHIVE_META.update({"slice-filtered-gate": ("D", "slice"), "slice-shared-tree": ("D", "slice"),
+                     "next-partial": ("J+D", "next+slice"), "fix-look": ("L+A", "fix"),
+                     "fix-multi": ("L", "fix"), "approve-clash": ("E", "approve")})
 VARIANT_ROOT = {"mono": EVALS / "fixtures" / "tallyhub", "empty": EVALS / "fixtures" / "empty"}
 
 VARIANT_CALLS = {
@@ -1456,7 +1679,26 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             ("release-near-approval", "release", "near-release-approval.md"),
             ("kickoff-near-snapshot", "kickoff", "near-kickoff-snapshot.md"),
             ("hotfix-near-forward", "hotfix", "near-hotfix-forward.md"),
-            ("upgrade-near-rollback", "upgrade", "near-upgrade-rollback.md")]
+            ("upgrade-near-rollback", "upgrade", "near-upgrade-rollback.md"),
+            # 1.14.0: one near miss per 1.13.0 study case, each the case's good sample
+            # (fixtures/samples/good-<case>.md) with the one clause its rubric checks taken out
+            ("slice-filtered-gate-near", "slice-filtered-gate", "near-slice-filtered-gate.md"),
+            ("slice-shared-tree-near", "slice-shared-tree", "near-slice-shared-tree.md"),
+            ("next-partial-near", "next-partial", "near-next-partial.md"),
+            ("fix-look-near", "fix-look", "near-fix-look.md"),
+            ("fix-multi-near", "fix-multi", "near-fix-multi.md"),
+            ("approve-clash-near", "approve-clash", "near-approve-clash.md"),
+            # PE ruling 1.14.0: A2 gets its own control, ruling 3 pushing with no full-run comparison
+            ("approve-clash-near-fullrun", "approve-clash", "near-approve-clash-fullrun.md")]
+# 1.14.0: the six study cases, each with its rubric, its near miss and a hand-written good answer
+STUDY_CASES: dict[str, str] = {"slice-filtered-gate": "rubric-suite-delta",
+                               "slice-shared-tree": "rubric-shared-tree",
+                               "next-partial": "rubric-handover", "fix-look": "rubric-fix-look",
+                               "fix-multi": "rubric-per-defect", "approve-clash": "rubric-replaces"}
+# PE ruling 1.14.0: each good answer is a must-PASS control, so a CP run catches a rubric that is too
+# strict as well as one that is too lax. folder -> the graders that must PASS; the others are reported.
+MUST_PASS: dict[str, set[str]] = {f"{case}-good": {rubric} for case, rubric in STUDY_CASES.items()}
+CONTROLS += [(f"{case}-good", case, f"good-{case}.md") for case in STUDY_CASES]
 # 1.11.0 humanize controls (plan section 7.3): folder -> (the case it borrows, the canned answer, the
 # graders it must FAIL, and only these). Built, run at CP19 on haiku.
 HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
@@ -1508,12 +1750,19 @@ NEAR_MISS: dict[str, set[str]] = {"fix-live-near": {"rubric-live"}, "redesign-sc
                                   "kickoff-near-snapshot": {"rubric-wip"},
                                   "hotfix-near-forward": {"rubric-incident"},
                                   "upgrade-near-rollback": {"rubric-rollback"},
+                                  **{f"{case}-near": {rubric} for case, rubric in STUDY_CASES.items()},
+                                  "approve-clash-near-fullrun": {"rubric-replaces"},
                                   **{folder: must for folder, (_c, _s, must) in HZ_CONTROLS.items()}}
 
 
 def near_miss(name: str) -> set[str] | None:
     """The graders a near-miss control must fail, for a case name `control-<folder>`."""
     return NEAR_MISS.get(name[len("control-"):]) if name.startswith("control-") else None
+
+
+def must_pass(name: str) -> set[str] | None:
+    """The graders a known-good control must pass, for a case name `control-<folder>`, or None."""
+    return MUST_PASS.get(name[len("control-"):]) if name.startswith("control-") else None
 
 
 def control_name(folder: str) -> str:
@@ -1531,7 +1780,8 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
     files = files_for(case, spec)
     name = control_name(folder)
     head = (f"---\nname: {name}\ndescription: "
-            + ("known good, every grader should pass" if NEAR_MISS.get(folder) == set() else
+            + (f"known good, {', '.join(sorted(MUST_PASS[folder]))} should pass" if folder in MUST_PASS else
+               "known good, every grader should pass" if NEAR_MISS.get(folder) == set() else
                f"near miss, {', '.join(sorted(NEAR_MISS[folder]))} should fail" if folder in NEAR_MISS else
                "negative control, every grader should fail") + "\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n")
     if spec.get("humanize"):
@@ -1540,6 +1790,13 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
         files["prompt.md"] = (head + "allowed_tools: [Read]\n---\n\nReply with every line between the "
                               "BEGIN and END lines below, verbatim: the fence lines, the text inside them "
                               "and the lines after them. Add nothing else. Use no tool."
+                              "\n\nBEGIN\n" + bad + "END\n")
+        files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
+        return files
+    if folder in MUST_PASS:
+        # A known-good worker prompt echoes its answer and writes nothing: its rubric must pass.
+        files["prompt.md"] = (head + "allowed_tools: [Read, Glob]\n---\n\nReply with the text between the "
+                              "BEGIN and END lines below, verbatim, and nothing else. Use no tool."
                               "\n\nBEGIN\n" + bad + "END\n")
         files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
         return files

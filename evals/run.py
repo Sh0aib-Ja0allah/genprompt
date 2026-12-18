@@ -289,7 +289,9 @@ def summary(rows: list[dict], agg: dict) -> str:
            f"{agg.get('durationSeconds')}s", ""]
     for r in rows:
         near = build_cases.near_miss(r["case"])
-        tag = (" (known good: every grader should PASS)" if near == set() else
+        must = build_cases.must_pass(r["case"])
+        tag = (f" (known good: {', '.join(sorted(must))} should PASS)" if must else
+               " (known good: every grader should PASS)" if near == set() else
                f" (near miss: {near} should FAIL)" if near else
                " (negative control: every grader should FAIL)" if r["control"] else "")
         arm = " (without the plugin)" if r.get("arm") == "without" else ""
@@ -317,12 +319,22 @@ def summary(rows: list[dict], agg: dict) -> str:
             out.append(f"| {g['name']} | report-only | {g['status']} | "
                        f"{g['detail'].replace('|', '/')[:140]} |")
         target = build_cases.near_miss(r["case"])
-        if target is not None:
+        # grader -> True if it failed, False if it passed, None if it never ran
+        verdicts = {g["name"]: None if g.get("skipped") else not g["passed"] for g in r["eval_graders"]}
+        verdicts.update({g["name"]: None if g["status"] == structural.SKIPPED else
+                         g["status"] == structural.FAIL for g in r["structural"]})
+        if must:
+            # 1.14.0: a known-good worker prompt (an echo, so protocol-loaded and the like fail on it)
+            # must pass its rubric; a FAIL there means the rubric is stricter than its criterion.
+            failed = sorted(t for t in must if verdicts.get(t))
+            ungraded = sorted(t for t in must if verdicts.get(t) is None)
+            verdict = "BROKEN" if failed else "NOT GRADED" if ungraded else "OK"
+            out.append(f"\nCONTROL {verdict}: known good, {', '.join(sorted(must))} must pass"
+                       + "".join(f"; {n} failed" for n in failed)
+                       + "".join(f"; {n} not graded" for n in ungraded))
+        elif target is not None:
             # A near miss is a good answer with one fault, so only the graders of that fault count.
             # A humanize control must fail exactly its set (plan section 7.3): a FAIL outside it breaks it.
-            verdicts = {g["name"]: None if g.get("skipped") else not g["passed"] for g in r["eval_graders"]}
-            verdicts.update({g["name"]: None if g["status"] == structural.SKIPPED else
-                             g["status"] == structural.FAIL for g in r["structural"]})
             passed = sorted(t for t in target if verdicts.get(t) is False)
             ungraded = sorted(t for t in target if verdicts.get(t) is None)
             exact = bool(case_spec(r["case"])[0].get("humanize"))
