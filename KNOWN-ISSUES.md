@@ -169,15 +169,7 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   and since 1.12.1 one before setup's defaults, in the session where you typed the command. It tells
   the two apart by their words. A doubtful line passes, so a reply may still ask you what setup
   could decide; a question that is yours may be held once, which costs the Prompt Engineer one turn.
-- At the roster go, a typed `/genprompt:prompt-engineer --go` reaches the Prompt Engineer as your
-  accept, but `team.py roster yes` takes only a turn the hook kept, and it does not keep a typed
-  command, so the Prompt Engineer asks again. That costs a turn. Answer the roster go with a plain
-  `go`.
-- Before setup's defaults are recorded, the hook lets any question that holds the word "stop" pass,
-  not only one about stopping a team, so such a reply may still ask you what setup decides.
-- Before setup's defaults are recorded, for up to two hours after the command, the hook reads every
-  team's log at each turn end of that session to find its own `team.py init`. At today's log sizes
-  this is quick; many long team logs make it slower.
 - Typing `/genprompt:prompt-engineer` again for another repo or another `--team`, in a session that
-  leads a live team, keeps the old team; the context says which team it leads. To start a second
-  team in that session, stop the first.
+  leads a live team, keeps the old team. Since 1.13.0 the Prompt Engineer says so and starts
+  nothing; to start a second team in that session, stop the first, then type the command again.
+  The hook tells another repo by its folder, or by its name when `--repo` names no folder here.

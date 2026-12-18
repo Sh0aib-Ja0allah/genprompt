@@ -224,6 +224,9 @@ class SetupSteps(SetupCase):
         self.assertIn(f'--unit READY-A --to "{WA}"', nxt)
         self.assertIn("team.py message", nxt)
         self.assertIn("SendMessage", nxt)
+        # 1.13.0 (CP22b WA.jsonl:12, PL.jsonl:11): the readiness checks chained git with `&&` and `ls`
+        self.assertIn("each read by one plain `git <verb>` call from the repo folder, never `git -C` or a chained "
+                      "command", nxt)
 
     def test_a_built_message_is_sent_before_anything_else(self):
         self.to_queue()
@@ -597,9 +600,17 @@ class SetupCp21PreInit(SetupCase):
         # R-team3 Nit 1 (probe P03): a second team, a takeover and a stop are his before init too
         for said in ("Team Orchard already runs on this repo. Start a new team beside it anyway?",
                      "team.py init REFUSED: team Orchard is led by another Prompt Engineer session. Take it over here?",
-                     "Should I stop the team?"):
+                     "Should I stop the team?", "Stop team Orchard first, or start beside it?",
+                     "Should team Orchard stop before this one starts?", "Should I stop it first?"):
             with self.subTest(owner=said):
                 self.assertIsNone(self.team.presetup_hold(None, said))
+
+    def test_stop_passes_only_about_a_team(self):
+        # 1.13.0 (R-team3 round 2 nit, CP22 backlog): a bare "stop" let any question pass before setup's defaults
+        for said in ("Should I stop and run :onboard first?", "Stop here, or queue the Subtotal bug too?",
+                     "Should I stop and ask you for the team name?", "Stopping now: which worker count do you want?"):
+            with self.subTest(technical=said):
+                self.assertEqual(self.team.presetup_hold(None, said), said)
 
     def test_the_technical_asks_are_held_before_init(self):
         for said in SetupCp20Replay.TECH_ASKS + ("What should the team be called?",

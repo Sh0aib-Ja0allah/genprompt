@@ -95,7 +95,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
 - **One prompt to several workers:** a short ruling is one archive file, one send per session, each
   recorded (§10.9). A full prompt holds one session's block, so it is one file per session.
 - **Every team prompt carries the team block** (§4.28; `team.py block --unit <id> --to "<session>"`
-  prints it) or is a short ruling (§4.29).
+  prints it) or is a short ruling (§4.29). Its git line binds the prompt's own steps and gates too:
+  never write `git -C`, a chained command or a message file in `.git/` into one.
 - **Units that run at once and meet** (§4.28) get one interface before the first is sent: `team.py
   interface set --id --units --file <text in tmp/>`. Change it there only; it names who then needs a
   ruling.

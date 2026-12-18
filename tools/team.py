@@ -1092,7 +1092,8 @@ def first_unit(st: dict, name: str) -> dict | None:
 def send_line(team: str, repo: str, u: dict, w: str) -> str:
     x, to = u["unit"], f'"{w}"'
     what = {READINESS: "a read-only readiness check of its lane (archetype B; its report states repo, branch, "
-                       "HEAD, permission mode and model)",
+                       "HEAD, permission mode and model, each read by one plain `git <verb>` call from the repo "
+                       "folder, never `git -C` or a chained command)",
             PLAN_SKILL: "the Planner's :plan for the goal (archetype F)",
             ONBOARD: ":onboard, which drafts the contract to a file for review"}.get(
         u.get("skill"), "its prompt with the skill that fits (archetypes/README.md)")
@@ -1429,9 +1430,13 @@ LOCK_ASK = re.compile(r"(?i)\bUnknown: I need these\b|\b(?:reply|type|answer|acc
                       r"|^/[\w.-]+:[\w-]+(?:\s+\S+)*\s+--go$")
 # Before init, two more asks are his: a goal he did not give, and a second team on a repo that has one
 # (§1); a doctor ERROR ends the turn with its fix
-# (R-team3 Nit 1: also a team already on the repo, taking one over, and stopping it)
+# (R-team3 Nit 1: also a team already on the repo, taking one over, and stopping it; 1.13.0: "stop" only beside
+# "team" or as "stop it", since the bare word let "Should I stop and run :onboard first?" pass)
+STOP_WORD = r"\bstop(?:s|ped|ping)?\b"
 PRE_INIT_MAY_ASK = re.compile(r"(?i)\bgoal\b|\bwork on\b|\b(?:another|second|other) team\b|\bdoctor\b|(?-i:\bERROR\b)"
-                              r"|\balready (?:runs|works|registered|leads)\b|\b(?:take|taking) (?:it )?over\b|\bstop\b")
+                              r"|\balready (?:runs|works|registered|leads)\b|\b(?:take|taking) (?:it )?over\b"
+                              rf"|{STOP_WORD}[^.?!]{{0,40}}\bteam\b(?!\s+name)|\bteam\b(?!\s+name)[^.?!]{{0,40}}{STOP_WORD}"
+                              r"|\bstop(?:ping)? (?:it|that one)\b")
 
 
 def setup_asks(st: dict | None, said: str, may: re.Pattern | None = None) -> list[str]:
