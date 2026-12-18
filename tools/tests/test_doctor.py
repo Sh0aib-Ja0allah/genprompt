@@ -424,13 +424,20 @@ class Budgets(unittest.TestCase):
     def test_the_tight_commands_keep_600_b_of_room(self):
         # 1.12.0 lane P: at 0981b54f these seven sat 80-412 B under the +5% WARN and redesign 184 B
         # under its budget, so any one-line rule fix tripped doctor. The cut gave each 600 B or more.
-        room = {}
+        # 1.12.1's re-pin at v1.12.0: a floor under 12,000 B has a whole +5% band under 600 B
+        # (doctor's is 258 B at 5,165), so such a command keeps its whole band: no growth past the tag.
+        room, short = {}, {}
         for cmd in ("doctor", "upgrade", "kickoff", "security", "commit", "cleanup", "hotfix"):
             load, _missing = self.doc.static_bytes(ROOT / "commands" / f"{cmd}.md", ROOT)
-            room[cmd] = int(self.doc.FLOOR_BASE[cmd] * (1 + self.doc.FLOOR_GROWTH_WARN)) - load
+            floor = self.doc.FLOOR_BASE[cmd]
+            room[cmd] = int(floor * (1 + self.doc.FLOOR_GROWTH_WARN)) - load
+            if room[cmd] < min(600, int(floor * (1 + self.doc.FLOOR_GROWTH_WARN)) - floor):
+                short[cmd] = room[cmd]
         load, _missing = self.doc.static_bytes(ROOT / "commands" / "redesign.md", ROOT)
         room["redesign (budget)"] = self.doc.COMMAND_BUDGETS["redesign"] - load
-        self.assertEqual({k: v for k, v in room.items() if v < 600}, {}, room)
+        if room["redesign (budget)"] < 600:
+            short["redesign (budget)"] = room["redesign (budget)"]
+        self.assertEqual(short, {}, room)
 
 
 class Suite(unittest.TestCase):
@@ -441,12 +448,12 @@ class Suite(unittest.TestCase):
 
     def test_suite_has_no_warning_and_the_protocol_check_is_retired(self):
         # 1.4.1: PROTOCOL_MAX_BYTES and its WARN are retired; the R5 budgets and the +5% growth
-        # WARN against the release floors (re-pinned at v1.11.1 for 1.12.0) govern
+        # WARN against the release floors (re-pinned at v1.12.0 for 1.12.1) govern
         # every command's load, PROTOCOL.md included.
         doc = load_doctor()
         self.assertFalse(hasattr(doc, "PROTOCOL_MAX_BYTES"))
         self.assertFalse(hasattr(doc, "check_protocol_size"))
-        self.assertEqual(doc.FLOOR_BASE_REF, "v1.11.1")
+        self.assertEqual(doc.FLOOR_BASE_REF, "v1.12.0")
         _code, out = run_tool(DOCTOR, "--suite")
         self.assertIn("Summary: 0 ERROR, 0 WARN", out)
 

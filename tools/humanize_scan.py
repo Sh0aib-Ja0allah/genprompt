@@ -45,7 +45,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent                                   # the plugin root
-VERSION = "1.12.0"
+VERSION = "1.12.1"
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_INPUT, EXIT_INTERNAL = 0, 1, 2, 3, 4
 MAX_BYTES = 102_400                                  # 100 KB: larger files are scanned a section at a time
 MAX_PROSE_WORDS = 15_000

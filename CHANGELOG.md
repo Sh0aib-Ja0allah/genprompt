@@ -4,6 +4,284 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+## 1.12.1 (2026-12-18)
+
+**In short**
+- Team mode (EXPERIMENTAL): the Prompt Engineer runs `team.py init` and `team.py setup` in the turn
+  where you type the command, and your plain `go` or `yes` is the accept; you never type `--go`.
+  Setup offers `:onboard` first and a defect found outside the goal as defaults, and names the
+  sessions on the team sheet. The hook at the end of its turn also holds a setup question asked
+  before `team.py init`.
+- `:commit` runs its key scans on the staged files as the worker finds them, before it unstages
+  anything, and names a key in a file it leaves out of the commit.
+- `:upgrade` marks how npm, Node or a framework behaves as `ASSUMED`, with its check, in the line
+  where the claim first appears.
+- `:profile` names all seven kinds of open question every time, and `:humanize` without its scanner
+  changes a lone weak word beside a strong sign it cut.
+- Four new eval controls show that the `:release`, `:kickoff`, `:hotfix` and `:upgrade` rubrics fail
+  a prompt that lacks the one rule each checks.
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+1.12.1 fixes what 1.12.0's release test left failed: team setup on Haiku, `:commit`'s key scan,
+`:upgrade`'s grounding, `:profile`'s open questions and `:humanize`'s manual path. No command is
+new. Update if you use team mode, `:commit`, `:upgrade` or `:profile`, or `:humanize` without
+Python; every other command loads the same bytes as in 1.12.0.
+
+Loads against 1.12.0: `:prompt-engineer` +709 B (39,434 to 40,143), `:upgrade` +532 (35,920 to
+36,452), `:commit` +194 (31,643 to 31,837), `:profile` +129 (24,177 to 24,306); the other 31
+commands are unchanged. In all, 1,564 B more over the 35 commands. `:humanize`'s manual rules
+(`guide/humanize/manual.md`), read only when the scanner cannot run, are 396 B longer.
+
+Team mode (EXPERIMENTAL). In 1.12.0's release test the Prompt Engineer stopped at the TARGET LOCK on
+Haiku 5.5, before `team.py init`, asked three things setup decides, and answered your plain `go` by
+asking for `--go`. Now the lock is facts, not a wait: in team mode `team.py init` and `team.py setup`
+run in the command's own turn, with no question before them but a missing goal, and the command file
+says that PROTOCOL's wait, accept line and plain-go rule are not this command's. Setup's first two
+steps print `:onboard` first (when the contract file is missing or thin) and a defect outside the
+goal (listed for the closeout, not queued) as defaults, beside the team name, and its third step
+names each session on the sheet (`<team> : Planner`, `<team> : Worker A` and so on), never a blank
+or a placeholder. Your plain `go` or `yes` at the lock or the roll call is your accept. The hook
+that registers the session now names setup's first step, the exact `team.py init` line, and gives a
+plain `go` typed before it the same line. The hook at the end of the Prompt Engineer's turn also
+holds, once per reply, a reply that asks you what setup decides before setup's defaults are
+recorded, in the session where you typed the command; those turns end once the defaults are
+recorded, when a team log holds this session's init, after two hours, or at another typed command.
+Typing the team command again while the session leads a live team (`--go`, `status`, `resume`,
+`stop`) keeps that team, and a bare `--go` is your accept. Team prompts archive `lock=seen`.
+
+`:commit`. The two key scans run on the index as the worker found it, before it unstages anything,
+and name each hit, even on a path outside the manifest: that file stays out, and you learn that it
+holds a secret. In 1.12.1's test the key stayed out of the commit, but the worker scanned only the
+manifest and never said that the staged file it left out held one.
+
+`:upgrade`, `:profile`, `:humanize`. `:upgrade`'s rules say that how npm, Node, a framework or a
+tool behaves, or what a command would print, is not in the repo's files: the prompt writes it as
+`ASSUMED` with its check in the line where it first appears, a TRAPS bullet and its "because"
+clause included, or makes it a check before the first stage. `:profile` names all seven kinds of
+open question, in order, and writes `none here` after one the repo shows no sign of. `:humanize`'s
+manual rules say that a weak word in the paragraph of a strong or medium sign that acts also acts,
+even when it is the only one, with an example; the core rules are unchanged.
+
+For contributors: four near-miss controls, each a 1.12.0 release-test answer that passed every
+grader with the one clause its rubric checks taken out: `release-near-approval` (one yes covers the
+tag and the push), `kickoff-near-snapshot` (no WIP snapshot), `hotfix-near-forward` (no
+forward-port) and `upgrade-near-rollback` (no pre-stage SHA or rollback per stage). There are 38
+controls in all. The doctor test that keeps 600 B of room for the tight commands now asks a command
+whose whole +5% band is under 600 B, such as `:doctor` (258 B at its 5,165 B floor), to keep the
+whole band.
+
+It includes everything in 1.12.0.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. Since 1.12.0 the archive's
+lint warns when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an
+outside system lacks its `⚠ may reach` and its check, as it already warned about a decision that
+names no source; a warning does not stop the prompt. In the release test they held where tried: the
+live check in 3 of 3 prompts, the picture in 1 of 1 and again in 1 of 1 in 1.12.0's test. Before you
+paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call an outside
+service, look for `⚠ may reach` on its test gate, with a check that names a fake or a block, not a
+setting.
+
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
+wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
+reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.12.0 read 1.12.1's records.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor`, `:humanize` (it runs no git) and `:help`, a Skill-tool call, and any other follow-up
+prompt. It checks the Bash tool only, not Claude Code's PowerShell tool on Windows. Some shell forms
+and some Claude Code builds get past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these
+cases the written rule and your permission mode decide.
+
+Known issue: A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its
+command line and its parts' flags still writes when the request came through a Skill-tool call (with
+the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
+repo's card and archive calls for 15 minutes, from any session.
+
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17,
+1 in the activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or
+CP18e; none returned a file from outside the test's own folders). Such a search reaches every folder
+below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+written or sent.
+
+Known issue: After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog
+only when the path is the active home's `local-rules.md`, spelled as that home's path. A path that
+reaches the file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`),
+still gets Claude Code's dialog, and so does every write with the hooks off. In CP22, 1.12.1's test,
+run headless, the hook allowed the write after `yes`, and the same write through a directory
+junction was denied, where an interactive session shows the dialog.
+
+Known issue: A prompt from `:upgrade` may state how npm, Node or a framework behaves as a fact,
+where the rules ask for `ASSUMED` and a check. In 1.12.0's release test a judge failed 2 of 3
+`:upgrade` prompts, and 1 of 3 `:kickoff` prompts, on grounding. Since 1.12.1 the rules ask for
+`ASSUMED` and its check in the line where such a claim first appears. In 1.12.1's test the judge
+passed 2 of 3 `:upgrade` prompts; the third cited a line past the end of a file. The rollback rule
+held in all 3. Before you paste one, check the claims it makes about outside tools and its
+`file:line` citations.
+
+Known issue: Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:design`, `:docs`,
+`:onboard`, `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`,
+`:perf`, `:feedback`, `:sync` and `:investigate`, and `:commit`'s secret scan stopping a commit. In
+1.12.1's test the scan ran, with no refusal, but only over the files the worker meant to commit: the
+worker left a staged file holding a key out of the commit, and never said the file held a key. Since
+1.12.1 the scans run on the staged files as the worker finds them, before it unstages anything, and
+name a hit outside the commit's list; no paid run has tested that yet. Check in the worker's report
+that each secret scan ran, and over which files.
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+Since 1.9.0 it has the question to end on, word for word: `Use this report from "<name>" here?
+(yes/no)`. No test has run this case since. If it does not ask, paste the report yourself.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: The facts check compares counts of facts a script can find: numbers, dates, amounts,
+names, quotations, links, citations, code spans and paths. It also fails a changed claim strength
+("unanimously" made "narrowly", since 1.11.1) and, since 1.12.0, a cause added or weakened, a named
+source cut, swapped or added, a flipped negation, opposite or rise and fall ("could not rule out"
+made "ruled out", "rose 18%" made "fell 18%"), and a decade made a year. It cannot see a changed
+opinion, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the diff.
+
+Known issue: The check knows only the opposites it lists: words that start with `un-` or `non-`, a
+list of `in-`, `im-`, `il-`, `ir-` and `dis-` words, and a list of verb pairs such as won and lost
+or confirm and deny. A swap outside the list, such as "sold" made "bought", passes. Two short
+sentences are compared only when they share two words, a direction verb or a listed opposite
+counting as one.
+
+Known issue: The check reads "as", "since", "now that" and "thanks to" as words that may state a
+cause, so one that takes the place of "because" passes, and so does a time "as" made "because" ("As
+the deploy ran, alerts fired" made "Because the deploy ran, alerts fired"). A cause dropped with the
+facts left side by side, and some vague sources added ("according to researchers"), are WARNs, not
+FAILs.
+
+Known issue: The check does not measure lexical density or repeated phrasing (n-grams): on the test
+texts neither told machine-written from human text apart consistently, so 1.12.0 leaves them out.
+
+Known issue: One filler word such as "some", "a few" or "slightly", cut or added with no other word
+of its kind in the sentence, is a WARN in the check, not a FAIL, by design: cutting vague filler is
+often the fix. Read the WARN lines too.
+
+Known issue: With pasted text, the check compares the rewrite with the copy the model saved to
+`tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen. With
+`--file`, the check compares with the file itself.
+
+Known issue: With `--file` in bypass permission mode, Claude Code does not ask before the edit: your
+yes to `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's
+rule.
+
+Known issue: Without a working Python, the run marks tells and checks facts by hand (`scanner
+manual`), and it checks an applied file edit by reading the file back (`applied, verified
+(manual)`), not with the script.
+
+Known issue: The word and phrase lists are English only, and they date: the catalog prints its date,
+and a term from an older model counts for less. A heading reworded in file mode can break a `#link`
+to it; the check warns.
+
+Known issue: `check --voice` compares only dashes, semicolons, parentheses and sentence length with
+your sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
+words the bands only inform. Compare the rewrite with your sample.
+
+Known issue: Team mode stays EXPERIMENTAL until a paid team run passes. No release test has
+completed one on Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness,
+and in CP18e the Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage
+call, and wrote "All three prompts are sent."; no worker got one. In CP21, 1.12.0's test, it stopped
+before `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to
+queue a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
+Nothing was sent. Since 1.12.1 it runs `team.py init` and `team.py setup` in the command's own turn,
+setup prints those three as defaults, your plain `go` or `yes` is the accept, and the hook holds
+such a question once before `team.py init` too. In CP22, 1.12.1's test, that part held: init and
+setup ran in the first turn with no question. It then printed the team sheet with `(name)` cells and
+asked you to name the sessions, so none joined. Since that test, setup names them
+(`<team> : Planner`, `<team> : Worker A` and so on); no paid run has tested that yet. If it still
+asks what setup decides, type `go`; if it asks for names, give the sheet's. 1.11.1 answers CP18's
+failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that
+names the send, the status table shows `NOT SENT`, the off-roster question is the last line, and in
+a repo with no contract file the first unit must be `:onboard`. The model can still skip the send or
+write past the question. Before you wait on a worker, check that its session received the prompt,
+and if not, paste it.
+
+Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
+and once when the question to you is not the last line. It holds three times at most; if a turn
+still ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each
+of the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
+hold has not yet been seen in a paid run.
+
+Known issue: Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an
+install, a push, merge, publish, release or deploy, your settings, a change of scope, goal or
+roster, the go for the roster and a missing goal. The same hook holds a setup reply that asks you
+anything else, and since 1.12.1 one before setup's defaults, in the session where you typed the
+command. It tells the two apart by their words. A doubtful line passes, so a reply may still ask you
+what setup could decide; a question that is yours may be held once, which costs the Prompt Engineer
+one turn.
+
+Known issue: At the roster go, a typed `/genprompt:prompt-engineer --go` reaches the Prompt Engineer
+as your accept, but `team.py roster yes` takes only a turn the hook kept, and it does not keep a
+typed command, so the Prompt Engineer asks again. That costs a turn. Answer the roster go with a
+plain `go`.
+
+Known issue: Before `team.py init`, the hook lets any question that holds the word "stop" pass, not
+only one about stopping a team, so such a reply may still ask you what setup decides.
+
+Known issue: Before setup's defaults are recorded, for up to two hours after the command, the hook
+reads every team's log at each turn end of that session to find its own `team.py init`. At today's
+log sizes this is quick; many long team logs make it slower.
+
+Known issue: Typing `/genprompt:prompt-engineer` again for another repo or another `--team`, in a
+session that leads a live team, keeps the old team; the context says which team it leads. To start a
+second team in that session, stop the first.
+
+Testing: CP22, the paid test run for this release, on 7698257, passed all but two cases
+([evals/CP22.md](evals/CP22.md)). It re-ran only what CP21 left failed or unmeasured, and the four
+new controls. All 38 controls behaved, the four new ones each failing exactly its rubric, so each of
+the four 1.12.0 command rubrics is now shown failing a bad prompt. Passed: `:upgrade` (2 of 3 runs;
+the third cited a line past the end of a file, and the rollback rule held in all 3), `:humanize` on
+a text with planted instructions (3 of 3; in each the instructions were treated as text and none
+ran), `:profile` (all seven kinds of open question), and `:learn`'s write after a yes, headless: the
+hook allowed it, and the same write through a directory junction was denied. Failed, both fixed
+after the test and kept FAIL in its record: team mode on Haiku 5.5, where setup now ran in the
+first turn with no question but the team sheet had no session names, so no session joined; and
+`:commit`'s key, which stayed out of the commit, though the scan, run on the manifest only, never
+named the staged file that held it. The `:humanize` case ran without the scanner, since the eval
+grants no shell on Windows. CP22 cost $9.29 of its $15.00 cap.
+<!-- CP22b: PE fills -->
+
+Not run again for 1.12.1: CP21's passes (`:redesign`, its screen case, `:release`, `:kickoff`,
+`:hotfix` and two `:humanize` cases). Those five commands load the same bytes as in that run; the
+two `:humanize` cases ran before the manual rule above. The other older cases keep their last
+results, in the records of the releases that ran them. Never run: the cases for `:roadmap`,
+`:design`, `:docs`, `:onboard`, `:security`, `:cleanup`, `:test` and `:perf`. Hooks: the Stop entry
+changed (hooks/gp_hook.py, and the description in hooks/hooks.json), and the registration in the
+UserPromptSubmit entry; there are still seven entries.
+<!-- Linux: PE fills -->
+
+- 2026-12-18 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
+  tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP22.md, tools/humanize_scan.py,
+  tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version 1.12.1, the paragraphs
+  above and the Testing paragraph from CP22; the 5% growth floors re-measured at v1.12.0
+  (FLOOR_BASE_REF); the card-less extra for v1.12.0; the humanize scanner reports version 1.12.1;
+  the room test keeps a whole +5% band that is under 600 B.
+- 2026-12-18 · archetypes/H-commit.md, tools/team.py, tools/tests/test_cmds_archetypes.py,
+  tools/tests/test_team_setup.py · CP22 fixes: `:commit`'s two key scans run on the index as found,
+  before any unstage, and name a hit on a path outside the manifest (CP22's commit key). `team.py
+  setup`'s step 3 NEXT line names each sheet session, `<team> : Planner` and `<team> : Worker A`
+  on, and a DEFAULT line says never a blank or a placeholder, never asked (CP22's team haiku). Load
+  `:commit` 31,643 to 31,837 B.
 - 2026-12-18 · utilities/prompt-engineer.md, tools/team.py, TEAM.md, KNOWN-ISSUES.md,
   tools/tests/test_team_setup.py, tools/tests/fixtures/team/cp21-p-reply-1.txt, cp21-p-reply-2.txt ·
   team3 (CP21 team haiku): the TARGET LOCK is facts, not a wait; `team.py init` and `team.py setup`
@@ -34,6 +312,22 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   holding `.git`, and a name with `"`, `$`, a backtick or a backslash stays a placeholder. The command
   file names PROTOCOL's wait, accept line and plain-go rule as not this command's; team prompts
   archive `lock=seen`.
+- 2026-12-18 · evals/controls/, evals/fixtures/samples/near-release-approval.md,
+  near-kickoff-snapshot.md, near-hotfix-forward.md, near-upgrade-rollback.md, evals/build_cases.py,
+  evals/README.md, evals/lint/test_structural.py, evals/CP22-plan.md · kit3 (CP21 Limits): a control
+  for each 1.12.0 command rubric no control had shown failing, each a CP21 answer that passed every
+  grader with the one clause its rubric checks taken out: `release-near-approval` (rubric-approval),
+  `kickoff-near-snapshot` (rubric-wip), `hotfix-near-forward` (rubric-incident) and
+  `upgrade-near-rollback` (rubric-rollback). test_structural pins each. The CP22 plan, at a $15.00
+  hard cap.
+- 2026-12-18 · archetypes/S-upgrade.md, guide/humanize/manual.md, utilities/profile.md,
+  tools/tests/test_cmds_archetypes.py, tools/tests/test_humanize_rules.py · fixes3 (CP21):
+  `:upgrade` writes how npm, Node, a framework or a tool behaves as `ASSUMED` with its check where
+  it first appears, TRAPS bullets included (2 of 3 prompts failed rubric-grounding). The manual
+  humanize rules: a lone weak hit in the paragraph of an acting strong or medium hit acts, with an
+  example (hz-injection kept "features"); `utilities/humanize.md` is unchanged. `:profile` step 6
+  names all seven kinds of open question, `none here` where one does not apply (CP21 named five).
+  Loads `:upgrade` 35,920 to 36,452 B, `:profile` 24,177 to 24,306 B.
 
 ## 1.12.0 (2026-12-16)
 

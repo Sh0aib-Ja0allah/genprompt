@@ -503,19 +503,19 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged; the step was
-# missed at v1.8.0 to v1.8.3. 1.12.0: measured at v1.11.1, the tagged commit (8971e8d1), with
+# missed at v1.8.0 to v1.8.3. 1.12.1: measured at v1.12.0, the tagged commit (3da0a863), with
 # static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
-FLOOR_BASE_REF = "v1.11.1"
+FLOOR_BASE_REF = "v1.12.0"
 FLOOR_BASE = {
-    "approve": 33825, "audit": 33447, "auto": 20308, "cleanup": 33669, "commit": 31422,
-    "design": 33753, "docs": 31155, "doctor": 5497, "feedback": 38455, "fix": 36519,
-    "greenfield": 32837, "help": 20654, "history": 5687, "hotfix": 33754, "humanize": 11741,
-    "investigate": 37400, "kickoff": 32624, "learn": 9661, "next": 34343, "onboard": 34026,
-    "perf": 33351, "plan": 31938, "profile": 25141, "prompt-engineer": 41598, "prototype": 33976,
-    "redesign": 35954, "release": 34060, "resume": 30678, "review": 40839, "roadmap": 35511,
-    "security": 36150, "slice": 36678, "sync": 38244, "test": 34250, "upgrade": 35626,
+    "approve": 32745, "audit": 32367, "auto": 19344, "cleanup": 33671, "commit": 31643,
+    "design": 32798, "docs": 30049, "doctor": 5165, "feedback": 38024, "fix": 35439,
+    "greenfield": 31764, "help": 20720, "history": 5687, "hotfix": 33467, "humanize": 11727,
+    "investigate": 36890, "kickoff": 32191, "learn": 9661, "next": 33263, "onboard": 32933,
+    "perf": 32178, "plan": 30839, "profile": 24177, "prompt-engineer": 39434, "prototype": 32883,
+    "redesign": 35666, "release": 32980, "resume": 29598, "review": 39759, "roadmap": 34612,
+    "security": 36416, "slice": 35698, "sync": 37810, "test": 33521, "upgrade": 35920,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")

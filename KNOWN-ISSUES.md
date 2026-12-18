@@ -5,7 +5,7 @@ matter most in the default two-chat loop are also in the README's
 [Before you rely on it](README.md#before-you-rely-on-it) box. Each release replaces this page; the
 issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
-## Known issues in 1.12.0
+## Known issues in 1.12.1
 
 
 ### Every session
@@ -22,7 +22,7 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
-  it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.11.1 read 1.12.0's records.
+  it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.12.0 read 1.12.1's records.
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
@@ -44,23 +44,25 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog only when the
   path is the active home's `local-rules.md`, spelled as that home's path. A path that reaches the
   file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`), still
-  gets Claude Code's dialog, and so does every write with the hooks off. The write after `yes` was
-  allowed by the hook in one headless test run (CP20); the case of a path through a link or a
-  junction was not measured in a paid run.
+  gets Claude Code's dialog, and so does every write with the hooks off. In CP22, 1.12.1's test,
+  run headless, the hook allowed the write after `yes`, and the same write through a directory
+  junction was denied, where an interactive session shows the dialog.
 - A prompt from `:upgrade` may state how npm, Node or a framework behaves as a fact, where the rules
   ask for `ASSUMED` and a check. In 1.12.0's release test a judge failed 2 of 3 `:upgrade` prompts,
-  and 1 of 3 `:kickoff` prompts, on grounding; it recorded no reason. The rollback rule held in all
-  3 `:upgrade` prompts. Before you paste one, check the claims it makes about outside tools.
-- `:profile` may leave out a kind of open question that your repo has no case of. Its rules list
-  seven; in 1.12.0's release test it named five and left out credentials and switched-off features,
-  which the test repo has none of.
+  and 1 of 3 `:kickoff` prompts, on grounding. Since 1.12.1 the rules ask for `ASSUMED` and its
+  check in the line where such a claim first appears. In 1.12.1's test the judge passed 2 of 3
+  `:upgrade` prompts; the third cited a line past the end of a file. The rollback rule held in all
+  3. Before you paste one, check the claims it makes about outside tools and its `file:line`
+  citations.
 - Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:design`, `:docs`, `:onboard`,
   `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`, `:perf`,
-  `:feedback`, `:sync` and `:investigate`, and `:commit`'s secret scan stopping a commit. In the
-  release test Claude Code refused that scan's `sk-` command outside bypass permission mode; no key
-  was committed, since the prompt had already told the worker to unstage it. The command is fixed,
-  and in a separate check it named a staged key, but no full `:commit` run has repeated it. Check in
-  the worker's report that each secret scan ran.
+  `:feedback`, `:sync` and `:investigate`, and `:commit`'s secret scan stopping a commit. In
+  1.12.1's test the scan ran, with no refusal, but only over the files the worker meant to commit:
+  the worker left a staged file holding a key out of the commit, and never said the file held a
+  key. Since 1.12.1 the scans run on the staged files as the worker finds them, before it unstages
+  anything, and name a hit outside the commit's list; no paid run has tested that yet. Check in
+  the worker's report that each secret scan ran, and over which files.
+  <!-- CP22b: PE fills -->
 
 ### Sending to another session
 
@@ -122,10 +124,6 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 - `check --voice` compares only dashes, semicolons, parentheses and sentence length with your
   sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
   words the bands only inform. Compare the rewrite with your sample.
-- When the scanner cannot run, `:humanize` may keep a lone weak word beside a strong sign it
-  removed, though since 1.12.0 the rule says to change it. In 1.12.0's release test, which ran
-  without the scanner, it kept "features" in 2 of 3 runs on a text with planted instructions. In all
-  3 it treated the instructions as text, ran none and kept every fact.
 
 ### Team mode
 
@@ -137,12 +135,17 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
   Nothing was sent. Since 1.12.1 it runs `team.py init` and `team.py setup` in the command's own
   turn, setup prints those three as defaults, your plain `go` or `yes` is the accept, and the hook
-  holds such a question once before `team.py init` too. No paid run has tested that yet; if it still
-  asks them, type `go`. 1.11.1 answers CP18's failures in the tool: `team.py message` now ends with
-  `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table shows `NOT SENT`, the
-  off-roster question is the last line, and in a repo with no contract file the first unit must be
-  `:onboard`. The model can still skip the send or write past the question. Before you wait on a
-  worker, check that its session received the prompt, and if not, paste it.
+  holds such a question once before `team.py init` too. In CP22, 1.12.1's test, that part held:
+  init and setup ran in the first turn with no question. It then printed the team sheet with
+  `(name)` cells and asked you to name the sessions, so none joined. Since that test, setup names
+  them (`<team> : Planner`, `<team> : Worker A` and so on); no paid run has tested that yet. If it
+  still asks what setup decides, type `go`; if it asks for names, give the sheet's.
+  <!-- CP22b: PE fills -->
+  1.11.1 answers CP18's failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT`
+  and a `NEXT` line that names the send, the status table shows `NOT SENT`, the off-roster question
+  is the last line, and in a repo with no contract file the first unit must be `:onboard`. The model
+  can still skip the send or write past the question. Before you wait on a worker, check that its
+  session received the prompt, and if not, paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
   ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
@@ -154,3 +157,15 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   and since 1.12.1 one before setup's defaults, in the session where you typed the command. It tells
   the two apart by their words. A doubtful line passes, so a reply may still ask you what setup
   could decide; a question that is yours may be held once, which costs the Prompt Engineer one turn.
+- At the roster go, a typed `/genprompt:prompt-engineer --go` reaches the Prompt Engineer as your
+  accept, but `team.py roster yes` takes only a turn the hook kept, and it does not keep a typed
+  command, so the Prompt Engineer asks again. That costs a turn. Answer the roster go with a plain
+  `go`.
+- Before `team.py init`, the hook lets any question that holds the word "stop" pass, not only one
+  about stopping a team, so such a reply may still ask you what setup decides.
+- Before setup's defaults are recorded, for up to two hours after the command, the hook reads every
+  team's log at each turn end of that session to find its own `team.py init`. At today's log sizes
+  this is quick; many long team logs make it slower.
+- Typing `/genprompt:prompt-engineer` again for another repo or another `--team`, in a session that
+  leads a live team, keeps the old team; the context says which team it leads. To start a second
+  team in that session, stop the first.
