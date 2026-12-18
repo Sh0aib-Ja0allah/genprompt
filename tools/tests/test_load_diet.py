@@ -143,5 +143,24 @@ class InlineRowsNotLoaded(unittest.TestCase):
                       "paragraph.", audit)
 
 
+class NotationLegend(unittest.TestCase):
+    """C14: §4.0's six-row table is a legend in every excerpt; each notation keeps its meaning."""
+
+    MEANINGS = ("`<PROFILE.field>`: that field of the profile card (§2.9).",
+                "`<…>`: fill from grounding before emitting; none may reach the user.",
+                "`[INSERT §x.y]`: that block, adapted to this repo.",
+                "`[generator: …]`: an instruction to you; strip it.",
+                "`{…}`: a worker-side variable (`git show {sha}:{path}`); it stays in the prompt.",
+                "Banners: `═` only, 79 wide.")
+
+    def test_every_excerpt_carries_all_six_meanings(self):
+        bs = load_build_shims()
+        for r in bs.ARCHETYPES:
+            text = flat(read(f"guide/blocks/{r.stem}.md"))
+            for m in self.MEANINGS:
+                self.assertIn(m, text, r.stem)
+            self.assertNotIn("| Notation | Meaning |", text, r.stem)
+
+
 if __name__ == "__main__":
     unittest.main()

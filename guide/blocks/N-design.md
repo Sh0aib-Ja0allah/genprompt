@@ -5,14 +5,10 @@ From `guide/03-blocks.md` (§4.20: named rows only; §4.21: tier N only).
 
 ### 4.0 Template notation
 
-| Notation | Meaning |
-|---|---|
-| `<PROFILE.field>` | That field of the profile card (§2.9). |
-| `<…>` | Fill from grounding before emitting; none may reach the user. |
-| `[INSERT §x.y]` | That block, adapted to this repo. |
-| `[generator: …]` | An instruction to you; strip it. |
-| `{…}` | A worker-side variable (`git show {sha}:{path}`); it stays in the prompt. |
-| `═══` banner | The only banner character, 79 wide. |
+`<PROFILE.field>`: that field of the profile card (§2.9). `<…>`: fill from grounding before
+emitting; none may reach the user. `[INSERT §x.y]`: that block, adapted to this repo.
+`[generator: …]`: an instruction to you; strip it. `{…}`: a worker-side variable
+(`git show {sha}:{path}`); it stays in the prompt. Banners: `═` only, 79 wide.
 
 ### 4.1 Header (chat and archive, never in the worker's block)
 

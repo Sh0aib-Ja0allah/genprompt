@@ -263,7 +263,8 @@ class NotationText(unittest.TestCase):
     CARD_FIELDS order) and derive.md's §2.9 template shows, so the row names the card only."""
 
     def test_the_profile_row_points_at_the_card(self):
-        row = "| `<PROFILE.field>` | That field of the profile card (§2.9). |"
+        # C14 (1.13.0): the table became a legend with the same six meanings (test_load_diet)
+        row = "`<PROFILE.field>`: that field of the profile card (§2.9)."
         for p in (ROOT / "guide" / "03-blocks.md", *sorted((ROOT / "guide" / "blocks").glob("*-*.md"))):
             text = p.read_text(encoding="utf-8")
             self.assertIn(row, text, p.name)

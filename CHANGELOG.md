@@ -17,6 +17,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   its allow-list and epistemics sentence as template text (no `[INSERT §4.20 …]`); `:audit`'s
   generator bullet points at the template's "You may only" paragraph. Loads: review -877, audit
   -605, docs -499, onboard -499, design -368, release -314, commit -279 B.
+- 2026-12-18 · guide/03-blocks.md, guide/blocks/, tools/tests/test_protocol_rules.py,
+  tools/tests/test_load_diet.py · Load diet C14: §4.0's notation table is a five-line legend with
+  the same six meanings. -89 B on each of the 27 archetype commands.
 
 ## 1.12.1 (2026-12-18)
 
