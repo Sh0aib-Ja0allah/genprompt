@@ -22,7 +22,8 @@
   production data or servers, because a measurement must not load them. Seed data of a
   representative size, because an N+1 does not show on 3 rows.
 - Name candidate hotspots from the code (`file:line`) as hypotheses, not conclusions.
-
+- In any line, what a profiler, flag or runtime does, when no file you read shows it, is
+  `ASSUMED: check <command or doc> first; if it is false, stop and report`.
 - `--readonly-phase` (measure only): keep STEP 1 and STEP 2, drop STEPS 3–5 and the gate, and
   end with "Stop after the plan and report; change no code." The ranked causes feed a later
   `:perf` prompt.

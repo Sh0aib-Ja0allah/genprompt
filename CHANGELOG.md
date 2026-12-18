@@ -4,6 +4,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-19 · archetypes/R-perf.md, tools/tests/test_cmds_archetypes.py · `:perf` prompts mark what a profiler, flag or runtime does as ASSUMED with its check, when no file read shows it. CP24's prompt stated as fact that `node --cpu-prof` is built in.
 - 2026-12-19 · archetypes/W-docs.md, tools/tests/test_cmds_archetypes.py · `:docs` prompts now list the commands the doc shows that the worker must not run, harmless ones too; the ban named only a deploy, migrate or seed, and CP24's README prompt left it out (its `npm start` example included). Tests join the sources each fact is checked against.
 - 2026-12-19 · archetypes/V-cleanup.md, tools/tests/test_cmds_archetypes.py · `:cleanup` still writes the prompt when the "dead" item turns out to have a caller in another app: the item is parked, as for a consumer it cannot read, and the lock says so. In CP24 it stopped with a question under `--go`.
 - 2026-12-18 · tools/doctor.py, tools/tests/test_prompt_lint.py · `doctor --prompt` no longer WARNs a `:fix` prompt for the per-defect report lines its template asks for (`DEFECT <n>: done <SHA> | partly: … | blocked: …`): the fix-defects check read each as a defect heading with no REPRO or ACCEPTANCE. A real defect heading without them still WARNs.
