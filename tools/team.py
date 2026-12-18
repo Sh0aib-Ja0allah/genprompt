@@ -1422,7 +1422,9 @@ LOCK_ASK = re.compile(r"(?i)\bUnknown: I need these\b|\b(?:reply|type|answer|acc
                       r"|^/[\w.-]+:[\w-]+(?:\s+\S+)*\s+--go$")
 # Before init, two more asks are his: a goal he did not give, and a second team on a repo that has one
 # (§1); a doctor ERROR ends the turn with its fix
-PRE_INIT_MAY_ASK = re.compile(r"(?i)\bgoal\b|\bwork on\b|\b(?:another|second|other) team\b|\bdoctor\b|(?-i:\bERROR\b)")
+# (R-team3 Nit 1: also a team already on the repo, taking one over, and stopping it)
+PRE_INIT_MAY_ASK = re.compile(r"(?i)\bgoal\b|\bwork on\b|\b(?:another|second|other) team\b|\bdoctor\b|(?-i:\bERROR\b)"
+                              r"|\balready (?:runs|works|registered|leads)\b|\b(?:take|taking) (?:it )?over\b|\bstop\b")
 
 
 def setup_asks(st: dict | None, said: str, may: re.Pattern | None = None) -> list[str]:

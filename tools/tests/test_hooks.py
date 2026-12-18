@@ -2920,6 +2920,100 @@ class Hooks(unittest.TestCase):
         (other / "guard.json").write_text("{not json", encoding="utf-8")
         self.assertEqual(self.stop(sid="s-cp21", said=self.cp21_reply(1)), (0, "", ""))
 
+    # --- R-team3 (1.12.1 review): the pre-init turns stay inside setup ---------------------------------
+    def reg_of(self, sid: str = "s-cp21") -> dict:
+        return json.loads((self.reg_dir / f"{sid}.json").read_text(encoding="utf-8"))
+
+    def team_led_by(self, sid: str = "s-cp21", setup: bool = False) -> None:
+        """A team whose guard holds this session's nonce: init ran, as setup's first step does."""
+        self.guard["pe_nonce"] = self.reg_of(sid)["nonce"]
+        extra = [("setup", {"goal": "the BACKLOG queue", "plan": "-", "workers": 1, "planner": False})] if setup else []
+        self.team_log(*extra, built=())
+
+    def test_retyping_the_team_command_after_init_keeps_the_team(self):
+        # MUST 1: `--go` (1.12.0's KNOWN-ISSUES and PROTOCOL taught it), `status`, `resume` and `stop` rotated the
+        # nonce, set pre_init and printed "Setup's first step ... init", cutting the session off from its team
+        self.owner_types(self.CP21_TURN_1)
+        self.team_led_by()
+        nonce = self.reg_of()["nonce"]
+        for word in ("--go", "status", "resume", "stop"):
+            with self.subTest(word=word):
+                ctx = self.owner_types(f"/genprompt:prompt-engineer {word}")
+                reg = self.reg_of()
+                self.assertEqual(reg["nonce"], nonce)
+                self.assertNotIn("pre_init", reg)
+                self.assertNotIn("first_step", reg)
+                self.assertNotIn("Setup's first step", ctx)
+                self.assertNotIn("team.py init", ctx.split("\n\n")[0])
+                self.assertIn("already leads team", ctx)
+                self.assertIn(f"nonce={nonce}", ctx)
+                if word == "--go":
+                    self.assertIn("His typed `--go` is his accept, as a plain go", ctx)
+                self.assertEqual(self.stop(sid="s-cp21", said="Should the workers run Opus or Sonnet?"), (0, "", ""))
+
+    def test_retyping_after_the_team_stopped_registers_anew(self):
+        self.owner_types(self.CP21_TURN_1)
+        self.team_led_by()
+        nonce = self.reg_of()["nonce"]
+        self.team_log(("stop", {"reason": "owner"}), built=())
+        ctx = self.owner_types(self.CP21_TURN_1)
+        self.assertNotEqual(self.reg_of()["nonce"], nonce)
+        self.assertIs(self.reg_of().get("pre_init"), True)
+        self.assertIn("Setup's first step", ctx)
+
+    def test_pre_init_ends_once_the_guard_matches_and_setup_has_its_defaults(self):
+        # MUST 2: stop() clears it, so nothing pre-init outlives setup's defaults
+        self.owner_types(self.CP21_TURN_1)
+        self.team_led_by(setup=True)
+        self.assertIs(self.reg_of().get("pre_init"), True)
+        self.stop(sid="s-cp21", said="Done.")
+        self.assertNotIn("pre_init", self.reg_of())
+
+    def test_pre_init_holds_nothing_once_a_team_log_holds_this_nonce(self):
+        # R-team3 P01: the session handed its team away (the guard now holds another nonce); its own init, in
+        # the log, ends the pre-init turns for the hold and for a plain go
+        self.owner_types(self.CP21_TURN_1)
+        self.team_led_by()
+        g = json.loads((self.team_dir / "guard.json").read_text(encoding="utf-8"))
+        g["pe_nonce"] = "0123456789ab"
+        (self.team_dir / "guard.json").write_text(json.dumps(g), encoding="utf-8")
+        self.assertEqual(self.stop(sid="s-cp21", said="Should the workers run Opus or Sonnet?"), (0, "", ""))
+        self.assertNotIn("before setup", self.owner_types("go"))
+
+    def test_pre_init_times_out_two_hours_after_registration(self):
+        # R-team3 P02: the owner left the team in plain words ("never mind the team, just help me fix the README
+        # typo") and chats on; past two hours nothing pre-init holds or answers a go
+        self.owner_types(self.CP21_TURN_1)
+        reg = self.reg_of()
+        for hours, held in ((1, True), (3, False)):
+            with self.subTest(hours=hours):
+                reg["registered_at"] = stamp(dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours))
+                (self.reg_dir / "s-cp21.json").write_text(json.dumps(reg), encoding="utf-8")
+                got = self.stop(sid="s-cp21", said="Which README section has the typo?")
+                self.assertEqual(bool(got[1]), held, got)
+                self.assertEqual("before setup" in self.owner_types("go"), held)
+
+    def test_the_go_context_names_what_he_may_still_be_asked(self):
+        # Minor 2: a missing goal and a second team on the repo stay his
+        self.owner_types(self.CP21_TURN_1)
+        ctx = self.owner_types("go")
+        self.assertIn("ask him nothing setup decides (only what is his, such as a missing goal or a second team "
+                      "on this repo), and never for `--go`", ctx)
+
+    def test_the_first_step_names_the_repo_root_and_never_an_unquoted_name(self):
+        # Minor 4: a session opened in a subfolder gets the root; Minor 5: a name with ", $ or ` stays a placeholder
+        root = self.tmp / "shop"
+        sub = root / "apps" / "web"
+        sub.mkdir(parents=True)
+        (root / ".git").mkdir()
+        ctx = self.owner_types("/genprompt:prompt-engineer the goal", cwd=sub)
+        self.assertIn(self.first_step(repo=root), ctx)
+        for name in ("Or$(touch x)", "Or`id`", 'Or"x'):
+            with self.subTest(name=name):
+                ctx = self.owner_types(f"/genprompt:prompt-engineer --team '{name}'", sid="s-q", cwd=root)
+                self.assertIn('team.py init --team "<--team, else the repo folder\'s name>"', ctx)
+                self.assertNotIn(name, ctx.split("Setup's first step", 1)[1])
+
     def test_stop_status_row_is_the_same_rule_in_team_py(self):
         gp = load("gp_hook_status_row", HOOKS / "gp_hook.py")
         self.assertEqual(gp.STATUS_ROW.pattern, TEAM.STATUS_ROW.pattern)

@@ -13,6 +13,6 @@ Paths: the genprompt root (read-only rules) is `${CLAUDE_PLUGIN_ROOT}`.
 
 Step 0: the files above are in context. Read them again only if PROTOCOL's `GENPROMPT-PROTOCOL v3 LOADED` marker is absent. If `--where` rows from genprompt's hook are attached to THIS turn (a `home` line with a path), they are your first Bash call's output: do not run --where. Else run `sh "${CLAUDE_PLUGIN_ROOT}/tools/genprompt-archive" --where` alone. If it is refused twice, say `home unknown` (and `user-level unknown`) in the lock and archive nothing. Rows from an earlier turn do not count. `home` is the absolute home for every `~/.genprompt/` path and Write. Copy `user-level` into the lock, and into a card you write, and never look for that file yourself. Read `local-rules` if `present`, then `card` if `present`, before any repo survey or derive.md. Then git and other reads, one per call.
 
-Team command `/genprompt:prompt-engineer`: follow `utilities/prompt-engineer.md`. In team mode the TARGET LOCK does not wait: `team.py init` and `team.py setup` run in this turn. Every message to a worker is a prompt composed through PROTOCOL Steps 1–7 and archived first.
+Team command `/genprompt:prompt-engineer`: follow `utilities/prompt-engineer.md`. In team mode the TARGET LOCK does not wait: PROTOCOL Step 3's wait, its accept line and its plain-go rule are not this command's; `team.py init` and `team.py setup` run in this turn. Every message to a worker is a prompt composed through PROTOCOL Steps 1–7 and archived first.
 
 Request: $ARGUMENTS

@@ -24,6 +24,16 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   moves); the registration line names setup's first step, the exact `team.py init` line with the
   nonce (`team.init_line`, which setup's step 1 prints too); and before that step a typed plain `go`
   or `yes` gets the same line as his accept. The pre-init hold quotes that line as its NEXT.
+- 2026-12-18 · hooks/gp_hook.py, tools/team.py, tools/build_shims.py, utilities/prompt-engineer.md,
+  HOOKS.md, tools/tests/test_hooks.py, tools/tests/test_team_setup.py · R-team3: the team command
+  typed again while this session leads a live team (`--go`, `status`, `resume`, `stop`) keeps its
+  nonce and gets no first-step line; a bare `--go` is his accept. The pre-init turns end once setup's
+  defaults are recorded, when a team log holds this session's init or registration, and 2 h after
+  the command. The owner's own pre-init asks pass (a team already on the repo, a takeover, a stop);
+  the go context names a missing goal and a second team as his. The first-step line uses the folder
+  holding `.git`, and a name with `"`, `$`, a backtick or a backslash stays a placeholder. The command
+  file names PROTOCOL's wait, accept line and plain-go rule as not this command's; team prompts
+  archive `lock=seen`.
 
 ## 1.12.0 (2026-12-16)
 

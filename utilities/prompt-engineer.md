@@ -50,8 +50,8 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
      makes Claude Code write `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the
      working folder; then, in the same turn, `team.py init` and `team.py setup` (§2), no question
      before them but a missing goal. His plain `go` or `yes` at the lock or the roll call is his
-     accept, a typed turn as setup checks it: never ask for `--go`. No goal: ask for it after the
-     lock, with the card shown.
+     accept, a typed turn as setup checks it: never ask for `--go`. Its prompts archive `lock=seen`.
+     No goal: ask for it after the lock, with the card shown.
 2. **Survey.** Lanes (path sets that do not overlap; a shared file such as a lockfile or CHANGELOG
    belongs to no lane), work size, the contract's limits and shared heavy gates. Then run `team.py
    setup` and do its NEXT line, every time: it walks init, the defaults, the sheet and the roll

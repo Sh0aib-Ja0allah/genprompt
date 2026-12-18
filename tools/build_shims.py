@@ -477,7 +477,8 @@ def team_shim(cmd, files, desc, hint) -> str:
             includes(files, where=True) +
             # 1.12.1 (CP21 team haiku): PROTOCOL's lock waits; this command's does not, said where it loads
             f"\nTeam command `/genprompt:{cmd}`: follow `utilities/{cmd}.md`. In team mode the TARGET LOCK "
-            "does not wait: `team.py init` and `team.py setup` run in this turn. Every message to a "
+            "does not wait: PROTOCOL Step 3's wait, its accept line and its plain-go rule are not this command's; "
+            "`team.py init` and `team.py setup` run in this turn. Every message to a "
             f"worker is a prompt composed through PROTOCOL Steps 1–7 and archived first.\n\n"
             f"Request: $ARGUMENTS\n")
 

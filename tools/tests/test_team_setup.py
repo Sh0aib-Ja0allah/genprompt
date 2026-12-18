@@ -582,6 +582,14 @@ class SetupCp21PreInit(SetupCase):
             with self.subTest(owner=said):
                 self.assertIsNone(self.team.presetup_hold(None, said))
 
+    def test_his_own_pre_init_asks_pass(self):
+        # R-team3 Nit 1 (probe P03): a second team, a takeover and a stop are his before init too
+        for said in ("Team Orchard already runs on this repo. Start a new team beside it anyway?",
+                     "team.py init REFUSED: team Orchard is led by another Prompt Engineer session. Take it over here?",
+                     "Should I stop the team?"):
+            with self.subTest(owner=said):
+                self.assertIsNone(self.team.presetup_hold(None, said))
+
     def test_the_technical_asks_are_held_before_init(self):
         for said in SetupCp20Replay.TECH_ASKS + ("What should the team be called?",
                                                  "Run :onboard first, or skip it?"):
@@ -635,8 +643,8 @@ class SetupSpec(unittest.TestCase):
     def test_the_command_file_says_the_lock_does_not_wait_and_protocol_stays_as_it_is(self):
         # 1.12.1 (P1): the rule sits in the team command's own files, so no other command's load moves
         cmd = " ".join((ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8").split())
-        self.assertIn("In team mode the TARGET LOCK does not wait: `team.py init` and `team.py setup` run in this "
-                      "turn.", cmd)
+        self.assertIn("In team mode the TARGET LOCK does not wait: PROTOCOL Step 3's wait, its accept line and its "
+                      "plain-go rule are not this command's; `team.py init` and `team.py setup` run in this turn.", cmd)
         protocol = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
         self.assertIn("## Step 3: TARGET LOCK (one message, then wait)", protocol)
         self.assertNotIn("team.py init", protocol)
@@ -650,6 +658,10 @@ class SetupSpec(unittest.TestCase):
         self.assertIn("no question before them but a missing goal", act)
         self.assertIn("His plain `go` or `yes` at the lock or the roll call is his accept", act)
         self.assertIn("never ask for `--go`", act)
+        # R-team3 Nit 6: no accept happens, so the archive's lock value is the one for a lock shown earlier
+        self.assertIn("Its prompts archive `lock=seen`", act)
+        doctor = (ROOT / "tools" / "doctor.py").read_text(encoding="utf-8")
+        self.assertIn('LOCK_VALUES = ("go", "auto", "seen", "accepted", "corrected")', doctor)
         survey = s[s.index("2. **Survey.**"):s.index("3. **Rename**")]
         for default in ("the team name is `--team` or the repo folder's name",
                         "a missing or thin contract makes `:onboard` the first unit",
