@@ -259,10 +259,11 @@ class BuildShims(unittest.TestCase):
         self.assertNotIn("| Focused | 200 |", slice_)
 
     def test_check_fails_when_an_archetype_names_no_420_row(self):
-        arch = self.copy / "archetypes" / "H-commit.md"
-        text = arch.read_text(encoding="utf-8")
-        arch.write_text(text.replace("§4.20 commit-staging manifest", "§4.20 something unlisted"),
-                        encoding="utf-8", newline="\n")
+        # C4 (1.14.0): H's list lives in build_shims REQUIRED, so the copy's build_shims is edited
+        text = self.script.read_text(encoding="utf-8")
+        self.assertEqual(text.count("§4.20 commit-staging manifest"), 1)
+        self.script.write_text(text.replace("§4.20 commit-staging manifest", "§4.20 something unlisted"),
+                               encoding="utf-8", newline="\n")
         code, out = run_tool(self.script, "--check", cwd=self.copy)
         self.assertEqual(code, 1, out)
         self.assertIn("H-commit.md names §4.20 but none of its rows", out)
@@ -1113,6 +1114,10 @@ class BuildShims(unittest.TestCase):
                 words = [w for w in re.findall(r"\b[A-Z][A-Z']+\b", body) if w in shout]
                 if words or "**" in body or "!" in body:
                     found.append(f"{p.name}:{n} {words}")
+        for stem, bullets in load_build_shims().REQUIRED.items():     # C4 (1.14.0): the lists moved
+            for quote in (q for b in bullets for q in inline_quotes(b)):
+                if [w for w in re.findall(r"\b[A-Z][A-Z']+\b", quote) if w in shout]:
+                    found.append(f"REQUIRED[{stem!r}] inline quote {quote!r}")
         self.assertEqual(found, [])
         # F-N7-2: the guard reads a quote after leading words, and every quote in the parentheses
         self.assertEqual(inline_quotes('- §4.20 x (inline: the "You may ONLY" paragraph)'), ["You may ONLY"])

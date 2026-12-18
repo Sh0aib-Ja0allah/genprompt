@@ -33,7 +33,7 @@ CASES = load(ROOT / "evals" / "build_cases.py", "cases_redesign_under_test")
 LINT = load(ROOT / "evals" / "lint" / "structural.py", "structural_redesign_under_test")
 ARCH = (ROOT / "archetypes" / "A-redesign.md").read_text(encoding="utf-8")
 TEMPLATE = ARCH[ARCH.index("## Template"):]
-GENERATOR = ARCH[ARCH.index("## Generator"):ARCH.index("## Required blocks")]
+GENERATOR = ARCH[ARCH.index("## Generator"):ARCH.index("## Template")]
 LOOK = SHIMS.block_sections()["4.32"]
 RULE = LOOK[LOOK.index("LOOK FIRST: "):LOOK.rindex("```")]
 SAMPLES = ROOT / "evals" / "fixtures" / "samples"
@@ -221,7 +221,7 @@ class TemplateTest(unittest.TestCase):
 
     def test_one_scope_for_the_look_block(self):
         # M3: the generator, the Required list and the template name the same scope for §4.32.
-        req = re.search(r"^- §4\.32 for (.+)$", ARCH, re.M).group(1)
+        req = next(b for b in SHIMS.REQUIRED["A-redesign"] if b.startswith("§4.32 for "))[len("§4.32 for "):]
         tpl = re.search(r"\[INSERT §4\.32 LOOK FIRST, for ([^\]]+)\]", TEMPLATE).group(1)
         gen = re.search(r"^- (A [^(]+?) \([^)]*\) gets the UI lines and §4\.32", GENERATOR, re.M).group(1)
         self.assertEqual(req, tpl)

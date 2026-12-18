@@ -35,13 +35,6 @@
 - Never write a path from your own environment (your scratchpad, temp dir or home) into the
   prompt, because it leaks this machine's user home.
 
-## Required blocks
-
-- §4.5 (inline: the "Read <PROFILE.contract> first" lines), §4.6 (short), §4.7 (a falsifying
-  artifact about this file), §4.13, §4.14
-- §4.19 or §4.8
-- §4.32 for a UI artifact
-
 ## Template
 
 ```text

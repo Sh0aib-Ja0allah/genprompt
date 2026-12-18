@@ -35,16 +35,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7
-- §4.22 (with expected drift marked)
-- §4.25 (with Commit column and `@<head>` citations for a range)
-- §4.13, §4.14 (gates + report)
-- §4.20 explicit tool allow-list (inline: "Read-only. You may only")
-- §4.20 epistemics (inline: "You were asked to find problems")
-- §4.27 when occupied (guide/blocks/occupied.md)
-
 ## Template
 
 ````text

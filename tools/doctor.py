@@ -1168,9 +1168,7 @@ def floor_items(letter: str) -> list[tuple[str, str]]:
     stem = next((a.stem for a in bs.ARCHETYPES if a.letter == letter), None)
     if stem is None:
         return []
-    text = read(HOME / "archetypes" / f"{stem}.md", "suite") or ""
-    m = re.search(r"^## Required blocks\n(.*?)^## ", text, re.S | re.M)
-    bullets = m.group(1).split("\n- ") if m else []
+    bullets = getattr(bs, "REQUIRED", {}).get(stem, ())    # C4 (1.14.0): out of the loaded file
     items = []
     if stem not in getattr(bs, "INHERITS_SLOTS", ("J-next", "K-resume")):
         items += [("OUT OF SCOPE", "OUT OF SCOPE"), ("DEFINITION OF DONE", "DEFINITION OF DONE")]
@@ -2146,7 +2144,7 @@ def check_block_gaps(root: Path = HOME, baseline: frozenset[str] = BLOCK_GAP_BAS
             add("INFO", "suite", f"block gap (1.12.0 baseline): {gap}")
         else:
             add("WARN", "suite", f"{gap}: the excerpt (guide/blocks/) lacks the block its graded row or "
-                                 f"offered flag needs; name it in the archetype's Required blocks and run "
+                                 f"offered flag needs; name it in the archetype's REQUIRED list and run "
                                  f"tools/build_shims.py")
     for gone in sorted(baseline - set(gaps)) if not input_errors else ():
         add("INFO", "suite", f"block gap fixed: {gone}; drop it from doctor's BLOCK_GAP_BASELINE")

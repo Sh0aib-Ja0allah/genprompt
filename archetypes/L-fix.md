@@ -37,13 +37,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7, §4.13, §4.14
-- §4.15 (this is the archetype it exists for)
-- §4.20 RECORD, DO NOT ACT, when needed
-- §4.8 or §4.19
-
 ## Template
 
 ```text
@@ -76,7 +69,7 @@ retired with evidence is worth as much as a defect fixed.
 OUT OF SCOPE: fix only the defects above. Do not start these, do not drift into them:
 - <roadmap item / slice ID / path / command>, because <a later slice | another owner |
   a product decision>
-[INSERT §4.20 RECORD, DO NOT ACT, for decisions]
+[INSERT §4.20 RECORD, DO NOT ACT, for decisions, when needed]
 [INSERT §4.13 WHAT YOU CANNOT DO, if anything is blocked]
 
 [INSERT §4.30 WHEN STUCK]

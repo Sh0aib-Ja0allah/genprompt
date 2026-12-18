@@ -29,13 +29,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7, §4.10, §4.11, §4.13, §4.14, §4.22
-- §4.23 for a push, and for any rebase, reset or force-push the contract allows
-- §4.27 when occupied (guide/blocks/occupied.md)
-- §4.8 or §4.19
-
 ## Template
 
 ```text
@@ -64,7 +57,7 @@ CONFLICTS (each side's intent, from its log):
 OUT OF SCOPE: do not start these, do not drift into them: <files and work, each "because <reason>">.
 [INSERT §4.13 WHAT YOU CANNOT DO: reach a remote that fetch cannot (stop, report the error); rewrite
  history the contract protects]
-[INSERT §4.23 APPROVAL PER ACTION: the push; any rebase, reset or force-push]
+[INSERT §4.23 APPROVAL PER ACTION: the push; any rebase, reset or force-push the contract allows]
 [INSERT §4.27 OCCUPIED TREE (guide/blocks/occupied.md), if the occupancy check fired]
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 literal gates, each labelled (script|contract|derived), with both sides' baselines;

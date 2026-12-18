@@ -20,13 +20,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7, §4.14 (hoisted, with environment facts)
-- §4.8 plus an exit valve
-- §4.20: structure table, tree-integrity guard, STANDING RULES
-- §4.13 or §4.20 STOP/DEFER
-
 ## Template
 
 ```text

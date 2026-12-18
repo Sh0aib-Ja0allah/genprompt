@@ -68,7 +68,8 @@ class OccupiedOnDemand(unittest.TestCase):
     def test_review_and_sync_still_insert_it_when_occupied(self):
         for stem in ("P-review", "Z-sync"):
             text = read(f"archetypes/{stem}.md")
-            self.assertIn("- §4.27 when occupied", text, stem)
+            self.assertIn("§4.27 when occupied (guide/blocks/occupied.md)",
+                          load_build_shims().REQUIRED[stem], stem)              # C4 (1.14.0)
             # R-integ113 S5: each names the file, since their excerpts no longer hold the block
             self.assertIn("[INSERT §4.27 OCCUPIED TREE (guide/blocks/occupied.md), if the occupancy check fired]",
                           text, stem)
@@ -115,7 +116,7 @@ class InlineRowsNotLoaded(unittest.TestCase):
         for stem in self.INLINE:
             text = read(f"archetypes/{stem}.md")
             tpl = text[text.index("## Template"):]
-            for line in text[:text.index("## Template")].splitlines():
+            for line in bs.REQUIRED[stem]:                       # C4 (1.14.0): the lists moved
                 for span in re.findall(r"\(inline:([^)]*)\)", line):
                     for quote in re.findall(r'"([^"]*)"', span):
                         self.assertIn(quote, tpl, f"{stem}: {quote}")
@@ -192,7 +193,8 @@ class CitedBlocksWrittenInline(unittest.TestCase):
         self.assertIn("FALSIFIABILITY (read-only: nothing is fixed here): the repro fails before any change "
                       "and stays in the scratch dir, never in the tree; each hypothesis names the check that "
                       "would refute it, and a confirmed one also shows the legitimate case still succeeds.", tpl)
-        self.assertIn('- falsifiability, read-only form (inline: "FALSIFIABILITY")', text)
+        self.assertTrue(any(b.startswith('falsifiability, read-only form (inline: "FALSIFIABILITY")')
+                            for b in load_build_shims().REQUIRED["X-investigate"]))   # C4 (1.14.0)
 
     def test_feedback_quotes_threads_and_rules_verbatim_without_417(self):
         text = read("archetypes/Y-feedback.md")
@@ -273,6 +275,128 @@ class RationaleAndRestatementsCut(unittest.TestCase):
                      "Side effects (the only writes they may make):",
                      "Report actual numbers, never just \"passes\"."):
             self.assertIn(rule, tpl)
+
+
+_SLOTS = ("OUT OF SCOPE", "DEFINITION OF DONE")
+_STOP = "the stop-list (WHAT YOU CANNOT DO)"
+_CITE = "a path:line citation"
+
+
+class RequiredListsOutOfTheLoad(unittest.TestCase):
+    """C4 (1.14.0): each archetype's Required-blocks list moved from its archetype file, which its
+    command loads, to build_shims REQUIRED, which no command loads. IMP-15 already failed the build
+    unless the template INSERTs every listed block, so at run time the list repeated the INSERT
+    lines. The excerpts, their §4.20 rows and doctor's content floor read the dict and are the same
+    as before the move (snapshots taken at 109bf2ff, the tree before it). The qualifiers a run needs
+    that only a list carried are now in the template lines that carry the block."""
+
+    BLOCK_SET = {
+        "A-redesign": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.13 4.14 4.19 4.21 4.22 4.30 4.32",
+        "B-audit": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.14 4.21 4.22 4.25",
+        "C-kickoff": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.14 4.19 4.21 4.22 4.30",
+        "D-slice": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.9 4.10 4.11 4.12 4.13 4.14 4.19 4.21 4.22 4.30 4.32",
+        "E-approve": "4.0 4.1 4.2 4.3 4.4 4.8 4.14 4.15 4.16 4.17 4.19 4.20 4.21 4.22",
+        "F-plan": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.14 4.20 4.21 4.22",
+        "G-greenfield": "4.0 4.1 4.2 4.3 4.5 4.6 4.8 4.14 4.19 4.20 4.21 4.22 4.30",
+        "H-commit": "4.0 4.1 4.2 4.3 4.5 4.14 4.21 4.22",
+        "I-roadmap": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.13 4.14 4.19 4.20 4.21 4.22 4.30",
+        "J-next": "4.0 4.1 4.2 4.3 4.4 4.8 4.14 4.16 4.19 4.21 4.22 4.26",
+        "K-resume": "4.0 4.1 4.2 4.3 4.8 4.14 4.19 4.21 4.22 4.30",
+        "L-fix": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.13 4.14 4.15 4.19 4.20 4.21 4.22 4.30",
+        "M-onboard": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.13 4.14 4.21 4.22",
+        "N-design": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.10 4.14 4.20 4.21 4.22",
+        "O-test": "4.0 4.1 4.2 4.3 4.5 4.7 4.8 4.12 4.14 4.19 4.20 4.21 4.22 4.24 4.30",
+        "P-review": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.13 4.14 4.21 4.22 4.25",
+        "Q-security": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.13 4.14 4.15 4.19 4.20 4.21 4.22 4.25 4.30",
+        "R-perf": "4.0 4.1 4.2 4.3 4.5 4.7 4.8 4.14 4.19 4.21 4.22 4.24 4.30",
+        "S-upgrade": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.10 4.11 4.14 4.19 4.20 4.21 4.22 4.23 4.30",
+        "T-release": "4.0 4.1 4.2 4.3 4.5 4.6 4.8 4.13 4.14 4.19 4.21 4.22 4.23",
+        "U-hotfix": "4.0 4.1 4.2 4.3 4.5 4.7 4.8 4.9 4.14 4.15 4.19 4.21 4.22 4.23 4.30",
+        "V-cleanup": "4.0 4.1 4.2 4.3 4.5 4.7 4.8 4.10 4.11 4.14 4.19 4.20 4.21 4.22 4.30",
+        "W-docs": "4.0 4.1 4.2 4.3 4.5 4.6 4.14 4.18 4.21 4.22",
+        "X-investigate": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.9 4.13 4.14 4.20 4.21 4.22 4.25",
+        "Y-feedback": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.10 4.13 4.14 4.15 4.19 4.20 4.21 4.22 4.23 4.30",
+        "Z-sync": "4.0 4.1 4.2 4.3 4.5 4.6 4.7 4.8 4.10 4.11 4.13 4.14 4.19 4.21 4.22 4.23 4.30",
+        "AA-prototype": "4.0 4.1 4.2 4.3 4.5 4.6 4.8 4.13 4.14 4.19 4.20 4.21 4.22 4.30",
+    }
+    ROWS = {
+        "E-approve": ["RECORD, DO NOT ACT", "Sequencing with rationale"],
+        "F-plan": ["Deliverable TOC with an ID scheme", "THE CENTRAL PROBLEM TO SOLVE"],
+        "G-greenfield": ["THE CENTRAL PROBLEM TO SOLVE"],
+        "I-roadmap": ["Parallel gates", "STANDING RULES", "STEP 0 dependency check", "STOP / DEFER with revert",
+                      "Structure and its reasoning", "Tree-integrity guard"],
+        "K-resume": ["STEP 0 dependency check"],
+        "L-fix": ["RECORD, DO NOT ACT", "Sequencing with rationale"],
+        "N-design": ["THE CENTRAL PROBLEM TO SOLVE"],
+        "O-test": ["RECORD, DO NOT ACT"],
+        "Q-security": ["RECORD, DO NOT ACT", "Sequencing with rationale"],
+        "S-upgrade": ["Parallel gates", "STOP / DEFER with revert", "Structure and its reasoning"],
+        "V-cleanup": ["One predicate, not N guards"],
+        "X-investigate": ["RECORD, DO NOT ACT", "STEP 0 dependency check"],
+        "Y-feedback": ["RECORD, DO NOT ACT"],
+        "AA-prototype": ["THE CENTRAL PROBLEM TO SOLVE"],
+    }
+    # doctor's §4.21 content floor per letter: the four slots, less those a letter is exempt from
+    FLOOR = {
+        **dict.fromkeys("BCDFGHNORSUVW", [*_SLOTS, _CITE]),
+        **dict.fromkeys("ALMPQTXYZ", [*_SLOTS, _STOP, _CITE]),
+        "E": [*_SLOTS], "J": [], "K": [_CITE], "AA": [*_SLOTS, _STOP],
+        "I": [*_SLOTS, "the stop-list (WHAT YOU CANNOT DO, or STOP/DEFER (DEFERRED))", _CITE],
+    }
+
+    def test_no_loaded_file_carries_a_list(self):
+        bs = load_build_shims()
+        self.assertEqual(list(bs.REQUIRED), [r.stem for r in bs.ARCHETYPES])
+        for r in bs.ARCHETYPES:
+            self.assertNotIn("## Required blocks", read(f"archetypes/{r.stem}.md"), r.stem)
+            self.assertNotIn("## Required blocks", loaded(r.cmd), r.cmd)
+            self.assertTrue(bs.REQUIRED[r.stem] and all(isinstance(b, str) and b for b in bs.REQUIRED[r.stem]))
+
+    def test_each_archetype_s_block_set_is_unchanged(self):
+        bs = load_build_shims()
+        self.assertEqual({r.stem: " ".join(bs.excerpt_ids(r)) for r in bs.ARCHETYPES}, self.BLOCK_SET)
+        self.assertEqual({r.stem: sorted(bs.situational_rows(r)) for r in bs.ARCHETYPES
+                          if bs.situational_rows(r)}, self.ROWS)
+        self.assertEqual([e for r in bs.ARCHETYPES for e in bs.required_list_errors(r)], [])
+
+    def test_doctor_s_content_floor_is_unchanged(self):
+        spec = importlib.util.spec_from_file_location("doctor_diet", ROOT / "tools" / "doctor.py")
+        doc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(doc)
+        got = {r.letter: [label for _k, label in doc.floor_items(r.letter)] for r in load_build_shims().ARCHETYPES}
+        self.assertEqual(got, self.FLOOR)
+
+    def test_a_list_left_in_an_archetype_file_fails_the_build_check(self):
+        bs = load_build_shims()
+        r = next(a for a in bs.ARCHETYPES if a.stem == "H-commit")
+        real = bs.archetype_text
+        try:
+            bs.archetype_text = lambda a: real(a).replace("## Template", "## Required blocks\n\n- §4.5\n\n## Template")
+            errs = bs.required_list_errors(r)
+        finally:
+            bs.archetype_text = real
+        self.assertIn("archetypes/H-commit.md has a Required blocks section, which its command would load; "
+                      "the list lives in build_shims REQUIRED", errs)
+
+    def test_qualifiers_only_a_list_carried_are_in_the_template(self):
+        where = {
+            "J-next": "<Then the next prompt, built from the emitted archetype's template: its other blocks, "
+                      "DEFINITION OF DONE and OUT OF SCOPE come from there.",
+            "K-resume": "<Then the remaining scope, as a normal §5.D slice; every other block comes from the "
+                        "resumed slice's prompt.>",
+            "L-fix": "[INSERT §4.20 RECORD, DO NOT ACT, for decisions, when needed]",
+            "Q-security": "(§4.20 sequencing: a gate lands before the permission it protects)",
+            "U-hotfix": ("[INSERT §4.23 APPROVAL PER ACTION, for anything live:",
+                         "follow-ups (not done now, each with why it waits)."),
+            "Z-sync": "[INSERT §4.23 APPROVAL PER ACTION: the push; any rebase, reset or force-push the "
+                      "contract allows]",
+            "X-investigate": "<[INSERT §4.20 STEP 0: the repro file exists], if the repro is a file named here>",
+        }
+        for stem, rules in where.items():
+            text = read(f"archetypes/{stem}.md")
+            tpl = flat(text[text.index("## Template"):])
+            for rule in (rules,) if isinstance(rules, str) else rules:
+                self.assertIn(rule, tpl, stem)
 
 
 class FeedbackGhOnDemand(unittest.TestCase):

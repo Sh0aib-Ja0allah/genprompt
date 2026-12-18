@@ -32,17 +32,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7 (the symptom report itself is the claim to falsify)
-- §4.9 mechanism → chain → consequence, for the root cause
-- falsifiability, read-only form (inline: "FALSIFIABILITY"): the repro fails before any change,
-  and each hypothesis has a test that could refute it
-- §4.13 stop-list (production data, credentials, live systems)
-- §4.20 RECORD, DO NOT ACT (suspicious code that is not the cause) and STEP 0 (the repro exists)
-- §4.25 findings register, for the hand-off
-- §4.14 verification and report
-
 ## Template
 
 ```text
@@ -62,6 +51,7 @@ FALSIFIABILITY (read-only: nothing is fixed here): the repro fails before any ch
   the scratch dir, never in the tree; each hypothesis names the check that would refute it, and
   a confirmed one also shows the legitimate case still succeeds.
 
+<[INSERT §4.20 STEP 0: the repro file exists], if the repro is a file named here>
 STEP 1: REPRO. Reproduce it with <literal command or steps>. Record the exact output, observed vs
   expected, and the environment (runtime, OS, versions). If it does not reproduce, stop and report
   what you tried (see the stop-list below).

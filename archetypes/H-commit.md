@@ -25,12 +25,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5
-- §4.20 commit-staging manifest (inline: "Commit manifest")
-- §4.14 (gates + report)
-
 ## Template
 
 ```text

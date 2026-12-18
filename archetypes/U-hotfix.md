@@ -21,13 +21,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.7, §4.9, §4.14, §4.15, §4.22
-- §4.23 (anything live)
-- §4.8 or §4.19
-- follow-ups in the postmortem, each with why it waits
-
 ## Template
 
 ```text
@@ -39,7 +32,8 @@ Evidence: <errors/logs/screens>. Suspects: <commits since <date>: sha subject>, 
 [INSERT §4.22 VERIFY: the deployed ref is <tag|sha> (<re-check>); else stop]
 
 [INSERT §4.8 MODE: local triage and the local fix only | §4.19 gate with --attended]
-[INSERT §4.23 APPROVAL PER ACTION: revert/deploy/data repair/config on <env>; the forward-port push]
+[INSERT §4.23 APPROVAL PER ACTION, for anything live: revert/deploy/data repair/config on <env>;
+ the forward-port push]
 WHAT YOU CANNOT DO (do not attempt or fake; stop and say what you need):
 - production data, PII or live credentials in a repro or test, because they leak into logs;
   blocks a data-only repro; unblocked by a scrubbed sample from me.
@@ -56,7 +50,7 @@ STEP 4: FIX: minimal diff. [INSERT §4.15: failing regression test first, load-b
 STEP 5: FORWARD-PORT the fix to <default branch> (<cherry-pick | merge>, per the contract), gates
         green there, because the next release is cut from it.
 STEP 6: POSTMORTEM in `<PROFILE.docnaming: incident note>`: timeline, root cause, why tests/CI
-        missed it, the fix, follow-ups (not done now).
+        missed it, the fix, follow-ups (not done now, each with why it waits).
 
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.
 [INSERT §4.30 WHEN STUCK]

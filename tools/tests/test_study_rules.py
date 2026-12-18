@@ -5,12 +5,17 @@ The lint halves of R1 and S3 are pinned in test_prompt_lint (LookFirst, Decision
 """
 from __future__ import annotations
 
+import importlib.util
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _util import ROOT  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("shims_study_rules", ROOT / "tools" / "build_shims.py")
+SHIMS = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(SHIMS)          # C4 (1.14.0): the Required lists live in REQUIRED
 
 
 def arch(stem: str) -> str:
@@ -24,7 +29,7 @@ def flat(stem: str) -> str:
 def gen(stem: str) -> str:
     """The Generator section, flattened."""
     t = flat(stem)
-    return t[t.index("## Generator"):t.index("## Required blocks")]
+    return t[t.index("## Generator"):t.index("## Template")]
 
 
 def tpl(stem: str) -> str:
@@ -114,7 +119,7 @@ class ReviewFixes(unittest.TestCase):
             a = flat(stem)
             self.assertIn("[INSERT §4.27 OCCUPIED TREE (guide/blocks/occupied.md), if the occupancy check fired]",
                           a, stem)
-            self.assertIn("- §4.27 when occupied (guide/blocks/occupied.md)", a, stem)
+            self.assertIn("§4.27 when occupied (guide/blocks/occupied.md)", SHIMS.REQUIRED[stem], stem)
             self.assertTrue((ROOT / "guide" / "blocks" / "occupied.md").is_file())
 
 

@@ -16,12 +16,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7, §4.14 (DEFINITION OF DONE and the report header line)
-- §4.20 THE CENTRAL PROBLEM TO SOLVE
-- §4.20 deliverable TOC with an ID scheme
-
 ## Template
 
 ```text

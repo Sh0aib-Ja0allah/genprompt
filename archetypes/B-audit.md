@@ -19,13 +19,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5 (inline: "Read <PROFILE.contract> first"), §4.6, §4.7, §4.14
-- §4.25 (inline: TOC item 4)
-- §4.20 explicit tool allow-list (inline: the "You may only" paragraph)
-- §4.20 reading manifest with depth (inline: "READ, grouped by depth")
-
 ## Template
 
 ```text

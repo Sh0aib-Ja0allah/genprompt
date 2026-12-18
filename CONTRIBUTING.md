@@ -48,6 +48,14 @@ Rules for a pull request:
   command loads may hold a `!` injection, because one that fails aborts the whole command (pinned by
   test). Doctor scans the hooks for personal paths too.
 
+An archetype file (`archetypes/<letter>-<command>.md`) holds its table, `## Generator: before
+emitting` and `## Template`, and its command loads all of it. Its Required-blocks list is not in
+the file: it is `REQUIRED` in `tools/build_shims.py`, which no command loads. build_shims fails
+unless the template INSERTs each listed block (or the bullet says `(inline: "…")` and the template
+holds those words), builds the excerpt `guide/blocks/<stem>.md` from the file and the list, and
+doctor's content floor reads the list. A qualifier a run needs ("if anything is blocked") goes in
+the template's INSERT line too, because the generator never sees the list.
+
 Writing rule text (every line a worker reads: the fenced templates in `archetypes/` and the fenced
 §4 blocks in `guide/03-blocks.md`):
 1. Capitals only for labels a worker scans: banners (`PART A`, `STEP 1`, `CHECKPOINT A`), slot

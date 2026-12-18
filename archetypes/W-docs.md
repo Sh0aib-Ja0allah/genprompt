@@ -21,12 +21,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.18 (the doc is wrong: follow the code)
-- §4.20 explicit tool allow-list (enumerated doc writes) (inline: "You may write only")
-- §4.14 (doc gates only)
-
 ## Template
 
 ```text

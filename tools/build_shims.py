@@ -580,6 +580,8 @@ def table_errors() -> list[str]:
         dup = sorted({x for x in seq if seq.count(x) > 1})
         if dup:
             errors.append(f"duplicate {name}(s) in the tables: {', '.join(dup)}")
+    for stem in sorted(set(REQUIRED) - {r.stem for r in ARCHETYPES}):
+        errors.append(f"REQUIRED has a list for {stem}, which ARCHETYPES lacks")
     return errors
 
 
@@ -762,7 +764,7 @@ def flags_line(r: Arch) -> str:
         return ""
     parts = []
     if {"--attended", "--unattended"} <= offered:
-        own = set(_SEC_REF.findall(archetype_text(r)))
+        own = set(_SEC_REF.findall(named_text(r)))
         only = [f"§{FLAG_BLOCKS[f]} is used only with `{f}`" for f in ("--unattended", "--attended")
                 if FLAG_BLOCKS[f] not in own]
         parts.append(MODE_LINE + ("; " + " and ".join(only) if only else "") + ".")
@@ -776,21 +778,196 @@ def flag_block_ids(r: Arch) -> set[str]:
 
 
 def excerpt_ids(r: Arch) -> list[str]:
-    """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose) + the blocks
+    """Common blocks + every §4.x the archetype names (REQUIRED, INSERTs, prose) + the blocks
     its offered flags stand for, less the blocks read on demand (ON_DEMAND_BLOCKS), and less §4.20
     when every row it names is inline (C2)."""
-    ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r))) | flag_block_ids(r)) \
+    ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(named_text(r))) | flag_block_ids(r)) \
         - ON_DEMAND_BLOCKS
     if SITUATIONAL in ids and inline_rows(r) and not situational_rows(r):
         ids.discard(SITUATIONAL)
     return sorted(ids, key=_sec_key)
 
 
+# C4 (1.14.0): each archetype's Required-blocks list, one tuple of bullets per archetype file. The
+# lists sat in the archetype files, which their commands load, but IMP-15 (required_list_errors)
+# already fails unless the template INSERTs every listed block, so at run time a list only repeated
+# the template's INSERT lines (5.4 KB over the 27 commands). Each qualifier a run needs is in its
+# INSERT line. The lists stay the one source for that check, for the blocks and §4.20 rows an
+# excerpt carries (named_text) and for doctor's content floor (doctor.floor_items). A bullet keeps
+# the old form: "X or Y" alternatives, ", and §" or ", §" joins, `(inline: "…")` quotes the template
+# must hold. An archetype file with a `## Required blocks` section again fails the build check.
+REQUIRED: dict[str, tuple[str, ...]] = {
+    "A-redesign": (
+        '§4.5 (inline: the "Read <PROFILE.contract> first" lines), §4.6 (short), §4.7 (a falsifying '
+        "artifact about this file), §4.13, §4.14",
+        "§4.19 or §4.8",
+        "§4.32 for a UI artifact",
+    ),
+    "B-audit": (
+        '§4.5 (inline: "Read <PROFILE.contract> first"), §4.6, §4.7, §4.14',
+        "§4.25 (inline: TOC item 4)",
+        '§4.20 explicit tool allow-list (inline: the "You may only" paragraph)',
+        '§4.20 reading manifest with depth (inline: "READ, grouped by depth")',
+    ),
+    "C-kickoff": (
+        "§4.5, §4.6, §4.7, §4.19, §4.14 (for the later phases)",
+    ),
+    "D-slice": (
+        "§4.5, §4.6, §4.7, §4.10 (including the negative decisions), §4.11, §4.14",
+        "§4.9 when the slice closes a defect",
+        "§4.13 if anything is blocked",
+        "§4.8 or §4.19",
+        "§4.12, §4.22, §4.32, each when its template line says so",
+    ),
+    "E-approve": (
+        "§4.4, §4.14 (DEFINITION OF DONE and the report header line)",
+        "§4.16 when the worker was right",
+        "§4.15 if it rules on a fix",
+        "§4.20 RECORD, DO NOT ACT, for decisions",
+    ),
+    "F-plan": (
+        "§4.5, §4.6, §4.7, §4.14 (DEFINITION OF DONE and the report header line)",
+        "§4.20 THE CENTRAL PROBLEM TO SOLVE",
+        "§4.20 deliverable TOC with an ID scheme",
+    ),
+    "G-greenfield": (
+        "§4.5, §4.6, §4.19, §4.14",
+        "§4.20 THE CENTRAL PROBLEM TO SOLVE, if the target has one",
+    ),
+    "H-commit": (
+        "§4.5",
+        '§4.20 commit-staging manifest (inline: "Commit manifest")',
+        "§4.14 (gates + report)",
+    ),
+    "I-roadmap": (
+        "§4.5, §4.6, §4.7, §4.14 (hoisted, with environment facts)",
+        "§4.8 plus an exit valve",
+        "§4.20: structure table, tree-integrity guard, STANDING RULES",
+        "§4.13 or §4.20 STOP/DEFER",
+    ),
+    "J-next": (
+        "§4.4, and §4.16 when the previous prompt was wrong",
+        "Every other block, the DEFINITION OF DONE and the OUT OF SCOPE slot come from the emitted "
+        "archetype's template",
+    ),
+    "K-resume": (
+        "§4.14, and §4.8 or §4.19 as the resumed slice had them",
+        "Every other block comes from the resumed slice's prompt",
+    ),
+    "L-fix": (
+        "§4.5, §4.6, §4.7, §4.13, §4.14",
+        "§4.15 (this is the archetype it exists for)",
+        "§4.20 RECORD, DO NOT ACT, when needed",
+        "§4.8 or §4.19",
+    ),
+    "M-onboard": (
+        '§4.5 (with "none in-repo" where true), §4.6, §4.7',
+        '§4.20 explicit tool allow-list (enumerated writes) (inline: "You may write only")',
+        "§4.13",
+    ),
+    "N-design": (
+        "§4.5, §4.6, §4.7",
+        "§4.20 THE CENTRAL PROBLEM TO SOLVE",
+        "§4.10 (constraints already decided)",
+        '§4.20 explicit tool allow-list (inline: "You write ONE doc")',
+        "§4.14",
+    ),
+    "O-test": (
+        "§4.5, §4.7, §4.12, §4.14",
+        "falsifiability (inline: PROOF, MUTATION, FLAKE), because a restore-the-fix proof needs a fix",
+        "§4.20 RECORD, DO NOT ACT",
+        "§4.24, if coverage or timing is measured",
+        "§4.8 or §4.19",
+    ),
+    "P-review": (
+        "§4.5, §4.6, §4.7",
+        "§4.22 (with expected drift marked)",
+        "§4.25 (with Commit column and `@<head>` citations for a range)",
+        "§4.13, §4.14 (gates + report)",
+        '§4.20 explicit tool allow-list (inline: "Read-only. You may only")',
+        '§4.20 epistemics (inline: "You were asked to find problems")',
+        "§4.27 when occupied (guide/blocks/occupied.md)",
+    ),
+    "Q-security": (
+        "§4.5, §4.6, §4.7, §4.25, §4.15",
+        "§4.20 RECORD, DO NOT ACT",
+        "§4.20 sequencing (a gate lands before the permission it protects)",
+        "§4.13, §4.19 (or §4.8)",
+    ),
+    "R-perf": (
+        "§4.5, §4.7, §4.24, §4.14",
+        "behaviour fixed (inline: BEHAVIOUR FIXED)",
+        "§4.19 or §4.8",
+    ),
+    "S-upgrade": (
+        "§4.5, §4.6, §4.7, §4.10, §4.11, §4.14",
+        "§4.20 structure table (stages)",
+        "§4.20 STOP/DEFER with revert",
+        "§4.23 (non-local data)",
+        "§4.19 or §4.8",
+    ),
+    "T-release": (
+        "§4.5, §4.6, §4.14",
+        "§4.22 (the environment state at start)",
+        "§4.23 (mandatory)",
+        "§4.13 (credentials, DNS, stores)",
+        "§4.20 structure table (inline: PART A, B, C)",
+    ),
+    "U-hotfix": (
+        "§4.5, §4.7, §4.9, §4.14, §4.15, §4.22",
+        "§4.23 (anything live)",
+        "§4.8 or §4.19",
+        "follow-ups in the postmortem, each with why it waits",
+    ),
+    "V-cleanup": (
+        "§4.5, §4.7, §4.10, §4.11, §4.14",
+        "§4.20 one predicate, not N guards, for a consolidation refactor",
+        "§4.8 or §4.19",
+    ),
+    "W-docs": (
+        "§4.5, §4.6, §4.18 (the doc is wrong: follow the code)",
+        '§4.20 explicit tool allow-list (enumerated doc writes) (inline: "You may write only")',
+        "§4.14 (doc gates only)",
+    ),
+    "X-investigate": (
+        "§4.5, §4.6, §4.7 (the symptom report itself is the claim to falsify)",
+        "§4.9 mechanism → chain → consequence, for the root cause",
+        'falsifiability, read-only form (inline: "FALSIFIABILITY"): the repro fails before any '
+        "change, and each hypothesis has a test that could refute it",
+        "§4.13 stop-list (production data, credentials, live systems)",
+        "§4.20 RECORD, DO NOT ACT (suspicious code that is not the cause) and STEP 0 (the repro "
+        "exists)",
+        "§4.25 findings register, for the hand-off",
+        "§4.14 verification and report",
+    ),
+    "Y-feedback": (
+        "§4.5, §4.6, §4.7, §4.10, §4.13, §4.14",
+        "§4.15 for every thread that is a defect",
+        "§4.20 RECORD, DO NOT ACT, for scope-widening requests",
+        "§4.23 for the push and every posted reply",
+        "§4.8 or §4.19",
+    ),
+    "Z-sync": (
+        "§4.5, §4.6, §4.7, §4.10, §4.11, §4.13, §4.14, §4.22",
+        "§4.23 for a push, and for any rebase, reset or force-push the contract allows",
+        "§4.27 when occupied (guide/blocks/occupied.md)",
+        "§4.8 or §4.19",
+    ),
+    "AA-prototype": (
+        "§4.5, §4.6, §4.13, §4.14, §4.19, §4.22",
+        "§4.20 THE CENTRAL PROBLEM TO SOLVE (the one flow that must work)",
+    ),
+}
+
+
+def named_text(r: Arch) -> str:
+    """The archetype file and its REQUIRED list: every block and §4.20 row the archetype names."""
+    return archetype_text(r) + "".join(f"\n- {b}" for b in REQUIRED.get(r.stem, ()))
+
+
 def required_parts(r: Arch) -> list[str]:
     """The archetype's Required-blocks list, cut into its parts (list_parts), each as one string."""
-    m = re.search(r"^## Required blocks\n(.*?)^## ", archetype_text(r), re.S | re.M)
-    bullets = re.split(r"\n- ", "\n" + m.group(1).strip()) if m else []
-    return [" or ".join(alts) for b in bullets for alts in list_parts(b)]
+    return [" or ".join(alts) for b in REQUIRED.get(r.stem, ()) for alts in list_parts(b)]
 
 
 # C2 (1.13.0): a §4.20 row whose Required part says "(inline: …)" is written out by the template in
@@ -804,7 +981,7 @@ def inline_rows(r: Arch) -> set[str]:
 
 def situational_rows(r: Arch) -> list[str]:
     """The §4.20 row names the archetype refers to (SITUATIONAL_KEYS), less its inline ones."""
-    text, inline = archetype_text(r).lower(), inline_rows(r)
+    text, inline = named_text(r).lower(), inline_rows(r)
     return [name for name, pat in SITUATIONAL_KEYS.items() if re.search(pat, text) and name not in inline]
 
 
@@ -844,13 +1021,15 @@ def list_parts(bullet: str) -> list[list[str]]:
 
 def required_list_errors(r: Arch) -> list[str]:
     text = archetype_text(r)
-    m = re.search(r"^## Required blocks\n(.*?)^## ", text, re.S | re.M)
-    if not m:
-        return [f"archetypes/{r.stem}.md has no Required blocks list"]
+    if r.stem not in REQUIRED:
+        return [f"archetypes/{r.stem}.md has no Required blocks list (build_shims REQUIRED)"]
+    errors = []
+    if re.search(r"^## Required blocks$", text, re.M):
+        errors.append(f"archetypes/{r.stem}.md has a Required blocks section, which its command would "
+                      f"load; the list lives in build_shims REQUIRED")
     tpl = text[text.index("## Template"):] if "## Template" in text else ""
     inserted = set(_INSERT_REF.findall(tpl))
-    errors = []
-    for bullet in re.split(r"\n- ", "\n" + m.group(1).strip()):
+    for bullet in REQUIRED[r.stem]:
         for alts in list_parts(bullet):
             part = " or ".join(alts)
             ids = _SEC_REF.findall(part)        # any one alternative's block meets the part
@@ -1019,7 +1198,7 @@ def excerpt_errors() -> list[str]:
     for r in ARCHETYPES:
         ids = set(excerpt_ids(r))
         text = archetype_text(r)
-        for ref in sorted(set(_SEC_REF.findall(text)), key=_sec_key):
+        for ref in sorted(set(_SEC_REF.findall(named_text(r))), key=_sec_key):
             if ref not in secs:
                 errors.append(f"archetypes/{r.stem}.md names §{ref}, which guide/03-blocks.md lacks")
         for ref in _INSERT_REF.findall(text):

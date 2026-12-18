@@ -34,7 +34,7 @@ def template(stem: str) -> str:
 
 def generator(stem: str) -> str:
     t = text(stem)
-    return t[t.index("## Generator: before emitting"):t.index("## Required blocks")]
+    return t[t.index("## Generator: before emitting"):t.index("## Template")]
 
 
 def row(stem: str, name: str) -> str:
