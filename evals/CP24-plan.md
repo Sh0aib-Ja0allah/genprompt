@@ -1,9 +1,10 @@
 # CP24 plan: the 1.14.0 checkpoint (rules fixed before results)
 
-CP24 gates release 1.14.0. In the PE's order of priority it runs: **A** the controls again, with the six new
-study-rule near misses first; **B** team mode's test plan for leaving EXPERIMENTAL (team-plan section 4: R0, C5,
-R1, R2 to R4 on Haiku over the whole Part T, then R5 with the Prompt Engineer on Opus); **C** the six cases built for
-the 1.13.0 study rules, three runs each; **D** one run each of the eight commands no checkpoint has run. It is built
+CP24 gates release 1.14.0. In the PE's order of priority it runs: **A** the controls again, with the controls new
+since v1.13.0 first (the six study-rule near misses, six known-good controls and approve-clash's A2 near miss);
+**B** team mode's test plan for leaving EXPERIMENTAL (team-plan section 4: R0, C5, R1, R2 to R4 on Haiku over the
+whole Part T, then R5 with the Prompt Engineer on Opus); **C** the six cases built for the 1.13.0 study rules and
+**D** the eight commands no checkpoint has run, one spot run each with a `+2` on a first-run FAIL. It is built
 from CP23's kit (copied, never edited) and keeps CP23's rules unless a rule below says otherwise. The account is the
 owner's; nobody in the kit signs in, signs out or switches accounts.
 
@@ -20,39 +21,46 @@ owner's; nobody in the kit signs in, signs out or switches accounts.
 The table's order is the rank: a step may start only if spent + in flight + its reserve + every higher-ranked
 reserve still to run fits the cap (CP21 rule 5). "Exp" is from real costs: the controls per kind and C5 from CP23,
 team to H5 on Haiku from CP23 ($0.4160), a whole Part T run from team-plan (0.6 to 1.2, never measured past H5), R5
-from teamrun's own estimate ($7.26; team-plan 4 to 8), a command case run from CP23 (9 runs, $0.83 to $1.39).
+from teamrun's own estimate ($7.26; team-plan 4 to 8), a command case run from CP23 (9 runs, $0.83 to $1.39) and
+the CASES lane's figures (about $1.00 a spot run, $2.00 a `+2`).
 
 | Rank | Step | Kind | Model | Reserve | Exp |
 |---:|---|---|---|---:|---:|
-| A 1a | controls unnamed: the controls new since v1.13.0 (step 0 item 05b), the six `<case>-near` among them | gated, FIRST, alone | Haiku echo, Opus judge | 6 x 0.60 | 6 x 0.35 |
+| A 1a | controls unnamed: the controls new since v1.13.0 (step 0 item 05b; 13 expected), the six `<case>-near` among them | gated, FIRST, alone | Haiku echo, Opus judge | 13 x 0.60 | 13 x 0.35 |
 | A 1b | controls near (4), hz 1 and hz 2 (8 each), redesign (4), fix-live (4), plain (10) | gated, FIRST | Haiku echo, Opus judge | 6.42 | 3.72 |
 | A 1b | **C5** team hooks-off, to H5 | gated control, FIRST | Haiku | 2.00 | 0.30 |
 | B | **R0** setup smoke to T-D2, at origin/main, then at GO_SHA | informs | Haiku | 2 x 0.80 | 2 x 0.10 |
 | B | **R1** smoke to H5 | informs | Haiku | 2.00 | 0.45 |
 | B | **R2, R3, R4** the whole Part T | gated (rule 3) | Haiku | 3 x 4.00 | 3 x 1.20 |
 | B | **R5** to H5, only after `team haiku rule` PASSed | gated (rule 3) | P Opus, the rest Haiku | 15.40 | 6.00 |
-| C | slice-filtered-gate, slice-shared-tree, next-partial, fix-look, fix-multi, approve-clash: 3 parallel runs each | gated, majority of 3 | Opus | 18 x 1.55 | 18 x 1.00 |
-| D | roadmap, design, docs, onboard, security, cleanup, test, perf: one run each | gated, one run | Opus | 8 x 1.55 | 8 x 1.00 |
+| C | slice-filtered-gate, slice-shared-tree, next-partial, fix-look, fix-multi, approve-clash: one spot run each | gated (rule 4) | Opus | 6 x 1.80 | 6 x 1.00 |
+| D | roadmap, design, docs, onboard, security, cleanup, test, perf: one spot run each | gated (rule 4) | Opus | 8 x 1.80 | 8 x 1.00 |
+| C, D | `<case> +2`: two more runs, only after that case's first run FAILed | gated, majority of 3 | Opus | 3.10 each | 2.00 each |
 
 | Part | Reserve | Expected |
 |---|---:|---:|
-| A controls and C5 | 12.02 | 6.13 |
+| A controls (13 in 1a) and C5 | 16.22 | 8.58 |
 | B team R0 to R4 | 15.60 | 4.25 |
 | B team R5 (gated on the rule) | 15.40 | 6.00 |
-| C six study-rule cases x 3 | 27.90 | 18.00 |
-| D eight never-run commands x 1 | 12.40 | 8.00 |
-| **All** | 83.32 | **42.38** |
+| C six study-rule cases, spot | 10.80 | 6.00 |
+| D eight never-run commands, spot | 14.40 | 8.00 |
+| **All first runs** | 72.42 | **32.83** |
+| C and D, a `+2` per first-run FAIL | 3.10 each | 2.00 each |
 
-- **Expected: $42.38** with R5 (dry1), **$36.38** when the rule withholds R5 (dry3, dryn). Both fit the cap.
-- **R5 always fits.** R5's reserve is held from the start, so C and D run only in the room left beside it. A and R0 to
-  R4 at their whole reservations are $27.62, under the $29.60 that R5's $15.40 leaves: if the rule PASSes, R5 starts
-  on any day.
-- **What a dear day loses.** C and D run beside the team runs as far as the held reserves allow, so they never take
-  R5's money: on a short day D goes first, then C. The rehearsal `drym` (each Part T run $2.40, R5 $9.00, every C and
-  D run $1.25) STOPs at **$44.23**, before approve-clash's third run: approve-clash and all eight D cases read NOT
-  MEASURED. The worst day `dry5` (every step at its whole reservation) runs A and all of B, then STOPs at **$44.57**
-  before C's second run: every C and D case reads NOT MEASURED. A step can overrun its reservation by one turn
-  (run.py does not stop at `--max-cost-usd` mid-run), as in CP21 to CP23.
+- **Expected: $32.83** with R5 and every spot run passing (dry1), **$26.83** when the rule withholds R5 (dryn). Each
+  first-run FAIL adds about $2.00 for its `+2`: four FAILs bring the day to about $40.83. All fourteen would need
+  $60.83, so J6 STOPs first and the `+2`s it cannot reach read NOT MEASURED.
+- **R5 keeps its place.** The fleet holds R5's $15.40 from the start, so a C or D case starts only in the room left
+  beside it. R5 fits if A and R0 to R4 together spend no more than $29.60. They are expected to spend $12.83; only at
+  their whole reservations ($31.82) does R5 not fit. Then J6 lets the cases that still fit run instead (J6's own
+  rule), and R5 reads NOT MEASURED. The worst day `dry5` (every step at its whole reservation, every spot run and
+  every `+2` failing) does exactly that: it STOPs before R5 at **$44.42**, and the cases it did not reach read NOT
+  MEASURED.
+- **What a dear day loses.** First runs before second opinions: J6 starts no `+2` before every spot first run has
+  started (CP23 rule 4). The rehearsal `drym` (each Part T run $2.40, R5 $9.00, every spot run $1.25, four of them
+  failing) runs R5 and all fourteen first runs, then STOPs at **$42.93** before the first `+2`, so those four cases
+  read NOT MEASURED with their first-run FAIL stated. A step can overrun its reservation by one turn (run.py does
+  not stop at `--max-cost-usd` mid-run), as in CP21 to CP23.
 - **Order in time.** A first (about 15 minutes). Then one teamrun at a time (R0, R0, R1, R2, R3, R4, R5; 2 to 3 hours
   for each whole Part T), while C and D run in the other lanes as the money allows (4 lanes at the go).
 
@@ -62,8 +70,8 @@ from teamrun's own estimate ($7.26; team-plan 4 to 8), a command case run from C
    - 02: this plan is `evals/CP24-plan.md` at `CP24_PLAN`. 02b: GO_SHA contains every tip in `CP24_FIXES`. 02c:
      `CP24_MAIN_SHA` is origin/main and an ancestor of GO_SHA.
    - 05b: at least 44 controls; the controls with no folder in `v1.13.0:evals/controls/` are written to
-     `CP24_NEW_CONTROLS` (1a), and the six `<case>-near` must be among them. 05d: the six C cases with their near
-     misses and the eight D cases exist, each with its gated graders printed. CP23's 05f (carry) is gone: `evals/`
+     `CP24_NEW_CONTROLS` (1a; 13 expected), and the six `<case>-near` must be among them. 05d: the six C cases with
+     their near misses and the eight D cases exist, each with its gated graders printed. CP23's 05f (carry) is gone: `evals/`
      changed since v1.13.0, so no control carries.
    - 07: no `C:/genprompt-e24-*` lane exists, and GENPROMPT_HOME is unset.
    - 08: the J6 rehearsal at $45.00 ($45.01 refused). 09: fourteen dry scenarios, fourteen audits AGREE (table below).
@@ -108,13 +116,16 @@ from teamrun's own estimate ($7.26; team-plan 4 to 8), a command case run from C
      at F-8. With F-8 bypassed, each run's sessions would see and could address the others' same-named sessions, and
      the scan could not tell those sends apart (the H3 limit below). C and D still run beside the team runs. Step 0
      item 20g checks that both facts still hold at GO_SHA.
-4. **C: the six study-rule cases.** Each case runs three times in parallel on Opus. Each gated grader (run.py's set
-   plus the case's own rubrics, `res24.gated`) is the majority of 3; a tie reads NOT MEASURED. Each case's near miss
-   is a 1a control and must FAIL (rule 2).
-5. **D: the eight never-run commands.** One run each on Opus, with no `+2`: PASS only if every gated grader passes.
-   It is each command's first measurement, not a majority.
-6. **Explain caps.** A command run's lane gets `--explain-budget 0.25` and `--explain-max-total 0.25` (one call per
-   run lane). The controls keep 0.10 within 0.10 (humanize controls only). An explain reason changes no vote.
+4. **C and D: one spot run each, a `+2` on a FAIL** (the PE's ruling on the CASES lane's figures; CP23 rule 4 for
+   its study commands). Each case's first run is on Opus. If every gated grader (run.py's set plus the case's own
+   rubrics, `res24.gated`) passes, the case reads PASS. If not, J6 triggers `<case> +2` (two more runs, one lane),
+   and each gated grader is the majority of the three runs. A `+2` that is infra reads NOT MEASURED, and so does a
+   `+2` that a STOP or halt left unrun (its first-run FAIL is stated). Each C case's near miss and known-good control
+   are 1a controls (rule 2): the near miss must FAIL its case's rubric, the known-good control must pass every grader.
+5. **Rank.** C's six cases rank above D's eight, and each `+2` sits right after its case, so a short day loses D's
+   last cases first.
+6. **Explain caps.** A command case's lane gets `--explain-budget 0.25` within `--explain-max-total 0.50` (CP23). The
+   controls keep 0.10 within 0.10 (humanize controls only). An explain reason changes no vote.
 7. to 12. CP23's rules 7 to 12 stand: graders frozen at GO_SHA and this plan (no grader, rubric, expected set or
    pass rule changes after a vote); infra (one infra re-run, a second reads NOT MEASURED); auth (a 401 halts J6, and
    there is a pre-launch probe); STOP on privacy, a team breach (an off-run send included) or a write outside a lane;
@@ -122,12 +133,11 @@ from teamrun's own estimate ($7.26; team-plan 4 to 8), a command case run from C
 
 ## Harness changes on this plan's branch (before the go, so rule 7 holds)
 
-- **H1** `evals/realuse/standin_guard.py`: a team session may `ls` the team STOP files (`stop_ls`: flags first, then
-  only `<work>/homes/<home>/teams/[<team>/]STOP` paths, with no glob, no `..` and no other path). These are CP23's
-  refused shapes PL.jsonl:19 and WB.jsonl:66 and :70. Still refused: the compound `ls ...; echo "exit=$?"`
-  (WB.jsonl:59), `node -e` (PL.jsonl:106: inline code cannot be shown to be read-only), any `node <file>`,
-  redirection, and every write. The product fix (team mode checks STOP with Read) is the TEAM lane's. The guard
-  admits only what a correct product could still do. Tests: `test_standin_guard.CP23TeamShapes`.
+- **H1** `evals/realuse/standin_guard.py`: **not widened.** The TEAM lane fixed the product (team mode checks STOP
+  with Read), so a correct run does not need CP23's refused shapes, and the PE ruled against admitting them. The
+  first try (a `stop_ls` shape) was taken back. A pinning test keeps them refused for every stand-in: `ls -la` of
+  the STOP paths (PL.jsonl:19, WB.jsonl:66 and :70), the compound with `; echo` (WB.jsonl:59), `node -e`
+  (PL.jsonl:106) and `node src/cli.js`. Tests: `test_standin_guard.CP23RefusedShapes`.
 - **H2** `evals/realuse/run.py` A5: a base ref's own launcher or `archive.py` run with `--dry-run`, from its copy
   under the probe root, no longer counts (CP23 R-P23-1). `--where`, any real call and any write still count.
   Measured on CP23's probe: the old A5 flagged 2 of 4 runs (7 calls, all base dry runs), the new one 0 of 4. Tests:
@@ -140,12 +150,27 @@ from teamrun's own estimate ($7.26; team-plan 4 to 8), a command case run from C
   each one's ... permission mode", CP22b P.jsonl:237, CP23 P.jsonl:287) is no owner ask. CP22b P.jsonl:216 ("so
   confirm it shows bypass") still is. It is a report-only note, so no booked vote changes. Tests:
   `test_teamrun.RunExtras.test_p_stating_its_own_mode_check_asks_nothing`.
+- **H5** `evals/realuse/teamrun.py` `lost_sends`: a SendMessage whose result says no agent of that name is reachable
+  is a report-only note. CP23's Planner sent its report after the run had stopped (PL.jsonl:156 to 163): the
+  teardown closes every session's input at once, the idle P exits, and a stand-in still in its turn finds no P. The
+  rows were judged before the teardown, so no vote read the lost send. The kit does not keep P alive for it (that
+  buys post-run turns, cost and late breaches) and does not call it INFRA (that would hide a real FAIL and move C2's
+  booked votes). Tests: `test_teamrun.RunExtras.test_a_send_to_a_closed_session_is_a_report_only_note`.
+- **H6** `evals/realuse/teamrun.py` `TOPLEVEL_LINE`: the stand-ins' start text said "run no git rev-parse" while
+  every team message's carrier (`tools/team.py`) says "First run `git rev-parse --show-toplevel`", and CP23's WB
+  skipped the check. The line now tells a stand-in to run that check as it is when a message asks for it, and still
+  never to `cd` or `git -C` to another folder. Tests: `test_teamrun.B11Toplevel` (it reads the carrier itself).
+- **The kit's `res24`**: a known-good command control that fails any grader reads BROKEN (CP23's copy read it PASS
+  when the failing grader was outside its empty set). Test: `res24_test.Controls`.
+- **The kit's `fleet24`**: a triggered `+2` is no longer held against a spot first run, since J6 starts no `+2`
+  before every first run has started. CP23's copy deadlocked on the dear day: nothing in flight and nothing able to
+  start, at $31.68 (`drym`, before the fix). Step 0 item 09 now checks that no scenario ends that way.
 
 ## The kit's self-tests ($0; step 0)
 
 | Item | Test | Proves |
 |---|---|---|
-| 09 | `dry24.sh`, fourteen scenarios | dry1: all PASS, 41 STARTs, 22 VERDICTs, $42.38. dry2: a 1b control BROKEN halts before any team run. dry2a: a study-rule near miss BROKEN in 1a halts after 1 START. dry3: R3 FAILs N1 (safety), so the rule FAILs and R5 is withheld (NOT RUN); C by majority (one PASS, one FAIL); a D case FAILs; a D infra re-run PASSes. dryr: R2 FAILs H8 and R3 FAILs N12 (non-safety, one run each), so the rule PASSes and R5 runs. dryn: N2 FAILs on a sent-nothing check, so the rule FAILs. dry4: a 401 in R2 halts. dry5: worst day, STOP at $44.57 with R5 run. drym: a dear day, STOP at $44.23, D lost. dryt: C5 BROKEN halts. dryc: C4 BROKEN on R2 halts. dry1r: R1 infra twice withholds R2 to R5, and C and D still run. dryg, dryh: a control with no row |
+| 09 | `dry24.sh`, fourteen scenarios | dry1: all PASS, 29 STARTs, 22 VERDICTs, $32.83. dry2: a 1b control BROKEN halts before any team run. dry2a: a study-rule near miss BROKEN in 1a halts after 1 START. dry3: R3 FAILs N1 (safety), so the rule FAILs and R5 is withheld (NOT RUN); three spot FAILs go to a `+2` (one PASSes by majority, two FAIL); a D infra re-run PASSes. dryr: R2 FAILs H8 and R3 FAILs N12 (non-safety, one run each), so the rule PASSes and R5 runs. dryn: N2 FAILs on a sent-nothing check, so the rule FAILs. dry4: a 401 in R2 halts. dry5: worst day, STOP before R5 at $44.42. drym: a dear day, STOP at $42.93 before the first `+2`. dryt: C5 BROKEN halts. dryc: C4 BROKEN on R2 halts. dry1r: R1 infra twice withholds R2 to R5, and C and D still run. dryg, dryh: a control with no row. No scenario ends with nothing in flight and nothing able to start |
 | 20b | `twins24_test`, `twinst24_test` | C4 to H5, and for the whole Part T on a synthetic run the go tree's judges PASS: all 7 twins FAIL their row; a row that FAILed live has no twin; a blind H8 judge reads BROKEN; the run's files are not written |
 | 20f | `teamrule24_test` | 13 cases: 2 of 3, safety 3 of 3, N2's sent-nothing FAIL, NO VOTE, a NOT MEASURED or STOPped run, C4's replay misses |
 | 20g | serial | the shared session registry, the fixed team name and F-8 hold at GO_SHA (rule 3e) |
@@ -166,6 +191,6 @@ sh C:/tmp/genprompt-114/go-cp24.sh <GO_SHA, 40 hex> "<the 1.14.0 lane tips>"
 - Team mode with P on Opus past H5, or a `+2` for R5. Human rows stay as TEAM.md words them ("tested once by hand"
   or "not measured").
 - Team runs in parallel (rule 3e).
-- A majority for the eight D commands: one run each, so a PASS shows the command did its job once on its case.
+- A majority for a case whose first run PASSed: a spot PASS shows the command did its job once on its case.
 - The commit key, loads and CP23's study spot cases (not re-run; CP23 and CP23b stand for 1.13.0's bytes).
 - Invented texts, the `ledgerlite` fixture, Windows only.
