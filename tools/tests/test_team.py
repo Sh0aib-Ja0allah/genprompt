@@ -568,6 +568,7 @@ class Scenario(TeamCase):
         if "scenario" not in _IN_PROCESS:
             base = Path(tempfile.mkdtemp(prefix="team-scenario-"))
             unittest.addModuleCleanup(rmtree, base)
+            unittest.addModuleCleanup(_IN_PROCESS.pop, "scenario", None)   # the next module builds its own
             b = Scenario()
             b.tmp = base / "work-copy"
             b.home, b.repo = b.tmp / "home", b.tmp / "work" / Scenario.repo_name
