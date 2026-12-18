@@ -140,7 +140,6 @@ Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas 
 | Block | Use when | Wording to copy |
 |---|---|---|
 | **THE CENTRAL PROBLEM TO SOLVE** | Planning or long prompts. Without a priority signal they optimise breadth | `THE CENTRAL PROBLEM TO SOLVE: <the single defect or gap everything else sits on>, corroborated by <evidence A> and <evidence B>. Every workstream is ranked by how much it moves this.` |
-| **Explicit tool allow-list** | Read-only assessments | `You may ONLY Read/Glob/Grep, run read-only git, <run these gates under this condition: …>, <use the contract-mandated tools: …>, and at the very end WRITE ONE markdown file: <path> (or: report in chat only). The gates' side effects (<build output, caches, test DB>) are the only other permitted writes.` |
 
 ### 4.21 Shape, length and the content floor
 

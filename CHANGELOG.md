@@ -10,6 +10,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   trigger. `:review` and `:sync` no longer load it on every run (-1,706 B each: 39,759 to 38,053
   and 37,810 to 36,104); every other prompt command -4 B; an occupied run of the other 25
   commands reads 1.7 KB, not all of guide/03-blocks.md (34 KB). The block text is unchanged.
+- 2026-12-18 · tools/build_shims.py, archetypes/P-review.md, archetypes/B-audit.md, guide/blocks/,
+  tools/tests/test_load_diet.py · Load diet C2: a §4.20 row whose Required item says `(inline: …)`
+  is written out by the template, so the excerpt no longer loads the row's wording beside it, and
+  build_shims fails when an inline item's quoted words are not in the template. `:review` writes
+  its allow-list and epistemics sentence as template text (no `[INSERT §4.20 …]`); `:audit`'s
+  generator bullet points at the template's "You may only" paragraph. Loads: review -877, audit
+  -605, docs -499, onboard -499, design -368, release -314, commit -279 B.
+
 ## 1.12.1 (2026-12-18)
 
 **In short**

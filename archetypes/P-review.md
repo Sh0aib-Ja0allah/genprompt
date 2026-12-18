@@ -43,8 +43,8 @@
 - §4.22 (with expected drift marked)
 - §4.25 (with Commit column and `@<head>` citations for a range)
 - §4.13, §4.14 (gates + report)
-- §4.20 explicit tool allow-list
-- §4.20 epistemics (review wording)
+- §4.20 explicit tool allow-list (inline: "Read-only. You may only")
+- §4.20 epistemics (inline: "You were asked to find problems")
 - §4.27 when occupied
 
 ## Template
@@ -90,9 +90,8 @@ vacuity shapes this repo has shipped before: <shapes, if any>.
 [INSERT §4.7 SKEPTICISM: a falsifying artifact from this repo; claimed numbers labelled]
 
 [INSERT §4.25 FINDINGS register, with the Commit column and file:line@<head>]
-[INSERT §4.20 epistemics: "You were asked to find problems, so you will be tempted to find some.
- Evidence at file:line is what separates a finding from a suspicion."
- Retire leads in FALSE POSITIVES]
+You were asked to find problems, so you will be tempted to find some. Evidence at file:line is
+what separates a finding from a suspicion. Retire leads in FALSE POSITIVES.
 
 GATES: run them only if HEAD is <head_sha> and the tree is clean. Otherwise write "not run: {reason}".
     <literal gate>   <- (script|contract|derived[, no baseline]) <source>

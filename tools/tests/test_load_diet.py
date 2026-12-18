@@ -84,5 +84,64 @@ class OccupiedOnDemand(unittest.TestCase):
         self.assertEqual(bs.excerpt_errors(), [])
 
 
+class InlineRowsNotLoaded(unittest.TestCase):
+    """C2: a §4.20 row the template writes out in its own words (its Required part says
+    `(inline: …)`) is not loaded beside it. P now writes both of its rows inline, as text."""
+
+    INLINE = {"B-audit": {"Explicit tool allow-list", "Reading manifest with depth"},
+              "H-commit": {"Commit-staging manifest"}, "M-onboard": {"Explicit tool allow-list"},
+              "N-design": {"Explicit tool allow-list"}, "P-review": {"Explicit tool allow-list",
+                                                                     "Epistemics / bias check"},
+              "T-release": {"Structure and its reasoning"}, "W-docs": {"Explicit tool allow-list"}}
+
+    def test_inline_rows_are_not_in_the_excerpt(self):
+        bs = load_build_shims()
+        got = {r.stem: bs.inline_rows(r) for r in bs.ARCHETYPES if bs.inline_rows(r)}
+        self.assertEqual(got, self.INLINE)
+        for r in bs.ARCHETYPES:
+            excerpt = read(f"guide/blocks/{r.stem}.md")
+            for name in got.get(r.stem, ()):
+                self.assertNotIn(f"| **{name}** |", excerpt, r.stem)
+        # N keeps §4.20 for its central-problem row; the others name no other row, so lose §4.20
+        self.assertIn("| **THE CENTRAL PROBLEM TO SOLVE** |", read("guide/blocks/N-design.md"))
+        for stem in set(self.INLINE) - {"N-design"}:
+            self.assertNotIn("### 4.20 ", read(f"guide/blocks/{stem}.md"), stem)
+
+    def test_each_inline_quote_is_in_the_template(self):
+        bs = load_build_shims()
+        self.assertEqual([e for r in bs.ARCHETYPES for e in bs.required_list_errors(r)], [])
+        for stem in self.INLINE:
+            text = read(f"archetypes/{stem}.md")
+            tpl = text[text.index("## Template"):]
+            for line in text[:text.index("## Template")].splitlines():
+                for span in re.findall(r"\(inline:([^)]*)\)", line):
+                    for quote in re.findall(r'"([^"]*)"', span):
+                        self.assertIn(quote, tpl, f"{stem}: {quote}")
+
+    def test_a_missing_inline_quote_fails_the_build_check(self):
+        bs = load_build_shims()
+        r = next(a for a in bs.ARCHETYPES if a.stem == "W-docs")
+        real = bs.archetype_text
+        try:
+            bs.archetype_text = lambda a: real(a).replace("You may write only: <doc paths>", "Write: <doc paths>")
+            errs = bs.required_list_errors(r)
+        finally:
+            bs.archetype_text = real
+        self.assertIn('archetypes/W-docs.md: inline "You may write only" is not in its template', errs)
+
+    def test_review_writes_both_rows_itself(self):
+        text = read("archetypes/P-review.md")
+        tpl = flat(text[text.index("## Template"):])
+        self.assertIn("You were asked to find problems, so you will be tempted to find some. Evidence at "
+                      "file:line is what separates a finding from a suspicion. Retire leads in FALSE "
+                      "POSITIVES.", tpl)
+        self.assertIn("Read-only. You may only: Read/Glob/Grep", tpl)
+        self.assertIn("Side effects (the only writes they may make)", tpl)
+        self.assertNotIn("[INSERT §4.20", text)
+        audit = read("archetypes/B-audit.md")
+        self.assertIn("- Enforce read-only by enumeration, not by adjective: the template's \"You may only\" "
+                      "paragraph.", audit)
+
+
 if __name__ == "__main__":
     unittest.main()

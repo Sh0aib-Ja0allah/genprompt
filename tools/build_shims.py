@@ -777,16 +777,35 @@ def flag_block_ids(r: Arch) -> set[str]:
 
 def excerpt_ids(r: Arch) -> list[str]:
     """Common blocks + every §4.x the archetype names (Required list, INSERTs, prose) + the blocks
-    its offered flags stand for, less the blocks read on demand (ON_DEMAND_BLOCKS)."""
+    its offered flags stand for, less the blocks read on demand (ON_DEMAND_BLOCKS), and less §4.20
+    when every row it names is inline (C2)."""
     ids = (set(COMMON_BLOCKS) | set(_SEC_REF.findall(archetype_text(r))) | flag_block_ids(r)) \
         - ON_DEMAND_BLOCKS
+    if SITUATIONAL in ids and inline_rows(r) and not situational_rows(r):
+        ids.discard(SITUATIONAL)
     return sorted(ids, key=_sec_key)
 
 
+def required_parts(r: Arch) -> list[str]:
+    """The archetype's Required-blocks list, cut into its parts (list_parts), each as one string."""
+    m = re.search(r"^## Required blocks\n(.*?)^## ", archetype_text(r), re.S | re.M)
+    bullets = re.split(r"\n- ", "\n" + m.group(1).strip()) if m else []
+    return [" or ".join(alts) for b in bullets for alts in list_parts(b)]
+
+
+# C2 (1.13.0): a §4.20 row whose Required part says "(inline: …)" is written out by the template in
+# its own words (IMP-15), so the excerpt does not load the row's wording too; required_list_errors
+# checks that each quoted inline span is in the template.
+def inline_rows(r: Arch) -> set[str]:
+    """The §4.20 row names a Required part marks `(inline: …)`."""
+    parts = [p.lower() for p in required_parts(r) if f"§{SITUATIONAL}" in p and "(inline" in p]
+    return {name for name, pat in SITUATIONAL_KEYS.items() if any(re.search(pat, p) for p in parts)}
+
+
 def situational_rows(r: Arch) -> list[str]:
-    """The §4.20 row names the archetype refers to (SITUATIONAL_KEYS)."""
-    text = archetype_text(r).lower()
-    return [name for name, pat in SITUATIONAL_KEYS.items() if re.search(pat, text)]
+    """The §4.20 row names the archetype refers to (SITUATIONAL_KEYS), less its inline ones."""
+    text, inline = archetype_text(r).lower(), inline_rows(r)
+    return [name for name, pat in SITUATIONAL_KEYS.items() if re.search(pat, text) and name not in inline]
 
 
 def tier_letters(cell: str) -> list[str]:
@@ -835,6 +854,12 @@ def required_list_errors(r: Arch) -> list[str]:
         for alts in list_parts(bullet):
             part = " or ".join(alts)
             ids = _SEC_REF.findall(part)        # any one alternative's block meets the part
+            # C2 (1.13.0): an inline part's quoted words are the template's, so the block they
+            # stand in for need not load (inline_rows)
+            for quote in (q for span in re.findall(r"\(inline:([^)]*)\)", part)
+                          for q in re.findall(r'"([^"]*)"', span)):
+                if quote not in tpl:
+                    errors.append(f"archetypes/{r.stem}.md: inline \"{quote}\" is not in its template")
             if not ids or "(inline" in part:
                 continue
             if not inserted & set(ids):
