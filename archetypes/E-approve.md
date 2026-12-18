@@ -19,6 +19,12 @@
   code changes follow, **restate the literal gates** (principle 9): never "same as before".
 - End every ruling and decision in one of item 3's three forms. `read:` is what you opened this run,
   `owner:` the user's words verbatim; a claim from the report alone is ASSUMED.
+- A ruling that changes a running prompt names the line it replaces: `REPLACES <prompt file>
+  <item or quoted line>`. Before emitting, check each ruling against the parent's DON'T and OUT
+  OF SCOPE lines: one that clashes with a standing line it does not replace fails §6 row 23.
+- A ruling that clears a push, merge or release asks for one full, unfiltered suite run compared
+  with the failing set recorded at the unit's start: a test failing now that was not then blocks
+  it, whatever a filtered gate showed.
 - Sequencing decisions carry their rationale (§4.20). Order is load-bearing when one ordering
   ships a disclosure.
 - Amendment mode (a prompt is already running):
@@ -53,6 +59,7 @@ STOP AND INSERT THIS BEFORE PART <X>.
 1. <ALL-CAPS VERDICT HEADLINE>
    "<the worker's sentence, verbatim>"
    <rationale> → <the code consequence> → record it in <doc>.
+   <REPLACES <prompt file> <item or quoted line>, if it changes the running prompt>
 
 2. [INSERT §4.16 CORRECTIONS TO MY PREVIOUS PROMPT, when the worker was right]
 

@@ -17,6 +17,10 @@
   - `Branch` / `HEAD` → what to verify with git below. `Gates` → the numbers to label.
   - `Status`: `done` → the next step; `partial` → say which checkpoints landed and resume the rest;
     `blocked` → rulings on the blocker (`J+E`) or a §4.26 closeout.
+  - Landed partly (`partial`, or files left uncommitted): before writing the next unit, name in the
+    Situation each of the parent's paths that `git status --porcelain -uall -- <paths>` still
+    lists, and its holder (this worker, another lane or session, nobody). The next unit commits or
+    hands them over first; it never builds on them unnamed.
   - Rework (the report shows `partial` or `no`, a red gate, or a WHEN STUCK stop): add one general,
     repo-free `rule` to the parts, and print `Lesson: <rule>. Save it: /genprompt:learn <rule>`
     after the prompt.
@@ -36,7 +40,10 @@
   what the worker says it finished, deferred or hit. Ask only about a fork that cannot be derived
   and matters.
 - Each decision the next prompt locks ends in a row 23 form. A claim from the report alone is
-  ASSUMED.
+  ASSUMED. Mark every other fact handed on that you did not read this run, in the Situation, task
+  and step lines too: a number `reported, not confirmed`; a fact the next unit acts on (how a
+  tool behaves, where a thing sits) `ASSUMED: check <command, file or doc> first; if it is false,
+  stop and report.` Each ASSUMED line is also a §4.22 verify-at-start check, run first.
 - A continuation keeps the running prompt's scope. A defect found outside it, even one the next
   step depends on, goes in an Interpretations line that asks the user, not into the prompt as new
   work, unless the user or the running prompt asked for it.

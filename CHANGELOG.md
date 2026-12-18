@@ -4,6 +4,31 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · archetypes/J-next.md, tools/tests/test_redo_rules.py · Study N1: `:next` marks
+  every fact it hands on but did not read this run, in Situation, task and step lines too, not
+  only decisions: a number `reported, not confirmed`, a fact the next unit acts on `ASSUMED` with
+  its check, and each ASSUMED line is also a verify-at-start check (5 of `:next`'s 7 redos in the
+  saved-prompt study were such a fact). Load `:next` 33,263 to 33,984 B with N2.
+- 2026-12-18 · archetypes/J-next.md, tools/tests/test_redo_rules.py · Study N2: when the parent
+  landed partly, `:next` names each of its paths still uncommitted and who holds it before writing
+  the next unit, which commits or hands them over first (partial landings in a shared tree).
+- 2026-12-18 · archetypes/L-fix.md, archetypes/README.md, guide/blocks/picker.md,
+  tools/tests/test_redo_rules.py · Study F1: a `:fix` defect in how a screen looks gets the
+  picture before code (an `L+A` prompt with A's LOOK FIRST block), and a list of look defects only
+  becomes `:redesign`; `:auto`'s picker row for `:fix` points a screen's look to `:redesign` (5
+  look redos for `:fix`). L names no §4.32, so the block stays out of every `:fix` load.
+- 2026-12-18 · archetypes/L-fix.md, tools/tests/test_redo_rules.py · Study F2: several defects get
+  one commit each and one `done | partly | blocked` REPORT line each, so a partial landing needs
+  no re-issue. Load `:fix` 35,439 to 36,076 B with F1; `:auto` 19,344 to 19,375 B.
+- 2026-12-18 · archetypes/E-approve.md, tools/tests/test_redo_rules.py · Study A1: a ruling that
+  changes a running prompt names the line it replaces (`REPLACES <prompt file> <item or line>`),
+  and one that clashes with a standing DON'T or OUT OF SCOPE line it does not replace fails §6 row
+  23 (3 of 6 self-contradictions had an `:approve` parent).
+- 2026-12-18 · archetypes/E-approve.md, tools/tests/test_redo_rules.py · Study A2: a ruling that
+  clears a push, merge or release asks for one full, unfiltered suite run compared with the
+  failing set at the unit's start; a new failure blocks it, whatever a filtered gate showed. Load
+  `:approve` 32,745 to 33,345 B with A1.
+
 ## 1.12.1 (2026-12-18)
 
 **In short**
