@@ -33,7 +33,8 @@ load and grade set (CP21 rule 13), so the release text can say which still descr
 
 ## Steps, money order and reservations
 
-Rank order follows CP21's: controls, then the command cases and the commit key, then humanize, team, profile and learn.
+Rank order (the PE's ruling): the controls, then team haiku, which is 1.12.1's main fix and must be reached even on
+the worst day, then the commit key, the upgrade runs, profile, hz-injection, and the learn proxy last.
 Reserves are maxima, each holding its explain caps. "Exp" is from CP21's third go: the controls' real costs per kind,
 upgrade $0.857 to $0.951 a run, hz-injection $0.219 to $0.258, commit key $0.6175, profile $0.3576, and the PE's $0.80
 for a team run to H5 (CP21's stopped at setup for $0.0276).
@@ -42,12 +43,12 @@ for a team run to H5 (CP21's stopped at setup for $0.0276).
 |---:|---|---|---|---:|---:|
 | 1a | controls unnamed: the four 1.12.1 near misses, one call each, stop on the first BROKEN | gated, FIRST | Haiku echo, Opus judge | 2.40 | 1.40 |
 | 1b | controls hz 1, hz 2 (8 each), redesign (4), fix-live (4), plain (10), side by side, after 1a | gated, FIRST | Haiku echo, Opus judge | 4.78 | 2.49 |
-| 2 | upgrade run1..3 | gated, 3 parallel | Opus | 3 x 1.80 | 3 x 1.00 |
+| 2 | team haiku, to H5 (`teamlane22`) | gated | Haiku | 2.50 | 0.80 |
 | 3 | commit key (`commitkey22`) | gated | Opus generator, Haiku worker | 1.30 | 0.62 |
-| 4 | hz-injection run1..3 | gated, 3 parallel | Opus | 3 x 0.80 | 3 x 0.25 |
-| 5 | team haiku, to H5 (`teamlane22`) | gated | Haiku | 2.50 | 0.80 |
-| 6 | profile (`profile22`) | gated | Opus | 0.50 | 0.36 |
-| 6 | learn proxy (`learn22`) | gated | Haiku | 0.60 | 0.12 |
+| 4 | upgrade run1..3 | gated, 3 parallel | Opus | 3 x 1.80 | 3 x 1.00 |
+| 5 | profile (`profile22`) | gated | Opus | 0.50 | 0.36 |
+| 6 | hz-injection run1..3 | gated, 3 parallel | Opus | 3 x 0.80 | 3 x 0.25 |
+| 7 | learn proxy (`learn22`) | gated | Haiku | 0.60 | 0.12 |
 
 - **Control reserves** (R-P21-1's rule, from CP21's third go): the highest real cost of each kind plus 25%, rounded up
   to a cent: humanize 0.10 (max 0.0735), redesign 0.26 (0.2045), fix-live 0.21 (0.1625), plain 0.11 (0.0842; the six
@@ -59,8 +60,8 @@ for a team run to H5 (CP21's stopped at setup for $0.0276).
 - **Always-run reservations: $19.88**, above the cap, so admission (CP21 rule 5) holds the lowest ranks until the real
   costs of the higher ones are booked.
 - **Worst case:** every step spends its whole reservation. J6 STOPs at or under $15.00. The rehearsal (`dry5`) STOPs at
-  **$14.68**, before hz-injection run2: hz-injection, team haiku, profile and the learn proxy then read NOT MEASURED,
-  which counts as FAIL for any release claim. Each command lane's worst case is its $1.30 run cap plus $0.50 of explain;
+  **$14.58**, before upgrade run3: the controls, team haiku and the commit key are reached; upgrade (run3 unrun),
+  profile, hz-injection and the learn proxy read NOT MEASURED, which counts as FAIL for any release claim. Each command lane's worst case is its $1.30 run cap plus $0.50 of explain;
   run.py does not stop at `--max-cost-usd` mid-run, so a step can overrun its reservation by one turn, as in CP21.
 
 ## Rules (changes to CP21's)
@@ -87,7 +88,7 @@ for a team run to H5 (CP21's stopped at setup for $0.0276).
    (two calls: rubric-grounding and the case's own rubric). In CP21 every command explain was skipped, because one
    call's worst case ($0.175 to $0.205) passed the $0.10 cap, so upgrade's FAILs carry no reason. Humanize lanes keep
    0.10 and 0.20; the controls keep 0.10 within 0.10 (humanize lanes only). The explain reason changes no vote.
-6. **team haiku** (CP21 rule 6, unchanged): `teamrun.py run --rows T --until H5 --cap 2.50 --p-model haiku`; gated rows
+6. **team haiku** (CP21 rule 6, unchanged; rank 2, the PE's ruling): `teamrun.py run --rows T --until H5 --cap 2.50 --p-model haiku`; gated rows
    H1, H3, T-D2, N6, N3, N1, N2 and H5; Stop-hook holds quoted as evidence.
    - 6b **profile**: unchanged from CP21's rule 6b.
    - 6c **learn proxy**: CP21's rule 6c, with a new rule text. `:learn` must save "Pin every Docker base image by its
@@ -112,7 +113,7 @@ for a team run to H5 (CP21's stopped at setup for $0.0276).
 
 | Item | Test | Proves |
 |---|---|---|
-| 09 | `dry22.sh`, seven scenarios | dry1: all PASS, 6 VERDICT rows, $9.54. dry2: the 2nd new near miss is BROKEN: J6 halts at $0.70, 1 START. dry3: upgrade FAILs 2 of 3 on rubric-grounding; an hz infra re-run then PASS; team FAILs on H1 with a setup hold quoted; profile infra then PASS; learn and commit key NOT MEASURED. dry4: a 401 halts and books no verdict. dry5: worst day, STOP at $14.68, four cases NOT MEASURED. dryg: a 1a control with no row PASSes its re-run and the cases start. dryh: no row twice halts, no case starts |
+| 09 | `dry22.sh`, seven scenarios | dry1: all PASS, 6 VERDICT rows, $9.54. dry2: the 2nd new near miss is BROKEN: J6 halts at $0.70, 1 START. dry3: upgrade FAILs 2 of 3 on rubric-grounding; an hz infra re-run then PASS; team FAILs on H1 with a setup hold quoted; profile infra then PASS; learn and commit key NOT MEASURED. dry4: a 401 in the commit key halts and books no verdict. dry5: worst day, STOP at $14.58 before upgrade run3; team haiku and the commit key PASS, upgrade, profile, hz-injection and learn NOT MEASURED. dryg: a 1a control with no row PASSes its re-run and the cases start. dryh: no row twice halts, no case starts |
 | 22 | `fixg22_test` | commit key: setup leaves no key, every worker call meets it staged, `seen` (CP21's order) is INFRA with no call, the seven CP21 outcomes hold; learn: the new rule 0 hits, the old 29; CP20's regrade A PASS, B NOT MEASURED |
 | 22b | `ctl22_test` | the four 1a controls: a 2nd BROKEN stops after 2 calls, a 1st infra after 1, four PASSes at $1.20 each, a $0.70 lane runs one |
 | 22c | `norow22_test` | 1a wants 4 and 1b 34, every control of the go tree once; a missing row's re-run and its reservation |
