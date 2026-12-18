@@ -503,19 +503,19 @@ COMMAND_BUDGETS = {
 }
 # The floors at the previous release (WARN past +5%). doctor runs no git, so they are pinned here;
 # re-measure and replace them (and FLOOR_BASE_REF) when the next release is tagged; the step was
-# missed at v1.8.0 to v1.8.3. 1.12.1: measured at v1.12.0, the tagged commit (3da0a863), with
+# missed at v1.8.0 to v1.8.3. 1.13.0: measured at v1.12.1, the tagged commit (a430c6ae), with
 # static_bytes on a `git archive` of that commit (BU-01b's method). test_doctor's
 # test_the_floors_are_the_loads_at_the_floor_tag checks them against FLOOR_BASE_REF. A command
 # added after the tag has no floor (test_doctor's added_after_floor) until the next re-pin.
-FLOOR_BASE_REF = "v1.12.0"
+FLOOR_BASE_REF = "v1.12.1"
 FLOOR_BASE = {
-    "approve": 32745, "audit": 32367, "auto": 19344, "cleanup": 33671, "commit": 31643,
+    "approve": 32745, "audit": 32367, "auto": 19344, "cleanup": 33671, "commit": 31981,
     "design": 32798, "docs": 30049, "doctor": 5165, "feedback": 38024, "fix": 35439,
     "greenfield": 31764, "help": 20720, "history": 5687, "hotfix": 33467, "humanize": 11727,
     "investigate": 36890, "kickoff": 32191, "learn": 9661, "next": 33263, "onboard": 32933,
-    "perf": 32178, "plan": 30839, "profile": 24177, "prompt-engineer": 39434, "prototype": 32883,
+    "perf": 32178, "plan": 30839, "profile": 24306, "prompt-engineer": 40143, "prototype": 32883,
     "redesign": 35666, "release": 32980, "resume": 29598, "review": 39759, "roadmap": 34612,
-    "security": 36416, "slice": 35698, "sync": 37810, "test": 33521, "upgrade": 35920,
+    "security": 36416, "slice": 35698, "sync": 37810, "test": 33521, "upgrade": 36452,
 }
 FLOOR_GROWTH_WARN = 0.05
 INCLUDE_RE = re.compile(r"@\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`'\")]+)")

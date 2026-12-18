@@ -1525,10 +1525,12 @@ def card_table(rows: list[tuple[str, dict]]) -> str:
 # and at the 1.12.0 PREP. CP21 runs no card-less level.
 # v1.12.0 = 6,233, carried the same way (1.12.1's floor re-pin): derive.md is 5,981 B at v1.12.0
 # and at the 1.12.1 PREP. CP22 runs no card-less level.
+# v1.12.1 = 6,233, carried the same way (1.13.0's floor re-pin): derive.md is 5,981 B at v1.12.1
+# and at the 1.13.0 PREP. CP23 runs no card-less level.
 # Q2: keyed to the floor tag it was measured at; a tag with no entry skips the card-less WARN and
 # says so (re-measure it with the floor re-pin: 5,311 at v1.4.0).
 CARDLESS_EXTRA = {"v1.5.0": 5997, "v1.6.0": 6141, "v1.7.0": 6141, "v1.8.4": 6233, "v1.9.0": 6233, "v1.10.0": 6233, "v1.11.0": 6233,
-                  "v1.11.1": 6233, "v1.12.0": 6233}
+                  "v1.11.1": 6233, "v1.12.0": 6233, "v1.12.1": 6233}
 R5_WARN = 0.05
 
 

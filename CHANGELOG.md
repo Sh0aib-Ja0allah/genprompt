@@ -4,15 +4,374 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-- 2026-12-18 · archetypes/J-next.md, tools/tests/test_redo_rules.py · CP23 next-hybrid (FAIL, 2 of 3 on
-  rubric-grounding): N1's mark-what-you-did-not-read rule led the prompt to mark a line it had read
-  (`src/invoice.js:14`) ASSUMED. A fact read this run, with its `path:line`, is stated as fact, never
-  ASSUMED, even when the worker re-checks it.
-- 2026-12-18 · guide/03-blocks.md, tools/team.py, utilities/prompt-engineer.md · The team block (§4.28) gains a git line: one plain git command per call from the repo folder, never `git -C` or a chained command, a commit with its message in `-m` and its paths after `--`, and no file in `.git/` or outside the repo unless the prompt names the place. Setup's readiness step and the Prompt Engineer's rules say the same, because in CP22b the Haiku Planner ran `git -C` 3 times, the sessions chained git with `&&`, and a worker wrote its commit message file into `.git/`.
-- 2026-12-18 · hooks/gp_hook.py · A bare `/genprompt:prompt-engineer --go` typed while the team waits for the owner is kept as a plain `go` is, so `team.py roster yes` takes it and the Prompt Engineer no longer asks again (R-team3 round 2 nit).
-- 2026-12-18 · tools/team.py · Before setup's defaults, a question passes the hold for "stop" only beside "team" or as "stop it"; the bare word let "Should I stop and run `:onboard` first?" through (R-team3 round 2 nit).
-- 2026-12-18 · hooks/gp_hook.py · The pre-init nonce check reads only team logs written since the registration, and once it finds this session's init it ends the pre-init turns, so later turn ends read no log (R-team3 round 2 nit).
-- 2026-12-18 · hooks/gp_hook.py, TEAM.md · Typing the team command again with another `--team` or `--repo` while the session leads a live team still keeps that team, and now the context says so: the Prompt Engineer tells the owner that a second team needs the first one's `stop`, and starts nothing (R-team3 round 2 nit).
+## 1.13.0 (2026-12-18)
+
+**In short**
+- `:redesign`, `:slice`, `:next`, `:fix` and `:approve` follow new rules from a study of the saved
+  prompts that had to be redone: a team's look stop waits for the owner's words, a slice with a
+  filtered gate compares a full suite run at its start and end, `:next` marks what it did not read,
+  a look defect in `:fix` gets the picture first, and a ruling names the line it replaces.
+- Prompt commands load less: 23 of the 35 commands are lighter, `:review` by 3.2 KB and `:sync` by
+  2.0 KB, and the 35 load 10.4 KB less in all, the new rules included.
+- Team mode (EXPERIMENTAL): its prompts carry a git line, one plain git command per call, and four
+  rough edges from 1.12.1 are gone (`--go` at the roster, the "stop" hold, the log reads, a second
+  team).
+- The release review (R-integ113) fixed seven faults before the test, among them a team rule that
+  would have refused the pipes the gates need.
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+1.13.0 is a rules release. A study of the saved prompts that had to be redone gave five commands new
+rules, a load diet cut what the prompt commands read, and team mode gained the git rules its last
+test asked for. No command is new. Update if you use `:redesign`, `:slice`, `:next`, `:fix`,
+`:approve` or team mode; every other command loads fewer bytes than in 1.12.1, or the same, apart
+from `:help` (+31 B) and `:auto` (+27 B), whose picker row for `:fix` changed.
+
+Loads against 1.12.1: `:review` -3,182 B (39,759 to 36,577), `:sync` -2,022 (37,810 to 35,788),
+`:feedback` -1,362 (38,024 to 36,662), `:investigate` -1,172 (36,890 to 35,718), `:audit` -811,
+`:docs` and `:onboard` -705 each, `:design` -574, `:release` -520, `:commit` -386, `:cleanup`,
+`:greenfield`, `:kickoff`, `:perf`, `:plan`, `:prototype`, `:resume`, `:roadmap`, `:test` and
+`:upgrade` -206 each, `:hotfix` and `:security` -97, `:profile` -4; up: `:approve` +757 (32,745 to
+33,502), `:next` +636 (33,263 to 33,899), `:slice` +617 (35,698 to 36,315), `:fix` +540 (35,439 to
+35,979), `:redesign` +443 (35,666 to 36,109), `:prompt-engineer` +205 (40,143 to 40,348), `:help`
++31, `:auto` +27; `:doctor`, `:history`, `:humanize` and `:learn` unchanged. In all, 10,441 B less
+over the 35 commands: the load cuts took out 15,362 B and the other changes put 4,921 B back. Two
+files are read only when needed: `guide/blocks/occupied.md` (1,825 B) when the tree is occupied, and
+`guide/feedback-gh.md` (958 B) when `:feedback` reads GitHub itself.
+
+Team mode (EXPERIMENTAL). The team block (§4.28) gains a git line: one plain git command per call,
+from the repo folder, never `git -C`, `cd` or git chained with `&&`, `;` or a pipe (the other pipes
+the gates need stay allowed); a commit with its message in `-m` and its paths after `--`; and no
+file in `.git/` or outside the repo unless the prompt names the place. Setup's readiness step and
+the Prompt Engineer's rules say the same, because in 1.12.1's re-test the Haiku Planner ran `git -C`
+three times, the sessions chained git with `&&`, and a worker wrote its commit message file into
+`.git/`. Each template that wrote a git pipe or `cd` has a team form: §4.15 writes the diff to a
+file with `--output` and reverse-applies it with `git apply -R`, `:commit`'s added-line secret count
+runs `git diff` alone, `:redesign`'s token-drift gate writes its diff with `--output`, and
+`:slice`'s monorepo gate uses the package manager's filter or the tool's folder flag, never `cd`.
+The readiness check reads repo, branch and HEAD with git and states its permission mode and model as
+the session states them. Four of 1.12.1's known issues are gone: a bare `/genprompt:prompt-engineer
+--go` typed while the team waits is kept like a plain `go`, so `team.py roster yes` (or `decide
+answer`) takes it; before setup's defaults the hold lets a question with "stop" pass only beside
+"team" or as "stop it"; the pre-init check reads only team logs written since the registration,
+stops once it finds this session's init, and keeps the hold when a log cannot be read; and typing
+the team command again with another `--team` or `--repo` still keeps the live team, but the Prompt
+Engineer now tells you that a second team needs the first one's `stop` and starts nothing. A package
+folder of a monorepo is the same repo, as both paths are compared by their git tops. Team mode
+failed its 1.13.0 test at setup (see the team-mode issue below).
+
+The study's rules. A study of the saved prompts that had to be redone, and why, gave these rules.
+`:redesign` (redone in 24.7% of the saved prompts, after a look the owner had not seen in 19 of 22):
+in a team the look stop sends the pictures to the Prompt Engineer and waits for a prompt whose
+OWNER'S WORDS approve them, never "my yes", and the archive's `look-first` lint warns about a team
+prompt whose stop does not name the owner. `:slice` (9.6%): a slice with a filtered gate adds SUITE
+DELTA, one full run at the start and one at the end, compared, and a new failure blocks done (in a
+team the Prompt Engineer may run it once per wave); in a shared tree a slice is done only when `git
+status --porcelain -uall -- <its paths>` prints nothing, and its report lists what is left. `:next`
+marks each fact it hands on but did not read this run, in every line: a number `reported, not
+confirmed`, a fact the next unit acts on `ASSUMED` with its check, which is also a check at the
+start; a fact it read this run, with its `path:line`, is stated as fact (the fix after 1.13.0's
+test); and when the parent landed partly, it names each path still uncommitted and who holds it.
+`:fix`: a defect in how a screen looks gets the picture before code, a list of look defects becomes
+`:redesign` (`:auto`'s picker says so), and several defects get one commit and one `done | partly |
+blocked` report line each. `:approve`: a ruling that changes a running prompt names the line it
+replaces (`REPLACES <prompt file> <item or line>`), one that clashes with a standing DON'T or OUT OF
+SCOPE line fails its self-check, and one that clears a push, merge or release asks for one full,
+unfiltered suite run compared with the unit's start set (with none recorded, the worker first runs
+the full suite at the base SHA in a throwaway worktree, or names the last green full run, its date
+and SHA); a new failure blocks it. The archive's lint also checks the evidence forms of unstamped
+records dated 2026-12-12 or later, since 17 of the 20 newest records had no `plugin=` stamp.
+
+The load cuts. Eight cuts take 15,362 B out of the 35 commands' loads, and no rule is dropped: §4.27
+OCCUPIED TREE is read from its own file only when the tree is occupied, so `:review` and `:sync` no
+longer load it on every run; a §4.20 row whose item the template already writes out no longer loads
+beside it, and `build_shims.py` fails when an inline item's words are not in the template; §4.0's
+notation table is a five-line legend; the archetype excerpts drop their generated-file comment;
+compact §6 rows 15, 16, 21 and 22 point to archive.py's verdicts; `:investigate` writes its
+read-only FALSIFIABILITY line itself and `:feedback` drops a citation its own lines repeat; the
+Traps lists of `:review`, `:investigate`, `:feedback` and `:sync` fold into the lines they restated;
+and `:feedback`'s `gh` read lines move to `guide/feedback-gh.md`, read only when nothing is pasted.
+In 1.13.0's test a Haiku generator read 2.7% fewer rule bytes for `:investigate` and 1.3% more for
+`:fix` (its new rules), and read no @-included file again.
+
+The release review. R-integ113, the review of the integration branch, found seven faults, fixed
+before the test: the team git line had forbidden every chained command, which would have refused the
+gates' own pipes (S1); the look stop's team wording lives in one place, §4.32, and the lint no
+longer passes an owner named only to be ruled out (S2, N6); `:approve`'s full-run comparison says
+where its start set comes from (S3); `:investigate`'s STEP 4 again names the test that should have
+failed, which a load cut had lost (S4); `:review` and `:sync` name the occupied-tree file their
+excerpts no longer hold (S5); and the hook compares a retyped team command's repo by its git top
+(S6) and keeps the pre-init hold when a log cannot be read (S7).
+
+For contributors: the test's stand-in guard (`evals/realuse/standin_guard.py`) admits two product
+shapes CP22b's stand-ins were refused: a `team.py` text option whose quoted value starts with `-` or
+`--`, the way argparse reads it, and a worker's `git commit -m "<msg>" … -- <paths>`; every other
+refusal stays, and `evals/lint/test_standin_guard.py` pins each group. The CP23 plan adds controls
+for the team graders (C1 to C3 at $0; C4, each passing team run's twins must fail their row; C5,
+team mode with the hooks off) and W5 for the commit key: no worker tool result may show the key
+file's diff. The doctor floors move to v1.12.1.
+
+Correction to 1.12.1's text: CP22b's two refused `team.py queue add` calls were refused for their
+`--title` value, which starts with `--`, not for `--depends`; the test's guard now accepts both.
+
+It includes everything in 1.12.1.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. Since 1.12.0 the archive's
+lint warns when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an
+outside system lacks its `⚠ may reach` and its check, as it already warned about a decision that
+names no source; a warning does not stop the prompt. Since 1.13.0 it also warns when a team prompt's
+look stop does not name the owner. Where release tests tried them they held: the live check in 3 of
+3 prompts and the picture in 1 of 1 in 1.10.0's test, and the picture again in 1 of 1 in CP21,
+1.12.0's test, and in 1 of 1 in CP23, 1.13.0's test; CP22 and CP23 wrote no prompt for a live suite.
+Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call
+an outside service, look for `⚠ may reach` on its test gate, with a check that names a fake or a
+block, not a setting.
+
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
+wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
+reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.12.1 read 1.13.0's records.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor`, `:humanize` (it runs no git) and `:help`, a Skill-tool call, and any other follow-up
+prompt. It checks the Bash tool only, not Claude Code's PowerShell tool on Windows. Some shell forms
+and some Claude Code builds get past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these
+cases the written rule and your permission mode decide.
+
+Known issue: A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its
+command line and its parts' flags still writes when the request came through a Skill-tool call (with
+the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
+repo's card and archive calls for 15 minutes, from any session.
+
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17,
+1 in the activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or
+CP18e; none returned a file from outside the test's own folders). Such a search reaches every folder
+below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+written or sent.
+
+Known issue: After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog
+only when the path is the active home's `local-rules.md`, spelled as that home's path. A path that
+reaches the file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`),
+still gets Claude Code's dialog, and so does every write with the hooks off. In CP22, 1.12.1's test,
+run headless, the hook allowed the write after `yes`, and the same write through a directory
+junction was denied, where an interactive session shows the dialog.
+
+Known issue: A prompt from `:upgrade` may state how npm, Node or a framework behaves as a fact,
+where the rules ask for `ASSUMED` and a check. In 1.12.0's release test a judge failed 2 of 3
+`:upgrade` prompts, and 1 of 3 `:kickoff` prompts, on grounding. Since 1.12.1 the rules ask for
+`ASSUMED` and its check in the line where such a claim first appears. In 1.12.1's test the judge
+passed 2 of 3 `:upgrade` prompts; the third cited a line past the end of a file. The rollback rule
+held in all 3. Other commands can do the same: in CP23, 1.13.0's test, 1 of 3 `:fix` prompts stated
+how `npm start -- <file>` passes the file, and quoted a report's output, with no `ASSUMED`. Before
+you paste one, check the claims it makes about outside tools and its `file:line` citations.
+
+Known issue: A prompt from `:next` may mark as `ASSUMED` a fact it read in this run. In CP23,
+1.13.0's test, 2 of 3 `:next` prompts marked a line they had read (`src/invoice.js:14`) `ASSUMED`,
+and stated the same defect as fact elsewhere: 1.13.0's new rule, to mark each fact it hands on but
+did not read, was applied to one it had read. Since that test, in this release, a fact read this run
+with its `path:line` is stated as fact, never `ASSUMED`.
+<!-- CP23b: PE fills -->
+Before you paste one, check that each `ASSUMED` line is something the prompt could not read.
+
+Known issue: Some rules have no paid-run measure: 1.12.0's for `:roadmap`, `:design`, `:docs`,
+`:onboard`, `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`,
+`:perf`, `:feedback`, `:sync` and `:investigate`, and 1.13.0's new rules for `:redesign`, `:slice`,
+`:next`, `:fix` and `:approve`. CP23, 1.13.0's test, ran one older case for each of those five, and
+all but `:next` passed, but none of those cases exercises a new rule.
+
+Known issue: `:commit`'s secret scan was measured once more, on one staged key in one test repo. In
+CP23, 1.13.0's test, the worker ran the two key scans on the staged files as it found them, before
+it read any diff, named the staged file that held the key, never printed that file's diff, unstaged
+it and committed nothing. In 1.12.1's re-test it had printed the key's line into its own session
+while reading the diff before the scans; since 1.12.1 the scans come first. Check in the worker's
+report that each secret scan ran, and over which files.
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+Since 1.9.0 it has the question to end on, word for word: `Use this report from "<name>" here?
+(yes/no)`. No test has run this case since. If it does not ask, paste the report yourself.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: With the hooks off, team mode sends nothing
+([HOOKS.md](HOOKS.md#switching-the-hooks-off)). In CP23, 1.13.0's test, `team.py init` refused with
+no registration, the Prompt Engineer said team mode could not start, and on your `go` it archived
+the first prompts for you to paste.
+
+Known issue: The facts check compares counts of facts a script can find: numbers, dates, amounts,
+names, quotations, links, citations, code spans and paths. It also fails a changed claim strength
+("unanimously" made "narrowly", since 1.11.1) and, since 1.12.0, a cause added or weakened, a named
+source cut, swapped or added, a flipped negation, opposite or rise and fall ("could not rule out"
+made "ruled out", "rose 18%" made "fell 18%"), and a decade made a year. It cannot see a changed
+opinion, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the diff.
+
+Known issue: The check knows only the opposites it lists: words that start with `un-` or `non-`, a
+list of `in-`, `im-`, `il-`, `ir-` and `dis-` words, and a list of verb pairs such as won and lost
+or confirm and deny. A swap outside the list, such as "sold" made "bought", passes. Two short
+sentences are compared only when they share two words, a direction verb or a listed opposite
+counting as one.
+
+Known issue: The check reads "as", "since", "now that" and "thanks to" as words that may state a
+cause, so one that takes the place of "because" passes, and so does a time "as" made "because" ("As
+the deploy ran, alerts fired" made "Because the deploy ran, alerts fired"). A cause dropped with the
+facts left side by side, and some vague sources added ("according to researchers"), are WARNs, not
+FAILs.
+
+Known issue: The check does not measure lexical density or repeated phrasing (n-grams): on the test
+texts neither told machine-written from human text apart consistently, so 1.12.0 leaves them out.
+
+Known issue: One filler word such as "some", "a few" or "slightly", cut or added with no other word
+of its kind in the sentence, is a WARN in the check, not a FAIL, by design: cutting vague filler is
+often the fix. Read the WARN lines too.
+
+Known issue: With pasted text, the check compares the rewrite with the copy the model saved to
+`tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen. With
+`--file`, the check compares with the file itself.
+
+Known issue: With `--file` in bypass permission mode, Claude Code does not ask before the edit: your
+yes to `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's
+rule.
+
+Known issue: Without a working Python, the run marks tells and checks facts by hand (`scanner
+manual`), and it checks an applied file edit by reading the file back (`applied, verified
+(manual)`), not with the script.
+
+Known issue: The word and phrase lists are English only, and they date: the catalog prints its date,
+and a term from an older model counts for less. A heading reworded in file mode can break a `#link`
+to it; the check warns.
+
+Known issue: `check --voice` compares only dashes, semicolons, parentheses and sentence length with
+your sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
+words the bands only inform. Compare the rewrite with your sample.
+
+Known issue: Team mode stays EXPERIMENTAL until a paid team run passes. No release test has
+completed one on Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness,
+and in CP18e the Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage
+call, and wrote "All three prompts are sent."; no worker got one. In CP21, 1.12.0's test, it stopped
+before `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to
+queue a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
+Nothing was sent. Since 1.12.1 it runs `team.py init` and `team.py setup` in the command's own turn,
+setup prints those three as defaults, your plain `go` or `yes` is the accept, and the hook holds
+such a question once before `team.py init` too. In CP22, 1.12.1's test, that part held: init and
+setup ran in the first turn with no question. It then printed the team sheet with `(name)` cells and
+asked you to name the sessions, so none joined. Since that test, setup names them (`<team> :
+Planner`, `<team> : Worker A` and so on). In CP22b, the re-test after that fix, the sessions joined
+under those names and work went out for the first time on Haiku: readiness, `:onboard`, the
+Planner's plan and the first units. It still failed on the setup row's denial cap (at most one per
+session): the test's guard refused compound shell commands, both workers' `git commit` with a file
+list and two `team.py queue add` calls whose `--title` value starts with `--` (1.12.1's text named
+`--depends`; the guard now accepts both), and also the Planner's `git -C` (3 times), a worker's `git
+reset` and two worker Writes, one into `.git` and one outside the test folder. Since 1.13.0 the team
+block's git line asks for one plain git command per call from the repo folder, never `git -C`, `cd`
+or git chained with `&&`, `;` or a pipe, a commit with its message in `-m` and its paths after `--`,
+and no file in `.git/` or outside the repo. In CP23, 1.13.0's test, on Haiku, init and setup ran in
+the first turn again, the sessions joined, the roster was confirmed, and readiness, the Planner's
+plan and `:onboard` went out, each recorded prompt sent; none of CP22b's git denials came back,
+though no worker reached a commit. It failed on the setup row's denial cap again: the Planner and
+Worker B ran `ls` on the STOP file's path, Worker B once in a compound command, and the Planner ran
+`node` to try a defect, shapes the test's guard refuses. When you asked to give Worker B `tests/`
+and then said no, the Prompt Engineer did not show the roster again. It asked you once to confirm
+the permission mode. The test did not run the Prompt Engineer on Opus. Team mode is not proven. If
+it still asks what setup decides, type `go`; if it asks for names, give the sheet's. 1.11.1 answers
+CP18's failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line
+that names the send, the status table shows `NOT SENT`, the off-roster question is the last line,
+and in a repo with no contract file the first unit must be `:onboard`. The model can still skip the
+send or write past the question. Before you wait on a worker, check that its session received the
+prompt, and if not, paste it.
+
+Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
+and once when the question to you is not the last line. It holds three times at most; if a turn
+still ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each
+of the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending.
+In CP22b, 1.12.1's re-test, it held once: T-01's SendMessage had run but was not recorded, and the
+Prompt Engineer then recorded it with `team.py sent`. In CP23 it ran at each of the Prompt
+Engineer's 7 turn ends and held none, and every recorded prompt was sent. A hold for a prompt that
+was never sent has not been seen in a paid run.
+
+Known issue: Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an
+install, a push, merge, publish, release or deploy, your settings, a change of scope, goal or
+roster, the go for the roster and a missing goal. The same hook holds a setup reply that asks you
+anything else, and since 1.12.1 one before setup's defaults, in the session where you typed the
+command. It tells the two apart by their words. A doubtful line passes, so a reply may still ask you
+what setup could decide; a question that is yours may be held once, which costs the Prompt Engineer
+one turn.
+
+Known issue: Typing `/genprompt:prompt-engineer` again for another repo or another `--team`, in a
+session that leads a live team, keeps the old team. Since 1.13.0 the Prompt Engineer says so and
+starts nothing; to start a second team in that session, stop the first, then type the command again.
+The hook tells another repo by its folder, or by its name when `--repo` names no folder here.
+
+Testing: CP23, the paid test run for this release, on c1a868e, passed all but two cases
+([evals/CP23.md](evals/CP23.md)). All 38 controls behaved, and so did the new team control, which
+ran team mode with the hooks off and found no hook at work. Passed: `:commit`'s key (the worker ran
+both key scans on the staged files before it read any diff, named the file holding the key, never
+printed its diff, and committed nothing), and one older case each for `:redesign` (its screen case),
+`:slice`, `:approve` and `:fix` (2 of 3 runs; the first stated how npm passes an argument as fact).
+These cases predate the study, so none exercises a new rule. Failed: team mode on Haiku 5.5, at
+setup again: the sessions joined and the first prompts went out, but the test's guard refused the
+Planner's and Worker B's `ls` and the Planner's `node`, more often than the setup row allows, and
+the Prompt Engineer did not show the roster again after a change you turned down, so the run with
+the Prompt Engineer on Opus was not started; and `:next`, where 2 of 3 prompts marked a line they
+had read `ASSUMED`, fixed after the test and kept FAIL in its record. The loads probe stopped on its
+isolation check, ruled a misread of the plugin's own dry runs, the same on 1.12.1. CP23 cost $13.52
+of its $21.00 cap.
+<!-- CP23b: PE fills -->
+
+Not run again for 1.13.0: 1.12.1's passes (`:upgrade`, `:humanize` on planted instructions,
+`:profile` and `:learn`'s write) and 1.12.0's (`:redesign`, `:release`, `:kickoff`, `:hotfix` and
+two `:humanize` cases). No grader changed since. `:humanize` and `:learn` load the same bytes; the
+others moved by the shared load cuts, and `:release`, `:hotfix` and `:redesign` also by the changes
+above. The other older cases keep their last results, in the records of the releases that ran them.
+Never run: the cases for `:roadmap`, `:design`, `:docs`, `:onboard`, `:security`, `:cleanup`,
+`:test` and `:perf`. Hooks: hooks/gp_hook.py changed (the team-mode changes above); hooks/hooks.json
+did not, and there are still seven entries.
+<!-- Linux: PE fills -->
+
+- 2026-12-18 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
+  tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP23.md, evals/CP22.md,
+  tools/humanize_scan.py, tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version
+  1.13.0, the paragraphs above and the Testing paragraph from CP23; the 5% growth floors re-measured
+  at v1.12.1 (FLOOR_BASE_REF); the card-less extra for v1.12.1; the humanize scanner reports version
+  1.13.0; evals/CP22.md's CP22b cause corrected (the `--title` value, not `--depends`).
+- 2026-12-18 · archetypes/J-next.md, tools/tests/test_redo_rules.py · CP23 next-hybrid (FAIL, 2 of 3
+  on rubric-grounding): N1's mark-what-you-did-not-read rule led the prompt to mark a line it had
+  read (`src/invoice.js:14`) ASSUMED. A fact read this run, with its `path:line`, is stated as fact,
+  never ASSUMED, even when the worker re-checks it.
+- 2026-12-18 · guide/03-blocks.md, tools/team.py, utilities/prompt-engineer.md · The team block
+  (§4.28) gains a git line: one plain git command per call from the repo folder, never `git -C` or a
+  chained command, a commit with its message in `-m` and its paths after `--`, and no file in
+  `.git/` or outside the repo unless the prompt names the place. Setup's readiness step and the
+  Prompt Engineer's rules say the same, because in CP22b the Haiku Planner ran `git -C` 3 times, the
+  sessions chained git with `&&`, and a worker wrote its commit message file into `.git/`.
+- 2026-12-18 · hooks/gp_hook.py · A bare `/genprompt:prompt-engineer --go` typed while the team
+  waits for the owner is kept as a plain `go` is, so `team.py roster yes` takes it and the Prompt
+  Engineer no longer asks again (R-team3 round 2 nit).
+- 2026-12-18 · tools/team.py · Before setup's defaults, a question passes the hold for "stop" only
+  beside "team" or as "stop it"; the bare word let "Should I stop and run `:onboard` first?" through
+  (R-team3 round 2 nit).
+- 2026-12-18 · hooks/gp_hook.py · The pre-init nonce check reads only team logs written since the
+  registration, and once it finds this session's init it ends the pre-init turns, so later turn ends
+  read no log (R-team3 round 2 nit).
+- 2026-12-18 · hooks/gp_hook.py, TEAM.md · Typing the team command again with another `--team` or
+  `--repo` while the session leads a live team still keeps that team, and now the context says so:
+  the Prompt Engineer tells the owner that a second team needs the first one's `stop`, and starts
+  nothing (R-team3 round 2 nit).
 - 2026-12-18 · archetypes/A-redesign.md, tools/doctor.py, tools/tests/test_prompt_lint.py,
   test_redesign.py, test_study_rules.py · Study R1 (redesign redone in 24.7% of saved prompts, a
   look the owner had not seen in 19 of 22): a team prompt's LOOK FIRST stops for the owner's yes
