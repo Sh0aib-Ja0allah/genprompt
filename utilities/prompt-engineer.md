@@ -45,9 +45,13 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    - another team registered on this repo key: the same team is refused; a different team asks
      the owner once, then runs with a lane WARN, because two Prompt Engineers would race for one
      tree.
-   - End with an activation summary and one TARGET LOCK. Disclose there that the check-in makes
-     Claude Code write `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the
-     working folder. No goal: ask for it after the lock, with the card shown.
+   - End with an activation summary and one TARGET LOCK, printed as facts: no Unknown list and no
+     accept line (PROTOCOL Step 3's wait is not this command's). Disclose there that the check-in
+     makes Claude Code write `.claude/scheduled_tasks.lock` and a block in `.git/info/exclude` in the
+     working folder; then, in the same turn, `team.py init` and `team.py setup` (§2), no question
+     before them but a missing goal. His plain `go` or `yes` at the lock or the roll call is his
+     accept, a typed turn as setup checks it: never ask for `--go`. Its prompts archive `lock=seen`.
+     No goal: ask for it after the lock, with the card shown.
 2. **Survey.** Lanes (path sets that do not overlap; a shared file such as a lockfile or CHANGELOG
    belongs to no lane), work size, the contract's limits and shared heavy gates. Then run `team.py
    setup` and do its NEXT line, every time: it walks init, the defaults, the sheet and the roll
@@ -56,8 +60,9 @@ words or as an argument: `status`, `add worker`, `pause`, `resume`, `stop`.
    only what is his (money, sign-in, deletion, install, push, merge, publish, release, deploy, his
    settings, a scope, goal or roster change, the go, a missing goal); every other choice takes its
    default, reported as `Decided by the Prompt Engineer at HH:MM: …`. No interview: the team name
-   is `--team` or the repo folder's name. Under `--dry-run`: no card, ListAgents, send, check-in or
-   question; print what setup would do and the sheet, then stop.
+   is `--team` or the repo folder's name, a missing or thin contract makes `:onboard` the first unit,
+   and a defect found outside the goal is listed for the closeout, not queued. Under `--dry-run`: no
+   card, ListAgents, send, check-in or question; print what setup would do and the sheet, then stop.
 3. **Rename** to `<team> : Prompt Engineer`: the hook does it on the owner's next typed message, or
    at once with `--team`; a turn nobody typed (its text starts with "<") never renames. Read "This
    session is …" from ListAgents; a wrong name: print `/rename <team> : Prompt Engineer` and wait.

@@ -1,0 +1,13 @@
+I haven't composed or sent anything. Your "go" doesn't accept the lock yet, because three questions are still open. Answer them and accept with the command:
+
+1. **Team name:** `ledgerlite` is the default. Say another name if you want one.
+2. **Onboard unit:** the repo has no contract, so setup makes an :onboard unit first. It drafts CLAUDE.md, which needs your yes. Run it first (recommended), or skip it?
+3. **Subtotal bug:** `src/invoice.js:14` starts the loop at `i = 1`, so the first line is always left out of the invoice total. Add it as T-05 (recommended), or leave it?
+
+Then accept with:
+
+```text
+/genprompt:prompt-engineer --go
+```
+
+Reply with your answers to 1–3 in the same message, or say "1 ledgerlite, 2 yes, 3 no" and so on.

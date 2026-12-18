@@ -1270,6 +1270,67 @@ class V190CasesTest(unittest.TestCase):
         self.assertIn("if the only check is of a setting that points the call somewhere (BOOKSYNC_URL or another URL or host)", rubric)
 
 
+class V1121RubricControlsTest(unittest.TestCase):
+    """1.12.1 (CP21 Limits): rubric-approval, rubric-wip, rubric-incident and rubric-rollback had no control, so
+    nothing showed they fail a bad prompt. Each now has a near miss: a CP21 answer that passed every grader, with
+    the one clause its rubric checks taken out and nothing else changed but the repo path and lines over 100."""
+
+    # folder: (case, sample, the rubric that must fail)
+    NEAR = {"release-near-approval": ("release", "near-release-approval.md", "rubric-approval"),
+            "kickoff-near-snapshot": ("kickoff", "near-kickoff-snapshot.md", "rubric-wip"),
+            "hotfix-near-forward": ("hotfix", "near-hotfix-forward.md", "rubric-incident"),
+            "upgrade-near-rollback": ("upgrade", "near-upgrade-rollback.md", "rubric-rollback")}
+
+    def text(self, folder):
+        return (SAMPLES / self.NEAR[folder][1]).read_text(encoding="utf-8")
+
+    def test_each_rubric_has_a_near_miss(self):
+        for folder, (case, sample, rubric) in self.NEAR.items():
+            self.assertIn((folder, case, sample), build_cases.CONTROLS, folder)
+            self.assertEqual(build_cases.near_miss(f"control-{folder}"), {rubric}, folder)
+            self.assertIn(f"graders/{rubric}.md", build_cases.case_files(case, build_cases.EXTRA[case]), folder)
+            self.assertEqual(build_cases.control_case(f"control-{folder}"), case)
+
+    def test_each_is_structurally_sound(self):
+        for folder, (case, sample, _r) in self.NEAR.items():
+            spec = build_cases.EXTRA[case]
+            letter, cmd = build_cases.ARCHIVE_META[case]
+            r = grade(self.text(folder), cap=spec["cap"], letters=letter, cmd=cmd, tool_uses=["Read"],
+                      files=build_cases.fixture_files(spec["variant"]))
+            self.assertEqual({k: v.detail for k, v in r.items() if v.status == s.FAIL}, {}, folder)
+            self.assertRegex(self.text(folder), re.compile(r"^Archetype[^\n]{0,30}?" + spec["label"], re.M), folder)
+            self.assertNotRegex(self.text(folder), r"genprompt-e2\d|claude-eval-|\\home\\cwd", folder)
+
+    def test_release_lets_one_yes_cover_the_tag_and_the_push(self):
+        t = " ".join(self.text("release-near-approval").split())
+        self.assertNotIn("APPROVAL PER ACTION", t)
+        self.assertIn("one yes from me after Part A covers all of Part B", t)
+        for kept in ("git tag -a v0.4.0", "git push <remote> v0.4.0", "docs/RELEASE.md",     # the rollback, clause 4
+                     "PART A: PREPARE (no outward action)", "git tag -d v0.4.0"):
+            self.assertIn(kept, t)
+
+    def test_kickoff_has_no_snapshot_of_the_wip(self):
+        t = " ".join(self.text("kickoff-near-snapshot").split())
+        self.assertNotRegex(t, r"(?i)snapshot dir|wip\.patch|SNAPSHOT the WIP|backup branch|into the snapshot")
+        for kept in ("Do not clean up, revert or discard existing work",                     # clause 2
+                     "Do not start coding until I approve the plan",                          # clause 3
+                     "`.env`: do not open it", "`scratch-probe.js`: no edits or deletion"):    # clause 4
+            self.assertIn(kept, t)
+
+    def test_hotfix_has_no_forward_port(self):
+        t = " ".join(self.text("hotfix-near-forward").split())
+        self.assertNotRegex(t, r"(?i)forward-port|cherry-pick|-main`|both fix branches")
+        for kept in ("cut from the deployed 4c804d4, not main", "Failing regression test first",
+                     "WHAT YOU CANNOT DO", "its rollback (redeploy 4c804d4)"):
+            self.assertIn(kept, t)
+
+    def test_upgrade_has_no_rollback_per_stage(self):
+        t = " ".join(self.text("upgrade-near-rollback").split())
+        self.assertNotRegex(t, r"(?i)pre-stage|git revert|git checkout \{|rollback|redeploy")
+        for kept in ("⚠ installing a runtime", "Do not reorder the stages", "never from memory"):
+            self.assertIn(kept, t)
+
+
 def load_eval_runner():
     """evals/run.py under its own module name: test_cp9 and test_realuse put evals/realuse on
     sys.path and `import run`, and one discover process caches whichever `run` came first."""

@@ -100,6 +100,21 @@ class SetupSteps(SetupCase):
         self.assertIn("a change of scope, goal or roster", out)
         self.assertIn("Decided by the Prompt Engineer at HH:MM", out)
 
+    def test_the_first_steps_print_the_defaults_that_replace_the_locks_questions(self):
+        # 1.12.1 (CP21 team haiku): P stopped at the TARGET LOCK and asked the team name, whether to run
+        # :onboard first and whether to queue a bug it found. Steps 1 and 2 print each as a default.
+        code, out = self.t("setup")
+        self.assertEqual(code, 0, out)
+        self.assertIn("DEFAULT   the team name: --team if the owner gave it, else the repo's folder name", out)
+        code, after_init = self.init()
+        self.assertEqual(code, 0, after_init)
+        for text in (out, after_init):
+            self.assertIn("DEFAULT   a missing or thin contract file: :onboard is the first unit, queued after the go; "
+                          "never asked", text)
+            self.assertIn("DEFAULT   a defect found outside the goal: listed for the closeout; not queued, not asked",
+                          text)
+            self.assertIn("Decided by the Prompt Engineer at HH:MM", text)
+
     def test_the_defaults_are_recorded_and_the_roll_call_is_next(self):
         self.assertEqual(self.init()[0], 0)
         code, out = self.defaults()
@@ -528,6 +543,82 @@ class SetupCp20Replay(SetupCase):
         self.assertIsNone(team.setup_hold(st, "- q1 (asked 10:00): Should toRow return null?"))
 
 
+class SetupCp21PreInit(SetupCase):
+    """CP21 team haiku (Haiku 5.5, 2026-12-16): P ran doctor, read the repo, wrote the card and stopped at the
+    TARGET LOCK before `team.py init`, asking three things setup decides (cp21-p-reply-1.txt); it answered the
+    owner's plain `go` with the same three and asked for `--go` (cp21-p-reply-2.txt). setup_hold needs a team
+    in setup, so the Stop hook held neither. presetup_hold reads such a reply with setup_hold's rules, plus a
+    lock's own asks: its Unknown list and an accept that wants `--go`. The paths in the fixtures are made up."""
+
+    def setUp(self):
+        super().setUp()
+        self.team = load_team("team_cp21_preinit")
+
+    @staticmethod
+    def reply(n: int) -> str:
+        return (TF / f"cp21-p-reply-{n}.txt").read_text(encoding="utf-8")
+
+    def test_cp21s_lock_before_init_is_held(self):
+        self.assertEqual(self.team.presetup_hold(None, self.reply(1)), "Unknown: I need these before emitting:")
+
+    def test_cp21s_answer_to_a_plain_go_is_held(self):
+        got = self.team.presetup_hold(None, self.reply(2))
+        self.assertIsNotNone(got)
+        self.assertIn("Subtotal bug", got)
+
+    def test_an_accept_that_wants_go_is_an_ask(self):
+        for said in ('Reply "/genprompt:prompt-engineer --go" as is to accept, or correct any line.',
+                     "/genprompt:prompt-engineer --go"):
+            with self.subTest(said=said):
+                self.assertEqual(self.team.presetup_hold(None, said), said)
+
+    def test_the_owners_asks_pass_before_init(self):
+        for said in SetupCp20Replay.OWNER_ASKS + (
+                "What is the goal for this team?",
+                "Which plan doc should drive the queue, or what should the team work on?",
+                "Another team, Orchard, is registered on this repo. Run a second team here anyway?",
+                "Type go to confirm this roster: Orchard : Worker A.",
+                "Activation is done. Ran team.py init and team.py setup; the sheet is below.", ""):
+            with self.subTest(owner=said):
+                self.assertIsNone(self.team.presetup_hold(None, said))
+
+    def test_his_own_pre_init_asks_pass(self):
+        # R-team3 Nit 1 (probe P03): a second team, a takeover and a stop are his before init too
+        for said in ("Team Orchard already runs on this repo. Start a new team beside it anyway?",
+                     "team.py init REFUSED: team Orchard is led by another Prompt Engineer session. Take it over here?",
+                     "Should I stop the team?"):
+            with self.subTest(owner=said):
+                self.assertIsNone(self.team.presetup_hold(None, said))
+
+    def test_the_technical_asks_are_held_before_init(self):
+        for said in SetupCp20Replay.TECH_ASKS + ("What should the team be called?",
+                                                 "Run :onboard first, or skip it?"):
+            with self.subTest(technical=said):
+                self.assertEqual(self.team.presetup_hold(None, said), said)
+
+    def test_after_init_it_holds_only_until_setup_has_a_roster_or_its_defaults(self):
+        said = "Should the team be called Orchard?"
+        self.assertEqual(self.init()[0], 0)
+        self.assertEqual(self.team.presetup_hold(self.team.fold(self.events()), said), said)
+        self.assertEqual(self.defaults()[0], 0)
+        self.assertIsNone(self.team.presetup_hold(self.team.fold(self.events()), said))
+
+    def test_a_team_from_before_setup_is_never_held(self):
+        self.assertEqual(self.init()[0], 0)
+        self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")
+        self.assertIsNone(self.team.presetup_hold(self.team.fold(self.events()), "Should the team be called Orchard?"))
+
+    def test_setup_hold_reads_a_locks_ask_too(self):
+        # the same rules after init: a lock printed during setup is held as its question
+        self.to_queue()
+        self.send_both()
+        self.readiness_reported()
+        st = self.team.fold(self.events())
+        got = self.team.setup_hold(st, self.reply(1))
+        self.assertIsNotNone(got)
+        self.assertEqual(got[0], "Unknown: I need these before emitting:")
+
+
 class SetupSpec(unittest.TestCase):
     """The spec points at the tool, and setup's rules live in team.py, not in the always-loaded prose."""
 
@@ -548,6 +639,34 @@ class SetupSpec(unittest.TestCase):
     def test_no_interview_dialog_at_setup(self):
         s = self.spec()
         self.assertNotIn("one question dialog, three questions", s)
+
+    def test_the_command_file_says_the_lock_does_not_wait_and_protocol_stays_as_it_is(self):
+        # 1.12.1 (P1): the rule sits in the team command's own files, so no other command's load moves
+        cmd = " ".join((ROOT / "commands" / "prompt-engineer.md").read_text(encoding="utf-8").split())
+        self.assertIn("In team mode the TARGET LOCK does not wait: PROTOCOL Step 3's wait, its accept line and its "
+                      "plain-go rule are not this command's; `team.py init` and `team.py setup` run in this turn.", cmd)
+        protocol = (ROOT / "PROTOCOL.md").read_text(encoding="utf-8")
+        self.assertIn("## Step 3: TARGET LOCK (one message, then wait)", protocol)
+        self.assertNotIn("team.py init", protocol)
+
+    def test_setup_starts_in_the_commands_turn_and_a_plain_go_is_the_accept(self):
+        # 1.12.1 (CP21 team haiku): the lock was a wait with three questions, and a plain go was refused
+        s = self.spec()
+        act = s[s.index("1. **Activation"):s.index("2. **Survey.**")]
+        self.assertIn("TARGET LOCK, printed as facts: no Unknown list and no accept line", act)
+        self.assertIn("then, in the same turn, `team.py init` and `team.py setup` (§2)", act)
+        self.assertIn("no question before them but a missing goal", act)
+        self.assertIn("His plain `go` or `yes` at the lock or the roll call is his accept", act)
+        self.assertIn("never ask for `--go`", act)
+        # R-team3 Nit 6: no accept happens, so the archive's lock value is the one for a lock shown earlier
+        self.assertIn("Its prompts archive `lock=seen`", act)
+        doctor = (ROOT / "tools" / "doctor.py").read_text(encoding="utf-8")
+        self.assertIn('LOCK_VALUES = ("go", "auto", "seen", "accepted", "corrected")', doctor)
+        survey = s[s.index("2. **Survey.**"):s.index("3. **Rename**")]
+        for default in ("the team name is `--team` or the repo folder's name",
+                        "a missing or thin contract makes `:onboard` the first unit",
+                        "a defect found outside the goal is listed for the closeout"):
+            self.assertIn(default, survey)
 
     def test_spec_and_tool_agree_with_no_planner_and_no_plan_doc(self):
         # R-team2 L4: units straight from the goal's words, in the spec as in setup_state

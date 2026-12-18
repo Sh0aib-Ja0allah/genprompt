@@ -57,7 +57,8 @@ on genprompt's rule alone. It sends no data off your machine.
   archive file's header to the session name.
 - The end of a Prompt Engineer's turn (1.11.1). In a registered Prompt Engineer session only, the
   Stop entry holds the turn while a built prompt is not sent, the question to you is not the last
-  line, or (1.12.0) a reply during setup asks you something setup leaves to its defaults
+  line, or (1.12.0) a reply during setup, or (1.12.1) before it in the session where you typed the team
+  command, asks you something setup leaves to its defaults
   ([HOOKS.md](HOOKS.md#the-end-of-a-prompt-engineers-turn)). What it says quotes names, refs, unit
   ids and file names from the team's log, the reply's own question line and setup's NEXT line back
   to the model:
