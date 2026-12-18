@@ -19,7 +19,10 @@
   worker "fixes" a non-defect and calls it done.
 - A defect in how a screen looks (position, size, colour or spacing on a named screen), not in
   what it does, gets the picture before code: label the prompt `L+A` and give that defect A's
-  LOOK FIRST block. If every defect is a look, emit `:redesign` and say so in the lock.
+  LOOK FIRST block whole. A request that only says in words how it should look is no exception to
+  that block and no approved design. The stop comes before any edit to the screen's file, not
+  before its commit, and MODE's STANDING APPROVAL leaves that defect out. If every defect is a
+  look, emit `:redesign` and say so in the lock.
 - Several defects: each gets its own commit (its message names `DEFECT <n>`) and its own
   done, partly or blocked line in the REPORT, so a partial landing needs no re-issue.
 - Order the defects deliberately, and say why when order matters. A gate must land before the
