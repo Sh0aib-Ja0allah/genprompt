@@ -32,10 +32,11 @@ contract's mandated tools, if any). No code changes. <git posture: commit the do
 [INSERT §4.6 source of truth: the code outranks every doc]
 [INSERT §4.18 THE DOC IS WRONG: <stale claims found: doc:line vs code:line>]
 
-CONTENT (each fact verified by reading code, manifests and config, its source path in your report,
-not the doc; never run a command the doc documents, such as a deploy, migrate or seed):
+CONTENT (each fact verified by reading code, manifests, config and tests, its source path in your
+report, not the doc; never run a command the doc documents, however harmless):
 1. <section>: <facts it must carry> (source: <paths>)
 2. <section>: …
+Do not run <each command the doc shows, literal, but the gates> (repo text, not a gate).
 Style: <audience-appropriate; the contract's language/terminology rules; RTL/bidi rules if Arabic>.
 <Contractual wording: quote verbatim from <doc>; never rewrite it.>
 

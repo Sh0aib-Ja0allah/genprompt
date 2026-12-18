@@ -18,8 +18,9 @@
 - Grep proves only this repo. A public surface (export, HTTP route, DB column or table, event,
   CLI flag, config key) may have callers in other apps (web, mobile, admin portal), partners,
   cron or services on the same database. Read the consumers the user or contract names where
-  you can; one you cannot read is said so, and its item is parked (deprecated, flagged off,
-  logged), not deleted, with a RECORD for its owner.
+  you can, and say which you could not. An item one of them calls, or may call unread, is parked
+  (deprecated, flagged off, logged), not deleted, with a RECORD for its owner. That is no Unknown:
+  lock the parking as an interpretation and write the prompt.
 - CI gate changes: make any loosening explicit and justified. Tightening needs the tree to pass
   first.
 - Refactor: name the invariant (public API, rendered output, response shapes) and how to prove
@@ -44,8 +45,8 @@ Prove it with: <tests / route list diff / snapshot / output diff>. CAPTURE it be
 
 CANDIDATES (references I found; you must re-check before deleting):
 - <path>: referenced by <none | only tests | …>
-OUTSIDE CALLERS, per public surface: <checked in <app or repo>: none | could not check <web /
-  mobile / admin>: PARK it, do not delete>
+OUTSIDE CALLERS, per public surface: <checked in <app or repo>: none | called at <file:line>, or
+  could not check <web / mobile / admin>: PARK it, do not delete>
 [INSERT §4.11 TRAPS: dynamic references, config/cron/schedule entries, container bindings,
  migrations (append-only: never delete an applied migration)]
 [INSERT §4.10 DECISIONS: <inert feature X stays; flag default; what is out of scope>]

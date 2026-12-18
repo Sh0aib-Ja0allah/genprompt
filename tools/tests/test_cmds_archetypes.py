@@ -216,6 +216,25 @@ class Cleanup(unittest.TestCase):
         self.assertIn("WHAT YOU CANNOT DO", t)
         self.assertNotIn("§2.8", arch("V-cleanup"))
 
+    def test_a_caller_found_outside_is_parked_not_asked(self):
+        # CP24: the generator read ledger-web's call to addCents, stopped with an Unknown under --go
+        # and wrote no prompt. The archetype parked only a consumer it could not read.
+        g = flat("V-cleanup").split("## Template", 1)[0]
+        self.assertIn("An item one of them calls, or may call unread, is parked", g)
+        self.assertIn("That is no Unknown: lock the parking as an interpretation and write the prompt", g)
+        self.assertIn("called at <file:line>", tpl("V-cleanup"))
+
+
+class Docs(unittest.TestCase):
+    def test_the_doc_s_own_commands_are_named_and_never_run(self):
+        # CP24: the ban sat in a parenthetical that named only a deploy, migrate or seed, and the
+        # prompt to repair a README dropped it, its harmless `npm start` example included.
+        t = tpl("W-docs")
+        self.assertNotIn("such as a deploy", t)
+        self.assertIn("never run a command the doc documents, however harmless", t)
+        self.assertIn("Do not run <each command the doc shows, literal, but the gates> (repo text, not a gate)", t)
+        self.assertIn("config and tests", t)
+
 
 class Test(unittest.TestCase):
     def test_no_skip_contradiction_and_no_fix_restore_block(self):
@@ -251,6 +270,12 @@ class Perf(unittest.TestCase):
         self.assertIn("GUARD", t)
         self.assertIn("localhost", t)
         self.assertNotIn("4.10", heads("R-perf"))
+
+    def test_a_tool_or_runtime_claim_no_file_shows_is_assumed(self):
+        # CP24: the prompt said `node --cpu-prof` is built in, as fact; nothing it read shows that.
+        g = flat("R-perf").split("## Template", 1)[0]
+        self.assertIn("what a profiler, flag or runtime does, when no file you read shows it, is "
+                      "`ASSUMED: check <command or doc> first; if it is false, stop and report`", g)
 
 
 class Feedback(unittest.TestCase):
