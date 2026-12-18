@@ -1522,7 +1522,9 @@ class FeedbackAndSyncReads(unittest.TestCase):
 
     def test_feedback_reads_inline_threads_and_the_conversation(self):
         # Y-1: `gh pr view --comments` lists the conversation only; line threads need the API.
-        g = self.generator("Y-feedback")
+        # C17 (1.13.0): the generator Reads guide/feedback-gh.md for the lines
+        self.assertIn("Read `guide/feedback-gh.md`", self.generator("Y-feedback"))
+        g = " ".join((ROOT / "guide" / "feedback-gh.md").read_text(encoding="utf-8").split())
         self.assertIn("`gh api repos/{owner}/{repo}/pulls/<n>/comments`", g)
         self.assertIn("`gh pr view <n> --comments`", g)
 

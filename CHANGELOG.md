@@ -39,6 +39,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   first point where state diverges; Y's contract-settled style thread is answered, never fixed,
   when the contract does not back it; Z's §4.11 TRAPS line counts each side's tests). Loads: review
   -451, investigate -226, sync -168, feedback -162 B.
+- 2026-12-18 · archetypes/Y-feedback.md, guide/feedback-gh.md, tools/tests/test_cmds_archetypes.py,
+  tools/tests/test_build_shims.py, tools/tests/test_load_diet.py · Load diet C17: `:feedback`'s
+  `gh` read lines (REST with `--paginate`, the conversation, the checks, the GraphQL threads
+  query) move whole to `guide/feedback-gh.md`, which the generator Reads only when nothing is
+  pasted and the worker may use `gh`. Archive-time lint still warns on a `gh api` read without
+  `--paginate`. Load: feedback -643 B.
 
 ## 1.12.1 (2026-12-18)
 

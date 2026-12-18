@@ -237,5 +237,28 @@ class TrapsFoldedIntoTheirRules(unittest.TestCase):
                 self.assertIn(rule, text, f"{stem}: {rule}")
 
 
+class FeedbackGhOnDemand(unittest.TestCase):
+    """C17: `:feedback`'s gh read lines (REST with --paginate, the conversation, the checks and the
+    GraphQL threads query) are read from guide/feedback-gh.md only when nothing is pasted and the
+    worker may use gh; a pasted run loads none of them."""
+
+    def test_the_lines_moved_whole(self):
+        gh = flat(read("guide/feedback-gh.md"))
+        for words in ("`gh api repos/{owner}/{repo}/pulls/<n>/comments` with `--paginate`",
+                      "Without `--paginate` the API stops at 30. Single-quote the path in PowerShell.",
+                      "`gh pr view <n> --comments`", "`gh pr checks <n>`", "copied as is",
+                      "reviewThreads(first:100,after:$endCursor)", "each is read-only"):
+            self.assertIn(words, gh)
+        self.assertNotIn("gh api", read("archetypes/Y-feedback.md"))
+        for shim in (ROOT / "commands").glob("*.md"):
+            self.assertNotIn("feedback-gh.md", shim.read_text(encoding="utf-8"), shim.name)
+
+    def test_the_trigger_stays_in_the_loaded_archetype(self):
+        y = flat(read("archetypes/Y-feedback.md"))
+        self.assertIn("If nothing is pasted and the worker may use `gh` (the contract or the user says so), "
+                      "Read `guide/feedback-gh.md`: the prompt tells the worker to read the PR with its "
+                      "lines, read-only. Otherwise it lists the threads you were given and nothing more.", y)
+
+
 if __name__ == "__main__":
     unittest.main()

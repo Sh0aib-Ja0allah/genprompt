@@ -251,14 +251,20 @@ class Feedback(unittest.TestCase):
              "{hasNextPage endCursor}nodes{isResolved isOutdated path line comments(first:20){nodes"
              "{author{login}body}}}}}}}")
 
+    # C17 (1.13.0): the gh reads live in guide/feedback-gh.md, read when nothing is pasted
+    @staticmethod
+    def gh() -> str:
+        return (ROOT / "guide" / "feedback-gh.md").read_text(encoding="utf-8")
+
     def test_paginated_rest_read_stays(self):
-        y = flat("Y-feedback")
+        y = " ".join(self.gh().split())
+        self.assertIn("Read `guide/feedback-gh.md`", flat("Y-feedback"))
         self.assertIn("`gh api repos/{owner}/{repo}/pulls/<n>/comments`", y)
         self.assertIn("--paginate", y)
 
     def test_review_threads_query_is_literal_and_shell_safe(self):
         # R-cmds M5: a runnable query with $endCursor, single-quoted, values passed as -F.
-        a = arch("Y-feedback")
+        a = self.gh()
         self.assertIn(f"-f query='{self.QUERY}'", a)
         self.assertIn("-F owner='{owner}' -F name='{repo}' -F n=<n>", a)
 
