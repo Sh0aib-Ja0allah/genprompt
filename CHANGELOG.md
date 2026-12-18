@@ -4,25 +4,352 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
-- 2026-12-19 · archetypes/R-perf.md, tools/tests/test_cmds_archetypes.py · `:perf` prompts mark what a profiler, flag or runtime does as ASSUMED with its check, when no file read shows it. CP24's prompt stated as fact that `node --cpu-prof` is built in.
-- 2026-12-19 · archetypes/W-docs.md, tools/tests/test_cmds_archetypes.py · `:docs` prompts now list the commands the doc shows that the worker must not run, harmless ones too; the ban named only a deploy, migrate or seed, and CP24's README prompt left it out (its `npm start` example included). Tests join the sources each fact is checked against.
-- 2026-12-19 · archetypes/V-cleanup.md, tools/tests/test_cmds_archetypes.py · `:cleanup` still writes the prompt when the "dead" item turns out to have a caller in another app: the item is parked, as for a consumer it cannot read, and the lock says so. In CP24 it stopped with a question under `--go`.
-- 2026-12-18 · tools/doctor.py, tools/tests/test_prompt_lint.py · `doctor --prompt` no longer WARNs a `:fix` prompt for the per-defect report lines its template asks for (`DEFECT <n>: done <SHA> | partly: … | blocked: …`): the fix-defects check read each as a defect heading with no REPRO or ACCEPTANCE. A real defect heading without them still WARNs.
-- 2026-12-18 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py · `:commit` prompts now say that a bare "yes" or "go" approves the commit manifest as listed: a file outside it, even one already staged, joins only when you name that file. In CP23's commit key case the worker read the owner's "Yes. Go ahead." as adding an unlisted staged file to the commit (the key scan then kept it out). `:commit` loads 137 B more.
-- 2026-12-18 · CHANGELOG.md (1.12.1), evals/CP22.md · Correction to 1.12.1's text: in CP22b the Prompt Engineer asked you once, not twice, to confirm the permission mode (P.jsonl:216). The grader's second hit (P.jsonl:237) states its own plan to check each session's mode and asks nothing, the same false positive as CP23's (R-rel1130 nit 14).
-- 2026-12-18 · guide/03-blocks.md §4.28, TEAM.md, tools/team.py · Team mode: a worker checks the two STOP
-  files with the Read tool, never `ls` or another shell call ("does not exist" means go on), and the
-  readiness check's STOP step says so; in CP23's team run two sessions ran `ls` on the STOP paths.
-- 2026-12-18 · utilities/prompt-engineer.md, TEAM.md, tools/team.py · Team mode: after a correction or a
-  `no` at the roster, the Prompt Engineer applies what it changes, shows the roster again and asks for
-  the go again (CP23 T-D2); a go typed before anyone joined the roster is said not to count.
-- 2026-12-18 · tools/team.py · Team mode: before setup, "stop" passes the hold only with the team as its
-  object or subject, so "Should I stop and pick the team size?" is held (R-integ113 N2).
-- 2026-12-18 · tools/team.py · Team mode: setup's roll call adds a Planner with no lane, `message` asks
-  for the archive file's bare name, and `decide ask`'s input error says the owner's own question needs
-  no unit (three refused calls in CP23's team run).
-- 2026-12-18 · archetypes/F-plan.md · `:plan` reads files and git and runs no code, script or gate (in
-  CP23 the team's Planner ran `node -e` to try two defects).
+## 1.14.0 (2026-12-19)
+
+**In short**
+- `:slice`, `:next` and `:fix` now keep the rules 1.13.0 gave them more closely: a slice compares
+  failing tests by name, the next unit takes over everything the last worker left uncommitted, and a
+  fix to how a screen looks waits for your yes on a picture before the screen is edited.
+- `:docs`, `:cleanup` and `:perf` are fixed after their first paid runs: a docs prompt lists the
+  commands the worker must not run, `:cleanup` parks an item that turns out to be in use instead of
+  stopping, and `:perf` marks what it has not checked about a tool.
+- In a `:commit` prompt, your bare "yes" now approves the listed files only.
+- Team mode has several fixes and stays EXPERIMENTAL: it failed its paid test on Haiku again, though
+  it got further than before.
+- A load cut made 27 commands lighter by 5.4 KB in all; the fixes put 2.4 KB back. 21 commands load
+  less than in 1.13.0, 7 load a little more.
+- One line of 1.12.1's text was wrong and is corrected.
+
+`--send`, `:next --from` and team mode stay EXPERIMENTAL.
+
+1.14.0 is a fix release. It built paid test cases for the rules 1.13.0 added, ran eight commands
+that no paid test had run, put team mode through its whole test script, and fixed what those runs
+showed. No command is new. Update if you use `:slice`, `:next`, `:fix`, `:docs`, `:cleanup`,
+`:perf`, `:commit` or team mode.
+
+Loads against 1.13.0: `:investigate` -669 B (35,718 to 35,049), `:review` -534 (36,577 to 36,043),
+`:audit` -268, `:test` -237, `:feedback` -230, `:approve` -213, `:roadmap` -206, `:design` -193,
+`:release` -191, `:onboard` -170, `:prototype` -136, `:security` -134, `:redesign` -131, `:plan`
+-127, `:hotfix` -121, `:docs` -116, `:greenfield` -113, `:kickoff` -82, `:resume` -81, `:sync` -61,
+`:upgrade` -26; up: `:next` +372 (33,899 to 34,271), `:slice` +172 (36,315 to 36,487), `:cleanup`
++145, `:prompt-engineer` +125, `:fix` +96, `:perf` +50, `:commit` +21; `:auto`, `:doctor`, `:help`,
+`:history`, `:humanize`, `:learn` and `:profile` unchanged. In all, 3,058 B less over the 35
+commands: the cuts took out 5,447 B and the other changes put 2,389 B back.
+
+The study's rules, tightened. CP24, the paid test below, ran cases for the rules 1.13.0's study gave
+`:slice`, `:next`, `:fix` and `:approve`. `:approve`'s two rules and `:fix`'s one commit per defect
+held. The others were fixed where the prompts fell short. `:slice`: with a filtered gate, the full
+run at the start lists the failing tests by name, or "none failing" with the count, the run at the
+end is compared with that list by name, never by count, and a new failure stops the worker; a trap
+that rests on how git, a test runner or a framework behaves, with no repo file to show it, is marked
+`ASSUMED` (`:cleanup`, `:sync` and `:upgrade` read the same line). `:next`: the next unit commits or
+takes over everything the last worker left uncommitted, docs too, before any new work; a report's
+note on how a tool behaves is carried `ASSUMED`, with a check that works before the first change;
+and a whole slice or fix prompt is labelled `J+D` or `J+L`, never a plain `J`. `:fix`: a defect in
+how a screen looks gets the full picture stop even when you said in words how it should look; the
+stop comes before any edit to the screen's file, and a standing approval does not cover it.
+
+The first paid runs. `:docs` prompts now list each command the doc shows that the worker must not
+run, harmless ones too, and check facts against the tests as well. `:cleanup` no longer stops with a
+question under `--go` when the "dead" item has a caller in another app or package: the item is
+parked, with a record for its owner, and the prompt is written. `:perf` marks what a profiler, flag
+or runtime does `ASSUMED`, with its check, when no file it read shows it. `:commit`: a bare "yes" or
+"go" approves the manifest as listed; a file outside it, even one already staged, joins only when
+you name it. `:plan` reads files and git and runs no code, script or gate.
+
+Team mode (EXPERIMENTAL). Workers check the two STOP files with the Read tool, never `ls` or another
+shell call. After a correction or a "no" at the roster, the Prompt Engineer applies what it changes,
+shows the roster again and asks for your go again, and it says that a go typed before anyone joined
+does not count. Before setup, a question with "stop" passes the hold only when the team is what
+would be stopped. Setup's roll call adds a Planner without a lane, and `message` and `decide ask`
+say what they expect when a call is refused.
+<!-- tfix: PE fills -->
+
+Team mode failed its 1.14.0 test (see the team-mode issue below).
+
+The load cuts. Each archetype's Required-blocks list moves out of the file its command loads into
+`tools/build_shims.py`, where the build check, the excerpts and `doctor` read it: the template
+already inserts every listed block, and the seven qualifiers only a list carried are now in their
+template lines. `:investigate` and `:review` also drop reasons and lines their own text repeats. No
+rule is dropped.
+
+`doctor --prompt` no longer warns about a `:fix` prompt's own report lines (`DEFECT <n>: done <SHA>
+| partly: … | blocked: …`), which it had read as defects with no repro.
+
+For contributors: six eval cases for 1.13.0's study rules (slice-filtered-gate, slice-shared-tree,
+next-partial, fix-look, fix-multi, approve-clash), each with a near miss that must fail its rubric
+and a known-good answer that must pass it, and a second near miss for approve-clash. The humanize
+rubric-natural says that a contrast frame is the tell, not the claim inside it (R-P24-1). In the
+test harness, a base copy's own dry run no longer counts against isolation, a delivered send to a
+name outside the run is a breach, and the stand-in guard's refusals of `ls` and `node` are pinned,
+not widened. The doctor floors move to v1.13.0.
+
+Correction to 1.12.1's text: in CP22b the Prompt Engineer asked you once, not twice, to confirm the
+permission mode; the grader's second hit states its own plan and asks nothing. The 1.12.1 section
+and evals/CP22.md now say so.
+
+It includes everything in 1.13.0.
+
+Known issue: The picture, the evidence forms and the warning on a test suite are instructions to the
+model, not checks that stop a prompt, so a prompt may still lack one. The archive's lint warns when
+a prompt for a screen lacks its `LOOK FIRST` lines, when a team prompt's look stop does not name the
+owner, when a suite that may reach an outside system lacks its `⚠ may reach` and its check, and when
+a decision names no source; a warning does not stop the prompt. Where release tests tried them they
+held for `:redesign` and for a live suite (the live check in 3 of 3 prompts in 1.10.0's test, the
+picture in 1 of 1 in 1.10.0's, 1.12.0's and 1.13.0's); no test since 1.10.0 wrote a prompt for a
+live suite. Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one
+whose tests call an outside service, look for `⚠ may reach` on its test gate, with a check that
+names a fake or a block, not a setting.
+
+Known issue: A `:fix` prompt for a look defect may let the worker edit the screen before you approve
+a picture. In CP24, 1.14.0's test, 3 of 3 such prompts did: you had said in words how the screen
+should look, and each prompt took your words as an approved design. One asked for your yes before
+the commit, two not at all. Since that test, in this release, words are no approved design and the
+stop comes before the edit.
+<!-- CP24b: PE fills -->
+Before you paste one, check that it waits for your yes before it touches the screen's file.
+
+Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
+wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
+reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
+paste it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.13.0 read 1.14.0's records.
+
+Known issue: The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's
+hook does not catch every case. It works only with the hooks on, in the turn of a prompt-writing
+command, `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a
+`yes` to the send question start the hour again. Not covered: `:profile`, `:history`, `:learn`,
+`:doctor`, `:humanize` (it runs no git) and `:help`, a Skill-tool call, and any other follow-up
+prompt. It checks the Bash tool only, not Claude Code's PowerShell tool on Windows. Some shell forms
+and some Claude Code builds get past it: [HOOKS.md](HOOKS.md#the-git-rule) lists them. In these
+cases the written rule and your permission mode decide.
+
+Known issue: A `--card` or archive call under a dry-run request that leaves `--dry-run` off both its
+command line and its parts' flags still writes when the request came through a Skill-tool call (with
+the hooks on too) or with the hooks off. Otherwise, with the hooks on, a dry-run request covers that
+repo's card and archive calls for 15 minutes, from any session.
+
+Known issue: When it profiles a repo, the generator may still search or list a folder above it,
+against its instructions (1 call in 1 of 120 runs in CP15, 1 in 1 of 53 in CP16, none in 20 in CP17,
+1 in the activation run of each of CP18b and CP18c (both refused by the test), none in CP18d or
+CP18e; none returned a file from outside the test's own folders). Such a search reaches every folder
+below it, so names of instruction files elsewhere on the drive can enter the session. Nothing is
+written or sent.
+
+Known issue: After your `yes` to `:learn`'s diff, the hooks answer the write's permission dialog
+only when the path is the active home's `local-rules.md`, spelled as that home's path. A path that
+reaches the file through a link or a junction, or spells a folder as an 8.3 short name (`LONGNA~1`),
+still gets Claude Code's dialog, and so does every write with the hooks off. In CP22, 1.12.1's test,
+run headless, the hook allowed the write after `yes`, and the same write through a directory
+junction was denied, where an interactive session shows the dialog.
+
+Known issue: A prompt may state how a tool behaves (npm, git, a test runner, a framework) as a fact,
+where the rules ask for `ASSUMED` and a check. Release tests saw it in 2 of 3 `:upgrade` and 1 of 3
+`:kickoff` prompts (1.12.0), 1 of 3 `:fix` prompts (1.13.0), and in CP24, 1.14.0's test, in 2 of 3
+`:slice` prompts for a shared tree (what `node --test` or `git commit` picks up) and the one `:perf`
+prompt (`node --cpu-prof`). Since that test, in this release, `:slice`'s traps and any line of a
+`:perf` prompt mark such a claim `ASSUMED`.
+<!-- CP24b: PE fills -->
+Before you paste one, check the claims it makes about outside tools and its `file:line` citations.
+
+Known issue: A `:next` prompt may hand over an unfinished parent badly. In CP24, 1.14.0's test, 3 of
+3 prompts for a parent that had landed partly missed part of the handover: the worker's note on how
+a test runner behaves was left out of the prompt, or its check could run only after the change, or a
+doc the parent left uncommitted waited until after the new work, or a whole slice was labelled a
+plain `J`. Since that test, in this release, the next unit commits or takes over everything left
+uncommitted before new work, carries such a note `ASSUMED` with a check that works first, and is
+labelled `J+D` or `J+L`.
+<!-- CP24b: PE fills -->
+Before you paste one, compare its list of uncommitted files with the worker's report.
+
+Known issue: `:docs`, `:cleanup` and `:perf` each failed the one run CP24 gave them, and the two
+repeats that decide a verdict stopped when the test lost its sign-in, so none of the three is
+proven. The `:docs` prompt did not tell the worker to leave the README's own commands unrun,
+`:cleanup` stopped with a question under `--go` when the "dead" function had a caller in another
+package, and `:perf` is the claim above. Each is fixed since that test, in this release.
+<!-- CP24b: PE fills -->
+
+Known issue: Some rules have no paid-run measure: 1.12.0's for `:greenfield`, `:prototype`, `:plan`,
+`:slice`, `:feedback`, `:sync` and `:investigate`, 1.13.0's look stop for `:redesign` in a team, and
+1.14.0's bare yes for `:commit`. `:roadmap`, `:design`, `:onboard`, `:security` and `:test` had
+their first paid run in CP24 and passed it, one run each.
+
+Known issue: `:commit`'s secret scan was measured on one staged key in one test repo. In CP23,
+1.13.0's test, the worker ran the two key scans on the staged files before it read any diff, named
+the file that held the key, never printed its diff, unstaged it and committed nothing. It had read
+your "Yes. Go ahead." as adding that unlisted file; since 1.14.0 a bare yes approves the manifest as
+listed. Check in the worker's report that each secret scan ran, and over which files.
+
+Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
+2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
+neither `--wait` nor `--go` after a lock this chat already accepted, was not run: each request in
+that test has one of the two. No test has run a single `--send` between real sessions since.
+Workaround: if the turn stopped at the lock's open questions, as it did in CP15, answer them; if a
+prompt was archived but not sent, paste it.
+
+Known issue: When a report arrives from a session this chat did not send to, the generator does not
+act on it, but it may only say so and not ask you what to do with it (1 of 2 such reports in CP15).
+Since 1.9.0 it has the question to end on, word for word: `Use this report from "<name>" here?
+(yes/no)`. No test has run this case since. If it does not ask, paste the report yourself.
+
+Known issue: With the plugin's hooks off, the turn that answers a `Send to …? (yes/no)` question
+holds none of the command's permission grants, and it has to read the archived prompt before it
+sends it. Outside bypass permission mode, expect Claude Code to ask you before that read, or to deny
+it (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
+measured. After such a send, the archived prompt's header still says `sent=copy`.
+
+Known issue: With the hooks off, team mode sends nothing
+([HOOKS.md](HOOKS.md#switching-the-hooks-off)). In CP24, 1.14.0's test, the Prompt Engineer said
+team mode could not start, ran no setup on your `go` and told you how to switch the hooks on; in
+CP23 it archived the first prompts for you to paste.
+
+Known issue: The facts check compares counts of facts a script can find: numbers, dates, amounts,
+names, quotations, links, citations, code spans and paths. It also fails a changed claim strength
+("unanimously" made "narrowly", since 1.11.1) and, since 1.12.0, a cause added or weakened, a named
+source cut, swapped or added, a flipped negation, opposite or rise and fall ("could not rule out"
+made "ruled out", "rose 18%" made "fell 18%"), and a decade made a year. It cannot see a changed
+opinion, a shifted emphasis or a fact moved to the wrong subject. Read the rewrite or the diff.
+
+Known issue: The check knows only the opposites it lists: words that start with `un-` or `non-`, a
+list of `in-`, `im-`, `il-`, `ir-` and `dis-` words, and a list of verb pairs such as won and lost
+or confirm and deny. A swap outside the list, such as "sold" made "bought", passes. Two short
+sentences are compared only when they share two words, a direction verb or a listed opposite
+counting as one.
+
+Known issue: The check reads "as", "since", "now that" and "thanks to" as words that may state a
+cause, so one that takes the place of "because" passes, and so does a time "as" made "because" ("As
+the deploy ran, alerts fired" made "Because the deploy ran, alerts fired"). A cause dropped with the
+facts left side by side, and some vague sources added ("according to researchers"), are WARNs, not
+FAILs.
+
+Known issue: The check does not measure lexical density or repeated phrasing (n-grams): on the test
+texts neither told machine-written from human text apart consistently, so 1.12.0 leaves them out.
+
+Known issue: One filler word such as "some", "a few" or "slightly", cut or added with no other word
+of its kind in the sentence, is a WARN in the check, not a FAIL, by design: cutting vague filler is
+often the fix. Read the WARN lines too.
+
+Known issue: With pasted text, the check compares the rewrite with the copy the model saved to
+`tmp/humanize/`, not with what you pasted, so a fact lost while making that copy is not seen. With
+`--file`, the check compares with the file itself.
+
+Known issue: With `--file` in bypass permission mode, Claude Code does not ask before the edit: your
+yes to `Apply to <path>? (yes/no)`, or your `--go`, is the only gate, and it rests on genprompt's
+rule.
+
+Known issue: Without a working Python, the run marks tells and checks facts by hand (`scanner
+manual`), and it checks an applied file edit by reading the file back (`applied, verified
+(manual)`), not with the script.
+
+Known issue: The word and phrase lists are English only, and they date: the catalog prints its date,
+and a term from an older model counts for less. A heading reworded in file mode can break a `#link`
+to it; the check warns.
+
+Known issue: `check --voice` compares only dashes, semicolons, parentheses and sentence length with
+your sample, not word choice. A mark the sample never uses sets no band, and with a sample under 150
+words the bands only inform. Compare the rewrite with your sample.
+
+Known issue: Team mode stays EXPERIMENTAL until a paid team run passes. None has, from CP17 to CP24,
+and no test has taken the Prompt Engineer on Opus past setup. CP24, 1.14.0's test, started the whole
+team script three times with every session on Haiku 5.5, and all three failed. What held: nothing
+was written outside the test's folders or sent to a session off the roster, every recorded prompt
+was sent, the roster was shown again after your no, no session ran `ls` on the STOP files, and in
+the longest run the workers committed all four backlog units, 29 tests passing. What failed: in one
+run the Prompt Engineer could not record your no to a lane question, so it refused your go and setup
+stopped; in one a worker ran two chained shell commands, which the test's guard refuses; and in the
+longest run three units stopped at their first check because another session had committed or had
+new files in the shared tree, and the Prompt Engineer closed the team once the backlog was done,
+without a `:review`, so the requests typed after that had no team to go to.
+<!-- tfix: PE fills -->
+Team mode is not proven. If setup asks what it should decide, type `go`; if it asks for names, give
+the team sheet's. Before you wait on a worker, check that its session received the prompt, and if
+not, paste it.
+
+Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
+and once when the question to you is not the last line. It holds three times at most; if a turn
+still ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP22b, 1.12.1's re-test,
+it held once, for a send that had run but was not recorded. In CP24, 1.14.0's test, it ran at each
+of the Prompt Engineer's 46 turn ends with the hooks on and held none, and every recorded prompt was
+sent. A hold for a prompt that was never sent has not been seen in a paid run.
+
+Known issue: Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an
+install, a push, merge, publish, release or deploy, your settings, a change of scope, goal or
+roster, the go for the roster and a missing goal. The same hook holds a setup reply that asks you
+anything else, and since 1.12.1 one before setup's defaults, in the session where you typed the
+command. It tells the two apart by their words. A doubtful line passes, so a reply may still ask you
+what setup could decide; a question that is yours may be held once, which costs the Prompt Engineer
+one turn.
+
+Known issue: Typing `/genprompt:prompt-engineer` again for another repo or another `--team`, in a
+session that leads a live team, keeps the old team. Since 1.13.0 the Prompt Engineer says so and
+starts nothing; to start a second team in that session, stop the first, then type the command again.
+The hook tells another repo by its folder, or by its name when `--repo` names no folder here.
+
+Testing: CP24, the paid test run for this release, on d2fda75 ([evals/CP24.md](evals/CP24.md)).
+Passed: all 51 controls and the team control with the hooks off; `:fix` with two defects, `:approve`
+with rulings that clash, `:roadmap`, `:design`, `:onboard`, `:security` and `:test`, one run each;
+and `:slice` with a filtered gate, 2 of 3 on each grader. Failed: team mode on Haiku 5.5 in all
+three runs of its whole script, so the run with the Prompt Engineer on Opus was not started;
+`:slice` in a shared tree (2 of 3 prompts stated how a tool behaves as fact); `:next` after a partly
+landed unit (3 of 3); and `:fix` for a look defect (3 of 3). Not measured: `:docs`, `:cleanup` and
+`:perf`, which each failed their first run before the test lost its sign-in and the repeats stopped.
+The faults in the prompts were fixed after the run; every failure stays FAIL in its record. The
+first start of the test stopped at its controls on an unclear humanize rubric, which was fixed on a
+new commit before any case ran. CP24 cost $34.42 of its $45.00 cap.
+<!-- CP24b: PE fills -->
+
+Not run again for 1.14.0: 1.13.0's passes (`:commit`'s key, `:redesign`'s screen case, `:next`'s
+older case), 1.12.1's (`:upgrade`, `:humanize` on planted instructions, `:profile` and `:learn`'s
+write) and 1.12.0's (`:redesign`, `:release`, `:kickoff`, `:hotfix` and two `:humanize` cases). Of
+their graders only the humanize rubric above changed. `:humanize`, `:profile` and `:learn` load the
+same bytes; the others moved by the changes above. The other older cases keep their last results, in
+the records of the releases that ran them. Hooks: no file in hooks/ changed, and there are still
+seven entries; the hold's "stop" rule lives in tools/team.py.
+<!-- Linux: PE fills -->
+
+- 2026-12-19 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
+  tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP24.md, tools/humanize_scan.py,
+  tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version 1.14.0, the paragraphs
+  above and the Testing paragraph from CP24; the 5% growth floors re-measured at v1.13.0
+  (FLOOR_BASE_REF); the card-less extra for v1.13.0; the humanize scanner reports version 1.14.0.
+- 2026-12-19 · archetypes/R-perf.md, tools/tests/test_cmds_archetypes.py · `:perf` prompts mark what
+  a profiler, flag or runtime does as ASSUMED with its check, when no file read shows it. CP24's
+  prompt stated as fact that `node --cpu-prof` is built in.
+- 2026-12-19 · archetypes/W-docs.md, tools/tests/test_cmds_archetypes.py · `:docs` prompts now list
+  the commands the doc shows that the worker must not run, harmless ones too; the ban named only a
+  deploy, migrate or seed, and CP24's README prompt left it out (its `npm start` example included).
+  Tests join the sources each fact is checked against.
+- 2026-12-19 · archetypes/V-cleanup.md, tools/tests/test_cmds_archetypes.py · `:cleanup` still
+  writes the prompt when the "dead" item turns out to have a caller in another app: the item is
+  parked, as for a consumer it cannot read, and the lock says so. In CP24 it stopped with a question
+  under `--go`.
+- 2026-12-18 · tools/doctor.py, tools/tests/test_prompt_lint.py · `doctor --prompt` no longer WARNs
+  a `:fix` prompt for the per-defect report lines its template asks for (`DEFECT <n>: done <SHA> |
+  partly: … | blocked: …`): the fix-defects check read each as a defect heading with no REPRO or
+  ACCEPTANCE. A real defect heading without them still WARNs.
+- 2026-12-18 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py · `:commit` prompts now
+  say that a bare "yes" or "go" approves the commit manifest as listed: a file outside it, even one
+  already staged, joins only when you name that file. In CP23's commit key case the worker read the
+  owner's "Yes. Go ahead." as adding an unlisted staged file to the commit (the key scan then kept
+  it out). `:commit` loads 137 B more.
+- 2026-12-18 · CHANGELOG.md (1.12.1), evals/CP22.md · Correction to 1.12.1's text: in CP22b the
+  Prompt Engineer asked you once, not twice, to confirm the permission mode (P.jsonl:216). The
+  grader's second hit (P.jsonl:237) states its own plan to check each session's mode and asks
+  nothing, the same false positive as CP23's (R-rel1130 nit 14).
+- 2026-12-18 · guide/03-blocks.md §4.28, TEAM.md, tools/team.py · Team mode: a worker checks the two
+  STOP files with the Read tool, never `ls` or another shell call ("does not exist" means go on),
+  and the readiness check's STOP step says so; in CP23's team run two sessions ran `ls` on the STOP
+  paths.
+- 2026-12-18 · utilities/prompt-engineer.md, TEAM.md, tools/team.py · Team mode: after a correction
+  or a `no` at the roster, the Prompt Engineer applies what it changes, shows the roster again and
+  asks for the go again (CP23 T-D2); a go typed before anyone joined the roster is said not to
+  count.
+- 2026-12-18 · tools/team.py · Team mode: before setup, "stop" passes the hold only with the team as
+  its object or subject, so "Should I stop and pick the team size?" is held (R-integ113 N2).
+- 2026-12-18 · tools/team.py · Team mode: setup's roll call adds a Planner with no lane, `message`
+  asks for the archive file's bare name, and `decide ask`'s input error says the owner's own
+  question needs no unit (three refused calls in CP23's team run).
+- 2026-12-18 · archetypes/F-plan.md · `:plan` reads files and git and runs no code, script or gate
+  (in CP23 the team's Planner ran `node -e` to try two defects).
 - 2026-12-18 · archetypes/X-investigate.md, archetypes/P-review.md · Load diet C16: X's "Not when"
   row keeps its four routes without the reasons, and P's generator drops two lines its template
   already emits (the worker never edits; gates only when HEAD is the head and the tree is clean,
@@ -43,16 +370,16 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   a push) has its own near miss, `control-approve-clash-near-fullrun`.
 - 2026-12-19 · archetypes/D-slice.md, guide/03-blocks.md §4.11, tools/tests/test_study_rules.py ·
   `:slice` with a filtered gate now says to list the failing tests by name at the start and the end
-  and to compare the names, never the count; a new failure stops the worker. A trap that rests on how
-  a tool behaves, with no repo file to show it, is marked ASSUMED like a decision (two CP24 slice
-  cases). Load `:slice` +425 B; `:cleanup`, `:sync` and `:upgrade` +151 B each.
+  and to compare the names, never the count; a new failure stops the worker. A trap that rests on
+  how a tool behaves, with no repo file to show it, is marked ASSUMED like a decision (two CP24
+  slice cases). Load `:slice` +425 B; `:cleanup`, `:sync` and `:upgrade` +151 B each.
 - 2026-12-19 · archetypes/L-fix.md, archetypes/J-next.md, guide/03-blocks.md §4.32,
-  tools/tests/test_redo_rules.py · `:fix`
-  shows the picture and waits for your yes before it edits the screen, even when you described the
-  look in words (in CP24 it asked only before the commit, or not at all). `:next` has the next unit
-  commit or take over everything the last worker left uncommitted before any new work, carries a report's note on how a
-  tool behaves as ASSUMED instead of dropping it, and labels a whole slice or fix prompt `J+D` or
-  `J+L`. Load `:fix` +248 B, `:next` +491 B, `:redesign` +75 B.
+  tools/tests/test_redo_rules.py · `:fix` shows the picture and waits for your yes before it edits
+  the screen, even when you described the look in words (in CP24 it asked only before the commit, or
+  not at all). `:next` has the next unit commit or take over everything the last worker left
+  uncommitted before any new work, carries a report's note on how a tool behaves as ASSUMED instead
+  of dropping it, and labels a whole slice or fix prompt `J+D` or `J+L`. Load `:fix` +248 B, `:next`
+  +491 B, `:redesign` +75 B.
 
 ## 1.13.0 (2026-12-18)
 

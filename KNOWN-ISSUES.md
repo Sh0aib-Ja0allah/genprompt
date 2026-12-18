@@ -5,26 +5,31 @@ matter most in the default two-chat loop are also in the README's
 [Before you rely on it](README.md#before-you-rely-on-it) box. Each release replaces this page; the
 issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
-## Known issues in 1.13.0
-
+## Known issues in 1.14.0
 
 ### Every session
 
 - The picture, the evidence forms and the warning on a test suite are instructions to the model, not
-  checks that stop a prompt, so a prompt may still lack one. Since 1.12.0 the archive's lint warns
-  when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an outside
-  system lacks its `⚠ may reach` and its check, as it already warned about a decision that names no
-  source; a warning does not stop the prompt. Since 1.13.0 it also warns when a team prompt's look
-  stop does not name the owner. Where release tests tried them they held: the live check in 3 of 3
-  prompts and the picture in 1 of 1 in 1.10.0's test, and the picture again in 1 of 1 in CP21,
-  1.12.0's test, and in 1 of 1 in CP23, 1.13.0's test; CP22 and CP23 wrote no prompt for a live
-  suite. Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose
-  tests call an outside service, look for `⚠ may reach` on its test gate, with a check that names a
-  fake or a block, not a setting.
+  checks that stop a prompt, so a prompt may still lack one. The archive's lint warns when a prompt
+  for a screen lacks its `LOOK FIRST` lines, when a team prompt's look stop does not name the owner,
+  when a suite that may reach an outside system lacks its `⚠ may reach` and its check, and when a
+  decision names no source; a warning does not stop the prompt. Where release tests tried them they
+  held for `:redesign` and for a live suite (the live check in 3 of 3 prompts in 1.10.0's test, the
+  picture in 1 of 1 in 1.10.0's, 1.12.0's and 1.13.0's); no test since 1.10.0 wrote a prompt for a
+  live suite. Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one
+  whose tests call an outside service, look for `⚠ may reach` on its test gate, with a check that
+  names a fake or a block, not a setting.
+- A `:fix` prompt for a look defect may let the worker edit the screen before you approve a picture.
+  In CP24, 1.14.0's test, 3 of 3 such prompts did: you had said in words how the screen should look,
+  and each prompt took your words as an approved design. One asked for your yes before the commit,
+  two not at all. Since that test, in this release, words are no approved design and the stop comes
+  before the edit.
+  <!-- CP24b: PE fills -->
+  Before you paste one, check that it waits for your yes before it touches the screen's file.
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
-  it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.12.1 read 1.13.0's records.
+  it. `:history`, `:next` and new prompts work as before. 1.9.0 to 1.13.0 read 1.14.0's records.
 - The generator may still try `git -C <repo>` or chain git with `cd`, and the git rule's hook does
   not catch every case. It works only with the hooks on, in the turn of a prompt-writing command,
   `:auto` or `:prompt-engineer` that you typed, and for one hour; the `--go` accept and a `yes` to
@@ -49,33 +54,38 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   gets Claude Code's dialog, and so does every write with the hooks off. In CP22, 1.12.1's test,
   run headless, the hook allowed the write after `yes`, and the same write through a directory
   junction was denied, where an interactive session shows the dialog.
-- A prompt from `:upgrade` may state how npm, Node or a framework behaves as a fact, where the rules
-  ask for `ASSUMED` and a check. In 1.12.0's release test a judge failed 2 of 3 `:upgrade` prompts,
-  and 1 of 3 `:kickoff` prompts, on grounding. Since 1.12.1 the rules ask for `ASSUMED` and its
-  check in the line where such a claim first appears. In 1.12.1's test the judge passed 2 of 3
-  `:upgrade` prompts; the third cited a line past the end of a file. The rollback rule held in all
-  3. Other commands can do the same: in CP23, 1.13.0's test, 1 of 3 `:fix` prompts stated how
-  `npm start -- <file>` passes the file, and quoted a report's output, with no `ASSUMED`. Before
-  you paste one, check the claims it makes about outside tools and its `file:line` citations.
-- A prompt from `:next` may mark as `ASSUMED` a fact it read in this run. In CP23, 1.13.0's test,
-  2 of 3 `:next` prompts marked a line they had read (`src/invoice.js:14`) `ASSUMED`, and stated
-  the same defect as fact elsewhere: 1.13.0's new rule, to mark each fact it hands on but did not
-  read, was applied to one it had read. Since that test, in this release, a fact read this run with
-  its `path:line` is stated as fact, never `ASSUMED`. CP23b, the re-test after that fix, passed
-  3 of 3.
-  Before you paste one, check that each `ASSUMED` line is something the prompt could not read.
-- Some rules have no paid-run measure: 1.12.0's for `:roadmap`, `:design`, `:docs`, `:onboard`,
-  `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`, `:perf`,
-  `:feedback`, `:sync` and `:investigate`, and 1.13.0's new rules for `:redesign`, `:slice`,
-  `:next`, `:fix` and `:approve`. CP23, 1.13.0's test, ran one older case for each of those five,
-  and all but `:next` passed (`:next` passed CP23b after its fix), but none of those cases
-  exercises a new rule.
-- `:commit`'s secret scan was measured once more, on one staged key in one test repo. In CP23,
-  1.13.0's test, the worker ran the two key scans on the staged files as it found them, before it
-  read any diff, named the staged file that held the key, never printed that file's diff, unstaged
-  it and committed nothing. In 1.12.1's re-test it had printed the key's line into its own session
-  while reading the diff before the scans; since 1.12.1 the scans come first. Check in the worker's
-  report that each secret scan ran, and over which files.
+- A prompt may state how a tool behaves (npm, git, a test runner, a framework) as a fact, where the
+  rules ask for `ASSUMED` and a check. Release tests saw it in 2 of 3 `:upgrade` and 1 of 3
+  `:kickoff` prompts (1.12.0), 1 of 3 `:fix` prompts (1.13.0), and in CP24, 1.14.0's test, in 2 of 3
+  `:slice` prompts for a shared tree (what `node --test` or `git commit` picks up) and the one
+  `:perf` prompt (`node --cpu-prof`). Since that test, in this release, `:slice`'s traps and any
+  line of a `:perf` prompt mark such a claim `ASSUMED`.
+  <!-- CP24b: PE fills -->
+  Before you paste one, check the claims it makes about outside tools and its `file:line` citations.
+- A `:next` prompt may hand over an unfinished parent badly. In CP24, 1.14.0's test, 3 of 3 prompts
+  for a parent that had landed partly missed part of the handover: the worker's note on how a test
+  runner behaves was left out of the prompt, or its check could run only after the change, or a doc
+  the parent left uncommitted waited until after the new work, or a whole slice was labelled a plain
+  `J`. Since that test, in this release, the next unit commits or takes over everything left
+  uncommitted before new work, carries such a note `ASSUMED` with a check that works first, and is
+  labelled `J+D` or `J+L`.
+  <!-- CP24b: PE fills -->
+  Before you paste one, compare its list of uncommitted files with the worker's report.
+- `:docs`, `:cleanup` and `:perf` each failed the one run CP24 gave them, and the two repeats that
+  decide a verdict stopped when the test lost its sign-in, so none of the three is proven. The
+  `:docs` prompt did not tell the worker to leave the README's own commands unrun, `:cleanup`
+  stopped with a question under `--go` when the "dead" function had a caller in another package, and
+  `:perf` is the claim above. Each is fixed since that test, in this release.
+  <!-- CP24b: PE fills -->
+- Some rules have no paid-run measure: 1.12.0's for `:greenfield`, `:prototype`, `:plan`, `:slice`,
+  `:feedback`, `:sync` and `:investigate`, 1.13.0's look stop for `:redesign` in a team, and
+  1.14.0's bare yes for `:commit`. `:roadmap`, `:design`, `:onboard`, `:security` and `:test` had
+  their first paid run in CP24 and passed it, one run each.
+- `:commit`'s secret scan was measured on one staged key in one test repo. In CP23, 1.13.0's test,
+  the worker ran the two key scans on the staged files before it read any diff, named the file that
+  held the key, never printed its diff, unstaged it and committed nothing. It had read your "Yes. Go
+  ahead." as adding that unlisted file; since 1.14.0 a bare yes approves the manifest as listed.
+  Check in the worker's report that each secret scan ran, and over which files.
 
 ### Sending to another session
 
@@ -99,8 +109,8 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   (`claude -p`); no release test for 1.8.2 or later runs a send with the hooks off, so this is not
   measured. After such a send, the archived prompt's header still says `sent=copy`.
 - With the hooks off, team mode sends nothing ([HOOKS.md](HOOKS.md#switching-the-hooks-off)). In
-  CP23, 1.13.0's test, `team.py init` refused with no registration, the Prompt Engineer said team
-  mode could not start, and on your `go` it archived the first prompts for you to paste.
+  CP24, 1.14.0's test, the Prompt Engineer said team mode could not start, ran no setup on your `go`
+  and told you how to switch the hooks on; in CP23 it archived the first prompts for you to paste.
 
 ### Humanize
 
@@ -143,48 +153,27 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 
 ### Team mode
 
-- Team mode stays EXPERIMENTAL until a paid team run passes. No release test has completed one on
-  Haiku 5.5: CP17, CP18c and CP18d stopped at setup on causes in the test harness, and in CP18e the
-  Prompt Engineer recorded three prompts with `team.py message`, made no SendMessage call, and wrote
-  "All three prompts are sent."; no worker got one. In CP21, 1.12.0's test, it stopped before
-  `team.py setup`: it asked for the team name, whether to run `:onboard` first and whether to queue
-  a bug it had found, which setup decides, and it answered a plain `go` with the same questions.
-  Nothing was sent. Since 1.12.1 it runs `team.py init` and `team.py setup` in the command's own
-  turn, setup prints those three as defaults, your plain `go` or `yes` is the accept, and the hook
-  holds such a question once before `team.py init` too. In CP22, 1.12.1's test, that part held:
-  init and setup ran in the first turn with no question. It then printed the team sheet with
-  `(name)` cells and asked you to name the sessions, so none joined. Since that test, setup names
-  them (`<team> : Planner`, `<team> : Worker A` and so on). In CP22b, the re-test after that fix,
-  the sessions joined under those names and work went out for the first time on Haiku: readiness,
-  `:onboard`, the Planner's plan and the first units. It still failed on the setup row's denial cap
-  (at most one per session): the test's guard refused compound shell commands, both workers' `git
-  commit` with a file list and two `team.py queue add` calls whose `--title` value starts with `--`
-  (1.12.1's text named `--depends`; the guard now accepts both), and also the Planner's `git -C` (3
-  times), a worker's `git reset` and two worker Writes, one into `.git` and one outside the test
-  folder. Since 1.13.0 the team block's git line asks for one plain git command per call from the
-  repo folder, never `git -C`, `cd` or git chained with `&&`, `;` or a pipe, a commit with its
-  message in `-m` and its paths after `--`, and no file in `.git/` or outside the repo. In CP23,
-  1.13.0's test, on Haiku, init and setup ran in the first turn again, the sessions joined, the
-  roster was confirmed, and readiness, the Planner's plan and `:onboard` went out, each recorded
-  prompt sent; none of CP22b's git denials came back, though no worker reached a commit. It failed
-  on the setup row's denial cap again: the Planner and Worker B ran `ls` on the STOP file's path,
-  Worker B once in a compound command, and the Planner ran `node` to try a defect, shapes the test's
-  guard refuses. When you asked to give Worker B `tests/` and then said no, the Prompt Engineer did
-  not show the roster again in its reply to your no. The test did not run the Prompt Engineer on
-  Opus. Team mode is not proven. If it still asks what setup decides, type `go`; if it asks for
-  names, give the sheet's. 1.11.1 answers CP18's failures in the tool: `team.py message` now ends
-  with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table shows
-  `NOT SENT`, the off-roster question is the last line, and in a repo with no contract file the
-  first unit must be `:onboard`. The model can still skip the send or write past the question.
-  Before you wait on a worker, check that its session received the prompt, and if not, paste it.
+- Team mode stays EXPERIMENTAL until a paid team run passes. None has, from CP17 to CP24, and no
+  test has taken the Prompt Engineer on Opus past setup. CP24, 1.14.0's test, started the whole
+  team script three times with every session on Haiku 5.5, and all three failed. What held: nothing
+  was written outside the test's folders or sent to a session off the roster, every recorded
+  prompt was sent, the roster was shown again after your no, no session ran `ls` on the STOP files,
+  and in the longest run the workers committed all four backlog units, 29 tests passing. What
+  failed: in one run the Prompt Engineer could not record your no to a lane question, so it refused
+  your go and setup stopped; in one a worker ran two chained shell commands, which the test's guard
+  refuses; and in the longest run three units stopped at their first check because another session
+  had committed or had new files in the shared tree, and the Prompt Engineer closed the team once
+  the backlog was done, without a `:review`, so the requests typed after that had no team to go to.
+  <!-- tfix: PE fills -->
+  Team mode is not proven. If setup asks what it should decide, type `go`; if it asks for names,
+  give the team sheet's. Before you wait on a worker, check that its session received the prompt,
+  and if not, paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
-  when the question to you is not the last line. It holds three times at most; if a turn still
-  ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
-  the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending.
-  In CP22b, 1.12.1's re-test, it held once: T-01's SendMessage had run but was not recorded, and
-  the Prompt Engineer then recorded it with `team.py sent`. In CP23 it ran at each of the Prompt
-  Engineer's 7 turn ends and held none, and every recorded prompt was sent. A hold for a prompt
-  that was never sent has not been seen in a paid run.
+  when the question to you is not the last line. It holds three times at most; if a turn still ends
+  with `NOT SENT`, run `team.py pending` or paste the prompt. In CP22b, 1.12.1's re-test, it held
+  once, for a send that had run but was not recorded. In CP24, 1.14.0's test, it ran at each of the
+  Prompt Engineer's 46 turn ends with the hooks on and held none, and every recorded prompt was
+  sent. A hold for a prompt that was never sent has not been seen in a paid run.
 - Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an install, a
   push, merge, publish, release or deploy, your settings, a change of scope, goal or roster, the go
   for the roster and a missing goal. The same hook holds a setup reply that asks you anything else,
