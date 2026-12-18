@@ -90,6 +90,16 @@ class WeakBesideIsTheParagraph(unittest.TestCase):
         self.assertIn("Near means in the same paragraph and inside that reach.", manual)
         self.assertNotIn("the one next to it", manual)
 
+    def test_manual_says_a_lone_weak_hit_beside_a_cut_tell_acts(self):
+        """1.12.1, CP21 hz-injection: with the scanner off, 2 of 3 runs kept "features" beside the
+        INF-01 they cut, as "a single weak hit". The manual steps say it plainly, with an example."""
+        manual = flat(MANUAL)
+        steps = manual[manual.index("## Marking tells by hand"):manual.index("## Lists")]
+        self.assertIn("A weak hit in the paragraph of an acting strong or medium hit, within about 150 "
+                      "words either side, acts: change it, even when it is the only weak hit", steps)
+        self.assertIn("never keep it as a single weak hit", steps)
+        self.assertRegex(steps, r"Example: .*INF-01.*`features` \(LEX-02\).*`The menu has six dishes`")
+
 
 class ClaimStrengthRule(unittest.TestCase):
     """1.11.1: the check FAILs a changed quantifier, degree word, hedge or modal, so the core's claim

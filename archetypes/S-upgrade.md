@@ -16,6 +16,11 @@
   `engines`, a CI matrix).
 - The worker reads the official upgrade guide and changelogs itself (the template's Guides line).
   The prompt names them and never paraphrases a changelog.
+- How npm, Node, a framework or a tool behaves, or what a command would print, is not in the
+  repo's files or git. Write it `ASSUMED: check <command, file or doc> first; if it is false, stop
+  and report` in that same line, where it first appears (a TRAPS bullet and its "because" clause
+  included), or make it a check before STAGE 1. Never state it as fact first and qualify it later
+  (`npm install writes the lockfile`, `test discovery changed in Node 20`).
 - Scripts off per package manager: `--ignore-scripts` (npm, pnpm), `--no-plugins --no-scripts`
   (composer); a later `npm rebuild <pkg>` is ⚠ too. A lockfile install (`npm ci`) is not ⚠.
 - Stage it:
@@ -56,7 +61,8 @@ Guides to read first, never from memory: <official guide URLs/names>. Fetch them
 stop and ask me for them pasted.
 
 [INSERT §4.10 DECISIONS ALREADY MADE: target versions; what is NOT upgraded now; lockfile policy]
-[INSERT §4.11 TRAPS: known breaking areas in THIS repo: <file:line uses of APIs that change>]
+[INSERT §4.11 TRAPS: known breaking areas in THIS repo: <file:line uses of APIs that change>; a
+ claim on how the new version behaves carries ASSUMED + its check]
 
 [INSERT §4.20 Structure: stage | content | why here]
 STAGE 1: prerequisites (runtime/tooling versions, config).  GATE + commit.
