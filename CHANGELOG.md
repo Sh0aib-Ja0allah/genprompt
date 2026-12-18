@@ -43,6 +43,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   and to compare the names, never the count; a new failure stops the worker. A trap that rests on how
   a tool behaves, with no repo file to show it, is marked ASSUMED like a decision (two CP24 slice
   cases). Load `:slice` +309 B; `:cleanup`, `:sync` and `:upgrade` +110 B each.
+- 2026-12-19 · archetypes/L-fix.md, archetypes/J-next.md, tools/tests/test_redo_rules.py · `:fix`
+  shows the picture and waits for your yes before it edits the screen, even when you described the
+  look in words (in CP24 it asked only before the commit). `:next` carries a report's note on how a
+  tool behaves as ASSUMED instead of dropping it, and labels a whole slice or fix prompt `J+D` or
+  `J+L`. Load `:fix` +248 B, `:next` +364 B.
 
 ## 1.13.0 (2026-12-18)
 

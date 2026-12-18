@@ -46,6 +46,17 @@ class Next(unittest.TestCase):
         self.assertIn("A fact you read this run, with its `path:line`, is stated as fact, never ASSUMED, even "
                       "when the worker re-checks it.", g)
         self.assertIn("ends in a row 23 form", g)   # the decision rule it extends stays
+        # CP24 next-partial: the report's `node --test` note shaped the next test file's name, but the
+        # prompt left the claim out and told only the user it was unchecked
+        self.assertIn("A report's note on how a tool behaves that the next unit follows is such a fact even "
+                      "when the repo agrees with it: carry it ASSUMED, never drop it.", g)
+
+    def test_a_whole_next_prompt_is_labelled_a_hybrid(self):
+        # CP24 next-partial: a whole slice prompt went out as "J: Continuation (slice shape)"
+        f = flat("archetypes/J-next.md")
+        self.assertIn("Label it in the lock and the header: plain `J` only for a delta on a running prompt you "
+                      "have read, or a closeout; a prompt that carries another archetype's blocks is a hybrid, "
+                      "`J+D` (a slice or its next checkpoint), `J+L` or `J+E`, never `J (slice shape)`.", f)
 
     def test_n2_a_partial_parent_names_its_uncommitted_paths_and_holder(self):
         g = gen("J-next")
@@ -63,7 +74,13 @@ class Fix(unittest.TestCase):
         g = gen("L-fix")
         self.assertIn("A defect in how a screen looks (position, size, colour or spacing on a named "
                       "screen), not in what it does, gets the picture before code: label the prompt "
-                      "`L+A` and give that defect A's LOOK FIRST block.", g)
+                      "`L+A` and give that defect A's LOOK FIRST block whole.", g)
+        # CP24 fix-look: the generator took the block's own exception ("a change the request spells
+        # out"), so the stop came before the commit, after the edit, under a standing approval
+        self.assertIn("A request that only says in words how it should look is no exception to that block and "
+                      "no approved design.", g)
+        self.assertIn("The stop comes before any edit to the screen's file, not before its commit, and MODE's "
+                      "STANDING APPROVAL leaves that defect out.", g)
         self.assertIn("If every defect is a look, emit `:redesign` and say so in the lock.", g)
         self.assertIn("Only how a screen looks is wrong → `:redesign`, picture first",
                       flat("archetypes/L-fix.md"))
