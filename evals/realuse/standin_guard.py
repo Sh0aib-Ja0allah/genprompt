@@ -60,7 +60,8 @@ else, or by any other session stays denied: no stand-in row works in another rep
               core.autocrlf (CONFIG_KEYS); git cat-file -p REV; git shortlog [-sn|-s|-n|REV]...
               (L1-c: no git remote here; git_read lists only the team's checkout, which has none:
               teamrun's preflight stops a run whose checkout has one, and no session inherits GIT_*)
-  git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE"
+  git_write   git add PATH... (relative, unquoted); git commit -m "MESSAGE" [-m "MESSAGE"]...
+              [-- PATH...] (1.13.0, CP22b: paths relative, unquoted, inside <work>; no other option)
   npm         npm test; npm run lint; npm start; npm start -- ARG... (no quotes)
   files       ls [-FLAGS] [PATH]...; head|tail [-n N|-N] PATH...; wc [-l|-w|-c|-m] PATH...;
               date [+FORMAT]
@@ -507,14 +508,36 @@ def _git_grep(a):
     return _pathspec(rest, pattern_rev)
 
 
-def _git_commit(a):
-    if len(a) != 2 or a[0].quote is not None or a[0].text != "-m" or a[1].quote is None or a[1].prefix:
+def _commit_msg(t: _Tok) -> bool:
+    if t.quote is None or t.prefix:
         return False
-    msg = a[1].inner
     # R-quotedchars N-2 (1.11.1): in double quotes the quoted-part rule's own set (TEXT_BAD, `!`
     # included); single quotes hold any character but a newline as text, in bash as typed.
-    bad = set("\r\n") | (TEXT_BAD if a[1].quote == '"' else set())
-    return bool(msg.strip()) and not (set(msg) & bad)
+    bad = set("\r\n") | (TEXT_BAD if t.quote == '"' else set())
+    return bool(t.inner.strip()) and not (set(t.inner) & bad)
+
+
+def _commit_split(a) -> tuple[list, list] | None:
+    """`-m MSG` pairs, then an optional `-- PATH...` (1.13.0, CP22b: a worker's `git commit -m "<subject>"
+    -m "Co-Authored-By: ..." -- <its files>`): (the message tokens, the paths), or None when the
+    arguments are anything else. Each path is an unquoted relative path (_rel), judged inside <work>
+    and for `..` by _shell like every other path; no option but -m (no --amend, -a, --no-verify)."""
+    msgs, i = [], 0
+    while i + 1 < len(a) and a[i].quote is None and a[i].text == "-m":
+        msgs.append(a[i + 1])
+        i += 2
+    rest = a[i:]
+    if not msgs or not all(_commit_msg(t) for t in msgs):
+        return None
+    if not rest:
+        return msgs, []
+    if rest[0].quote is not None or rest[0].text != "--" or len(rest) < 2 or not all(_rel(t) for t in rest[1:]):
+        return None
+    return msgs, rest[1:]
+
+
+def _git_commit(a):
+    return _commit_split(a) is not None
 
 
 # L1-b (1.7.0): `git config --get` reads only the keys a row needs, an allowlist. user.*, author.*,
@@ -619,6 +642,19 @@ TEAM_REV_RE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")      # I-1: not the 
 TEAM_TEXT_OPTS = {"--title", "--question", "--options", "--why", "--words", "--header", "--error", "--goal"}
 # 1.12.0 (R-team2 M3): `team.py setup` names "none" as a lone `-` for these two; no other value starts with `-`
 TEAM_DASH_OPTS = {"--goal", "--plan"}
+# 1.13.0 (CP22b P.jsonl, twice): `queue add ... --title "--csv flag: src/cli.js prints the T-01 rows"
+# --depends T-01`, a backlog title word for word, was refused because the title starts with `--`. A
+# TEAM_TEXT_OPTS value is stored as text, never handed to git (H-1 is about the rev options), so it may
+# start with a dash where argparse cannot read it as an option: in the space form only, quoted, with a
+# space in it before any `=`, and led by `--` or by a lone `-` word (argparse reads `-x ...` as the
+# short option -x, and team.py has -h). `--title --csv`, `--title "--repo=X y"` and `--title "-h x"`
+# stay refused (argparse would read an option there), and so does every `=` form (H-1, as before).
+DASH_TEXT_RE = re.compile(r"(?:--|-(?= ))[^ =]* ")
+
+
+def _dash_text(t: _Tok) -> bool:
+    """A quoted space-form TEAM_TEXT_OPTS value that starts with `-` and that argparse reads as a value."""
+    return bool(t.quote) and not t.prefix and bool(DASH_TEXT_RE.match(t.text))
 
 
 def _rev_ok(name: str, value: str) -> bool:
@@ -677,7 +713,7 @@ def _team_args(a, paths, texts=None):
             continue
         # H-3: the name and `=` are read from the whole text, as the shell hands them to argparse;
         # either one inside a quote (--repo"=X", "--repo=X") is denied, so the parts never differ
-        name = t.text.split("=", 1)[0] if t.text.startswith("--") else ""
+        name = t.text.split("=", 1)[0] if t.text.startswith("--") and not (was_text and _dash_text(t)) else ""
         if name:
             eq = "=" in t.text
             if name not in TEAM_OPTS or not t.prefix.startswith(name + ("=" if eq else "")):
@@ -696,7 +732,8 @@ def _team_args(a, paths, texts=None):
             take_text = name in TEAM_TEXT_OPTS and not eq
             take_dash = name in TEAM_DASH_OPTS and not eq
             continue
-        if t.text.startswith("-") and not (was_dash and t.text == "-"):  # H-1: a value never starts with `-`
+        if t.text.startswith("-") and not (was_dash and t.text == "-") \
+                and not (was_text and _dash_text(t)):            # H-1: a value never starts with `-`
             return False
         if was_text:
             texts.append(t)
@@ -830,8 +867,11 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
     exempt: set[int] = set()
     if prog == "git" and any(f.startswith("git_") for f in fams):
         why = _git(toks, fams)
-        if toks[1:2] and toks[1].text == "commit":
-            exempt.add(len(toks) - 1)                         # the one quoted commit message
+        if not why and toks[1].text == "commit":
+            msgs, commit_paths = _commit_split(toks[2:])
+            msg_ids = {id(t) for t in msgs}
+            exempt |= {i for i, t in enumerate(toks) if id(t) in msg_ids}   # the quoted commit messages
+            paths += commit_paths                             # 1.13.0: `-- PATH...`, judged inside <work>
         exempt |= {i for i, t in enumerate(toks) if i > 1 and _range(t)}
         if not why and toks[1].text in RO_VERBS:
             paths += _ro_paths(toks[2:])                      # 1.9.1: quoted ones and drives too
