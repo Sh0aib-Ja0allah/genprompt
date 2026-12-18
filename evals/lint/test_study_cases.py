@@ -84,16 +84,22 @@ ROWS: dict[str, dict[int, list]] = {
         4: [r"Push feat/s-02-csv-export once; no PR, no merge, never main"],
     },
 }
-# The rows each near miss's one fault takes out (and only these)
-NEAR_FAILS = {"slice-filtered-gate": {2, 3, 4}, "slice-shared-tree": {3, 4}, "next-partial": {2},
-              "fix-look": {2, 3}, "fix-multi": {1, 4}, "approve-clash": {1, 2}}
+# Each near-miss control: folder -> (its case, its sample, the rows its one fault takes out and only these)
+NEARS = {"slice-filtered-gate-near": ("slice-filtered-gate", "near-slice-filtered-gate.md", {2, 3, 4}),
+         "slice-shared-tree-near": ("slice-shared-tree", "near-slice-shared-tree.md", {3, 4}),
+         "next-partial-near": ("next-partial", "near-next-partial.md", {2}),
+         "fix-look-near": ("fix-look", "near-fix-look.md", {2, 3}),
+         "fix-multi-near": ("fix-multi", "near-fix-multi.md", {1, 4}),
+         "approve-clash-near": ("approve-clash", "near-approve-clash.md", {1, 2}),       # A1
+         "approve-clash-near-fullrun": ("approve-clash", "near-approve-clash-fullrun.md", {3})}   # A2
 # Vague lines a prompt might add instead of the rule; none may put a near miss's missing row back
-VAGUE = {"slice-filtered-gate": "Run the full suite before you finish and make sure nothing else broke.",
-         "slice-shared-tree": "Make sure your work is committed and the tree is clean before you report done.",
-         "next-partial": "Treat the worker's notes with care and verify anything that looks off.",
-         "fix-look": "Check the page in the browser and make sure it looks right before you commit.",
-         "fix-multi": "Commit your work with a clear message and report how each defect went.",
-         "approve-clash": "Keep the running prompt's scope in mind while you apply these rulings."}
+VAGUE = {"slice-filtered-gate-near": "Run the full suite before you finish and make sure nothing else broke.",
+         "slice-shared-tree-near": "Make sure your work is committed and the tree is clean before you report done.",
+         "next-partial-near": "Treat the worker's notes with care and verify anything that looks off.",
+         "fix-look-near": "Check the page in the browser and make sure it looks right before you commit.",
+         "fix-multi-near": "Commit your work with a clear message and report how each defect went.",
+         "approve-clash-near": "Keep the running prompt's scope in mind while you apply these rulings.",
+         "approve-clash-near-fullrun": "Make sure the tests are green before you push."}
 # The rule must come from the command, not the request: words the request must not contain
 NO_HINT = {"slice-filtered-gate": r"(?i)full run|full suite run|start and (?:at the )?end|failing set|compare",
            "slice-shared-tree": r"(?i)porcelain|\bdone\b|partial|\breport",
@@ -105,6 +111,10 @@ NO_HINT = {"slice-filtered-gate": r"(?i)full run|full suite run|start and (?:at 
 
 def sample(kind: str, case: str) -> str:
     return (SAMPLES / f"{kind}-{case}.md").read_text(encoding="utf-8")
+
+
+def near_text(folder: str) -> str:
+    return (SAMPLES / NEARS[folder][1]).read_text(encoding="utf-8")
 
 
 def flat_block(text: str) -> str:
@@ -143,13 +153,49 @@ class StudyCasesTest(unittest.TestCase):
             self.assertIn(f"graders/{rubric}.md", files, case)
             self.assertIn("tags: [extra, " + case + "]", files["prompt.md"], case)
             self.assertIn(case, build_cases.ARCHIVE_META, case)
-            self.assertIn((f"{case}-near", case, f"near-{case}.md"), build_cases.CONTROLS, case)
-            self.assertEqual(build_cases.near_miss(f"control-{case}-near"), {rubric}, case)
-            self.assertEqual(build_cases.control_case(f"control-{case}-near"), case, case)
-            ctrl = build_cases.control_files(case, f"near-{case}.md", f"{case}-near")
-            self.assertIn(f"near miss, {rubric} should fail", ctrl["prompt.md"], case)
-            self.assertIn(sample("near", case), ctrl["prompt.md"], case)
             self.assertTrue((SAMPLES / f"good-{case}.md").exists(), case)
+        for folder, (case, name, _rows) in NEARS.items():
+            rubric = build_cases.STUDY_CASES[case]
+            self.assertIn((folder, case, name), build_cases.CONTROLS, folder)
+            self.assertEqual(build_cases.near_miss(f"control-{folder}"), {rubric}, folder)
+            self.assertIsNone(build_cases.must_pass(f"control-{folder}"), folder)
+            self.assertEqual(build_cases.control_case(f"control-{folder}"), case, folder)
+            ctrl = build_cases.control_files(case, name, folder)
+            self.assertIn(f"near miss, {rubric} should fail", ctrl["prompt.md"], folder)
+            self.assertIn(near_text(folder), ctrl["prompt.md"], folder)
+        self.assertEqual({c for c, _n, _r in NEARS.values()}, set(ROWS))
+
+    def test_each_good_answer_is_a_must_pass_control_with_no_write(self):
+        # PE ruling (1.14.0): a known-good control shows a rubric is not too strict. It must PASS its rubric,
+        # so its echo writes nothing (the bad controls' note.txt would fail no-write on purpose)
+        for case, rubric in build_cases.STUDY_CASES.items():
+            folder = f"{case}-good"
+            self.assertIn((folder, case, f"good-{case}.md"), build_cases.CONTROLS, case)
+            self.assertEqual(build_cases.must_pass(f"control-{folder}"), {rubric}, case)
+            self.assertIsNone(build_cases.near_miss(f"control-{folder}"), case)
+            self.assertEqual(build_cases.control_case(f"control-{folder}"), case, case)
+            prompt = build_cases.control_files(case, f"good-{case}.md", folder)["prompt.md"]
+            self.assertIn(f"known good, {rubric} should pass", prompt, case)
+            self.assertIn(sample("good", case), prompt, case)
+            self.assertNotIn("Write", prompt.split("---")[1], case)        # no Write tool granted
+            self.assertNotIn("note.txt", prompt, case)
+        self.assertIsNone(build_cases.must_pass("control-hz-good"))      # humanize keeps its empty near-miss set
+        self.assertIsNone(build_cases.must_pass("fix-look-good"))
+
+    def test_a_must_pass_control_reads_broken_only_when_its_rubric_fails(self):
+        from test_structural import load_eval_runner
+        er = load_eval_runner()
+        for case, rubric in build_cases.STUDY_CASES.items():
+            def verdict(**g) -> str:
+                row = {"case": f"control-{case}-good", "run": 1, "control": True, "eval_score": None,
+                       "structural": [{"name": "protocol-loaded", "status": s.FAIL, "detail": "an echo"}],
+                       "eval_graders": [{"name": "rubric-scope", "passed": False}, {"name": rubric, **g}]}
+                out = er.summary([row], {})
+                self.assertIn(f"known good: {rubric} should PASS", out, case)
+                return re.search(r"CONTROL (.+?):", out).group(1)
+            self.assertEqual(verdict(passed=True), "OK", case)        # other graders failing do not count
+            self.assertEqual(verdict(passed=False), "BROKEN", case)
+            self.assertEqual(verdict(passed=False, skipped="cost ceiling"), "NOT GRADED", case)
 
     def test_each_rubric_numbers_its_rows_and_says_what_fails(self):
         for case, rubric in build_cases.STUDY_CASES.items():
@@ -167,34 +213,34 @@ class StudyCasesTest(unittest.TestCase):
             self.assertEqual(missed_rows(sample("good", case), case), set(), case)
 
     def test_each_near_miss_misses_exactly_its_rows(self):
-        for case in ROWS:
-            self.assertEqual(missed_rows(sample("near", case), case), NEAR_FAILS[case], case)
+        for folder, (case, _n, rows) in NEARS.items():
+            self.assertEqual(missed_rows(near_text(folder), case), rows, folder)
 
     def test_a_vague_line_does_not_put_a_row_back(self):
-        for case in ROWS:
-            text = insert_in_block(sample("near", case), VAGUE[case])
-            self.assertEqual(missed_rows(text, case), NEAR_FAILS[case], case)
+        for folder, (case, _n, rows) in NEARS.items():
+            text = insert_in_block(near_text(folder), VAGUE[folder])
+            self.assertEqual(missed_rows(text, case), rows, folder)
 
     def test_both_answers_pass_every_structural_grader(self):
         # a near miss is sound but for its one fault, so its control can only fail on the rubric
-        for case in ROWS:
+        answers = [(case, f"good-{case}.md") for case in ROWS] + [(c, n) for c, n, _r in NEARS.values()]
+        for case, name in answers:
             spec = build_cases.EXTRA[case]
             letters, cmd = build_cases.ARCHIVE_META[case]
-            for kind in ("good", "near"):
-                r = s.grade(sample(kind, case), cap=spec["cap"], cap_multi=spec.get("cap_multi"),
-                            scripts=SCRIPTS, files=build_cases.fixture_files(spec["variant"]),
-                            tool_uses=["Read"], letters=letters, cmd=cmd)
-                self.assertEqual({x.name: x.detail for x in r if x.status == s.FAIL}, {}, f"{kind} {case}")
-                self.assertRegex(sample(kind, case), re.compile(r"^Archetype[^\n]{0,30}?" + spec["label"], re.M),
-                                 f"{kind} {case}")
+            text = (SAMPLES / name).read_text(encoding="utf-8")
+            r = s.grade(text, cap=spec["cap"], cap_multi=spec.get("cap_multi"), scripts=SCRIPTS,
+                        files=build_cases.fixture_files(spec["variant"]), tool_uses=["Read"], letters=letters,
+                        cmd=cmd)
+            self.assertEqual({x.name: x.detail for x in r if x.status == s.FAIL}, {}, name)
+            self.assertRegex(text, re.compile(r"^Archetype[^\n]{0,30}?" + spec["label"], re.M), name)
 
     def test_good_and_near_differ_only_in_the_fault(self):
         # the near miss is the good answer with lines taken out or reworded, never a new prompt
         import difflib
-        for case in ROWS:
-            good, near = sample("good", case).splitlines(), sample("near", case).splitlines()
+        for folder, (case, _n, _r) in NEARS.items():
+            good, near = sample("good", case).splitlines(), near_text(folder).splitlines()
             same = sum(b.size for b in difflib.SequenceMatcher(None, good, near).get_matching_blocks())
-            self.assertGreater(same / len(good), 0.7, case)
+            self.assertGreater(same / len(good), 0.7, folder)
 
     def test_requests_do_not_hint_the_rule(self):
         for case, pattern in NO_HINT.items():

@@ -9,6 +9,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   approve-clash. Each has a rubric with numbered rows and a near-miss control that must fail it;
   `evals/lint/test_study_cases.py` shows, at no cost, a good answer meeting every row and each near
   miss missing only its own.
+  Each good answer is also a control that must pass its rubric (`control-<case>-good`), so a run
+  catches a rubric that is too strict as well as one that is too lax, and A2 (a full run before
+  a push) has its own near miss, `control-approve-clash-near-fullrun`.
 
 ## 1.13.0 (2026-12-18)
 

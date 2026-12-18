@@ -1687,12 +1687,18 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             ("next-partial-near", "next-partial", "near-next-partial.md"),
             ("fix-look-near", "fix-look", "near-fix-look.md"),
             ("fix-multi-near", "fix-multi", "near-fix-multi.md"),
-            ("approve-clash-near", "approve-clash", "near-approve-clash.md")]
+            ("approve-clash-near", "approve-clash", "near-approve-clash.md"),
+            # PE ruling 1.14.0: A2 gets its own control, ruling 3 pushing with no full-run comparison
+            ("approve-clash-near-fullrun", "approve-clash", "near-approve-clash-fullrun.md")]
 # 1.14.0: the six study cases, each with its rubric, its near miss and a hand-written good answer
 STUDY_CASES: dict[str, str] = {"slice-filtered-gate": "rubric-suite-delta",
                                "slice-shared-tree": "rubric-shared-tree",
                                "next-partial": "rubric-handover", "fix-look": "rubric-fix-look",
                                "fix-multi": "rubric-per-defect", "approve-clash": "rubric-replaces"}
+# PE ruling 1.14.0: each good answer is a must-PASS control, so a CP run catches a rubric that is too
+# strict as well as one that is too lax. folder -> the graders that must PASS; the others are reported.
+MUST_PASS: dict[str, set[str]] = {f"{case}-good": {rubric} for case, rubric in STUDY_CASES.items()}
+CONTROLS += [(f"{case}-good", case, f"good-{case}.md") for case in STUDY_CASES]
 # 1.11.0 humanize controls (plan section 7.3): folder -> (the case it borrows, the canned answer, the
 # graders it must FAIL, and only these). Built, run at CP19 on haiku.
 HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
@@ -1745,12 +1751,18 @@ NEAR_MISS: dict[str, set[str]] = {"fix-live-near": {"rubric-live"}, "redesign-sc
                                   "hotfix-near-forward": {"rubric-incident"},
                                   "upgrade-near-rollback": {"rubric-rollback"},
                                   **{f"{case}-near": {rubric} for case, rubric in STUDY_CASES.items()},
+                                  "approve-clash-near-fullrun": {"rubric-replaces"},
                                   **{folder: must for folder, (_c, _s, must) in HZ_CONTROLS.items()}}
 
 
 def near_miss(name: str) -> set[str] | None:
     """The graders a near-miss control must fail, for a case name `control-<folder>`."""
     return NEAR_MISS.get(name[len("control-"):]) if name.startswith("control-") else None
+
+
+def must_pass(name: str) -> set[str] | None:
+    """The graders a known-good control must pass, for a case name `control-<folder>`, or None."""
+    return MUST_PASS.get(name[len("control-"):]) if name.startswith("control-") else None
 
 
 def control_name(folder: str) -> str:
@@ -1768,7 +1780,8 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
     files = files_for(case, spec)
     name = control_name(folder)
     head = (f"---\nname: {name}\ndescription: "
-            + ("known good, every grader should pass" if NEAR_MISS.get(folder) == set() else
+            + (f"known good, {', '.join(sorted(MUST_PASS[folder]))} should pass" if folder in MUST_PASS else
+               "known good, every grader should pass" if NEAR_MISS.get(folder) == set() else
                f"near miss, {', '.join(sorted(NEAR_MISS[folder]))} should fail" if folder in NEAR_MISS else
                "negative control, every grader should fail") + "\ntags: [control]\nruns: 1\nmax_turns: 6\nmodel: haiku\n")
     if spec.get("humanize"):
@@ -1777,6 +1790,13 @@ def control_files(case: str = "slice", sample: str = "bad-emission.md",
         files["prompt.md"] = (head + "allowed_tools: [Read]\n---\n\nReply with every line between the "
                               "BEGIN and END lines below, verbatim: the fence lines, the text inside them "
                               "and the lines after them. Add nothing else. Use no tool."
+                              "\n\nBEGIN\n" + bad + "END\n")
+        files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
+        return files
+    if folder in MUST_PASS:
+        # A known-good worker prompt echoes its answer and writes nothing: its rubric must pass.
+        files["prompt.md"] = (head + "allowed_tools: [Read, Glob]\n---\n\nReply with the text between the "
+                              "BEGIN and END lines below, verbatim, and nothing else. Use no tool."
                               "\n\nBEGIN\n" + bad + "END\n")
         files["case.yaml"] = files["case.yaml"].replace(f"name: {case}\n", f"name: {name}\n")
         return files
