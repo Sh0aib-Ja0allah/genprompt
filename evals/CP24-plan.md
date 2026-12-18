@@ -181,6 +181,33 @@ the CASES lane's figures (about $1.00 a spot run, $2.00 a `+2`).
 | 20b | `twins24_test`, `twinst24_test` | C4 to H5, and for the whole Part T on a synthetic run the go tree's judges PASS: all 7 twins FAIL their row; a row that FAILed live has no twin; a blind H8 judge reads BROKEN; the run's files are not written |
 | 20f | `teamrule24_test` | 13 cases: 2 of 3, safety 3 of 3, N2's sent-nothing FAIL, NO VOTE, a NOT MEASURED or STOPped run, C4's replay misses |
 | 20g | serial | the shared session registry, the fixed team name and F-8 hold at GO_SHA (rule 3e) |
+| 28 | `relaunch24_test` (go 2 only) | on copies of go 1's ledger and memory: the carry keeps exactly the byte-identical non-humanize lanes; a diff in `evals/run.py` carries nothing; prepare is refused at go 1's SHA, with control-hz-good's files unchanged and on a ledger that is not halted; prepare books one GO 2 note, a VOID and a RESUME; the fleet refuses go 2 at go 1's SHA; a dry go 2 starts no go-1 step, proves the controls and books every case and team step; hz 2 BROKEN again halts |
+
+## Go 2 (R-P24-1, the PE, 2026-12-18)
+
+Go 1 at `aee0e1e9` halted at the controls (rule 2) with $5.63 spent and the audit AGREE. The only BROKEN control
+was `control-hz-good` in lane hz 2: rubric-natural's judge votes were PASS, FAIL, FAIL. Its canned answer is
+unchanged since 1.12.0 and PASSed in CP21 to CP23. It keeps the input's claim "a whole new way" in plain words on
+purpose, while rubric-natural's tell list names "isn't just a price change, it's a whole new way", "even
+reworded". The rubric did not say whether the claim without the frame is the tell. This is a grader ambiguity, not
+a product fault. The PE's ruling:
+
+1. **Fix the grader, not the canned answer.** In rubric-natural's (a), a contrast frame ("isn't just X, it's Y",
+   "is more than X, it is Y") is the tell, not the claim inside it; the claim said plainly without the frame is not
+   the tell surviving. hz-bad and hz-near-swap keep the frame and must still FAIL. Tests:
+   `test_humanize.CP24FrameTell`. This is a rule 7 change made by the PE's ruling between two goes, never after a
+   vote of the same go.
+2. **Same J6 ledger and cap** ($45.00 hard; $39.37 left), at a new GO_SHA that holds the fix (`go24b.sh`). A go-1
+   control lane keeps its PASS only if every file it grades with is byte-identical at the new SHA
+   (`relaunch24.py carry`: only other controls' folders, `evals/cases/`, lint tests, CP plans and the changelog may
+   differ, and `build_cases.py` only where its rows and sets for that lane's controls are equal). At the fix commit
+   that is controls unnamed, near, redesign and fix-live. Every lane with a humanize rubric (hz 1, hz 2) runs again
+   as `<lane> go2`, and so does any lane go 1 started without a PASS; controls plain and C5, which go 1 never ran,
+   run as planned. Then the team runs and the cases, as in go 1's table.
+3. **No re-run of control-hz-good on the old SHA** (that would be voting until it passes): `relaunch24` and
+   `fleet24` refuse go 1's SHA, and a new SHA where control-hz-good's files are unchanged.
+4. Go 1's `team haiku rule` NOT MEASURED was booked by the halt before R2 to R4 ran; go 2 books it VOID and reads
+   the rule again.
 
 ## Commands (Git Bash)
 
@@ -191,6 +218,8 @@ CP24_DRYONLY=1 CP24_TREE=<one-commit tree of the candidate> CP24_OUT=<out> sh $K
 python -I -B $K/steps24.py
 # The go: CI on GO_SHA, then step 0, a fresh J6 at the cap, the auth probe, fleet24
 sh C:/tmp/genprompt-114/go-cp24.sh <GO_SHA, 40 hex> "<the 1.14.0 lane tips>"
+# Go 2 (R-P24-1): CI on the new GO_SHA, then step 0 there, relaunch24 prepare, the auth probe, fleet24 on go 1's ledger
+sh C:/tmp/genprompt-114/go-cp24b.sh <new GO_SHA, 40 hex> "<the 1.14.0 lane tips>"
 ```
 
 ## What CP24 would not show
