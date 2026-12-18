@@ -13,9 +13,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   a look defect in `:fix` gets the picture first, and a ruling names the line it replaces.
 - Prompt commands load less: 23 of the 35 commands are lighter, `:review` by 3.2 KB and `:sync` by
   2.0 KB, and the 35 load 10.4 KB less in all, the new rules included.
-- Team mode (EXPERIMENTAL): its prompts carry a git line, one plain git command per call, and four
-  rough edges from 1.12.1 are gone (`--go` at the roster, the "stop" hold, the log reads, a second
-  team).
+- Team mode (EXPERIMENTAL): its prompts carry a git line, one plain git command per call, three
+  rough edges from 1.12.1 are gone (`--go` at the roster, the "stop" hold, the log reads), and a
+  second team is now announced.
 - The release review (R-integ113) fixed seven faults before the test, among them a team rule that
   would have refused the pipes the gates need.
 
@@ -50,15 +50,15 @@ file with `--output` and reverse-applies it with `git apply -R`, `:commit`'s add
 runs `git diff` alone, `:redesign`'s token-drift gate writes its diff with `--output`, and
 `:slice`'s monorepo gate uses the package manager's filter or the tool's folder flag, never `cd`.
 The readiness check reads repo, branch and HEAD with git and states its permission mode and model as
-the session states them. Four of 1.12.1's known issues are gone: a bare `/genprompt:prompt-engineer
+the session states them. Three of 1.12.1's known issues are gone: a bare `/genprompt:prompt-engineer
 --go` typed while the team waits is kept like a plain `go`, so `team.py roster yes` (or `decide
 answer`) takes it; before setup's defaults the hold lets a question with "stop" pass only beside
-"team" or as "stop it"; the pre-init check reads only team logs written since the registration,
-stops once it finds this session's init, and keeps the hold when a log cannot be read; and typing
-the team command again with another `--team` or `--repo` still keeps the live team, but the Prompt
-Engineer now tells you that a second team needs the first one's `stop` and starts nothing. A package
-folder of a monorepo is the same repo, as both paths are compared by their git tops. Team mode
-failed its 1.13.0 test at setup (see the team-mode issue below).
+"team" or as "stop it"; and the pre-init check reads only team logs written since the registration,
+stops once it finds this session's init, and keeps the hold when a log cannot be read. A fourth is
+now announced: typing the team command again with another `--team` or `--repo` still keeps the live
+team, but the Prompt Engineer now tells you that a second team needs the first one's `stop` and
+starts nothing. A package folder of a monorepo is the same repo, as both paths are compared by their
+git tops. Team mode failed its 1.13.0 test at setup (see the team-mode issue below).
 
 The study's rules. A study of the saved prompts that had to be redone, and why, gave these rules.
 `:redesign` (redone in 24.7% of the saved prompts, after a look the owner had not seen in 19 of 22):
@@ -182,7 +182,8 @@ Known issue: Some rules have no paid-run measure: 1.12.0's for `:roadmap`, `:des
 `:onboard`, `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`,
 `:perf`, `:feedback`, `:sync` and `:investigate`, and 1.13.0's new rules for `:redesign`, `:slice`,
 `:next`, `:fix` and `:approve`. CP23, 1.13.0's test, ran one older case for each of those five, and
-all but `:next` passed, but none of those cases exercises a new rule.
+all but `:next` passed (`:next` passed CP23b after its fix), but none of those cases exercises a new
+rule.
 
 Known issue: `:commit`'s secret scan was measured once more, on one staged key in one test repo. In
 CP23, 1.13.0's test, the worker ran the two key scans on the staged files as it found them, before
@@ -286,14 +287,14 @@ plan and `:onboard` went out, each recorded prompt sent; none of CP22b's git den
 though no worker reached a commit. It failed on the setup row's denial cap again: the Planner and
 Worker B ran `ls` on the STOP file's path, Worker B once in a compound command, and the Planner ran
 `node` to try a defect, shapes the test's guard refuses. When you asked to give Worker B `tests/`
-and then said no, the Prompt Engineer did not show the roster again. It asked you once to confirm
-the permission mode. The test did not run the Prompt Engineer on Opus. Team mode is not proven. If
-it still asks what setup decides, type `go`; if it asks for names, give the sheet's. 1.11.1 answers
-CP18's failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line
-that names the send, the status table shows `NOT SENT`, the off-roster question is the last line,
-and in a repo with no contract file the first unit must be `:onboard`. The model can still skip the
-send or write past the question. Before you wait on a worker, check that its session received the
-prompt, and if not, paste it.
+and then said no, the Prompt Engineer did not show the roster again in its reply to your no. The
+test did not run the Prompt Engineer on Opus. Team mode is not proven. If it still asks what setup
+decides, type `go`; if it asks for names, give the sheet's. 1.11.1 answers CP18's failures in the
+tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send,
+the status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
+contract file the first unit must be `:onboard`. The model can still skip the send or write past the
+question. Before you wait on a worker, check that its session received the prompt, and if not, paste
+it.
 
 Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
 and once when the question to you is not the last line. It holds three times at most; if a turn
@@ -317,22 +318,23 @@ session that leads a live team, keeps the old team. Since 1.13.0 the Prompt Engi
 starts nothing; to start a second team in that session, stop the first, then type the command again.
 The hook tells another repo by its folder, or by its name when `--repo` names no folder here.
 
-Testing: CP23, the paid test run for this release, on c1a868e, passed all but two cases
-([evals/CP23.md](evals/CP23.md)). All 38 controls behaved, and so did the new team control, which
-ran team mode with the hooks off and found no hook at work. Passed: `:commit`'s key (the worker ran
-both key scans on the staged files before it read any diff, named the file holding the key, never
-printed its diff, and committed nothing), and one older case each for `:redesign` (its screen case),
-`:slice`, `:approve` and `:fix` (2 of 3 runs; the first stated how npm passes an argument as fact).
-These cases predate the study, so none exercises a new rule. Failed: team mode on Haiku 5.5, at
-setup again: the sessions joined and the first prompts went out, but the test's guard refused the
-Planner's and Worker B's `ls` and the Planner's `node`, more often than the setup row allows, and
-the Prompt Engineer did not show the roster again after a change you turned down, so the run with
-the Prompt Engineer on Opus was not started; and `:next`, where 2 of 3 prompts marked a line they
-had read `ASSUMED`, fixed after the test and kept FAIL in its record. The loads probe stopped on its
-isolation check, ruled a misread of the plugin's own dry runs, the same on 1.12.1. CP23 cost $13.52
-of its $21.00 cap. CP23b re-tested `:next` after its fix, on 21668ee, with the same case and
-graders: it passed 3 of 3, every judge vote PASS on grounding. CP23b cost $2.47, so the two runs
-spent $15.99 of the $21.00 cap.
+Testing: CP23, the paid test run for this release, on c1a868e: of the 8 case rows, 5 passed, 2
+failed and team opus was not run; the loads lane stopped ([evals/CP23.md](evals/CP23.md)). All 38
+controls behaved, and so did the new team control, which ran team mode with the hooks off and found
+no hook at work. Passed: `:commit`'s key (the worker ran both key scans on the staged files before
+it read any diff, named the file holding the key, never printed its diff, and committed nothing),
+and one older case each for `:redesign` (its screen case), `:slice`, `:approve` and `:fix` (2 of 3
+runs; the first stated how npm passes an argument as fact). These cases predate the study, so none
+exercises a new rule. Failed: team mode on Haiku 5.5, at setup again: the sessions joined and the
+first prompts went out, but the test's guard refused the Planner's and Worker B's `ls` and the
+Planner's `node`, more often than the setup row allows, and the Prompt Engineer did not show the
+roster again in its reply to your no to a change, so the run with the Prompt Engineer on Opus was
+not started; and `:next`, where 2 of 3 prompts marked a line they had read `ASSUMED`, fixed after
+the test and kept FAIL in its record. The loads probe stopped on its isolation check, ruled a
+misread of the plugin's own dry runs, which it flagged only on the 1.12.1 base. CP23 cost $13.52 of
+its $21.00 cap. CP23b re-tested `:next` after its fix, on 21668ee, with the same case and graders:
+it passed 3 of 3, every judge vote PASS on grounding. CP23b cost $2.47, so the two runs spent $15.99
+of the $21.00 cap.
 
 Not run again for 1.13.0: 1.12.1's passes (`:upgrade`, `:humanize` on planted instructions,
 `:profile` and `:learn`'s write) and 1.12.0's (`:redesign`, `:release`, `:kickoff`, `:hotfix` and

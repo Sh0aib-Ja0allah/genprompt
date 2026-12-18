@@ -68,7 +68,8 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`, `:perf`,
   `:feedback`, `:sync` and `:investigate`, and 1.13.0's new rules for `:redesign`, `:slice`,
   `:next`, `:fix` and `:approve`. CP23, 1.13.0's test, ran one older case for each of those five,
-  and all but `:next` passed, but none of those cases exercises a new rule.
+  and all but `:next` passed (`:next` passed CP23b after its fix), but none of those cases
+  exercises a new rule.
 - `:commit`'s secret scan was measured once more, on one staged key in one test repo. In CP23,
   1.13.0's test, the worker ran the two key scans on the staged files as it found them, before it
   read any diff, named the staged file that held the key, never printed that file's diff, unstaged
@@ -169,14 +170,13 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   on the setup row's denial cap again: the Planner and Worker B ran `ls` on the STOP file's path,
   Worker B once in a compound command, and the Planner ran `node` to try a defect, shapes the test's
   guard refuses. When you asked to give Worker B `tests/` and then said no, the Prompt Engineer did
-  not show the roster again. It asked you once to confirm the permission mode. The test did not run
-  the Prompt Engineer on Opus. Team mode is not proven. If it still asks what setup decides, type
-  `go`; if it asks for names, give the sheet's. 1.11.1 answers CP18's failures in the tool:
-  `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the
-  status table shows `NOT SENT`, the off-roster question is the last line, and in a repo with no
-  contract file the first unit must be `:onboard`. The model can still skip the send or write past
-  the question. Before you wait on a worker, check that its session received the prompt, and if
-  not, paste it.
+  not show the roster again in its reply to your no. The test did not run the Prompt Engineer on
+  Opus. Team mode is not proven. If it still asks what setup decides, type `go`; if it asks for
+  names, give the sheet's. 1.11.1 answers CP18's failures in the tool: `team.py message` now ends
+  with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table shows
+  `NOT SENT`, the off-roster question is the last line, and in a repo with no contract file the
+  first unit must be `:onboard`. The model can still skip the send or write past the question.
+  Before you wait on a worker, check that its session received the prompt, and if not, paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
   ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
