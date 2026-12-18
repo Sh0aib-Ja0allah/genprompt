@@ -4,6 +4,23 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · archetypes/A-redesign.md, tools/doctor.py, tools/tests/test_prompt_lint.py,
+  test_redesign.py, test_study_rules.py · Study R1 (redesign redone in 24.7% of saved prompts, a
+  look the owner had not seen in 19 of 22): a team prompt's LOOK FIRST stops for the owner's yes
+  by that word, never "my yes", which in a team reads as the Prompt Engineer's. The lint's
+  `look-first` WARNs a team record (one with TEAM, IN A SHARED TREE) whose stop does not name the
+  owner. Load `:redesign` 35,666 to 35,947 B; test_redesign's own-bytes ceiling 6,453 to 6,734.
+- 2026-12-18 · archetypes/D-slice.md, tools/tests/test_study_rules.py · Study S1 and S2 (slice
+  redone in 9.6%): a slice with a filtered gate adds SUITE DELTA, one full run at start and one at
+  the end compared, a new failure blocks done (in a team the Prompt Engineer may run it once per
+  wave), because 38 tests left red behind filtered gates took three clean-up units. In a shared
+  tree a slice is done only when `git status --porcelain -- <its paths>` prints nothing, and the
+  report lists what is left, because other lanes in one tree caused 12 slice redos and 5 partial
+  landings. Load `:slice` 35,698 to 36,269 B.
+- 2026-12-18 · tools/doctor.py, tools/tests/test_prompt_lint.py · Study S3 (17 of the 20 newest
+  records had no `plugin=` stamp, so the lint never checked their evidence forms): `decision-source`
+  now also runs on unstamped records dated 2026-12-12 (1.9.0) or later.
+
 ## 1.12.1 (2026-12-18)
 
 **In short**

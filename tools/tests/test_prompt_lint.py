@@ -374,6 +374,16 @@ class DecisionSource(Base):
     def test_an_older_record_is_never_asked(self):
         self.assertIsNone(self.result(self.LABEL, "- A: x.", header=(" -->", " -->")))
 
+    def test_an_unstamped_record_from_1_9_0_on_is_asked(self):
+        # 1.13.0 (study S3): team-written records skipped the stamp, so 17 of the 20 newest went unchecked
+        old = BASE.split("\n", 1)[0]
+        date = re.search(r"date=(\d{4}-\d{2}-\d{2})", old).group(1)
+        for day, want in (("2026-12-11", None), (DOC.FORMS_SINCE, "WARN"), ("2027-01-05", "WARN")):
+            got = self.result(self.LABEL, "- A: x.", header=(f"date={date}", f"date={day}"))
+            self.assertEqual(got and got[0], want, day)
+        self.assertTrue(DOC.held_to_forms({"date": "2020-01-01", "plugin": "1.9.0"}))
+        self.assertFalse(DOC.held_to_forms(None))
+
 
 class PipeToShell(Base):
     """B-2: a block line that pipes to a shell (or runs iex) needs a gate label or a forbidding word,
@@ -745,6 +755,24 @@ class LookFirst(Base):
             status, detail = lint(text, name)["look-first"]
             self.assertEqual(status, "WARN", what)
             self.assertIn(why, detail, what)
+
+    def test_a_team_prompt_stops_for_the_owner_s_yes(self):
+        # 1.13.0 (study R1): in a team "my yes" is the Prompt Engineer's; most redesign redos were a
+        # look the owner had not seen.
+        team = "\nTEAM, IN A SHARED TREE\nYou are \"t : Worker A\" of 2 sessions working in this repository.\n"
+        for what, (stop, want) in {
+            "my yes": (self.STOP, "WARN"),
+            "the PE's yes": ("- Send it to the Prompt Engineer and wait for its approval.\n", "WARN"),
+            "the owner's yes": ("- Stop for the owner's yes, under MODE too.\n", "PASS"),
+            "relayed by the PE": ("- The Prompt Engineer relays it; stop for the owner's yes.\n", "PASS"),
+        }.items():
+            text, name = record("A", self.TASK.format(target="web/invoice.html") + self.HEAD + self.SIZES + stop + team)
+            status, detail = lint(text, name)["look-first"]
+            self.assertEqual(status, want, what)
+            if want == "WARN":
+                self.assertIn("only the owner's yes counts", detail, what)
+        # outside a team "my yes" is the owner's own
+        self.assertEqual(self.look("A", "web/invoice.html", self.HEAD + self.SIZES + self.STOP), "PASS")
 
     def test_a_broken_block_warns_whatever_the_target(self):
         # the lint cannot always see the target; a block it can see is held to the rule anyway

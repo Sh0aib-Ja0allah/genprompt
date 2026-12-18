@@ -773,6 +773,12 @@ HEADER_KEYS = ("key", "repo", "path", "date", "archetype", "follows")
 HEADER_OPTIONAL = ("flags", "via", "lock", "landed", "sent", "plugin")
 # The versions archive.py writes into `plugin`; a hand-made value is counted as "other".
 VERSION_RE = re.compile(r"\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][\w.+-]{1,40})?", re.ASCII)
+FORMS_SINCE = "2026-12-12"      # 1.9.0's release date: its evidence forms hold from then, stamped or not
+
+
+def held_to_forms(meta: dict | None) -> bool:
+    """A record the 1.9.0 forms apply to: it names its plugin version, or is dated on or after 1.9.0."""
+    return bool(meta) and (bool(meta.get("plugin")) or str(meta.get("date", "")) >= FORMS_SINCE)
 LANDED_VALUES = ("yes", "partial", "no", "-")
 # The E-05 vocabulary (PROTOCOL Step 6 item 2). Required for new prompts (a WARN from the lint when
 # missing or unknown); files archived before it lack the fields and stay valid in --archive.
@@ -1206,6 +1212,7 @@ LOOK_UNNEEDED_RE = re.compile(rf"^\s*{_PART}LOOK FIRST\b\s*(?:\([^)]*\)\s*)?:\s*
                               r"(?:not\s+(?:needed|required|applicable|used)|n/a\b|none\b|skip(?:ped)?\b)", re.I)
 LOOK_SHORT_RE = re.compile(rf"^\s*{_PART}LOOK:\s*\S")     # §4.32: a request with an approved design
 LOOK_LABEL_RE = re.compile(r"^(?:═+|[A-Z][A-Z ,'/-]{3,}(?:\([^)]*\))?(?::|$))")
+TEAM_HEAD_RE = re.compile(r"^\s*TEAM, IN A SHARED TREE\b")       # §4.28's first line
 _YES = r"\b(?:yes|approv(?:e|al))\b"
 LOOK_STOP_RE = re.compile(rf"\b(?:stop|wait|pause)\b.*{_YES}|\bone yes\b.*\bcovers?\b", re.I)
 NO_STOP = r"(?:\b(?:not|never|without)|n't)\s+(?:\w+\s+){0,2}(?:stop|wait|paus)\w*\b"
@@ -1301,6 +1308,12 @@ def look_first_result(body: list[str], letters: list[str]) -> tuple[str, str, st
     if void:
         return ("look-first", WARN, f"LOOK FIRST's stop is taken back: {quote(void[0], 90)} (§4.32: the yes comes "
                                     "before the real screen changes, under MODE too)")
+    # 1.13.0 (study R1): in a team "my yes" is the Prompt Engineer's, and a look the owner had not
+    # seen caused most redesign redos, so a team prompt's stop must name the owner.
+    stops = [x for x in said if LOOK_STOP_RE.search(x)]
+    if stops and any(TEAM_HEAD_RE.match(ln) for ln in rest) and not any(re.search(r"\bowner", x, re.I) for x in stops):
+        return ("look-first", WARN, f"a team prompt's LOOK FIRST stops for a yes that is not the owner's: "
+                                    f"{quote(stops[0], 90)} (§4.32: in a team only the owner's yes counts)")
     missing = [what for what, ok in (("its sizes", names_sizes("\n".join(para))),
                                      ("a stop for a yes", any(LOOK_STOP_RE.search(x) for x in said)))
                if not ok]
@@ -1897,8 +1910,9 @@ def lint_prompt(text: str, filename: str | None = None,
                 "no gate labelled (script), (contract) or (derived), and no 'test: NONE' (row 8)"))
 
     # decision source (WARN, 1.9.0). Only for a record with `plugin` in line 1, which 1.9.0 brought
-    # with the rule: an older prompt was never asked for the form.
-    if (meta or {}).get("plugin") and (decisions := decision_items(body)):
+    # with the rule, or dated from 1.9.0's release on (1.13.0, study S3: team-written records skipped
+    # the stamp, so 17 of the 20 newest went unchecked); an older prompt was never asked for the form.
+    if held_to_forms(meta) and (decisions := decision_items(body)):
         bare = [(n, d) for n, d in decisions if not DECISION_FORM_RE.search(d)]
         res.append(("decision-source", WARN if bare else PASS,
                     f"{len(bare)} of {len(decisions)} locked decisions name no source: "

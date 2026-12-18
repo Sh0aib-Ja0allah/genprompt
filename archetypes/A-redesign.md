@@ -25,6 +25,9 @@
   expect 0, or each hit at `file:line` in the report, approved in the plan or with why no token
   fits. With axe (axe-core, `@axe-core/*`, jest-axe, pa11y) in the lockfile, a `(derived)` a11y
   gate. A module, service or controller gets the non-UI lines.
+- A team prompt (it carries TEAM, IN A SHARED TREE): LOOK FIRST stops for the owner's yes, by
+  that word, never "my yes" (in a team, the Prompt Engineer's), whatever the request says, and no
+  later line lifts it, because a look the owner had not seen caused most redesign redos.
 - No git: an existing pin, or a new one written first and quoted in the report.
 - Name genprompt's own tools bare (`archive.py`), not as repo paths. A missing input is "a path
   that does not exist", never an invented name, because that reads as a citation.
