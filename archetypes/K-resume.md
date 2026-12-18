@@ -22,11 +22,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.14, and §4.8 or §4.19 as the resumed slice had them
-- Every other block comes from the resumed slice's prompt
-
 ## Template
 
 ```text
@@ -51,7 +46,8 @@ LOCKED DECISIONS still in force (they must survive compaction):
 [INSERT §4.30 WHEN STUCK]
 [INSERT §4.14 verification: literal gates, each labelled (script|contract|derived), baseline <numbers>, expected delta;
  REPORT starting with the GENPROMPT-REPORT line]
-<Then the remaining scope, as a normal §5.D slice.>
+<Then the remaining scope, as a normal §5.D slice; every other block comes from the resumed
+ slice's prompt.>
 Do not re-decide anything in the locked list. If you believe one is wrong, say so and stop.
 Start with STEP 0 now.
 ```

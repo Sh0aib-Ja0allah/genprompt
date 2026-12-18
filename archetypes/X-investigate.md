@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Use when** | A bug has a symptom but no known cause: find the repro, trace it, name the root cause at `path:line`, and hand confirmed defects to `:fix` |
-| **Not when** | The cause is already known and confirmed → `:fix`, because investigating a known defect only delays the fix. Users are affected right now → `:hotfix`, because mitigation comes before diagnosis. A broad "is this codebase healthy" question → `:audit`, because it ranks many findings against the docs, not one symptom. The bug arrived with a specific diff or PR → `:review`, because the range is already known |
+| **Not when** | The cause is already known and confirmed → `:fix`. Users are affected right now → `:hotfix`. A broad "is this codebase healthy" question → `:audit`. The bug arrived with a specific diff or PR → `:review` |
 | **Autonomy** | N/A: read-only, plus a scratch repro. Writes are enumerated: files under one scratch dir outside the source tree, never a generator path (deleted or left untracked, never committed), and at most one findings doc if the contract allows docs |
 | **Baseline delta** | Unchanged: no production code or test changes. The repro's own output (failing before) goes in the report |
 | **Length tier** | Focused (200) |
@@ -32,17 +32,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7 (the symptom report itself is the claim to falsify)
-- §4.9 mechanism → chain → consequence, for the root cause
-- falsifiability, read-only form (inline: "FALSIFIABILITY"): the repro fails before any change,
-  and each hypothesis has a test that could refute it
-- §4.13 stop-list (production data, credentials, live systems)
-- §4.20 RECORD, DO NOT ACT (suspicious code that is not the cause) and STEP 0 (the repro exists)
-- §4.25 findings register, for the hand-off
-- §4.14 verification and report
-
 ## Template
 
 ```text
@@ -62,6 +51,7 @@ FALSIFIABILITY (read-only: nothing is fixed here): the repro fails before any ch
   the scratch dir, never in the tree; each hypothesis names the check that would refute it, and
   a confirmed one also shows the legitimate case still succeeds.
 
+<[INSERT §4.20 STEP 0: the repro file exists], if the repro is a file named here>
 STEP 1: REPRO. Reproduce it with <literal command or steps>. Record the exact output, observed vs
   expected, and the environment (runtime, OS, versions). If it does not reproduce, stop and report
   what you tried (see the stop-list below).

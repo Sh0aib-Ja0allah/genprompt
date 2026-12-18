@@ -110,9 +110,9 @@ class ShortRuling(unittest.TestCase):
         # C3 (1.7.0): E's Required blocks would bind a short ruling; the pointer frees it, and
         # §4.29 stays off the list, because a listed block is inserted and §4.29 is on demand
         text = (ROOT / "archetypes" / "E-approve.md").read_text(encoding="utf-8")
-        self.assertIn("may use §4.29 in place of the template and Required blocks below", " ".join(text.split()))
-        listed = text[text.index("## Required blocks"):text.index("## Template")]
-        self.assertNotIn("4.29", listed)
+        self.assertIn("may use §4.29 in place of the template below, read only then.", " ".join(text.split()))
+        # C4 (1.14.0): the list left the loaded file for build_shims REQUIRED; §4.29 is still off it
+        self.assertNotIn("4.29", " ".join(SHIMS.REQUIRED["E-approve"]))
 
     def test_no_excerpt_carries_4_29_while_e_cites_it(self):
         self.assertIn("4.29", SHIMS.ON_DEMAND_BLOCKS)

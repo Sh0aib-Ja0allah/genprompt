@@ -27,25 +27,13 @@
 - Choose the lenses for this change: correctness, contract compliance, tests (would they fail
   if the change were reverted?), security, performance, data/migrations, UX/RTL/a11y, docs drift.
   Drop the lenses that cannot apply, and say why.
-- Gates: the full derived list (§2.5), run only under the HEAD-and-clean condition, with their
-  side effects listed. Don't run a suite that shares a test database with a live session:
-  the runs corrupt each other.
+- Gates: the full derived list (§2.5). Don't run a suite that shares a test database with a
+  live session: the runs corrupt each other.
 - Report destination: a review doc named `<PROFILE.docnaming>` (default `code-review-<date>` in the repo's
   case style), or chat-only when the request has `--chat-only`, the tree is occupied, or a doc
   would land in someone else's commit.
-- The worker never edits. Fixes are a separate `:fix` prompt that consumes this register.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
-
-## Required blocks
-
-- §4.5, §4.6, §4.7
-- §4.22 (with expected drift marked)
-- §4.25 (with Commit column and `@<head>` citations for a range)
-- §4.13, §4.14 (gates + report)
-- §4.20 explicit tool allow-list (inline: "Read-only. You may only")
-- §4.20 epistemics (inline: "You were asked to find problems")
-- §4.27 when occupied (guide/blocks/occupied.md)
 
 ## Template
 

@@ -36,16 +36,9 @@
   - verify on the branch that the prior prompt reached the worker
 - A decision rather than a fix goes in §4.20 `RECORD, DO NOT ACT`.
 - Short form: a ruling that only answers, approves, refuses, stops, parks or amends may use
-  §4.29 in place of the template and Required blocks below, read only then.
+  §4.29 in place of the template below, read only then.
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
-
-## Required blocks
-
-- §4.4, §4.14 (DEFINITION OF DONE and the report header line)
-- §4.16 when the worker was right
-- §4.15 if it rules on a fix
-- §4.20 RECORD, DO NOT ACT, for decisions
 
 ## Template
 

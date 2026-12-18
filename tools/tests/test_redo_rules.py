@@ -28,7 +28,7 @@ def tpl(stem: str) -> str:
 def gen(stem: str) -> str:
     """The archetype's `Generator: before emitting` section."""
     t = flat(f"archetypes/{stem}.md")
-    return t[t.index("## Generator: before emitting"):t.index("## Required blocks")]
+    return t[t.index("## Generator: before emitting"):t.index("## Template")]
 
 
 class Next(unittest.TestCase):

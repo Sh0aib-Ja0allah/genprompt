@@ -35,13 +35,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7, §4.25, §4.15
-- §4.20 RECORD, DO NOT ACT
-- §4.20 sequencing (a gate lands before the permission it protects)
-- §4.13, §4.19 (or §4.8)
-
 ## Template
 
 ```text
@@ -70,7 +63,8 @@ PHASE 1 (READ-ONLY): threat model + findings.
   public or unknown> with [INSERT §4.25 findings register] + the threat model.
 [INSERT §4.19 approval gate: show me the FIX-NOW list before Phase 2]
 
-PHASE 2: fix the FIX-NOW items only, in this order: <order + rationale (§4.20 sequencing)>.
+PHASE 2: fix the FIX-NOW items only, in this order: <order + rationale (§4.20 sequencing: a gate lands
+  before the permission it protects)>.
 [INSERT §4.15 falsifiability: the attack refused AND the legitimate case still succeeds, per fix]
 [INSERT §4.20 RECORD, DO NOT ACT: <decision items>]
 OUT OF SCOPE: <items by path or ID, each "because <reason>">.

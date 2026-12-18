@@ -76,12 +76,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.4, and §4.16 when the previous prompt was wrong
-- Every other block, the DEFINITION OF DONE and the OUT OF SCOPE slot come from the
-  emitted archetype's template
-
 ## Template
 
 ```text
@@ -89,8 +83,9 @@
  tree state; what flipped]
 [INSERT §4.16 corrections, if my previous prompt was wrong or under-specified]
 
-<Then the next prompt, built from the emitted archetype's template. Its gates are literal, even if
- unchanged since the last prompt.>
+<Then the next prompt, built from the emitted archetype's template: its other blocks, DEFINITION
+ OF DONE and OUT OF SCOPE come from there. Its gates are literal, even if unchanged since the
+ last prompt.>
 ```
 
 Label hybrids honestly: `J+L`, `J+D`, `J+E`. The filename command words follow the label

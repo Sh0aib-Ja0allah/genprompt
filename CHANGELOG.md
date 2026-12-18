@@ -20,6 +20,16 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   no unit (three refused calls in CP23's team run).
 - 2026-12-18 · archetypes/F-plan.md · `:plan` reads files and git and runs no code, script or gate (in
   CP23 the team's Planner ran `node -e` to try two defects).
+- 2026-12-18 · archetypes/X-investigate.md, archetypes/P-review.md · Load diet C16: X's "Not when"
+  row keeps its four routes without the reasons, and P's generator drops two lines its template
+  already emits (the worker never edits; gates only when HEAD is the head and the tree is clean,
+  with side effects). `:investigate` 35,718 to 35,515 B, `:review` 36,577 to 36,408 B.
+- 2026-12-18 · archetypes/*.md, tools/build_shims.py, tools/doctor.py, CONTRIBUTING.md · Load diet
+  C4: each archetype's Required-blocks list moves out of the file its command loads into
+  `REQUIRED` in build_shims, which the build check, the excerpts and doctor's content floor read;
+  the template already INSERTs every listed block. Seven qualifiers only a list carried are now in
+  their template lines (J, K, L, Q, U, X, Z), and E's short-ruling pointer no longer names the list.
+  All 27 archetype commands load 81 to 466 B less (5,075 B in all); excerpts and floors unchanged.
 
 ## 1.13.0 (2026-12-18)
 

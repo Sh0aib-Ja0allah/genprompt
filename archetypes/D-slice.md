@@ -17,14 +17,6 @@
 - Name genprompt's own tools bare (`archive.py`), never as a repo path like `tools/…`: that file
   is not in the target repo.
 
-## Required blocks
-
-- §4.5, §4.6, §4.7, §4.10 (including the negative decisions), §4.11, §4.14
-- §4.9 when the slice closes a defect
-- §4.13 if anything is blocked
-- §4.8 or §4.19
-- §4.12, §4.22, §4.32, each when its template line says so
-
 ## Template
 
 ```text
