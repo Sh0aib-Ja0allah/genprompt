@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Use when** | A bug has a symptom but no known cause: find the repro, trace it, name the root cause at `path:line`, and hand confirmed defects to `:fix` |
-| **Not when** | The cause is already known and confirmed → `:fix`, because investigating a known defect only delays the fix. Users are affected right now → `:hotfix`, because mitigation comes before diagnosis. A broad "is this codebase healthy" question → `:audit`, because it ranks many findings against the docs, not one symptom. The bug arrived with a specific diff or PR → `:review`, because the range is already known |
+| **Not when** | The cause is already known and confirmed → `:fix`. Users are affected right now → `:hotfix`. A broad "is this codebase healthy" question → `:audit`. The bug arrived with a specific diff or PR → `:review` |
 | **Autonomy** | N/A: read-only, plus a scratch repro. Writes are enumerated: files under one scratch dir outside the source tree, never a generator path (deleted or left untracked, never committed), and at most one findings doc if the contract allows docs |
 | **Baseline delta** | Unchanged: no production code or test changes. The repro's own output (failing before) goes in the report |
 | **Length tier** | Focused (200) |

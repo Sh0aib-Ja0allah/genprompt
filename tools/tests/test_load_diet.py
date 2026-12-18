@@ -241,6 +241,40 @@ class TrapsFoldedIntoTheirRules(unittest.TestCase):
                 self.assertIn(rule, text, f"{stem}: {rule}")
 
 
+class RationaleAndRestatementsCut(unittest.TestCase):
+    """C16 (1.14.0): X's "Not when" row kept its four routes and lost the because-clauses (why a
+    route fits, not a rule a run follows). P's generator lost two lines its own template already
+    emits: "The worker never edits…" (the TASK's "You change nothing", the allow-list's "Do not
+    edit" and OUT OF SCOPE's `:fix` line) and the gate bullet's "run only under the HEAD-and-clean
+    condition, with their side effects listed" (the GATES line and its "Side effects" line).
+    P's "Report actual numbers, never just "passes"" stays: P writes its GATES itself, so that is
+    the only place its prompt gets the honesty clause."""
+
+    def test_investigate_routes_without_reasons(self):
+        row = next(ln for ln in read("archetypes/X-investigate.md").splitlines() if "**Not when**" in ln)
+        self.assertNotIn("because", row)
+        for route in ("The cause is already known and confirmed → `:fix`.",
+                      "Users are affected right now → `:hotfix`.",
+                      "A broad \"is this codebase healthy\" question → `:audit`.",
+                      "The bug arrived with a specific diff or PR → `:review`"):
+            self.assertIn(route, row)
+
+    def test_review_generator_does_not_restate_its_template(self):
+        text = flat(read("archetypes/P-review.md"))
+        gen, tpl = text.split("## Template", 1)
+        self.assertNotIn("The worker never edits.", gen)
+        self.assertNotIn("HEAD-and-clean", gen)
+        self.assertIn("- Gates: the full derived list (§2.5). Don't run a suite that shares a test database "
+                      "with a live session: the runs corrupt each other.", gen)
+        for rule in ("You change nothing.",
+                     "Do not edit, stage, stash, commit, branch, create a worktree, push, or start a server.",
+                     "OUT OF SCOPE: any fix (a `:fix` prompt consumes this register)",
+                     "GATES: run them only if HEAD is <head_sha> and the tree is clean.",
+                     "Side effects (the only writes they may make):",
+                     "Report actual numbers, never just \"passes\"."):
+            self.assertIn(rule, tpl)
+
+
 class FeedbackGhOnDemand(unittest.TestCase):
     """C17: `:feedback`'s gh read lines (REST with --paginate, the conversation, the checks and the
     GraphQL threads query) are read from guide/feedback-gh.md only when nothing is pasted and the
