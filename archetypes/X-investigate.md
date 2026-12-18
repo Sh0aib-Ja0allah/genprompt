@@ -74,7 +74,8 @@ STEP 3: TRACE from <entry point file:line> to the first point where state diverg
   - H1 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
   - H2 <hypothesis> (<file:line>): confirmed or refuted, with the evidence
 STEP 4: ROOT CAUSE, as [INSERT §4.9 THE DEFECT: {file:line} {does X}. {causal step}
-  ({file:line}) → … → {consequence}], plus why the existing tests did not catch it.
+  ({file:line}) → … → {consequence}], plus the test that should have failed and why it
+  did not: a green suite is no evidence here, because the bug lives where the tests miss.
 STEP 5: HAND-OFF: each confirmed defect in :fix input form: MECHANISM (file:line), CONSEQUENCE,
   REPRO, a suggested ACCEPTANCE assertion. Suspicious code that is not the cause goes under
   [INSERT §4.20 RECORD, DO NOT ACT], in a [INSERT §4.25 findings register].

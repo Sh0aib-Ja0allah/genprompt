@@ -69,7 +69,9 @@ class OccupiedOnDemand(unittest.TestCase):
         for stem in ("P-review", "Z-sync"):
             text = read(f"archetypes/{stem}.md")
             self.assertIn("- §4.27 when occupied", text, stem)
-            self.assertIn("[INSERT §4.27 OCCUPIED TREE, if the occupancy check fired]", text, stem)
+            # R-integ113 S5: each names the file, since their excerpts no longer hold the block
+            self.assertIn("[INSERT §4.27 OCCUPIED TREE (guide/blocks/occupied.md), if the occupancy check fired]",
+                          text, stem)
 
     def test_an_insert_of_an_on_demand_block_without_a_file_still_fails(self):
         bs = load_build_shims()
@@ -225,7 +227,9 @@ class TrapsFoldedIntoTheirRules(unittest.TestCase):
                          "the tree is occupied, or a doc would land in someone else's commit."),
             "X-investigate": ("TRACE from <entry point file:line> to the first point where state diverges from "
                               "what the code intends (the first line that looks wrong is often downstream).",
-                              "plus why the existing tests did not catch it."),
+                              # R-integ113 S4: the folded trap's own point, in STEP 4
+                              "plus the test that should have failed and why it did not: a green suite is no "
+                              "evidence here, because the bug lives where the tests miss."),
             "Y-feedback": ("a commit per fixed thread, so each \"fixed\" row cites its sha",
                            "(quote the rule, `path:line`; one it does not back is answered, never fixed)"),
             "Z-sync": ("a side's tests dropped (count test functions on both sides and in the result)",

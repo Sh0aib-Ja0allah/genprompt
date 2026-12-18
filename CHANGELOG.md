@@ -95,6 +95,42 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   "Tool row (archive.py)"; PROTOCOL Step 6.2 already says to copy archive.py's verdicts for all
   four. Row 8 stays whole (each clause is pinned by an eval-driven fix), as do rows 7 and 23.
   -56 B on each of the 27 archetype commands.
+- 2026-12-18 · guide/03-blocks.md, utilities/prompt-engineer.md, archetypes/H-commit.md,
+  archetypes/A-redesign.md, archetypes/D-slice.md, tools/team.py · R-integ113 S1: the team git
+  line forbids a git command chained with `&&`, `;` or a pipe (and `git -C` and `cd`), no longer
+  every chained command, so the non-git pipes the gates need stay allowed. Each git pipe or `cd` a
+  template writes gets a form that keeps it: §4.15 reverse-applies with `git diff {base}
+  --output={scratch dir}/fix.diff`, `git apply -R` and `git apply` on that file (one git command
+  per call, and the diff is kept to re-apply); H's added-line secret count runs the `git diff`
+  alone in a team; A's token-drift gate writes the diff with `--output` in a team; D's monorepo
+  gate uses the manager's filter or the tool's folder flag in a team, never `cd`, because the shell
+  keeps that folder for the next git call.
+- 2026-12-18 · guide/03-blocks.md, archetypes/A-redesign.md, tools/doctor.py · R-integ113 S2 and
+  N6: §4.32 holds the one team wording of the look stop, "stop, send the pictures to the Prompt
+  Engineer and wait for a prompt whose OWNER'S WORDS approve them", and A points to it, because a
+  team worker never hears the owner. The `look-first` lint hint says the same, and an owner named
+  only to be ruled out ("my yes, not the owner's") no longer passes.
+- 2026-12-18 · archetypes/E-approve.md · R-integ113 S3: a ruling that clears a push, merge or
+  release compares the full run with the unit's recorded start set; with none, the worker first
+  runs the full suite at the base SHA in a throwaway worktree (or names the last green full run,
+  its date and SHA). In a team the Prompt Engineer owns that run once per wave. N4: a ruling that
+  clashes with a standing DON'T or OUT OF SCOPE line fails §6 row 10 (row 23 has no such clause).
+- 2026-12-18 · archetypes/X-investigate.md · R-integ113 S4: STEP 4 names the test that should
+  have failed, and says a green suite is no evidence here; C3's fold of the Traps list had lost it.
+- 2026-12-18 · archetypes/P-review.md, archetypes/Z-sync.md · R-integ113 S5: their §4.27 INSERT
+  and Required lines name `guide/blocks/occupied.md`, since their excerpts no longer hold it.
+- 2026-12-18 · hooks/gp_hook.py · R-integ113 S6: a retyped team command's `--repo` and the team's
+  stored repo path are both compared by their git tops, so the same package folder of a monorepo
+  is no longer "another repo". S7: a team log the pre-init nonce check cannot read (deleted since
+  the glob, or locked) counts as not holding the nonce, so the pre-init hold stands; it had ended
+  the hold for good. N1: a typed `--go` kept while the team waits names `roster yes` or `decide
+  answer`, whichever waits.
+- 2026-12-18 · tools/team.py, archetypes/D-slice.md · R-integ113 N3: the readiness check reads
+  repo, branch and HEAD with git, and states its permission mode and model as the session states
+  them. N5: D's shared-tree done check uses `git status --porcelain -uall`, as J's does. Loads:
+  approve +363, redesign +368, slice +252, fix, feedback, hotfix and security +109, commit +99,
+  investigate +93, review and sync +54, prompt-engineer +40 B; all inside doctor's +5% over
+  v1.12.0. test_redesign's own-bytes ceiling 6,734 to 7,102.
 
 ## 1.12.1 (2026-12-18)
 

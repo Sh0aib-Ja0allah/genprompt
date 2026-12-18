@@ -765,12 +765,19 @@ class LookFirst(Base):
             "the PE's yes": ("- Send it to the Prompt Engineer and wait for its approval.\n", "WARN"),
             "the owner's yes": ("- Stop for the owner's yes, under MODE too.\n", "PASS"),
             "relayed by the PE": ("- The Prompt Engineer relays it; stop for the owner's yes.\n", "PASS"),
+            # R-integ113 S2: §4.32's team form, and an owner named only to be ruled out
+            "the team form": ("- Stop, send the pictures to the Prompt Engineer and wait for a prompt whose OWNER'S "
+                              "WORDS approve them.\n", "PASS"),
+            "not the owner's": ("- Stop for my yes, not the owner's.\n", "WARN"),
+            "never the owner": ("- Wait for my approval, never the owner's.\n", "WARN"),
         }.items():
             text, name = record("A", self.TASK.format(target="web/invoice.html") + self.HEAD + self.SIZES + stop + team)
             status, detail = lint(text, name)["look-first"]
             self.assertEqual(status, want, what)
             if want == "WARN":
                 self.assertIn("only the owner's yes counts", detail, what)
+                self.assertIn("send the pictures to the Prompt Engineer and wait for a prompt whose OWNER'S WORDS "
+                              "approve them", detail, what)
         # outside a team "my yes" is the owner's own
         self.assertEqual(self.look("A", "web/invoice.html", self.HEAD + self.SIZES + self.STOP), "PASS")
 

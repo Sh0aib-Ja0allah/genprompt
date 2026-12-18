@@ -41,8 +41,10 @@ SAMPLES = ROOT / "evals" / "fixtures" / "samples"
 # review rounds (pin forms, the literal token-drift command, the package exception and its DONE
 # path, the no-git form, the Git Bash note) cost the rest, less the re-review's measured cuts;
 # this is a ceiling, so the text only grows on purpose. 1.13.0 (study R1): +281 B for the team rule
-# that LOOK FIRST stops for the owner's yes by that word (6,453 to 6,734).
-OWN_BYTES_CAP = 6734
+# that LOOK FIRST stops for the owner's yes by that word (6,453 to 6,734). R-integ113: +368 B for the
+# token-drift gate's team form (S1, no git pipe) with its scratch-path privacy line, and §4.32's team stop
+# that says how the owner's yes reaches a worker (S2) (6,734 to 7,102).
+OWN_BYTES_CAP = 7102
 
 
 def flat(text: str) -> str:

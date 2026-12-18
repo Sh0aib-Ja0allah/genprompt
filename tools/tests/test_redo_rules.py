@@ -89,15 +89,24 @@ class Approve(unittest.TestCase):
         self.assertIn("A ruling that changes a running prompt names the line it replaces: "
                       "`REPLACES <prompt file> <item or quoted line>`.", g)
         self.assertIn("check each ruling against the parent's DON'T and OUT OF SCOPE lines: one that "
-                      "clashes with a standing line it does not replace fails §6 row 23.", g)
+                      "clashes with a standing line it does not replace fails §6 row 10.", g)
+        # R-integ113 N4: row 23 has no clause about a clash; row 10 bounds scope by these lines
+        self.assertIn("Scope is bounded negatively", flat("guide/04-checklist.md"))
         self.assertIn("<REPLACES <prompt file> <item or quoted line>, if it changes the running "
                       "prompt>", tpl("E-approve"))
 
     def test_a2_a_push_or_release_ruling_needs_a_full_run(self):
+        g = gen("E-approve")
         self.assertIn("A ruling that clears a push, merge or release asks for one full, unfiltered "
-                      "suite run compared with the failing set recorded at the unit's start: a test "
-                      "failing now that was not then blocks it, whatever a filtered gate showed.",
-                      gen("E-approve"))
+                      "suite run compared with the failing set recorded at the unit's start;", g)
+        self.assertIn("A test failing now that was not then blocks it, whatever a filtered gate showed.", g)
+
+    def test_a2_names_a_start_set_when_none_was_recorded_and_who_runs_it_in_a_team(self):
+        # R-integ113 S3: only D's SUITE DELTA records a start set, so after a :fix there was none to compare
+        g = gen("E-approve")
+        self.assertIn("with none recorded, the worker first runs the full suite at the base SHA in a throwaway "
+                      "worktree (or names the last green full run, its date and SHA) and compares with that.", g)
+        self.assertIn("In a team the Prompt Engineer owns that run once per wave: say who runs it.", g)
 
 
 if __name__ == "__main__":

@@ -73,6 +73,7 @@ THEN
   (`git cat-file -s :<path>`) without a reason. A hit: unstage it, stop, name the file and
   variable, never the value. A key hit where this count of added lines is 0 is a removal, so say
   so and go on: `git diff --cached -U0 -- <file> | grep -cE '^\+.*(KEY|AKIA|ghp_|sk-|xox)'`
+  (in a team, where git takes no pipe: run that `git diff` alone and count its matching `+` lines)
 - Commit manifest:
   Commit 1: paths <…> · subject "<…>" · body must record <…, especially any breaking contract change>
   <Commit 2: …>

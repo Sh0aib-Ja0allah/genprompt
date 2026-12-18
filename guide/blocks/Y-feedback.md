@@ -170,8 +170,9 @@ Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas 
 - Prove the fix is load-bearing in a throwaway worktree (`git worktree add --detach {tmp} HEAD`):
   restore only the fix's source files from `{base}`, run the new test, confirm exactly the right
   cases go red, then remove the worktree. Never stash: in a shared tree it takes others' work.
-  Where the contract forbids worktrees, reverse-apply the fix to your own paths only
-  (`git diff {base} -- {paths} | git apply -R`), run the test, then re-apply.
+  Where the contract forbids worktrees, reverse-apply the fix to your own paths only, one git
+  command per call: `git diff {base} --output={scratch dir}/fix.diff -- {paths}`, `git apply -R
+  {scratch dir}/fix.diff`, run the test, then `git apply {scratch dir}/fix.diff`.
 - Adding a check where none existed → a positive control suffices. REPLACING one check with another
   → compare the admitted sets in both directions and test the delta, because a widening passes
   every existing test.

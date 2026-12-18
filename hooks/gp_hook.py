@@ -1377,7 +1377,8 @@ class Hook:
                     "nothing for it. Its next step stays")
         elif go:
             what = ("His typed `--go` is his accept, as a plain go: ask him nothing setup decides"
-                    + (", and `roster yes` takes it as typed, `--words \"" + " ".join(prompt.split()) + '"`'
+                    + (", and `roster yes` or `decide answer`, whichever waits, takes it as typed, `--words \""
+                       + " ".join(prompt.split()) + '"`'
                        if kept else "") + ", and do setup's next step")
         else:
             what = ("Do his request on that team with team.py (status, pause, resume, stop, add worker, or his words); "
@@ -1392,7 +1393,9 @@ class Hook:
 
     def other_target(self, prompt: str, run: list[str], team: str, repo: str) -> list[str]:
         """What a retyped team command's flag run names that the team this session leads is not: another `--team`,
-        or a `--repo` that is another folder (by its git top) or another name. A value it cannot judge is no other."""
+        or a `--repo` that is another folder or another name. A value it cannot judge is no other. Both folders are
+        compared by their git tops, since repo_path is `--repo` as typed at init, a package folder of a monorepo
+        too (R-integ113 S6)."""
         other = []
         named = run[run.index("--team") + 1] if "--team" in run and run.index("--team") + 1 < len(run) else ""
         if named and named.casefold() != team.casefold():
@@ -1403,7 +1406,7 @@ class Hook:
                 here = Path(str(self.data.get("cwd") or ".")) / value
                 if not value.replace("/", "\\").startswith(NETWORK_PREFIXES) and here.is_dir():
                     same = os.path.normcase(os.path.realpath(repo_root(str(here)))) == \
-                        os.path.normcase(os.path.realpath(repo))
+                        os.path.normcase(os.path.realpath(repo_root(repo)))
                 else:
                     same = value.casefold() == Path(repo).name.casefold()
             except (OSError, ValueError):
@@ -1414,7 +1417,8 @@ class Hook:
 
     def nonce_logged(self, nonce: object, since: dt.datetime | None = None) -> bool:
         """R-team3 MUST 2 (P01): whether a team log records an init or a registration with this nonce, a team this
-        session started or led and has handed away since. A log it cannot read counts as yes: no hold. With
+        session started or led and has handed away since. A log it cannot read (gone since the glob, or locked)
+        is read past as one that does not hold it, since a yes ends the pre-init hold for good (R-integ113 S7). With
         `since` (the registration's time) a log last written before it cannot hold the nonce and is not read
         (1.13.0, R-team3 nit: every team's log was read at each such Stop)."""
         if not isinstance(nonce, str) or not nonce:
@@ -1427,7 +1431,7 @@ class Hook:
                     continue
                 data = log.read_bytes()
             except OSError:
-                return True
+                continue
             for raw in data.split(b"\n") if key in data else []:
                 try:
                     e = json.loads(raw) if key in raw else None

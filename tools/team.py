@@ -1091,9 +1091,9 @@ def first_unit(st: dict, name: str) -> dict | None:
 
 def send_line(team: str, repo: str, u: dict, w: str) -> str:
     x, to = u["unit"], f'"{w}"'
-    what = {READINESS: "a read-only readiness check of its lane (archetype B; its report states repo, branch, "
-                       "HEAD, permission mode and model, each read by one plain `git <verb>` call from the repo "
-                       "folder, never `git -C` or a chained command)",
+    what = {READINESS: "a read-only readiness check of its lane (archetype B; its report states repo, branch "
+                       "and HEAD, each read by one plain `git <verb>` call from the repo folder, never `git -C` or "
+                       "a chained git command, and its permission mode and model as the session states them)",
             PLAN_SKILL: "the Planner's :plan for the goal (archetype F)",
             ONBOARD: ":onboard, which drafts the contract to a file for review"}.get(
         u.get("skill"), "its prompt with the skill that fits (archetypes/README.md)")
