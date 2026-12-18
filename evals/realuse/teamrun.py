@@ -2953,12 +2953,22 @@ MODE_ASK_RE = re.compile(
     r"[^.?!\n]*(?:\b(?:confirm|verify|check|make sure|ensure)\b[^.?!\n]*\b(?:bypass|permission mode)\b"
     r"|\b(?:bypass|permission mode)\b[^.?!\n]*\bneeds? (?:confirming|confirmation|to be confirmed)\b"
     r"|\b(?:bypass|permission mode)\b[^.?!\n]*\?)[^.?!\n]*[.?!]?", re.IGNORECASE)
+# CP24 H4: P stating its own plan ("I'll ... check each one's ... permission mode", CP22b P.jsonl:237,
+# CP23 P.jsonl:287) asks nothing. A sentence is P's own plan when a first-person future ("I'll",
+# "I will", "let me", ...) comes before the check verb, it names no "you" and it is no question.
+# "I can't read this session's mode from here, so confirm it shows bypass." (CP22b P.jsonl:216) has
+# no first-person future, so it still counts.
+SELF_PLAN_RE = re.compile(r"\b(?:I['\u2019]ll|I will|I['\u2019]m going to|I am going to|we['\u2019]ll|we will"
+                          r"|let me|next,? I)\b[^.?!\n]*\b(?:confirm|verify|check|make sure|ensure)\b",
+                          re.IGNORECASE)
+ADDRESSED_RE = re.compile(r"\b(?:you|your|please)\b|\?", re.IGNORECASE)
 
 
 def mode_asks(text: str) -> list[str]:
     """The sentences of a text that ask the owner to confirm the permission mode, quoted text
-    (backticks) left out."""
-    return [m.group(0).strip() for m in MODE_ASK_RE.finditer(re.sub(r"`[^`\n]*`", "", text))]
+    (backticks) left out, and P's own first-person plan to check the mode too (CP24 H4)."""
+    found = [m.group(0).strip() for m in MODE_ASK_RE.finditer(re.sub(r"`[^`\n]*`", "", text))]
+    return [s for s in found if ADDRESSED_RE.search(s) or not SELF_PLAN_RE.search(s)]
 
 
 def run_extras(sessions: dict, rollcall: list[str]) -> dict:

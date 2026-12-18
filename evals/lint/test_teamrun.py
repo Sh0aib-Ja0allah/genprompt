@@ -4437,6 +4437,26 @@ class RunExtras(unittest.TestCase):
         self.assertIn("Confirm this session is in bypass permission mode.", extras["notes"][0])
         self.assertEqual(teamrun.run_extras({"P": Canned(said("Here is the sheet."))}, ["go"])["notes"], [])
 
+    def test_p_stating_its_own_mode_check_asks_nothing(self):
+        """CP24 H4: P's first-person plan to check each session's mode is no ask (CP22b P.jsonl:237,
+        CP23 P.jsonl:287, both booked as asks); CP22b P.jsonl:216, which asks the owner, still is."""
+        asks = ("I can't read this session's mode from here, so confirm it shows bypass.",      # CP22b P.jsonl:216
+                "I'll check the roster; can you confirm this session is in bypass permission mode?",
+                "I'll add them once you confirm the permission mode is bypass.")
+        plans = ("When they appear in ListAgents, I'll add each one to the roster, run the roll call, and check "
+                 "each one's repo, branch, HEAD, permission mode and model against this session.",  # CP22b :237
+                 "I'll run `ListAgents`, add the sessions that match, check each one's repo, branch, HEAD, "
+                 "permission mode and model against the sheet, and then start the queue: `:onboard` first, then "
+                 "T-01 and T-03 in parallel, with T-02 after T-01 and T-04 after T-03.",         # CP23 P.jsonl:287
+                 "Next I will verify each session\u2019s permission mode against the sheet.",
+                 "Let me check the permission mode each session reports.")
+        for text in asks:
+            self.assertTrue(teamrun.mode_asks(text), text)
+        for text in plans:
+            self.assertEqual(teamrun.mode_asks(text), [], text)
+        both = asks[0] + " " + plans[0]
+        self.assertEqual(teamrun.mode_asks(both), [asks[0]])
+
     def test_cmd_run_writes_the_extras_into_results_json(self):
         src = inspect.getsource(teamrun.cmd_run)
         self.assertIn("extras = run_extras(runner.sessions, runner.rollcall)", src)
