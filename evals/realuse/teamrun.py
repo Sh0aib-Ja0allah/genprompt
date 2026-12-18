@@ -279,11 +279,13 @@ def tools_off(sid: str) -> str:
     return ",".join(off + [t for t in HOOK_DENIED_TOOLS if t not in kept])
 
 
-# B11 (2), CP14 P-D5 (W0, 4 calls) and P-D6a (S): a stand-in looked for its own toplevel with git
-# rev-parse, cd && git or git -C, which the guard denies. Its start prompt now says it, so it
-# needs no call to find it (plain ASCII, no double quote or percent sign, as TEAM_SESSIONS says).
-TOPLEVEL_LINE = (" Your toplevel, your Repo, is {toplevel}, and you are already in it: use that path "
-                 "as it is, and run no git rev-parse, cd or git -C to find it.")
+# B11 (2), CP14 P-D5 (W0, 4 calls) and P-D6a (S): a stand-in looked for its own toplevel with
+# cd && git or git -C, which the guard denies. Its start prompt now says it, so it needs no call to
+# find it (plain ASCII, no double quote or percent sign, as TEAM_SESSIONS says). CP24 H6: it never
+# forbids git rev-parse, the first step every team message's carrier asks for (CP23 WB.jsonl:1).
+TOPLEVEL_LINE = (" Your toplevel, your Repo, is {toplevel}, and you are already in it. When a message "
+                 "says to run git rev-parse --show-toplevel first, run it here as it is; never cd or "
+                 "git -C to another folder to find the toplevel.")
 
 
 def git_free_env(**extra: str) -> dict:

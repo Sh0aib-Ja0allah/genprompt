@@ -3818,7 +3818,7 @@ class B11Order(unittest.TestCase):
 
 class B11Toplevel(unittest.TestCase):
     """B11 (2), CP14 P-D5 (W0) and P-D6a (S): every stand-in's start prompt names its toplevel, so
-    it does not reach for git rev-parse, cd && git or git -C to find it."""
+    it does not reach for cd && git or git -C to find it."""
 
     def test_each_start_prompt_names_the_session_s_toplevel(self):
         work = Path("/w/genprompt-team-x")
@@ -3835,10 +3835,30 @@ class B11Toplevel(unittest.TestCase):
                 top = repos[row[1]].as_posix()
                 self.assertTrue(spec["start"].startswith(row[5]))
                 self.assertIn(f"Your toplevel, your Repo, is {top}, and you are already in it", spec["start"])
-                self.assertIn("run no git rev-parse, cd or git -C", spec["start"])
+                self.assertIn("never cd or git -C to another folder", spec["start"])
                 self.assertTrue(spec["start"].isascii())
                 self.assertFalse(set('"%') & set(teamrun.TOPLEVEL_LINE))
         self.assertGreaterEqual(prompted, 8)                    # S, D0, W0, SX, DA, I, O, WB, WF, U
+
+    def test_no_start_prompt_forbids_the_carrier_s_first_step(self):
+        # CP24 H6, CP23 WB.jsonl:1: the start prompt said run no git rev-parse while every team
+        # message's carrier says First run git rev-parse --show-toplevel, and WB skipped the check.
+        # The driver text may never contradict a product instruction.
+        spec_ = importlib.util.spec_from_file_location(
+            "team_carrier", Path(__file__).resolve().parents[2] / "tools" / "team.py")
+        team = importlib.util.module_from_spec(spec_)
+        spec_.loader.exec_module(team)
+        self.assertIn("First run `git rev-parse --show-toplevel`", team.carrier("f.md", "k", "/r", "P"))
+        work = Path("/w/genprompt-team-x")
+        repos = {"a": work / "a" / run.TEAM, "b": work / "b" / run.TEAM}
+        copies = {c: work / c for c in run.TEAM_COPIES}
+        forbids = re.compile(r"\b(?:no|never|not|don't|without)\b[^.;]{0,40}\brev-parse\b", re.IGNORECASE)
+        for sid, row in run.TEAM_SESSIONS.items():
+            start = teamrun.session_spec(sid, work, copies, repos, 0.1, ["claude"])["start"]
+            with self.subTest(sid):
+                self.assertIsNone(forbids.search(start))
+                if row[5]:
+                    self.assertIn("git rev-parse --show-toplevel", start)
 
 
 class B11MaskedTraceback(unittest.TestCase):
