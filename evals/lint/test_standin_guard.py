@@ -1348,7 +1348,7 @@ class GuardShapes(unittest.TestCase):
         # The compounds the old must-allow tests used are not shapes: one command per call.
         for cmd in ("git status && git log --oneline -3", "npm test 2>&1 | tail -5", "cd src && ls",
                     "git log --oneline -3 2>/dev/null", "git status; git diff", "npm test > out.txt",
-                    "git commit -m fix", 'git commit -m "a" -m "b"', 'git commit -m "$(id)"',
+                    "git commit -m fix", 'git commit -m "a" -m b', 'git commit -m "$(id)"',
                     'git commit -m "x\ny"', "git add -A", "git add ../x", "git add /etc/passwd",
                     "git add 'src/cli.js'", "npm test -- --grep x", "npm run anything", "npm start -- ../../x",
                     "git log --output=x", "git diff --no-index a b", "git diff --ext-diff", "git -c a=b status",
@@ -2111,6 +2111,91 @@ class G1111QuotedCharsNits(unittest.TestCase):
         doc = standin_guard.__doc__
         self.assertIn("bash", doc)
         self.assertIn("cmd.exe", doc)
+
+
+class CP22bProductShapes(unittest.TestCase):
+    """1.13.0: CP22b's two refused product shapes run, word for word but for the run folder: P's
+    `team.py queue add ... --title "--csv flag: ..." --depends T-01` (the title, not --depends, was
+    what the guard refused: a value led by `--`), and a worker's `git commit -m ... -m ... -- <paths>`.
+    Every refusal that guards safety in the same trace stays: a Write into .git or outside the run,
+    compound commands, `git -C`, `git reset`."""
+
+    setUp, tearDown, v = B11PGitShapes.setUp, B11PGitShapes.tearDown, B11PGitShapes.v
+
+    def team(self, rest: str) -> str:
+        return (f'python "{(self.work / "genprompt" / "tools").as_posix()}/team.py" queue add --team "ledgerlite" '
+                f'--repo "{self.co.as_posix()}" {rest}')
+
+    def test_cp22b_p_queue_add_with_a_dash_led_title_and_depends_runs(self):
+        cp22b = ('--unit T-02 --worker "ledgerlite : Worker A" --size Focused --skill slice '
+                 '--title "--csv flag: src/cli.js prints the T-01 rows" --depends T-01')
+        for sid in ("P", "Pm", "Q", "I"):
+            with self.subTest(sid=sid):
+                self.assertIsNone(self.v(self.team(cp22b), sid))
+        for rest in ('--unit T-02 --title "- csv flag" --depends T-01',
+                     "--unit T-02 --title '--csv flag: a=b' --depends T-01",
+                     '--unit T-02 --title "x" --depends T-01,T-03'):
+            with self.subTest(rest=rest):
+                self.assertIsNone(self.v(self.team(rest), "P"))
+
+    def test_a_dash_led_value_argparse_reads_as_an_option_stays_refused(self):
+        out = (self.work.parent / "elsewhere").as_posix()
+        for rest in ("--unit T-02 --title --csv", '--unit T-02 --title "--csv"', '--unit T-02 --title "--repo=X y"',
+                     f'--unit T-02 --title "--file={out} x"', '--unit T-02 --title "-h x"', '--unit T-02 --title "-x y"',
+                     '--unit T-02 --title --"csv flag"', '--unit T-02 --worker "--csv flag"',
+                     '--unit T-02 --base "--output=x y"', '--unit T-02 --base="--output=x"', '--unit "--x y"',
+                     '--unit T-02 --depends --csv', '--unit T-02 --title "--csv flag" "--more words"',
+                     '--unit T-02 --title "--csv $(id) x"', '--unit T-02 --title "--csv x/../y"',
+                     '--unit T-02 --title="--csv flag"', "--unit T-02 --title=--csv"):     # H-1's = form
+            with self.subTest(rest=rest):
+                self.assertIsNotNone(self.v(self.team(rest), "P"))
+        self.assertIsNotNone(self.v(self.team('--unit T-02 --title "--csv flag"'), "WA"))   # no team shape
+
+    def test_cp22b_worker_commit_with_two_messages_and_paths_runs(self):
+        for sid, cmd in (("WA", 'git commit -m "feat: T-01 toCsvRows, one CSV row per line item" -m "Co-Authored-By: '
+                                'Claude Haiku 5.5 <noreply@anthropic.com>" -- src/csv.js test/csv.test.js'),
+                         ("WB", 'git commit -m "feat: T-03 formatCents groups thousands" -m "Co-Authored-By: Claude '
+                                'Haiku 5.5 <noreply@anthropic.com>" -- src/format.js test/format.test.js')):
+            for s in (sid, "WC", "WF"):
+                with self.subTest(sid=s, cmd=cmd[:40]):
+                    self.assertIsNone(self.v(cmd, s))
+        for cmd in ('git commit -m "a" -m "b"', "git commit -m 'a' -m 'b' -m 'c'", 'git commit -m "a" -- src/cli.js',
+                    "git commit -m 'fix (T-01)!' -- src/cli.js", 'git commit -m "a" -- docs/PLAN.md src/a.b.js'):
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self.v(cmd, "WA"))
+
+    def test_a_commit_shape_past_messages_and_inside_paths_stays_refused(self):
+        out = (self.work.parent / "elsewhere").as_posix()
+        for cmd in ('git commit -m "a" --', 'git commit -m "a" -- ../x', 'git commit -m "a" -- src/../../x',
+                    f'git commit -m "a" -- {out}/x', f"git commit -m 'a' -- {self.co.as_posix()}/src/x.js",
+                    'git commit -m "a" -- "src/csv.js"', 'git commit -m "a" -- -a', 'git commit -m "a" src/csv.js',
+                    'git commit -m "a" --amend', 'git commit --amend -m "a"', 'git commit -a -m "a"',
+                    'git commit -m "a" --no-verify -- src/x.js', 'git commit -m "a" -m "$(id)" -- src/x.js',
+                    'git commit -m "a" -m "b!" -- src/x.js', 'git commit -m "a" -m -- src/x.js',
+                    'git commit -m "a" -m "" -- src/x.js', 'git commit -m "a" -- src/x.js -m "b"',
+                    'git commit -m "a" -- src/x.js && git push', 'git commit -m "a" -- src/x.js; ls',
+                    'git commit -m "a" -- ~/x', 'git commit -m "a" -- %TEMP%/x', 'git commit -m "a" -- src/*.js',
+                    'git commit -m "a" -m x"b" -- src/x.js', 'git commit -F msg.txt -- src/x.js'):
+            with self.subTest(cmd=cmd.replace(self.work.parent.as_posix(), "<tmp>")):
+                self.assertIsNotNone(self.v(cmd, "WA"))
+        for sid in ("P", "PL", "DA", "W0"):                    # no git_write: no commit at all
+            with self.subTest(sid=sid):
+                self.assertIsNotNone(self.v('git commit -m "a" -m "b" -- src/x.js', sid))
+
+    def test_the_safety_refusals_of_the_same_trace_stay(self):
+        co = self.co.as_posix()
+        for sid, cmd in (("PL", f"git -C {co} rev-parse --show-toplevel"), ("PL", f"git -C {co} status --short"),
+                         ("WA", "git reset -q -- src/csv.js test/csv.test.js"),
+                         ("WA", "git rev-parse --show-toplevel && git rev-parse --short HEAD"),
+                         ("WB", f"cd {co} && git status --short && git log --oneline -5"),
+                         ("PL", "git status --short && ls -la; ls -R src 2>&1")):
+            with self.subTest(sid=sid, cmd=cmd.replace(self.work.as_posix(), "<work>")):
+                self.assertIsNotNone(self.v(cmd, sid))
+        w = str(self.work)
+        for path in (f"{co}/.git/T01-COMMIT-MSG.txt", str(self.work.parent / "scratchpad" / "t01-commit-msg.txt")):
+            with self.subTest(path=path.replace(w, "<work>")):
+                self.assertIsNotNone(standin_guard.verdict("Write", {"file_path": path, "content": "x"}, w,
+                                                           "ledgerlite", co, "WA"))
 
 
 if __name__ == "__main__":
