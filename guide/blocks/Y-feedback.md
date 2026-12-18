@@ -178,13 +178,6 @@ Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas 
 - Assert the legitimate case still succeeds before concluding a rule works.
 ```
 
-### 4.17 Quote the worker, and quote the source, verbatim
-
-Quote the worker's exact sentence before ruling on it; a paraphrase silently widens or narrows the
-claim. Quote the governing spec line with `path:line`, then do the arithmetic in the open:
-*"RULE <n> VERBATIM (<path:line>): '<text>'. <N> required. <M> exist. Exactly <N−M> are missing:
-<names>. Build those."*
-
 ### 4.19 Approval gate (attended mode only)
 
 ```text

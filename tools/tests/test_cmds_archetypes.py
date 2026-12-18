@@ -280,7 +280,8 @@ class Sync(unittest.TestCase):
 class Investigate(unittest.TestCase):
     def test_read_only_falsifiability_bisect_and_timebox(self):
         t = tpl("X-investigate")
-        self.assertIn("§4.15 falsifiability, read-only form", t)
+        # C13 (1.13.0): written inline, so §4.15 (fix, keep-the-test, restore) is not loaded
+        self.assertIn("FALSIFIABILITY (read-only: nothing is fixed here)", t)
         self.assertIn("git bisect run", t)
         self.assertIn("git bisect reset", t)
         self.assertIn("3 hypotheses refuted", flat("X-investigate"))

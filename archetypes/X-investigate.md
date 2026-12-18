@@ -36,8 +36,8 @@
 
 - §4.5, §4.6, §4.7 (the symptom report itself is the claim to falsify)
 - §4.9 mechanism → chain → consequence, for the root cause
-- §4.15 falsifiability: the repro fails before any change, and each hypothesis has a test that
-  could refute it
+- falsifiability, read-only form (inline: "FALSIFIABILITY"): the repro fails before any change,
+  and each hypothesis has a test that could refute it
 - §4.13 stop-list (production data, credentials, live systems)
 - §4.20 RECORD, DO NOT ACT (suspicious code that is not the cause) and STEP 0 (the repro exists)
 - §4.25 findings register, for the hand-off
@@ -58,9 +58,9 @@ SYMPTOM: <what happens> · EXPECTED: <what should happen> · SINCE: <when, if kn
 AUTONOMY: read-only on the source tree. You may write only under <the contract's ignored scratch
   path | {scratch dir}, a new directory you create outside the source tree> (a repro script,
   inputs, a bisect worktree), never commit it, and remove the worktree at the end.
-[INSERT §4.15 falsifiability, read-only form: the repro fails before any change and stays in the
- scratch dir, never in the tree; each hypothesis names the check that would refute it. Leave out
- its fix, keep-the-test and restore lines: nothing is fixed here]
+FALSIFIABILITY (read-only: nothing is fixed here): the repro fails before any change and stays in
+  the scratch dir, never in the tree; each hypothesis names the check that would refute it, and
+  a confirmed one also shows the legitimate case still succeeds.
 
 STEP 1: REPRO. Reproduce it with <literal command or steps>. Record the exact output, observed vs
   expected, and the environment (runtime, OS, versions). If it does not reproduce, stop and report

@@ -24,6 +24,14 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   tools/tests/test_load_diet.py · Load diet C15: the 27 archetype excerpts drop their
   `<!-- generated … do not edit -->` line (CI's `build_shims.py --check` already fails on a hand
   edit); derive.md, picker.md and occupied.md keep theirs. -57 B on each archetype command.
+- 2026-12-18 · archetypes/X-investigate.md, archetypes/Y-feedback.md, guide/blocks/,
+  tools/tests/test_cmds_archetypes.py, tools/tests/test_build_shims.py,
+  tools/tests/test_load_diet.py · Load diet C13: `:investigate` writes its read-only
+  FALSIFIABILITY line itself (repro fails first and stays out of the tree, each hypothesis names
+  its refuting check, a confirmed one shows the legitimate case still succeeds) instead of loading
+  all of §4.15 and dropping three of its four lines; `:feedback` drops its §4.17 citation, as its
+  bullet and THREADS slot already quote each thread verbatim, and a style thread the contract
+  settles now quotes the rule with its `path:line`. Loads: investigate -833, feedback -460 B.
 
 ## 1.12.1 (2026-12-18)
 

@@ -140,21 +140,6 @@ Every prompt that asks for a report carries the `GENPROMPT-REPORT` line, deltas 
 - You fill `<base sha>`: the lock's HEAD. A read-only prompt's `Gates:` is the baseline runs, or
   `none run`.
 
-### 4.15 Falsifiability standard
-
-```text
-- Reproduce with a failing test first, then fix, then keep the test.
-- Prove the fix is load-bearing in a throwaway worktree (`git worktree add --detach {tmp} HEAD`):
-  restore only the fix's source files from `{base}`, run the new test, confirm exactly the right
-  cases go red, then remove the worktree. Never stash: in a shared tree it takes others' work.
-  Where the contract forbids worktrees, reverse-apply the fix to your own paths only
-  (`git diff {base} -- {paths} | git apply -R`), run the test, then re-apply.
-- Adding a check where none existed → a positive control suffices. REPLACING one check with another
-  → compare the admitted sets in both directions and test the delta, because a widening passes
-  every existing test.
-- Assert the legitimate case still succeeds before concluding a rule works.
-```
-
 ### 4.20 Situational blocks (with wording to copy)
 
 | Block | Use when | Wording to copy |

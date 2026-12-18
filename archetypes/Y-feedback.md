@@ -20,10 +20,10 @@
   `gh api graphql --paginate -F owner='{owner}' -F name='{repo}' -F n=<n> -f query='query($owner:String!,$name:String!,$n:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor}nodes{isResolved isOutdated path line comments(first:20){nodes{author{login}body}}}}}}}'`.
   Otherwise it lists the threads you were given and nothing more. A resolved thread is listed
   and skipped; an outdated one is checked at the head first.
-- Quote each thread verbatim (§4.17), with its file and line at the PR head. A paraphrase changes
+- Quote each thread verbatim, with its file and line at the PR head. A paraphrase changes
   what the reviewer asked for.
 - Sort the threads: a defect (fix, with a test, §4.15), a question (answer, no code), a style
-  request the contract settles (cite the rule), a request that widens scope (RECORD, DO NOT ACT:
+  request the contract settles (quote the rule, `path:line`), a request that widens scope (RECORD, DO NOT ACT:
   propose a follow-up, never build it here).
 - Failing checks: name each check, its log line, and whether the PR's diff touches what failed.
   A check that also fails on the base branch is unrelated; say so with that evidence.
@@ -41,7 +41,7 @@
 
 ## Required blocks
 
-- §4.5, §4.6, §4.7, §4.10, §4.13, §4.14, §4.17
+- §4.5, §4.6, §4.7, §4.10, §4.13, §4.14
 - §4.15 for every thread that is a defect
 - §4.20 RECORD, DO NOT ACT, for scope-widening requests
 - §4.23 for the push and every posted reply
@@ -59,7 +59,6 @@ answered or declined; each check green or shown unrelated.
 [INSERT §4.8 MODE, or §4.19 approval gate: one of them, never neither]
 [INSERT §4.6 SOURCE OF TRUTH: contract > the reviewer's words (quoted) > the PR description]
 [INSERT §4.7 SKEPTICISM: a thread already fixed at the head, or a check that also fails on <base>]
-[INSERT §4.17 verbatim: each thread as written, with its file:line at the PR head]
 [INSERT §4.10 DECISIONS ALREADY MADE: the threads the user declines, each with the reply's reason]
 
 THREADS (quoted verbatim; file:line at <head sha>):
