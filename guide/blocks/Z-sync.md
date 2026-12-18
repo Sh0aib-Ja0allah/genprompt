@@ -221,35 +221,6 @@ about to run it. Approval for one is not approval for the next, and not approval
 Prepare everything up to the action, show me the exact command and what it will change, then wait.
 ```
 
-### 4.27 Occupied tree (another session is working in the repo)
-
-Use this when PROTOCOL Step 4's occupancy check fires. The signals (moved here from PROTOCOL
-Step 4):
-- dirty or untracked files modified in the last ~30 minutes (`ls -lt` on a few of them)
-- untracked files that match the plan of the latest archived prompt
-- a latest shard row that is a MODE or roadmap prompt with no commit or closeout after it
-
-If one fires, say so in the lock (`Occupancy OCCUPIED: <evidence>`) and carry this block:
-
-```text
-OCCUPIED TREE. Another session is working in this repository right now (<evidence>). Its work is
-out of scope: do not touch it, stage it, stash it or review it.
-- Read COMMITTED content by SHA, never the working tree, for any file under review:
-  `git show {sha}:{path}`, `git grep -n {pattern} {sha} -- {path}`, `git diff {base} {head} -- {path}`.
-- Run gates only if the tree is clean and HEAD is <sha>. Otherwise write "not run: <reason>".
-  Never run a suite that shares <test database> with the live session.
-- Write no new file into the repo while it is occupied. Report in chat (or in the doc path I name
-  outside the repo).
-- Drift in docs that the live session's plan owns is RECORD, not FIX-NOW.
-- In any hand-off, flag items that touch a file the live session has dirty.
-- The final `git status` may differ from the start only in the live session's paths; list any other
-  difference.
-```
-
-It pairs with §4.22 verify-at-start: HEAD moving and the dirty count growing are expected drift
-in an occupied tree, not a stop. On the generator side, the lock's `landed:` verdict (PROTOCOL
-Step 4) counts only committed SHAs in an occupied tree, never the live session's dirty files.
-
 ### 4.30 When stuck (every code-writing prompt)
 
 After the stop-list (§4.13); the last clause depends on the mode.

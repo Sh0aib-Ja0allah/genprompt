@@ -4,6 +4,12 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 ## Unreleased
 
+- 2026-12-18 · tools/build_shims.py, guide/blocks/occupied.md, PROTOCOL.md,
+  tools/tests/test_load_diet.py · Load diet C1: §4.27 OCCUPIED TREE is read on demand from its own
+  generated file, `guide/blocks/occupied.md` (1.7 KB), which PROTOCOL Step 4 names at the occupancy
+  trigger. `:review` and `:sync` no longer load it on every run (-1,706 B each: 39,759 to 38,053
+  and 37,810 to 36,104); every other prompt command -4 B; an occupied run of the other 25
+  commands reads 1.7 KB, not all of guide/03-blocks.md (34 KB). The block text is unchanged.
 ## 1.12.1 (2026-12-18)
 
 **In short**

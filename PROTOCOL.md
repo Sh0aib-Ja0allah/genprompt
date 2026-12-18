@@ -148,8 +148,8 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
 - Confirm the previous instruction landed before building on it: the lock's `landed:`, with
   evidence (a `git log` SHA or `git show HEAD:<path>`). With no prior prompt, omit it.
 - Occupancy: a clean tree with no open MODE or roadmap prompt in the shard is `free`. Read §4.27
-  only when the tree is dirty or the latest shard row is such a prompt with no commit after it
-  (kickoff skips it: its archetype rules occupancy).
+  (`guide/blocks/occupied.md`) only when the tree is dirty or the latest shard row is such a
+  prompt with no commit after it (kickoff skips it: its archetype rules occupancy).
 - Never assert volatile facts bare (SHAs you build on, quotas, daily counts, remote
   reachability): put them in a §4.22 verify-at-start block, each with its re-check command.
 
@@ -157,9 +157,8 @@ Reply "/genprompt:<command> --go" as is (the request's flags carry over) to acce
 
 1. Follow the archetype file, all of it.
 2. Its blocks are in your excerpt (`guide/blocks/<letter>-<command>.md`). Read `guide/03-blocks.md`
-   only for a hybrid's extra letter or §4.27 on an occupied tree, and name it in the grounding
-   notes; compose anything else in your own words. Copy the wording pattern, never an example's
-   specifics.
+   only for a hybrid's extra letter, and name it in the grounding notes; compose anything else in
+   your own words. Copy the wording pattern, never an example's specifics.
 3. Carry everything the §6 rows grade, each scope item with its mechanism and consequence, and end
    on a terminal imperative. The **literal gates are in this prompt** even in a delta ("same as last
    time" is banned).

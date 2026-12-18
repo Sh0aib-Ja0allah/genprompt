@@ -225,7 +225,8 @@ class BuildShims(unittest.TestCase):
             text = (ROOT / "archetypes" / f"{r.stem}.md").read_text(encoding="utf-8")
             excerpt = (ROOT / "guide" / "blocks" / f"{r.stem}.md").read_text(encoding="utf-8")
             heads = set(re.findall(r"^### (4\.\d+) ", excerpt, re.M))
-            for sec in set(insert.findall(text)) | set(bs.COMMON_BLOCKS):
+            # C1 (1.13.0): a block with its own on-demand file is read from it (test_load_diet)
+            for sec in (set(insert.findall(text)) - set(bs.ON_DEMAND_FILES)) | set(bs.COMMON_BLOCKS):
                 self.assertIn(sec, heads, f"{r.stem}: §{sec} missing from its excerpt")
 
     def test_excerpt_sections_match_03_blocks_byte_for_byte(self):
