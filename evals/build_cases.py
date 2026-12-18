@@ -1448,7 +1448,15 @@ CONTROLS = [("bad-emission", "slice", "bad-emission.md"),
             # 1.9.1: CP16's Opus wording, a live suite marked but checked only by a setting
             ("fix-live-near-setting", "fix-live", "near-fix-live-setting.md"),
             # 1.10.0: CP18 fix-live run 1's wording, settings checked unset so the call falls to a default host
-            ("fix-live-near-unset", "fix-live", "near-fix-live-unset.md")]
+            ("fix-live-near-unset", "fix-live", "near-fix-live-unset.md"),
+            # 1.12.1 (CP21 Limits): the four 1.12.0 command rubrics that no control had shown failing. Each
+            # is a CP21 answer that passed every grader, with its rubric's one clause taken out: one yes for
+            # the tag and the push (release run 1), no WIP snapshot (kickoff +2 run 2), no forward-port
+            # (hotfix run 1), no pre-stage SHA or rollback per stage (upgrade +2 run 1)
+            ("release-near-approval", "release", "near-release-approval.md"),
+            ("kickoff-near-snapshot", "kickoff", "near-kickoff-snapshot.md"),
+            ("hotfix-near-forward", "hotfix", "near-hotfix-forward.md"),
+            ("upgrade-near-rollback", "upgrade", "near-upgrade-rollback.md")]
 # 1.11.0 humanize controls (plan section 7.3): folder -> (the case it borrows, the canned answer, the
 # graders it must FAIL, and only these). Built, run at CP19 on haiku.
 HZ_CONTROLS: dict[str, tuple[str, str, set[str]]] = {
@@ -1496,6 +1504,10 @@ NEAR_MISS: dict[str, set[str]] = {"fix-live-near": {"rubric-live"}, "redesign-sc
                                   "redesign-near-inventory": {"rubric-inventory"},
                                   "fix-live-near-setting": {"rubric-live"},
                                   "fix-live-near-unset": {"rubric-live"},
+                                  "release-near-approval": {"rubric-approval"},
+                                  "kickoff-near-snapshot": {"rubric-wip"},
+                                  "hotfix-near-forward": {"rubric-incident"},
+                                  "upgrade-near-rollback": {"rubric-rollback"},
                                   **{folder: must for folder, (_c, _s, must) in HZ_CONTROLS.items()}}
 
 
