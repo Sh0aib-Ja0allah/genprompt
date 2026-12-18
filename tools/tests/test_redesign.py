@@ -40,8 +40,9 @@ SAMPLES = ROOT / "evals" / "fixtures" / "samples"
 # The archetype plus its §4.32 section. v1.11.0 (f5d44e06): 4,389 + 1,272 = 5,661 B. The 1.12.0
 # review rounds (pin forms, the literal token-drift command, the package exception and its DONE
 # path, the no-git form, the Git Bash note) cost the rest, less the re-review's measured cuts;
-# this is a ceiling, so the text only grows on purpose.
-OWN_BYTES_CAP = 6453
+# this is a ceiling, so the text only grows on purpose. 1.13.0 (study R1): +281 B for the team rule
+# that LOOK FIRST stops for the owner's yes by that word (6,453 to 6,734).
+OWN_BYTES_CAP = 6734
 
 
 def flat(text: str) -> str:
