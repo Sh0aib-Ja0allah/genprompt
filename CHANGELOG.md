@@ -45,6 +45,11 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   query) move whole to `guide/feedback-gh.md`, which the generator Reads only when nothing is
   pasted and the worker may use `gh`. Archive-time lint still warns on a `gh api` read without
   `--paginate`. Load: feedback -643 B.
+- 2026-12-18 · tools/build_shims.py, guide/blocks/, tools/tests/test_build_shims.py,
+  tools/tests/test_load_diet.py · Load diet C5 (narrowed): compact §6 rows 15, 16, 21 and 22 read
+  "Tool row (archive.py)"; PROTOCOL Step 6.2 already says to copy archive.py's verdicts for all
+  four. Row 8 stays whole (each clause is pinned by an eval-driven fix), as do rows 7 and 23.
+  -56 B on each of the 27 archetype commands.
 
 ## 1.12.1 (2026-12-18)
 

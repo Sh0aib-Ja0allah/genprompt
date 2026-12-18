@@ -335,7 +335,7 @@ class BuildShims(unittest.TestCase):
         # so, and the full table keeps its 23 rows (doctor's checklist_rows(), the eval lint).
         bs = load_build_shims()
         for n in (15, 16, 21, 22):
-            self.assertTrue(bs.CHECK_COMPACT[n].startswith("Tool row: copy archive.py's verdict"), n)
+            self.assertTrue(bs.CHECK_COMPACT[n].startswith("Tool row (archive.py)"), n)   # C5 (1.13.0)
         self.assertEqual(bs.checklist_ids(), list(range(1, 24)))
         self.assertEqual(bs.checklist_errors(), [])
         self.assertIn("archive.py grades rows 15, 16, 21 and 22 itself",

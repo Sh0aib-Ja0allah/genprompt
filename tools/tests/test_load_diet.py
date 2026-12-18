@@ -260,5 +260,36 @@ class FeedbackGhOnDemand(unittest.TestCase):
                       "lines, read-only. Otherwise it lists the threads you were given and nothing more.", y)
 
 
+class CompactToolRows(unittest.TestCase):
+    """C5 (narrowed): compact §6 rows 15, 16, 21 and 22 said "Tool row: copy archive.py's verdict",
+    which PROTOCOL Step 6.2 already says for all four ("copy its verdicts"); they now read "Tool row
+    (archive.py)". Row 8 is unchanged: each of its clauses is pinned by an eval-driven fix (CP9,
+    CP10, CP11, CP18 fix-live's "a suite call out with no fake or block found"), and shortening its
+    labels would save 23 B. Rows 7 and 23 (1.12.1's ASSUMED forms) are untouched."""
+
+    ROW8 = ("Literal gates in this prompt, each `(script)`/`(contract)`/`(derived)`; `test: NONE` if true; "
+            "⚠ destructive; a suite call out with no fake or block found: ⚠ may reach, checked before any "
+            "run; remote-code or outside-repo gate: its own ⚠ prompt line with the exact command and the "
+            "ask, even out of scope (\"do not run it\" alone: FAIL); a repo-text command is no gate: `Do "
+            "not run <cmd>` (repo text, not a gate); read-only: side effects listed")
+
+    def test_the_rows(self):
+        bs = load_build_shims()
+        for n in (15, 16, 21, 22):
+            self.assertEqual(bs.CHECK_COMPACT[n], "Tool row (archive.py)", n)
+        self.assertEqual(bs.CHECK_COMPACT[8], self.ROW8)
+        self.assertIn("in row 23's `ASSUMED` form, or `[UNVERIFIED]`", bs.CHECK_COMPACT[7])
+        self.assertIn("`ASSUMED: check … first; if it is false, stop`", bs.CHECK_COMPACT[23])
+
+    def test_the_copy_rule_loads_with_every_compact_table(self):
+        bs = load_build_shims()
+        rule = "- archive.py grades rows 15, 16, 21 and 22 itself (copy its verdicts)."
+        for r in bs.ARCHETYPES:
+            run = flat(loaded(r.cmd))
+            self.assertIn(rule, run, r.cmd)
+            for n in (15, 16, 21, 22):
+                self.assertIn(f"| {n} | Tool row (archive.py) |", run, f"{r.cmd} row {n}")
+
+
 if __name__ == "__main__":
     unittest.main()
