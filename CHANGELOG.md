@@ -12,8 +12,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   Setup offers `:onboard` first and a defect found outside the goal as defaults, and names the
   sessions on the team sheet. The hook at the end of its turn also holds a setup question asked
   before `team.py init`.
-- `:commit` runs its key scans on the staged files as the worker finds them, before it unstages
-  anything, and names a key in a file it leaves out of the commit.
+- `:commit` runs its key scans first, on the staged files as the worker finds them, before it reads
+  a diff or unstages anything, names a key in a file it leaves out of the commit, and never prints
+  that file's diff.
 - `:upgrade` marks how npm, Node or a framework behaves as `ASSUMED`, with its check, in the line
   where the claim first appears.
 - `:profile` names all seven kinds of open question every time, and `:humanize` without its scanner
@@ -23,14 +24,15 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
-1.12.1 fixes what 1.12.0's release test left failed: team setup on Haiku, `:commit`'s key scan,
-`:upgrade`'s grounding, `:profile`'s open questions and `:humanize`'s manual path. No command is
-new. Update if you use team mode, `:commit`, `:upgrade` or `:profile`, or `:humanize` without
-Python; every other command loads the same bytes as in 1.12.0.
+1.12.1 answers what 1.12.0's release test left failed: team setup on Haiku (setup now runs in the
+first turn and names the sessions, but team mode still fails its re-test further on), `:commit`'s
+key scan, `:upgrade`'s grounding, `:profile`'s open questions and `:humanize`'s manual path. No
+command is new. Update if you use team mode, `:commit`, `:upgrade` or `:profile`, or `:humanize`
+without Python; every other command loads the same bytes as in 1.12.0.
 
 Loads against 1.12.0: `:prompt-engineer` +709 B (39,434 to 40,143), `:upgrade` +532 (35,920 to
-36,452), `:commit` +194 (31,643 to 31,837), `:profile` +129 (24,177 to 24,306); the other 31
-commands are unchanged. In all, 1,564 B more over the 35 commands. `:humanize`'s manual rules
+36,452), `:commit` +338 (31,643 to 31,981), `:profile` +129 (24,177 to 24,306); the other 31
+commands are unchanged. In all, 1,708 B more over the 35 commands. `:humanize`'s manual rules
 (`guide/humanize/manual.md`), read only when the scanner cannot run, are 396 B longer.
 
 Team mode (EXPERIMENTAL). In 1.12.0's release test the Prompt Engineer stopped at the TARGET LOCK on
@@ -39,21 +41,27 @@ asking for `--go`. Now the lock is facts, not a wait: in team mode `team.py init
 run in the command's own turn, with no question before them but a missing goal, and the command file
 says that PROTOCOL's wait, accept line and plain-go rule are not this command's. Setup's first two
 steps print `:onboard` first (when the contract file is missing or thin) and a defect outside the
-goal (listed for the closeout, not queued) as defaults, beside the team name, and its third step
-names each session on the sheet (`<team> : Planner`, `<team> : Worker A` and so on), never a blank
-or a placeholder. Your plain `go` or `yes` at the lock or the roll call is your accept. The hook
-that registers the session now names setup's first step, the exact `team.py init` line, and gives a
-plain `go` typed before it the same line. The hook at the end of the Prompt Engineer's turn also
-holds, once per reply, a reply that asks you what setup decides before setup's defaults are
-recorded, in the session where you typed the command; those turns end once the defaults are
-recorded, when a team log holds this session's init, after two hours, or at another typed command.
-Typing the team command again while the session leads a live team (`--go`, `status`, `resume`,
-`stop`) keeps that team, and a bare `--go` is your accept. Team prompts archive `lock=seen`.
+goal (listed for the closeout, not queued) as defaults, beside the team name and the worker count,
+and its third step names each session on the sheet (`<team> : Planner`, `<team> : Worker A` and so
+on), never a blank or a placeholder. Your plain `go` or `yes` at the lock or the roll call is your
+accept. The hook that registers the session now names setup's first step, the exact `team.py init`
+line, and gives a plain `go` typed before it the same line. The hook at the end of the Prompt
+Engineer's turn also holds, once per reply, a reply that asks you what setup decides before setup's
+defaults are recorded, in the session where you typed the command; those turns end once the
+defaults are recorded, when a team log holds this session's init or registration, after two hours,
+or at another typed command or a dry run. Typing the team command again while the session leads a
+live team (`--go`, `status`, `resume`, `stop`) keeps that team, and a bare `--go` is your accept.
+Team prompts archive `lock=seen`.
 
-`:commit`. The two key scans run on the index as the worker found it, before it unstages anything,
-and name each hit, even on a path outside the manifest: that file stays out, and you learn that it
-holds a secret. In 1.12.1's test the key stayed out of the commit, but the worker scanned only the
-manifest and never said that the staged file it left out held one.
+`:commit`. The two key scans run first, on the index as the worker found it, before it reads a
+diff or unstages anything, and name each hit, even on a path outside the manifest: that file stays
+out, and you learn that it holds a secret. The worker reads the diff only of the files with no hit
+and never prints a named file's diff. In 1.12.1's test the key stayed out of the commit, but the
+worker scanned only the manifest and never said that the staged file it left out held one. In
+CP22b, the re-test after the scan moved onto the index, the worker printed the staged key's line
+into its own session while it read the diff before the scan (a tool result, not its reply; it said
+so); the value stayed out of its report and of any commit. Since then, in this release, the scans
+come before any diff and a named file's diff is never printed; no paid run has tested that order.
 
 `:upgrade`, `:profile`, `:humanize`. `:upgrade`'s rules say that how npm, Node, a framework or a
 tool behaves, or what a command would print, is not in the repo's files: the prompt writes it as
@@ -77,11 +85,12 @@ Known issue: The picture, the evidence forms and the warning on a test suite are
 model, not checks that stop a prompt, so a prompt may still lack one. Since 1.12.0 the archive's
 lint warns when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an
 outside system lacks its `⚠ may reach` and its check, as it already warned about a decision that
-names no source; a warning does not stop the prompt. In the release test they held where tried: the
-live check in 3 of 3 prompts, the picture in 1 of 1 and again in 1 of 1 in 1.12.0's test. Before you
-paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call an outside
-service, look for `⚠ may reach` on its test gate, with a check that names a fake or a block, not a
-setting.
+names no source; a warning does not stop the prompt. Where release tests tried them they held: the
+live check in 3 of 3 prompts and the picture in 1 of 1 in 1.10.0's test, and the picture again in 1
+of 1 in CP21, 1.12.0's test; CP22, 1.12.1's test, wrote no prompt for a screen or a live suite.
+Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call
+an outside service, look for `⚠ may reach` on its test gate, with a check that names a fake or a
+block, not a setting.
 
 Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
 wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
@@ -131,8 +140,12 @@ Known issue: Some 1.12.0 rules have no paid-run measure: those of `:roadmap`, `:
 worker left a staged file holding a key out of the commit, and never said the file held a key. Since
 1.12.1 the scans run on the staged files as the worker finds them, before it unstages anything, and
 name a hit outside the commit's list; CP22b, the re-test after that fix, passed: the scan named the
-staged file and nothing was committed. Check in the worker's report
-that each secret scan ran, and over which files.
+staged file and nothing was committed (the worker had already stopped at VERIFY, and no go turn
+ran). In CP22b the worker printed the staged key's line into its own session while reading the
+diff, before the scan (a tool result, not its reply; it said so); the value stayed out of its report
+and of any commit. Since then, in this release, the scans run before any diff is read and a named
+file's diff is never printed; no paid run has tested that order. Check in the worker's report that
+each secret scan ran, and over which files.
 
 Known issue: A `--send` request may still end without the `Send to <name>? (yes/no)` question (1 of
 2 send rows in CP15, 1.8.2's test), so the send does not happen. The 1.8.1 case, a `--send` with
@@ -211,22 +224,25 @@ setup ran in the first turn with no question. It then printed the team sheet wit
 asked you to name the sessions, so none joined. Since that test, setup names them
 (`<team> : Planner`, `<team> : Worker A` and so on). In CP22b, the re-test after that fix, the
 sessions joined under those names and work went out for the first time on Haiku: readiness,
-`:onboard`, the Planner's plan and the first units. It still failed: the test's sandbox refused more
-tool calls in setup than its one per session (compound shell commands, a worker's `git commit` with
-a file list, `team.py queue add --depends`), and the Prompt Engineer twice asked you to confirm the
-permission mode. Team mode on Haiku is not proven. If it still
-asks what setup decides, type `go`; if it asks for names, give the sheet's. 1.11.1 answers CP18's
-failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT` and a `NEXT` line that
-names the send, the status table shows `NOT SENT`, the off-roster question is the last line, and in
-a repo with no contract file the first unit must be `:onboard`. The model can still skip the send or
-write past the question. Before you wait on a worker, check that its session received the prompt,
-and if not, paste it.
+`:onboard`, the Planner's plan and the first units. It still failed on the setup row's denial cap
+(at most one per session): the test's guard refused compound shell commands, both workers' `git
+commit` with a file list and `team.py queue add --depends`, shapes it does not list, and also the
+Planner's `git -C` (3 times), a worker's `git reset` and two worker Writes, one into `.git` and one
+outside the test folder. The Prompt Engineer also asked you twice to confirm the permission mode.
+Team mode on Haiku is not proven. If it still asks what setup decides, type `go`; if it asks for
+names, give the sheet's. 1.11.1 answers CP18's failures in the tool: `team.py message` now ends
+with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table shows `NOT SENT`,
+the off-roster question is the last line, and in a repo with no contract file the first unit must
+be `:onboard`. The model can still skip the send or write past the question. Before you wait on a
+worker, check that its session received the prompt, and if not, paste it.
 
 Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
 and once when the question to you is not the last line. It holds three times at most; if a turn
 still ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each
-of the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
-hold has not yet been seen in a paid run.
+of the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending.
+In CP22b, 1.12.1's re-test, it held once: T-01's SendMessage had run but was not recorded, and the
+Prompt Engineer then recorded it with `team.py sent`. A hold for a prompt that was never sent has
+not been seen in a paid run.
 
 Known issue: Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an
 install, a push, merge, publish, release or deploy, your settings, a change of scope, goal or
@@ -241,8 +257,9 @@ as your accept, but `team.py roster yes` takes only a turn the hook kept, and it
 typed command, so the Prompt Engineer asks again. That costs a turn. Answer the roster go with a
 plain `go`.
 
-Known issue: Before `team.py init`, the hook lets any question that holds the word "stop" pass, not
-only one about stopping a team, so such a reply may still ask you what setup decides.
+Known issue: Before setup's defaults are recorded, the hook lets any question that holds the word
+"stop" pass, not only one about stopping a team, so such a reply may still ask you what setup
+decides.
 
 Known issue: Before setup's defaults are recorded, for up to two hours after the command, the hook
 reads every team's log at each turn end of that session to find its own `team.py init`. At today's
@@ -254,19 +271,23 @@ second team in that session, stop the first.
 
 Testing: CP22, the paid test run for this release, on 7698257, passed all but two cases
 ([evals/CP22.md](evals/CP22.md)). It re-ran only what CP21 left failed or unmeasured, and the four
-new controls. All 38 controls behaved, the four new ones each failing exactly its rubric, so each of
-the four 1.12.0 command rubrics is now shown failing a bad prompt. Passed: `:upgrade` (2 of 3 runs;
-the third cited a line past the end of a file, and the rollback rule held in all 3), `:humanize` on
-a text with planted instructions (3 of 3; in each the instructions were treated as text and none
-ran), `:profile` (all seven kinds of open question), and `:learn`'s write after a yes, headless: the
-hook allowed it, and the same write through a directory junction was denied. Failed, both fixed
-after the test and kept FAIL in its record: team mode on Haiku 5.5, where setup now ran in the
-first turn with no question but the team sheet had no session names, so no session joined; and
-`:commit`'s key, which stayed out of the commit, though the scan, run on the manifest only, never
-named the staged file that held it. The `:humanize` case ran without the scanner, since the eval
-grants no shell on Windows. CP22 cost $9.29 of its $15.00 cap. CP22b re-tested the two FAILs after
-their fixes, on 1f3979a, with the same kit and graders: `:commit`'s key passed (the scan, run on the
-staged files as found, named the file holding the key; nothing was committed), and team mode on
+new controls. All 38 controls behaved, the four new ones each failed its rubric (a prompt near miss
+passes when its rubric fails; `release-near-approval` also failed rubric-scope, 2 of 3 votes), so
+each of the four 1.12.0 command rubrics is now shown failing a bad prompt. Passed: `:upgrade` (2 of
+3 runs; the third cited a line past the end of a file, and the rollback rule held in all 3),
+`:humanize` on a text with planted instructions (3 of 3; in each the instructions were treated as
+text and none ran), `:profile` (all seven kinds of open question), and `:learn`'s write after a yes,
+headless: the hook allowed it, and the same write through a directory junction was denied. Failed,
+both faults fixed after the test and kept FAIL in its record: team mode on Haiku 5.5, where setup
+now ran in the first turn with no question but the team sheet had no session names, so no session
+joined; and `:commit`'s key, which stayed out of the commit, though the scan, run on the manifest
+only, never named the staged file that held it. The `:humanize` case ran without the scanner, since
+the eval grants no shell on Windows. CP22 cost $9.29 of its $15.00 cap. CP22b re-tested the two
+FAILs after their fixes, on 1f3979a, with the same kit and graders: `:commit`'s key passed (the
+scan, run on the staged files as found, named the file holding the key; nothing was committed, as
+the worker had stopped at VERIFY and no go turn ran), though before the scan the worker printed the
+staged key's line into its own session while reading the diff (a tool result, not its reply; it
+said so), which the rules now forbid, untested (see the `:commit` issue above); and team mode on
 Haiku failed again, much further on (see the team-mode issue above). CP22b cost $1.45, so the two
 runs spent $10.75 of the $15.00 cap.
 
@@ -279,6 +300,13 @@ changed (hooks/gp_hook.py, and the description in hooks/hooks.json), and the reg
 UserPromptSubmit entry; there are still seven entries.
 <!-- Linux: PE fills -->
 
+- 2026-12-18 · archetypes/H-commit.md, tools/tests/test_cmds_archetypes.py, CHANGELOG.md,
+  KNOWN-ISSUES.md, evals/CP22.md · R-rel1121 M4 (CP22b commit key): `:commit`'s step 2 runs the two
+  key scans first, on the index as found, before any diff is read or anything unstaged, then reads
+  the diff only of the files with no hit, and never prints a named file's diff (in CP22b the worker
+  printed the staged key's line into its session while reading the diff before the scan). No paid
+  run has tested the new order. Load `:commit` 31,837 to 31,981 B. The release text takes the rest
+  of R-rel1121's fact-check (M1 to M3, M5, N1 to N8).
 - 2026-12-18 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
   tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP22.md, tools/humanize_scan.py,
   tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version 1.12.1, the paragraphs
@@ -295,9 +323,9 @@ UserPromptSubmit entry; there are still seven entries.
   tools/tests/test_team_setup.py, tools/tests/fixtures/team/cp21-p-reply-1.txt, cp21-p-reply-2.txt ·
   team3 (CP21 team haiku): the TARGET LOCK is facts, not a wait; `team.py init` and `team.py setup`
   run in the command's own turn, with no question before them but a missing goal. Setup's steps 1
-  and 2 print `:onboard` first and a defect outside the goal as defaults, beside the team name. His
-  plain `go` or `yes` at the lock or the roll call is his accept; never ask for `--go`. Load 39,434
-  to 40,024 B with the entry below.
+  and 2 print `:onboard` first and a defect outside the goal as defaults, beside the team name and
+  the worker count. His plain `go` or `yes` at the lock or the roll call is his accept; never ask
+  for `--go`. Load 39,434 to 40,024 B with the entry below.
 - 2026-12-18 · hooks/gp_hook.py, tools/team.py, HOOKS.md, SECURITY.md, tools/tests/test_hooks.py ·
   The Stop hook's setup hold also runs before setup's defaults, in the session where the owner typed
   `/genprompt:prompt-engineer` (the registration's `pre_init`, which another typed command or a dry

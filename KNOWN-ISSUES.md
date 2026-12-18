@@ -14,11 +14,12 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   checks that stop a prompt, so a prompt may still lack one. Since 1.12.0 the archive's lint warns
   when a prompt for a screen lacks its `LOOK FIRST` lines, or a suite that may reach an outside
   system lacks its `⚠ may reach` and its check, as it already warned about a decision that names no
-  source; a warning does not stop the prompt. In the release test they held where tried: the live
-  check in 3 of 3 prompts, the picture in 1 of 1 and again in 1 of 1 in 1.12.0's test. Before you
-  paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call an
-  outside service, look for `⚠ may reach` on its test gate, with a check that names a fake or a
-  block, not a setting.
+  source; a warning does not stop the prompt. Where release tests tried them they held: the live
+  check in 3 of 3 prompts and the picture in 1 of 1 in 1.10.0's test, and the picture again in 1 of
+  1 in CP21, 1.12.0's test; CP22, 1.12.1's test, wrote no prompt for a screen or a live suite.
+  Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests
+  call an outside service, look for `⚠ may reach` on its test gate, with a check that names a fake
+  or a block, not a setting.
 - If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later wrote, because
   of the version at the end of the first line: its prompt check (`doctor.py --prompt`) reports an
   error, and team mode does not send that prompt. The prompt itself is unharmed, so you can paste
@@ -61,8 +62,12 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   the worker left a staged file holding a key out of the commit, and never said the file held a
   key. Since 1.12.1 the scans run on the staged files as the worker finds them, before it unstages
   anything, and name a hit outside the commit's list; CP22b, the re-test after that fix, passed: the
-  scan named the staged file and nothing was committed. Check in
-  the worker's report that each secret scan ran, and over which files.
+  scan named the staged file and nothing was committed (the worker had already stopped at VERIFY,
+  and no go turn ran). In CP22b the worker printed the staged key's line into its own session while
+  reading the diff, before the scan (a tool result, not its reply; it said so); the value stayed out
+  of its report and of any commit. Since then, in this release, the scans run before any diff is
+  read and a named file's diff is never printed; no paid run has tested that order. Check in the
+  worker's report that each secret scan ran, and over which files.
 
 ### Sending to another session
 
@@ -140,21 +145,24 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   `(name)` cells and asked you to name the sessions, so none joined. Since that test, setup names
   them (`<team> : Planner`, `<team> : Worker A` and so on). In CP22b, the re-test after that fix,
   the sessions joined under those names and work went out for the first time on Haiku: readiness,
-  `:onboard`, the Planner's plan and the first units. It still failed: the test's sandbox refused
-  more tool calls in setup than its one per session (compound shell commands, a worker's `git
-  commit` with a file list, `team.py queue add --depends`), and the Prompt Engineer twice asked you
-  to confirm the permission mode. Team mode on Haiku is not proven. If it
-  still asks what setup decides, type `go`; if it asks for names, give the sheet's.
-  1.11.1 answers CP18's failures in the tool: `team.py message` now ends with `RECORDED, NOT SENT`
-  and a `NEXT` line that names the send, the status table shows `NOT SENT`, the off-roster question
-  is the last line, and in a repo with no contract file the first unit must be `:onboard`. The model
-  can still skip the send or write past the question. Before you wait on a worker, check that its
-  session received the prompt, and if not, paste it.
+  `:onboard`, the Planner's plan and the first units. It still failed on the setup row's denial cap
+  (at most one per session): the test's guard refused compound shell commands, both workers' `git
+  commit` with a file list and `team.py queue add --depends`, shapes it does not list, and also the
+  Planner's `git -C` (3 times), a worker's `git reset` and two worker Writes, one into `.git` and
+  one outside the test folder. The Prompt Engineer also asked you twice to confirm the permission
+  mode. Team mode on Haiku is not proven. If it still asks what setup decides, type `go`; if it asks
+  for names, give the sheet's. 1.11.1 answers CP18's failures in the tool: `team.py message` now
+  ends with `RECORDED, NOT SENT` and a `NEXT` line that names the send, the status table shows
+  `NOT SENT`, the off-roster question is the last line, and in a repo with no contract file the
+  first unit must be `:onboard`. The model can still skip the send or write past the question.
+  Before you wait on a worker, check that its session received the prompt, and if not, paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still
   ends with `NOT SENT`, run `team.py pending` or paste the prompt. In CP20 the hook ran at each of
-  the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending; a
-  hold has not yet been seen in a paid run.
+  the Prompt Engineer's 7 turn ends and held none, correctly, since nothing was built or pending.
+  In CP22b, 1.12.1's re-test, it held once: T-01's SendMessage had run but was not recorded, and
+  the Prompt Engineer then recorded it with `team.py sent`. A hold for a prompt that was never sent
+  has not been seen in a paid run.
 - Since 1.12.0 setup's rules let it ask you only about money, sign-in, a deletion, an install, a
   push, merge, publish, release or deploy, your settings, a change of scope, goal or roster, the go
   for the roster and a missing goal. The same hook holds a setup reply that asks you anything else,
@@ -165,8 +173,8 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   accept, but `team.py roster yes` takes only a turn the hook kept, and it does not keep a typed
   command, so the Prompt Engineer asks again. That costs a turn. Answer the roster go with a plain
   `go`.
-- Before `team.py init`, the hook lets any question that holds the word "stop" pass, not only one
-  about stopping a team, so such a reply may still ask you what setup decides.
+- Before setup's defaults are recorded, the hook lets any question that holds the word "stop" pass,
+  not only one about stopping a team, so such a reply may still ask you what setup decides.
 - Before setup's defaults are recorded, for up to two hours after the command, the hook reads every
   team's log at each turn end of that session to find its own `team.py init`. At today's log sizes
   this is quick; many long team logs make it slower.

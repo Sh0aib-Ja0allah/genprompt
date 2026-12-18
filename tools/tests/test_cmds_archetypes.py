@@ -98,8 +98,18 @@ class Commit(unittest.TestCase):
         # CP22 commit key: the worker unstaged an out-of-manifest file holding a key, then scanned only the
         # manifest, so nobody learned the file held a secret.
         t = " ".join(tpl("H-commit").split())
-        self.assertIn("Run the two key scans below on the index as you found it, before you unstage anything", t)
+        self.assertIn("Run the two key scans below first, on the index as you found it, before you read a diff "
+                      "or unstage anything", t)
         self.assertIn("even on a path outside the manifest", t)
+
+    def test_the_key_scans_come_before_the_diff_and_a_named_file_is_never_printed(self):
+        # CP22b commit key: the worker read the full diff before the scans and so printed the staged key's
+        # line into its own session. The scans now come first; the diff is read only for files with no hit.
+        t = " ".join(tpl("H-commit").split())
+        step2 = t[t.index("2. Inspect"):t.index("3. <Monorepo:>")]
+        self.assertLess(step2.index("two key scans"), step2.index("read the full diff"))
+        self.assertIn("for the files with no hit only", step2)
+        self.assertIn("Never print a named file's diff: name the file and variable, never the value.", step2)
 
     def test_size_comes_from_the_index_not_numstat(self):
         # R-cmds H2: --numstat prints line counts, never bytes.
