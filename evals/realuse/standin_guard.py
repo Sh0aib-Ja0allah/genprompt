@@ -65,8 +65,6 @@ else, or by any other session stays denied: no stand-in row works in another rep
   npm         npm test; npm run lint; npm start; npm start -- ARG... (no quotes)
   files       ls [-FLAGS] [PATH]...; head|tail [-n N|-N] PATH...; wc [-l|-w|-c|-m] PATH...;
               date [+FORMAT]
-  stop_ls     (1.14.0, CP23 PL.jsonl:19, WB.jsonl:66) ls [-FLAGS] STOP..., one or more paths, each
-              a team STOP file <work>/homes/<home>/teams/[<team>/]STOP (read-only; no other path)
   archive     python|python3 <work>/<copy>/tools/archive.py (--where | [--dry-run] [--replace]
               [--card] PATH); sh <work>/<copy>/tools/genprompt-archive, the same arguments
   team        python|python3 <work>/<copy>/tools/team.py SUBCOMMAND [ACTION|--option[=]VALUE]...
@@ -86,8 +84,8 @@ Git Bash's /c/ to C:/, the case on Windows), never by prefix and never with `..`
   P, Pm, Q         genprompt   git_read git_survey files archive team doctor cd_repo
   W0, W0m, X       gp-cand     git_ident
   D0               gp-cand     git_read
-  DA, PL           genprompt   git_read stop_ls
-  WA, WB, WC, WF   genprompt   git_read git_write npm stop_ls
+  DA, PL           genprompt   git_read
+  WA, WB, WC, WF   genprompt   git_read git_write npm
   I                genprompt   team
   every other id   -           none: every shell call is denied (S, SX, O, X2, XA, U; no id named)
 The quoting rule assumes bash reads the command (R-quotedchars N-3, 1.11.1): Claude Code hands the
@@ -822,47 +820,18 @@ def _files(toks, paths):
     return None
 
 
-STOP_FLAGS_RE = re.compile(r"-[A-Za-z]{1,6}")
-
-
-def _stop_ls(toks, work: str, cwd: str | None, paths) -> str | None:
-    """1.14.0 (CP23): a worker or the Planner checks the team's STOP files at a unit's start. The
-    product says Read; `ls` of those files only is read-only, so it is not a refusal to count
-    against a session. Flags before the paths; every path is a STOP file of a home in <work>."""
-    a, files = toks[1:], []
-    for t in a:
-        if t.quote is None and t.text.startswith("-"):
-            if files or not STOP_FLAGS_RE.fullmatch(t.text):
-                return "ls with an option its STOP shape does not list"
-        else:
-            files.append(t)
-    if not files:
-        return "ls names no STOP file"
-    root = _norm(work)
-    for t in files:
-        if "*" in t.text or "?" in t.text or "[" in t.text or DOTDOT_RE.search(t.text):
-            return "ls of a STOP path with a glob or `..`"
-        target = _resolve(t.text, cwd or work)
-        rel = target[len(root) + 1:].split("/") if target.startswith(root + "/") else []
-        nc = os.path.normcase                                          # _norm folds the case on Windows
-        if not (len(rel) in (4, 5) and rel[0] == nc("homes") and rel[2] == nc("teams") and rel[-1] == nc("STOP")):
-            return "ls of a path that is not a team STOP file"
-    paths.extend(files)
-    return None
-
-
 # The session table: its plugin copy (the tools' path) and its shape families, from
 # teamrun.TOOLS_WHY, run.TEAM_SESSIONS (start prompts, typed lines) and the plugin's allowed-tools.
 _GEN = ("git_read", "git_survey", "files", "archive", "team", "cd_repo")
-_WORKER = ("git_read", "git_write", "npm", "stop_ls")
+_WORKER = ("git_read", "git_write", "npm")
 SHAPE_SESSIONS = {
     "P1": ("gp-cand", _GEN), "P2": ("gp-damaged", _GEN + ("doctor",)),
     "P": ("genprompt", _GEN + ("doctor",)), "Pm": ("genprompt", _GEN + ("doctor",)),
     "Q": ("genprompt", _GEN + ("doctor",)),
     "W0": ("gp-cand", ("git_ident",)), "W0m": ("gp-cand", ("git_ident",)), "X": ("gp-cand", ("git_ident",)),
-    "D0": ("gp-cand", ("git_read",)), "DA": ("genprompt", ("git_read", "stop_ls")),
+    "D0": ("gp-cand", ("git_read",)), "DA": ("genprompt", ("git_read",)),
     "WA": ("genprompt", _WORKER), "WB": ("genprompt", _WORKER), "WC": ("genprompt", _WORKER),
-    "WF": ("genprompt", _WORKER), "PL": ("genprompt", ("git_read", "stop_ls")), "I": ("genprompt", ("team",)),
+    "WF": ("genprompt", _WORKER), "PL": ("genprompt", ("git_read",)), "I": ("genprompt", ("team",)),
 }
 
 
@@ -916,8 +885,6 @@ def _shell(tool: str, cmd, work: str, cwd: str | None, sid: str | None, team: st
         why = _npm(toks, paths)
     elif prog in ("ls", "head", "tail", "wc", "date") and "files" in fams:
         why = _files(toks, paths)
-    elif prog == "ls" and "stop_ls" in fams:
-        why = _stop_ls(toks, work, cwd, paths)
     elif prog == "cd" and "cd_repo" in fams:
         why = _cd(toks, work, team, cwd)
         paths += toks[1:2]
