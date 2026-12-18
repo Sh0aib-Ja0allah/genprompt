@@ -61,8 +61,8 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
   2 of 3 `:next` prompts marked a line they had read (`src/invoice.js:14`) `ASSUMED`, and stated
   the same defect as fact elsewhere: 1.13.0's new rule, to mark each fact it hands on but did not
   read, was applied to one it had read. Since that test, in this release, a fact read this run with
-  its `path:line` is stated as fact, never `ASSUMED`.
-  <!-- CP23b: PE fills -->
+  its `path:line` is stated as fact, never `ASSUMED`. CP23b, the re-test after that fix, passed
+  3 of 3.
   Before you paste one, check that each `ASSUMED` line is something the prompt could not read.
 - Some rules have no paid-run measure: 1.12.0's for `:roadmap`, `:design`, `:docs`, `:onboard`,
   `:greenfield`, `:prototype`, `:plan`, `:slice`, `:security`, `:cleanup`, `:test`, `:perf`,

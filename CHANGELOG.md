@@ -174,8 +174,8 @@ Known issue: A prompt from `:next` may mark as `ASSUMED` a fact it read in this 
 1.13.0's test, 2 of 3 `:next` prompts marked a line they had read (`src/invoice.js:14`) `ASSUMED`,
 and stated the same defect as fact elsewhere: 1.13.0's new rule, to mark each fact it hands on but
 did not read, was applied to one it had read. Since that test, in this release, a fact read this run
-with its `path:line` is stated as fact, never `ASSUMED`.
-<!-- CP23b: PE fills -->
+with its `path:line` is stated as fact, never `ASSUMED`. CP23b, the re-test after that fix, passed
+3 of 3.
 Before you paste one, check that each `ASSUMED` line is something the prompt could not read.
 
 Known issue: Some rules have no paid-run measure: 1.12.0's for `:roadmap`, `:design`, `:docs`,
@@ -330,8 +330,9 @@ the Prompt Engineer did not show the roster again after a change you turned down
 the Prompt Engineer on Opus was not started; and `:next`, where 2 of 3 prompts marked a line they
 had read `ASSUMED`, fixed after the test and kept FAIL in its record. The loads probe stopped on its
 isolation check, ruled a misread of the plugin's own dry runs, the same on 1.12.1. CP23 cost $13.52
-of its $21.00 cap.
-<!-- CP23b: PE fills -->
+of its $21.00 cap. CP23b re-tested `:next` after its fix, on 21668ee, with the same case and
+graders: it passed 3 of 3, every judge vote PASS on grounding. CP23b cost $2.47, so the two runs
+spent $15.99 of the $21.00 cap.
 
 Not run again for 1.13.0: 1.12.1's passes (`:upgrade`, `:humanize` on planted instructions,
 `:profile` and `:learn`'s write) and 1.12.0's (`:redesign`, `:release`, `:kickoff`, `:hotfix` and
