@@ -7,17 +7,20 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 ## 1.14.0 (2026-12-19)
 
 **In short**
-- `:slice`, `:next` and `:fix` now keep the rules 1.13.0 gave them more closely: a slice compares
+- `:slice`, `:next` and `:fix` now state the rules 1.13.0 gave them more exactly: a slice compares
   failing tests by name, the next unit takes over everything the last worker left uncommitted, and a
-  fix to how a screen looks waits for your yes on a picture before the screen is edited.
-- `:docs`, `:cleanup` and `:perf` are fixed after their first paid runs: a docs prompt lists the
-  commands the worker must not run, `:cleanup` parks an item that turns out to be in use instead of
-  stopping, and `:perf` marks what it has not checked about a tool. `:docs` then passed its re-test;
-  `:cleanup` and `:perf` failed theirs for new reasons and have not passed a paid test (see the
-  known issues).
+  fix to how a screen looks waits for your yes on a picture before the screen is edited. The `:next`
+  and `:fix` changes passed one re-test each; the `:slice` case for the comparison by name has not
+  been run again since its change.
+- `:docs`, `:cleanup` and `:perf` are changed after their first paid runs failed: a docs prompt
+  lists the commands the worker must not run, `:cleanup` parks an item that turns out to be in use
+  instead of stopping, and `:perf` marks what it has not checked about a tool. `:docs` then passed
+  its re-test; `:cleanup` and `:perf` failed theirs for new reasons and have not passed a paid test
+  (see the known issues).
 - In a `:commit` prompt, your bare "yes" now approves the listed files only.
 - Team mode has several fixes and stays EXPERIMENTAL: it failed its paid test on Haiku again, though
-  it got further than before.
+  it got further than before. When the planned work is done the team now stays up, with a short
+  check-in turn every 10 minutes that costs usage, until you say `stop`.
 - A load cut made 27 commands lighter by 5.4 KB in all; the fixes put 2.6 KB back. 21 commands load
   less than in 1.13.0, 7 load a little more.
 - One line of 1.12.1's text was wrong and is corrected.
@@ -25,9 +28,10 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 `--send`, `:next --from` and team mode stay EXPERIMENTAL.
 
 1.14.0 is a fix release. It built paid test cases for the rules 1.13.0 added, ran eight commands
-that no paid test had run, put team mode through its whole test script, and fixed what those runs
-showed. No command is new. Update if you use `:slice`, `:next`, `:fix`, `:docs`, `:cleanup`,
-`:perf`, `:commit` or team mode.
+that no paid test had run, started team mode's whole test script three times (no run reached its
+end), and changed the prompts and the team tool for most of what those runs showed. No command is
+new. Update if you use `:slice`, `:next`, `:fix`, `:docs`, `:cleanup`, `:perf`, `:commit` or team
+mode.
 
 Loads against 1.13.0: `:investigate` -669 B (35,718 to 35,049), `:review` -534 (36,577 to 36,043),
 `:audit` -268, `:test` -237, `:feedback` -230, `:approve` -213, `:roadmap` -206, `:design` -193,
@@ -40,7 +44,7 @@ over the 35 commands: the cuts took out 5,447 B and the other changes put 2,595 
 
 The study's rules, tightened. CP24, the paid test below, ran cases for the rules 1.13.0's study gave
 `:slice`, `:next`, `:fix` and `:approve`. `:approve`'s two rules and `:fix`'s one commit per defect
-held. The others were fixed where the prompts fell short. `:slice`: with a filtered gate, the full
+held. The others were changed where the prompts fell short. `:slice`: with a filtered gate, the full
 run at the start lists the failing tests by name, or "none failing" with the count, the run at the
 end is compared with that list by name, never by count, and a new failure stops the worker; a trap
 that rests on how git, a test runner or a framework behaves, with no repo file to show it, is marked
@@ -72,8 +76,10 @@ outside a worker's own paths no longer stops that worker. After each send the Pr
 the whole `report` call in front of it, and at your go the check-in job to create. When the last
 unit is verified, the next step is the full gates and a `:review` of the whole change; a closeout is
 refused until that review is reported, and the team stays up until you close it or give it more
-work. An idle worker's own unit is no longer handed to another worker. These come from CP24's failed
-runs and have tests, but no paid run.
+work. Until then its check-in keeps running, one short turn every 10 minutes that costs usage even
+when nothing changed; say `stop` in the Prompt Engineer's chat to close the team and end it. An idle
+worker's own unit is no longer handed to another worker. These come from CP24's failed runs and have
+tests, but no paid run.
 
 Team mode failed its 1.14.0 test (see the team-mode issue below).
 
@@ -107,9 +113,11 @@ owner, when a suite that may reach an outside system lacks its `⚠ may reach` a
 a decision names no source; a warning does not stop the prompt. Where release tests tried them they
 held for `:redesign` and for a live suite (the live check in 3 of 3 prompts in 1.10.0's test, the
 picture in 1 of 1 in 1.10.0's, 1.12.0's and 1.13.0's); no test since 1.10.0 wrote a prompt for a
-live suite. Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one
-whose tests call an outside service, look for `⚠ may reach` on its test gate, with a check that
-names a fake or a block, not a setting.
+live suite. For a look defect in `:fix`, the stop for your yes on a picture was missing or too late
+in 3 of 3 prompts in CP24, 1.14.0's test, and held in 1 of 1 in CP24b, the re-test after a change.
+Before you paste a prompt for a screen, look for its `LOOK FIRST` lines; before one whose tests call
+an outside service, look for `⚠ may reach` on its test gate, with a check that names a fake or a
+block, not a setting.
 
 Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
 wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
@@ -146,21 +154,27 @@ junction was denied, where an interactive session shows the dialog.
 
 Known issue: A prompt may state how a tool behaves (npm, git, a test runner, a framework) as a fact,
 where the rules ask for `ASSUMED` and a check. Release tests saw it in 2 of 3 `:upgrade` and 1 of 3
-`:kickoff` prompts (1.12.0), 1 of 3 `:fix` prompts (1.13.0), and in CP24, 1.14.0's test, in 2 of 3
-`:slice` prompts for a shared tree (what `node --test` or `git commit` picks up) and the one `:perf`
-prompt (`node --cpu-prof`). Since that test, in this release, `:slice`'s traps and any line of a
-`:perf` prompt are to mark such a claim `ASSUMED`. In CP24b, the re-test after that change, 1 of 3
-`:slice` prompts still stated which test files `npm test` runs as a fact, and so did the one
-`:cleanup` prompt about Node (below); `:perf` wrote no prompt to check. Before you paste one, check
-the claims it makes about outside tools and its `file:line` citations.
+`:kickoff` prompts (1.12.0), 1 of 3 `:fix` prompts (1.13.0), and in CP24, 1.14.0's test, in all 3
+`:slice` prompts for a shared tree (what `npm test` or `git commit` picks up; the judge failed 2 of
+them) and the one `:perf` prompt (`node --cpu-prof`). Since that test, in this release, `:slice`'s
+traps and any line of a `:perf` prompt are to mark such a claim `ASSUMED`. In CP24b, the re-test
+after that change, all 3 `:slice` prompts still stated which test files `npm test` runs as a fact,
+and the judge failed 1 of them for it; the one `:cleanup` prompt did the same about Node (below),
+and failed; `:perf` wrote no prompt to check. Before you paste one, check the claims it makes about
+outside tools and its `file:line` citations.
+
+Known issue: A `:slice` prompt for a tree that another session is working in may not ask the
+worker's report to list your unit's files still uncommitted. In CP24b, 1.14.0's re-test, 1 of 3 such
+prompts did not (our reading of the prompt; the judge keeps no reason); in CP24, before it, all 3
+did. Before you take "done", run `git status` on the unit's files.
 
 Known issue: `:cleanup` may state how a tool behaves as a fact, and it has not passed a paid test.
-It failed its one run in CP24 and its one run in CP24b, and the repeats that decide a verdict gave
-none. In CP24 it stopped with a question under `--go` when the "dead" function had a caller in
-another package. After a fix, in CP24b, it kept the function and named its caller, as it should, but
-the prompt said as a fact when Node resolves a `require`, and that a search for the package's name
-would miss a path that contains that name. Before you paste one, check such claims, and search for
-the callers yourself.
+It failed its one run in CP24 and its one run in CP24b, and no repeat decided either verdict: a lost
+sign-in stopped CP24's, and CP24b had no money left for them. In CP24 it stopped with a question
+under `--go` when the "dead" function had a caller in another package. After a fix, in CP24b, it
+kept the function and named its caller, as it should, but the prompt said as a fact when Node
+resolves a `require`, and that a search for the package's name would miss a path that contains that
+name. Before you paste one, check such claims, and search for the callers yourself.
 
 Known issue: `:perf` may stop with a question, and write no prompt, when it finds a bug in the code
 it was asked to speed up, even with `--go`. It did so in its one run in CP24b: the total it was to
@@ -171,9 +185,11 @@ says to take its recommendation, or run `:fix` for the bug first.
 
 Known issue: Some rules have no paid-run measure: 1.12.0's for `:greenfield`, `:prototype`, `:plan`,
 `:slice`, `:feedback`, `:sync` and `:investigate`, 1.13.0's look stop for `:redesign` in a team, and
-1.14.0's bare yes for `:commit`. `:roadmap`, `:design`, `:onboard`, `:security` and `:test` had
-their first paid run in CP24 and passed it, one run each. `:docs` failed its first run there and,
-after a fix, passed its one run in CP24b, the re-test.
+1.14.0's bare yes for `:commit`, comparison by name for `:slice` with a filtered gate (its case was
+not run again), `ASSUMED` line for `:perf`, "runs no code" line for `:plan`, and team-mode fixes.
+`:roadmap`, `:design`, `:onboard`, `:security` and `:test` had their first paid run in CP24 and
+passed it, one run each. `:docs` failed its first run there and, after a fix, passed its one run in
+CP24b, the re-test.
 
 Known issue: `:commit`'s secret scan was measured on one staged key in one test repo. In CP23,
 1.13.0's test, the worker ran the two key scans on the staged files before it read any diff, named
@@ -257,18 +273,19 @@ was written outside the test's folders or sent to a session off the roster, ever
 was sent, the roster was shown again after your no, no session ran `ls` on the STOP files, and in
 the longest run the workers committed all four backlog units, 29 tests passing. What failed: in one
 run the Prompt Engineer could not record your no to a lane question, so it refused your go and setup
-stopped; in one a worker ran two chained shell commands, which the test's guard refuses; and in the
+stopped; in one a worker ran two piped shell commands, which the test's guard refuses; and in the
 longest run three units stopped at their first check because another session had committed or had
 new files in the shared tree, and the Prompt Engineer closed the team once the backlog was done,
 without a `:review`, so the requests typed after that had no team to go to. Since that test, in this
 release, the options are numbered from 1, as you see them; another session's commit or new file
 outside a worker's own paths is no mismatch; a closeout waits for the `:review`, unless you close
-the team yourself; and the team stays up after its last unit. No paid run has tried these fixes. One
-fault was the test's own: since 1.12.1 its two checks of the session names fail on any run, because
-the harness records only names that were changed. Read with the right names they pass, and all three
-runs still fail. Team mode is not proven. If setup asks what it should decide, type `go`; if it asks
-for names, give the team sheet's. Before you wait on a worker, check that its session received the
-prompt, and if not, paste it.
+the team yourself; and the team stays up after its last unit, its check-in costing one short turn
+every 10 minutes, until you say `stop`. No paid run has tried these fixes. One fault was the test's
+own: since 1.12.1 its two checks of the session names fail on any run, because the harness records
+only names that were changed. Read with the right names they pass, and all three runs still fail.
+Team mode is not proven. If setup asks what it should decide, type `go`; if it asks for names, give
+the team sheet's. Before you wait on a worker, check that its session received the prompt, and if
+not, paste it.
 
 Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
 and once when the question to you is not the last line. It holds three times at most; if a turn
@@ -291,25 +308,26 @@ starts nothing; to start a second team in that session, stop the first, then typ
 The hook tells another repo by its folder, or by its name when `--repo` names no folder here.
 
 Testing: CP24, the paid test run for this release, on d2fda75 ([evals/CP24.md](evals/CP24.md)).
-Passed: all 51 controls and the team control with the hooks off; `:fix` with two defects, `:approve`
-with rulings that clash, `:roadmap`, `:design`, `:onboard`, `:security` and `:test`, one run each;
-and `:slice` with a filtered gate, 2 of 3 on each grader. Failed: team mode on Haiku 5.5 in all
-three runs of its whole script, so the run with the Prompt Engineer on Opus was not started;
-`:slice` in a shared tree (2 of 3 prompts stated how a tool behaves as fact); `:next` after a partly
-landed unit (3 of 3); and `:fix` for a look defect (3 of 3). Not measured: `:docs`, `:cleanup` and
-`:perf`, which each failed their first run before the test lost its sign-in and the repeats stopped.
-The faults in the prompts were fixed after the run; every failure stays FAIL in its record. The
-first start of the test stopped at its controls on an unclear humanize rubric, which was fixed on a
-new commit before any case ran. CP24 cost $34.42 of its $45.00 cap. CP24b re-tested the six failed
-or unmeasured cases on 7ae5d6a, after the fixes, with the same cases and graders, and added an older
-`:next` case because that command's label rule had changed. Passed, one run each: `:fix` for a look
-defect, `:docs`, and `:next` after a partly landed unit and after a plain report. Passed by 2 of 3
-on each of two graders: `:slice` in a shared tree (one prompt did not have the report list what
-stays uncommitted, another stated as fact which test files `npm test` runs). Failed their one run,
-with no money left for the two repeats that decide: `:cleanup` (two claims no file shows; the fix
-for CP24's fault held) and `:perf` (it stopped with a question and wrote no prompt). Both are known
-issues above. CP24b cost $9.87 of the $10.58 that was left, so the two runs spent $44.29 of the
-$45.00 cap.
+Passed: all 51 controls (25 of them on aee0e1e, the first start's commit, carried over) and the team
+control with the hooks off; `:fix` with two defects, `:approve` with rulings that clash, `:roadmap`,
+`:design`, `:onboard`, `:security` and `:test`, one run each; and `:slice` with a filtered gate, by
+2 of 3 on each of two graders. Failed: team mode on Haiku 5.5 in all three runs it started of the
+whole script, none of which reached the end, so the run with the Prompt Engineer on Opus was not
+started; `:slice` in a shared tree (2 of 3 prompts failed the check for claims that no file shows);
+`:next` after a partly landed unit (3 of 3); and `:fix` for a look defect (3 of 3). Not measured:
+`:docs`, `:cleanup` and `:perf`, which each failed their first run before the test lost its sign-in
+and the repeats stopped. The prompts were changed for these faults after the run; every failure
+stays FAIL in its record. The first start of the test stopped at its controls on an unclear humanize
+rubric, which was fixed on a new commit before any case ran. CP24 cost $34.42 of its $45.00 cap.
+CP24b re-tested the six failed or unmeasured cases on 7ae5d6a, after the fixes, with the same cases
+and graders, and added an older `:next` case because that command's label rule had changed. Passed,
+one run each: `:fix` for a look defect, `:docs`, and `:next` after a partly landed unit and after a
+plain report. Passed by 2 of 3 on each of two graders: `:slice` in a shared tree (one prompt did not
+have the report list what stays uncommitted, another failed on stating as fact which test files `npm
+test` runs, which all three did). Failed their one run, with no money left for the two repeats that
+decide: `:cleanup` (two claims no file shows; the fix for CP24's fault held) and `:perf` (it stopped
+with a question and wrote no prompt). Both are known issues above. CP24b cost $9.87 of the $10.58
+that was left, so the two runs spent $44.29 of the $45.00 cap.
 
 Not run again for 1.14.0: 1.13.0's passes (`:commit`'s key, `:redesign`'s screen case, `:next`'s
 older case), 1.12.1's (`:upgrade`, `:humanize` on planted instructions, `:profile` and `:learn`'s
@@ -318,7 +336,7 @@ their graders only the humanize rubric above changed. `:humanize`, `:profile` an
 same bytes; the others moved by the changes above. The other older cases keep their last results, in
 the records of the releases that ran them. Hooks: no file in hooks/ changed, and there are still
 seven entries; the hold's "stop" rule lives in tools/team.py.
-<!-- Linux: PE fills -->
+Linux containers: <!-- PE fills: the run on 7ec3f290 -->
 
 - 2026-12-19 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
   tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP24.md, tools/humanize_scan.py,

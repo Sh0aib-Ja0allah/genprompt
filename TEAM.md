@@ -83,7 +83,8 @@ check-in with no change prints one line: `no news since HH:MM`.
 - Verifies every report by git, the way `:next` does, and sends that worker its next prompt in the
   same turn. It flags a commit that touches files outside the worker's paths.
 - When the last unit is verified, has one session run the full gates and a `:review` cover the whole
-  change. Then the team stays up until you give it more work or tell it to close.
+  change. Then the team stays up until you give it more work or say `stop`. Until you do, the
+  check-in below keeps running, and each one costs a turn even when nothing changed.
 - Checks in every 10 minutes: an idle worker with a unit in flight and no new commits gets a
   `:resume` prompt on the second check-in.
 - Asks you what the plan does not answer, as numbered options with the recommended one first. If you
@@ -144,10 +145,11 @@ stay (seen on one Windows PC with Claude Code 2.1.318). genprompt writes nothing
 **What it costs.**
 - Every prompt the Prompt Engineer writes costs about what one ordinary genprompt run costs
   (an estimate).
-- Each check-in is one short turn every 10 minutes while the team runs, also when nothing changed.
+- Each check-in is one short turn every 10 minutes while the team runs, also when nothing changed,
+  and also after the last unit, until you say `stop`.
 - Each worker's work is that session's own cost.
-- No whole team run has completed yet, so there is no total to quote: CP18e's test run on Haiku 5.5
-  cost $0.30 in all, but no worker got a prompt. Watch `/cost` in each session.
+- No whole team run has completed yet, so there is no total to quote: CP24's longest run on Haiku
+  5.5 cost $1.80 for four small units and did not finish its script. Watch `/cost` in each session.
 
 **Uninstalling.** Uninstall the plugin from `/plugin`; its hooks go with it. Then, if you want,
 remove:

@@ -225,13 +225,13 @@ help everyone, `:learn` also prints a ready-to-paste issue for this repository.
 
 ## Team mode (EXPERIMENTAL)
 
-Optional: skip this section if you use one chat at a time. Team mode turns one chat into a
-**Prompt Engineer**: it runs several worker chats that you open and name, sends each one archived
-genprompt prompts, checks their reports by git, and asks you what the plan does not answer. Workers
-commit locally; push, merge, release, deploy and spending stay with you. It needs bypass permission
-mode in every session (in another mode it prints each prompt for you to paste), and no team run has
-been measured for cost yet. [TEAM.md](TEAM.md) has what you need, how to start, pause and stop a
-team, what it never does, what it costs and how to remove its files.
+Optional: skip this section if you use one chat at a time. Team mode turns one chat into a **Prompt
+Engineer**: it runs several worker chats that you open and name, sends each one archived genprompt
+prompts, checks their reports by git, and asks you what the plan does not answer. Workers commit
+locally; push, merge, release, deploy and spending stay with you. It needs bypass permission mode in
+every session (in another mode it prints each prompt for you to paste), and no whole team run has
+completed, so there is no total cost to quote. [TEAM.md](TEAM.md) has what you need, how to start,
+pause and stop a team, what it never does, what it costs and how to remove its files.
 
 ## Guarantees
 

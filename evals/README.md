@@ -37,7 +37,9 @@ Everything in `fixtures/` is invented. Nothing comes from `~/.genprompt` or any 
 Thirty-nine run with `--go --dry-run`, so the generator never waits and never writes the archive;
 the fortieth, team-dry-run, is the team command's `--dry-run`. Seven are tagged `baseline` and run
 by default; thirty-three are tagged `extra` and run with `--tag extra`, or when a checkpoint plan names
-them (the twelve 1.12.0 cases are report-only and have not been run). The Phase-1 baseline (BASELINE.md) has the first six.
+them. The twelve 1.12.0 cases' own rubrics are report-only in `run.py`; the checkpoints that ran the cases gated
+them: CP21 release, kickoff, hotfix and upgrade, CP22 upgrade again, CP24 the other eight. The Phase-1 baseline
+(BASELINE.md) has the first six.
 commit-finished joined later (E-06b), and its first score is in CP4.md.
 
 | Case | Tag | Request | Scaffold state | Length cap (block lines) |
