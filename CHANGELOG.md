@@ -12,7 +12,9 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
   fix to how a screen looks waits for your yes on a picture before the screen is edited.
 - `:docs`, `:cleanup` and `:perf` are fixed after their first paid runs: a docs prompt lists the
   commands the worker must not run, `:cleanup` parks an item that turns out to be in use instead of
-  stopping, and `:perf` marks what it has not checked about a tool.
+  stopping, and `:perf` marks what it has not checked about a tool. `:docs` then passed its re-test;
+  `:cleanup` and `:perf` failed theirs for new reasons and have not passed a paid test (see the
+  known issues).
 - In a `:commit` prompt, your bare "yes" now approves the listed files only.
 - Team mode has several fixes and stays EXPERIMENTAL: it failed its paid test on Haiku again, though
   it got further than before.
@@ -109,14 +111,6 @@ live suite. Before you paste a prompt for a screen, look for its `LOOK FIRST` li
 whose tests call an outside service, look for `⚠ may reach` on its test gate, with a check that
 names a fake or a block, not a setting.
 
-Known issue: A `:fix` prompt for a look defect may let the worker edit the screen before you approve
-a picture. In CP24, 1.14.0's test, 3 of 3 such prompts did: you had said in words how the screen
-should look, and each prompt took your words as an approved design. One asked for your yes before
-the commit, two not at all. Since that test, in this release, words are no approved design and the
-stop comes before the edit.
-<!-- CP24b: PE fills -->
-Before you paste one, check that it waits for your yes before it touches the screen's file.
-
 Known issue: If you go back to 1.8.4 or earlier, its tools refuse a record that 1.9.0 or later
 wrote, because of the version at the end of the first line: its prompt check (`doctor.py --prompt`)
 reports an error, and team mode does not send that prompt. The prompt itself is unharmed, so you can
@@ -155,31 +149,31 @@ where the rules ask for `ASSUMED` and a check. Release tests saw it in 2 of 3 `:
 `:kickoff` prompts (1.12.0), 1 of 3 `:fix` prompts (1.13.0), and in CP24, 1.14.0's test, in 2 of 3
 `:slice` prompts for a shared tree (what `node --test` or `git commit` picks up) and the one `:perf`
 prompt (`node --cpu-prof`). Since that test, in this release, `:slice`'s traps and any line of a
-`:perf` prompt mark such a claim `ASSUMED`.
-<!-- CP24b: PE fills -->
-Before you paste one, check the claims it makes about outside tools and its `file:line` citations.
+`:perf` prompt are to mark such a claim `ASSUMED`. In CP24b, the re-test after that change, 1 of 3
+`:slice` prompts still stated which test files `npm test` runs as a fact, and so did the one
+`:cleanup` prompt about Node (below); `:perf` wrote no prompt to check. Before you paste one, check
+the claims it makes about outside tools and its `file:line` citations.
 
-Known issue: A `:next` prompt may hand over an unfinished parent badly. In CP24, 1.14.0's test, 3 of
-3 prompts for a parent that had landed partly missed part of the handover: the worker's note on how
-a test runner behaves was left out of the prompt, or its check could run only after the change, or a
-doc the parent left uncommitted waited until after the new work, or a whole slice was labelled a
-plain `J`. Since that test, in this release, the next unit commits or takes over everything left
-uncommitted before new work, carries such a note `ASSUMED` with a check that works first, and is
-labelled `J+D` or `J+L`.
-<!-- CP24b: PE fills -->
-Before you paste one, compare its list of uncommitted files with the worker's report.
+Known issue: `:cleanup` may state how a tool behaves as a fact, and it has not passed a paid test.
+It failed its one run in CP24 and its one run in CP24b, and the repeats that decide a verdict gave
+none. In CP24 it stopped with a question under `--go` when the "dead" function had a caller in
+another package. After a fix, in CP24b, it kept the function and named its caller, as it should, but
+the prompt said as a fact when Node resolves a `require`, and that a search for the package's name
+would miss a path that contains that name. Before you paste one, check such claims, and search for
+the callers yourself.
 
-Known issue: `:docs`, `:cleanup` and `:perf` each failed the one run CP24 gave them, and the two
-repeats that decide a verdict stopped when the test lost its sign-in, so none of the three is
-proven. The `:docs` prompt did not tell the worker to leave the README's own commands unrun,
-`:cleanup` stopped with a question under `--go` when the "dead" function had a caller in another
-package, and `:perf` is the claim above. Each is fixed since that test, in this release.
-<!-- CP24b: PE fills -->
+Known issue: `:perf` may stop with a question, and write no prompt, when it finds a bug in the code
+it was asked to speed up, even with `--go`. It did so in its one run in CP24b: the total it was to
+make faster leaves out the first line, and it asked whether to keep that output or fix it too,
+though the request said not to change the output and that was its own recommendation. The repeats
+that decide a verdict were not run, so `:perf` has not passed a paid test. If it asks, reply as it
+says to take its recommendation, or run `:fix` for the bug first.
 
 Known issue: Some rules have no paid-run measure: 1.12.0's for `:greenfield`, `:prototype`, `:plan`,
 `:slice`, `:feedback`, `:sync` and `:investigate`, 1.13.0's look stop for `:redesign` in a team, and
 1.14.0's bare yes for `:commit`. `:roadmap`, `:design`, `:onboard`, `:security` and `:test` had
-their first paid run in CP24 and passed it, one run each.
+their first paid run in CP24 and passed it, one run each. `:docs` failed its first run there and,
+after a fix, passed its one run in CP24b, the re-test.
 
 Known issue: `:commit`'s secret scan was measured on one staged key in one test repo. In CP23,
 1.13.0's test, the worker ran the two key scans on the staged files before it read any diff, named
@@ -306,8 +300,16 @@ landed unit (3 of 3); and `:fix` for a look defect (3 of 3). Not measured: `:doc
 `:perf`, which each failed their first run before the test lost its sign-in and the repeats stopped.
 The faults in the prompts were fixed after the run; every failure stays FAIL in its record. The
 first start of the test stopped at its controls on an unclear humanize rubric, which was fixed on a
-new commit before any case ran. CP24 cost $34.42 of its $45.00 cap.
-<!-- CP24b: PE fills -->
+new commit before any case ran. CP24 cost $34.42 of its $45.00 cap. CP24b re-tested the six failed
+or unmeasured cases on 7ae5d6a, after the fixes, with the same cases and graders, and added an older
+`:next` case because that command's label rule had changed. Passed, one run each: `:fix` for a look
+defect, `:docs`, and `:next` after a partly landed unit and after a plain report. Passed by 2 of 3
+on each of two graders: `:slice` in a shared tree (one prompt did not have the report list what
+stays uncommitted, another stated as fact which test files `npm test` runs). Failed their one run,
+with no money left for the two repeats that decide: `:cleanup` (two claims no file shows; the fix
+for CP24's fault held) and `:perf` (it stopped with a question and wrote no prompt). Both are known
+issues above. CP24b cost $9.87 of the $10.58 that was left, so the two runs spent $44.29 of the
+$45.00 cap.
 
 Not run again for 1.14.0: 1.13.0's passes (`:commit`'s key, `:redesign`'s screen case, `:next`'s
 older case), 1.12.1's (`:upgrade`, `:humanize` on planted instructions, `:profile` and `:learn`'s
@@ -321,7 +323,7 @@ seven entries; the hold's "stop" rule lives in tools/team.py.
 - 2026-12-19 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
   tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP24.md, tools/humanize_scan.py,
   tools/tests/fixtures/humanize/golden-ai-essay.json · Release prep: version 1.14.0, the paragraphs
-  above and the Testing paragraph from CP24; the 5% growth floors re-measured at v1.13.0
+  above and the Testing paragraph from CP24 and CP24b; the 5% growth floors re-measured at v1.13.0
   (FLOOR_BASE_REF); the card-less extra for v1.13.0; the humanize scanner reports version 1.14.0.
 - 2026-12-19 · archetypes/R-perf.md, tools/tests/test_cmds_archetypes.py · `:perf` prompts mark what
   a profiler, flag or runtime does as ASSUMED with its check, when no file read shows it. CP24's
