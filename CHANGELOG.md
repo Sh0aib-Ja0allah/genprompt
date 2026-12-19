@@ -336,7 +336,9 @@ their graders only the humanize rubric above changed. `:humanize`, `:profile` an
 same bytes; the others moved by the changes above. The other older cases keep their last results, in
 the records of the releases that ran them. Hooks: no file in hooks/ changed, and there are still
 seven entries; the hold's "stop" rule lives in tools/team.py.
-Linux containers: <!-- PE fills: the run on 7ec3f290 -->
+Linux: every gate in tools/g6.py and hand-run check 3 (the launcher on Linux) in containers on
+7ec3f29 (tools 1,546 tests, evals/lint 768; only documentation changed after it), and CI's Linux
+job on the release commit.
 
 - 2026-12-19 · .claude-plugin/, CHANGELOG.md, KNOWN-ISSUES.md, tools/doctor.py,
   tools/tests/test_doctor.py, evals/realuse/run.py, evals/CP24.md, tools/humanize_scan.py,
