@@ -343,12 +343,12 @@ class SetupSteps(SetupCase):
     def test_a_technical_question_is_refused_during_setup(self):
         self.to_queue()
         code, out = self.t("decide", "ask", "--qid", "Q-1", "--question", "Which helper name?", "--options",
-                           "toRow|parseRow", "--recommended", "0", "--class", "technical")
+                           "toRow|parseRow", "--recommended", "1", "--class", "technical")
         self.assertEqual(code, 3, out)
         self.assertIn("REFUSED Q-1: setup asks the owner nothing of class technical", out)
         # one only the owner can answer still goes through
         code, out = self.t("decide", "ask", "--qid", "Q-2", "--question", "Spend $5 on a paid test run?",
-                           "--options", "no|yes", "--recommended", "0", "--class", "spend")
+                           "--options", "no|yes", "--recommended", "1", "--class", "spend")
         self.assertEqual(code, 0, out)
 
     def test_a_roster_question_at_the_roll_call_is_his_and_needs_no_unit(self):
@@ -359,13 +359,13 @@ class SetupSteps(SetupCase):
         self.assertEqual(self.init()[0], 0)
         self.assertEqual(self.defaults()[0], 0)
         code, out = self.t("decide", "ask", "--qid", "Q-1", "--question", "Worker B owns tests/: which folder?",
-                           "--options", "1. its own test file 2. all of test/", "--recommended", "0",
+                           "--options", "1. its own test file 2. all of test/", "--recommended", "1",
                            "--class", "owner")
         self.assertEqual(code, 2, out)
         self.assertIn("his own question (scope, goal, roster, his settings) is --class owner with --question and "
                       "--options, no --unit", out)
         code, out = self.t("decide", "ask", "--qid", "Q-1", "--question", "Worker B owns tests/: which folder?",
-                           "--options", "its own test file|all of test/", "--recommended", "0", "--source", "plan",
+                           "--options", "its own test file|all of test/", "--recommended", "1", "--source", "plan",
                            "--class", "owner")
         self.assertEqual(code, 0, out)
 
@@ -375,7 +375,7 @@ class SetupSteps(SetupCase):
         self.t("roster", "add", "--name", WA, "--ref", "a1b2c3", "--lane", "api/**")
         self.assertEqual(self.go(WA, "go")[0], 0)
         code, out = self.t("decide", "ask", "--qid", "Q-1", "--question", "Which helper name?", "--options",
-                           "toRow|parseRow", "--recommended", "0", "--class", "technical")
+                           "toRow|parseRow", "--recommended", "1", "--class", "technical")
         self.assertEqual(code, 0, out)
 
 
@@ -539,7 +539,7 @@ class SetupCp20Replay(SetupCase):
         team = load_team("team_cp20_class")
         self.assertIsNotNone(team.setup_hold(team.fold(self.events()), text))       # its words alone: technical
         code, out = self.lt("decide", "ask", "--qid", "Q-1", "--question", text, "--options", "no|yes",
-                            "--recommended", "0", "--source", "plan", "--class", "install")
+                            "--recommended", "1", "--source", "plan", "--class", "install")
         self.assertEqual(code, 0, out)
         st = team.fold(self.events())
         self.assertIsNone(team.setup_hold(st, text + " 1. no (recommended) 2. yes"))
@@ -569,7 +569,7 @@ class SetupCp20Replay(SetupCase):
         for i, (text, cls) in enumerate(self.ADV_OWNER, 1):
             with self.subTest(owner=text):
                 code, out = self.lt("decide", "ask", "--qid", f"Q-{i}", "--question", text, "--options", "no|yes",
-                                    "--recommended", "0", "--source", "plan", "--class", cls)
+                                    "--recommended", "1", "--source", "plan", "--class", cls)
                 self.assertEqual(code, 0, out)
         st = team.fold(self.events())
         for text, _cls in self.ADV_OWNER:
@@ -582,7 +582,7 @@ class SetupCp20Replay(SetupCase):
         for i, text in enumerate(self.ADV_TECH, 1):
             with self.subTest(technical=text):
                 code, out = self.lt("decide", "ask", "--qid", f"Q-{i}", "--question", text, "--options", "a|b",
-                                    "--recommended", "0", "--source", "plan", "--class", "technical")
+                                    "--recommended", "1", "--source", "plan", "--class", "technical")
                 self.assertEqual(code, 3, out)
                 self.assertIn("REFUSED", out)
                 self.assertIn("if it is his", out)
@@ -842,7 +842,7 @@ class SetupStaysDone(SetupCase):
         self.assertIsNone(team.setup_hold(st, "Which helper name should T-01 use? 1. toRow 2. parseRow"))
         qid = f"Q-{len(st['questions']) + 1}"
         code, ask = self.t("decide", "ask", "--qid", qid, "--question", "Which helper name?", "--options",
-                           "toRow|parseRow", "--recommended", "0", "--source", "plan", "--class", "technical")
+                           "toRow|parseRow", "--recommended", "1", "--source", "plan", "--class", "technical")
         self.assertEqual(code, 0, ask)
         self.assertNotIn("REFUSED", ask)
         code, again = self.t("setup")

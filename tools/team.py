@@ -813,6 +813,10 @@ def checkin_prompt(team: str, repo: str) -> str:
             + "; ".join(checkin_steps()) + f'. Every team.py call takes --team "{team}" --repo "{repo}".')
 
 
+def checkin_job(team: str, repo: str) -> str:
+    return f"CronCreate cron \"*/10 * * * *\" recurring, prompt: {checkin_prompt(team, repo)}"
+
+
 def timer_prompt(team: str, repo: str, qid: str) -> str:
     return (f'{SCHEDULED_MARK} the timer of question {qid} in team "{team}": run team.py decide due --qid {qid} '
             f'--team "{team}" --repo "{repo}", then report its line as printed.')
@@ -1094,6 +1098,13 @@ def first_unit(st: dict, name: str) -> dict | None:
                  if st["units"][x].get("worker") == name and st["units"][x].get("skill") == want), None)
 
 
+def report_line(team: str, repo: str, unit: str = "<its unit id>", who: str = "<its session>") -> str:
+    """The call that takes a report. 1.14.0 (CP24 R1 P.jsonl:486-524): a report came before any line had printed
+    these options, so the Prompt Engineer guessed them, twice, and both were refused."""
+    return tcmd(team, repo, "report", f"--unit {unit}", f'--from "{who}"', "--status done|partial|blocked",
+                "--head <its HEAD>", "--commits <its shas, or none>", '--header "<its GENPROMPT-REPORT line>"')
+
+
 # 1.14.0 (CP23 team haiku, P.jsonl:535): `message` takes the archive file's name alone, never its path
 BARE_FILE = "--file <the archive file's bare name>"
 
@@ -1157,7 +1168,8 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
             "DEFAULT   workers: one per lane (path sets that share no file), 1 to 4, fewer under machine load (the "
             "count of other sessions ListAgents shows); a Planner only with no plan doc and a goal that needs a "
             "plan; the owner corrects them by typing, never by a question", *EARLY_DEFAULTS], []
-    done = f"on each report: {T('report', '…')}, then do its NEXT; `status` prints the tables"
+    on_report = report_line(team, repo)
+    done = f"on each report: {on_report}, then do its NEXT; `status` prints the tables"
     if s.get("done"):                                       # R-team2 H1: no setup step comes back
         return 0, late_step(st, team, repo) or done, [], []
     roster = {n: r for n, r in st["roster"].items() if r.get("state") != "removed"}
@@ -1227,8 +1239,7 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
         return step, built_line(team, repo, *pend[0]), [], []
     if unsent:
         u = unsent[0]
-        return 6, send_line(team, repo, u, u["worker"]), [
-            "DEFAULT   the check-in starts at the go: one CronCreate with the prompt `" + T("handover") + "` prints"], []
+        return 6, send_line(team, repo, u, u["worker"]), [], []
     rules = ["DEFAULT   a question in a report: decide a technical one here; its answer goes in that worker's next "
              "prompt, never to the owner",
              "DEFAULT   a defect a report finds outside every lane or the goal: list it for the closeout; do not queue "
@@ -1264,11 +1275,9 @@ def setup_state(st: dict, team: str, repo: str) -> tuple[int, str, list[str], li
         return 7, settle or sends[0], rules, waits
     if out_now:
         return 7, ("wait for the readiness reports (end the turn, no question): on each, "
-                   + T("report", "--unit <its READY id>", '--from "<its session>"', "--status done|partial|blocked",
-                       "--head <its HEAD>", "--commits <its shas, or none>", '--header "<its GENPROMPT-REPORT line>"')
-                   + ", then do its NEXT"), rules, waits
+                   + report_line(team, repo, "<its READY id>") + ", then do its NEXT"), rules, waits
     if waits:
-        return 7, "end the turn, no question: on each report, " + T("report", "…") + ", then do its NEXT", rules, waits
+        return 7, f"end the turn, no question: on each report, {on_report}, then do its NEXT", rules, waits
     return 0, done, [], []
 
 
@@ -1659,6 +1668,8 @@ def cmd_roster(c: Ctx) -> int:
         return EXIT_BUSY
     say(msg)
     emit(lines, c.dry, c.home, c.folder)
+    if a.action == "yes":                                # CP24 R1, R2: only a DEFAULT line named the job, and nobody made it
+        say(f"DO NOW    {checkin_job(c.team, c.repo)}  (the check-in, unless CronList shows it)")
     say_setup(c)
     return EXIT_OK
 
@@ -3098,6 +3109,8 @@ def cmd_sent(c: Ctx) -> int:
     if any(k == "unreachable" for k, _b, _f in new):
         say(f"ROSTER    {m['name']}: unreachable (the send was refused)")
     emit(lines, c.dry, c.home, c.folder)
+    if a.result == "delivered":
+        say(f"ON REPORT {report_line(c.team, c.repo, a.unit, m['name'])}  (it may come while you work on another unit)")
     say_setup(c)
     return EXIT_OK
 
@@ -3465,6 +3478,43 @@ def verify_unit(c: Ctx, unit: str, base: str = "") -> int:
     return EXIT_OK if r["result"] == "ok" else EXIT_ERRORS
 
 
+def unreviewed(st: dict) -> int:
+    """How many commits the reports name, 0 once a :review (its unit's skill, or its archive file's word) is
+    reported done: what utilities/prompt-engineer.md §7 asks for before the closeout."""
+    units = st["units"].values()
+    if any((u.get("report") or {}).get("status") == "done" and
+           (u.get("skill") == "review" or REVIEW_FILE_RE.match(str(u.get("file") or ""))) for u in units):
+        return 0
+    return len({x for u in units for x in u.get("claimed", []) + (u.get("report") or {}).get("commits", [])})
+
+
+def review_line(c: Ctx, st: dict) -> str:
+    """The :review as a unit of its own, for the confirmed session that wrote the least of the change."""
+    names = [n for n, r in st["roster"].items() if r.get("state") == "confirmed"]
+    wrote = {n: sum(len(u.get("claimed", [])) for u in st["units"].values() if u.get("worker") == n) for n in names}
+    uid, i = "REVIEW", 2
+    while uid in st["units"]:
+        uid, i = f"REVIEW-{i}", i + 1
+    who = min(names, key=lambda n: wrote[n]) if names else "<a confirmed session>"
+    return (tcmd(c.team, c.repo, "queue add", f"--unit {uid}", f'--worker "{who}"', "--size Focused", "--skill review",
+                 f'--title "review the whole change, {st["init"].get("base")}..HEAD"'))
+
+
+def finish_step(c: Ctx, st: dict) -> str | None:
+    """1.14.0 (CP24 R2 P.jsonl:1131-1199): the last unit was verified, the line said only that its worker idles,
+    and the Prompt Engineer closed the team with no :review. None while a unit is open or none was committed."""
+    if any(u["status"] != "verified" for u in st["units"].values()) or st["stopped"]:
+        return None
+    if unreviewed(st):
+        return (f"every queued unit is verified: finish as utilities/prompt-engineer.md §7 says. One session runs the "
+                f"full gates at HEAD; then the :review of {st['init'].get('base')}..HEAD: {review_line(c, st)}")
+    if not any((u.get("report") or {}).get("commits") for u in st["units"].values()):
+        return None
+    return ("the work and its :review are in. Queue a fix for what the review found; with none, print the two tables "
+            "(team.py status), tell him what is left for him, and end the turn: the owner closes the team, or gives "
+            f"its next unit, and the check-in runs until then. On his word: {tcmd(c.team, c.repo, 'stop')} --reason closeout")
+
+
 def next_after(c: Ctx, st: dict, w: str) -> tuple[list[str], str]:
     """1.12.0 (CP20 P.jsonl:637): after a verified done report, the one step that follows, as a whole call:
     setup's while the team is in setup, else that worker's next unit, built and sent in this turn."""
@@ -3476,16 +3526,36 @@ def next_after(c: Ctx, st: dict, w: str) -> tuple[list[str], str]:
     if u is not None and u["unit"] in pend:              # R-team2 L7: built and not sent: send that one
         return [], built_line(c.team, c.repo, u["unit"], *pend[u["unit"]])
     if u is not None:
-        return [], send_line(c.team, c.repo, u, w)
+        # CP24 R2 P.jsonl:1001: a unit from the queue of a worker that is confirmed, and idle (pick_next takes none
+        # whose lane is at work), is that worker's: its lane holds the files, and `verify` flags them in another's
+        o = u.get("worker") or w
+        mine = o == w or (st["roster"].get(o) or {}).get("state") != "confirmed"
+        return [], send_line(c.team, c.repo, u, w if mine else o)
     s = st["setup"] or {}
     if st["setup"] is not None and not (given(s.get("goal")) or given(s.get("plan"))) and where == "nothing":
         return [], f"ask the owner for the goal, once, as your reply's last line, nothing after it: {GOAL_ASK}"
-    return [], f'"{w}" has nothing it can start ({where}): it idles, with its reason in the status table'
-
+    return [], (finish_step(c, st) if where == "nothing" else None) or \
+        f'"{w}" has nothing it can start ({where}): it idles, with its reason in the status table'
 
 
 SOURCE_RE = re.compile(r"^(plan|report:.+|repo:.+)$")
+REVIEW_FILE_RE = re.compile(r"\d{4}-\d{2}-\d{2}-(?:[a-z]+\+)*review[-+]")      # an archive name with the word review
 CLASSES = (TIMED, "none", *NEVER_AUTO)
+
+
+def numbered(options: list[str], recommended: int = -1) -> str:
+    """The options as the owner sees them; `--recommended` and `--choice` take these numbers (stored from 0)."""
+    return " ".join(f"{i}. {o}" + (" (recommended)" if i - 1 == recommended and "(recommended)" not in o.lower() else "")
+                    for i, o in enumerate(options, 1))
+
+
+def options_of(text: str) -> list[str]:
+    """`a|b`, without the numbers the Prompt Engineer typed into them: numbered() prints them (CP24 R1 P.jsonl:614).
+    Numbers that do not count the options from 1 are part of the options."""
+    got = [o.strip() for o in text.split("|") if o.strip()]
+    if all(re.match(rf"{i}[.)]\s+\S", o) for i, o in enumerate(got, 1)):
+        got = [re.sub(r"^\d+[.)]\s+", "", o) for o in got]
+    return got
 
 
 def ask_parts(c: Ctx) -> tuple[str, list[str], dict] | str:
@@ -3501,8 +3571,7 @@ def ask_parts(c: Ctx) -> tuple[str, list[str], dict] | str:
             return "a look question is the tool's: --class look --unit <id>, and no --question or --options"
         return f"Is the picture of {a.unit} right?", ["yes", "no"], {"unit": a.unit}
     if not (a.file or a.commit):
-        return a.question, [o.strip() for o in (a.options or "").split("|") if o.strip()], \
-            ({"unit": a.unit} if a.unit else {})
+        return a.question, options_of(a.options or ""), ({"unit": a.unit} if a.unit else {})
     if a.question or a.options or a.cls != "owner" or (a.file and a.commit):
         return "--file or --commit (one of them) goes with --class owner and no --question or --options: the tool writes them"
     if a.file:
@@ -3546,6 +3615,10 @@ def cmd_decide(c: Ctx) -> int:
         return EXIT_INPUT
     qs = c.st["questions"]
     t_now, tz = now()
+    # 1.14.0 (CP24 R3 P.jsonl:197 to :311): the numbers were counted from 0 and said nowhere, so `--recommended
+    # 1` named the second option, `--choice 3` of three was refused, and the open question then held the owner's go.
+    # They are the options' numbers as he sees them; the log keeps the index from 0.
+    recommended, choice = a.recommended - 1, a.choice - 1
     if a.action == "timer":                      # read-only: the one-shot for a technical question
         if a.qid in qs:
             say(f"FAIL  input  {a.qid} was already asked")
@@ -3569,13 +3642,16 @@ def cmd_decide(c: Ctx) -> int:
         question, options, tie = parts
         # --class has no default: a forgotten one must not fail toward the timer (BU-26 N-1).
         if (not a.qid or not question or len(options) < 2 or not SOURCE_RE.match(a.source or "")
-                or a.cls not in CLASSES or not 0 <= a.recommended < len(options)):
-            say("FAIL  input  ask needs --qid, --question, 2+ --options (a|b), --recommended <index>, "
+                or a.cls not in CLASSES):
+            say("FAIL  input  ask needs --qid, --question, 2+ --options (a|b), --recommended <its number, from 1>, "
                 "--source plan|report:<name>|repo:<path>, --class " + "|".join(CLASSES)
                 # 1.14.0 (CP23 team haiku, P.jsonl:308-317): "for the owner, … --unit --file" sent P to a unit
                 + "; his own question (scope, goal, roster, his settings) is --class owner with --question and "
                 "--options, no --unit; only an edit to the contract file (--unit <id> --file <path>) or a commit "
                 "(--commit <sha>) takes --class owner with no --question or --options")
+            return EXIT_INPUT
+        if not 0 <= recommended < len(options):
+            say(f"FAIL  input  --recommended {a.recommended} is no option: they are numbered from 1: {numbered(options)}")
             return EXIT_INPUT
         if a.qid in qs:
             say(f"FAIL  input  {a.qid} was already asked")
@@ -3597,7 +3673,7 @@ def cmd_decide(c: Ctx) -> int:
             say(f"REFUSED {a.qid} is never decided for the owner (class: {a.cls}); no timer: delete "
                 f"the timer job {a.timer} with CronDelete")
             return EXIT_REFUSED
-        fields = {"qid": a.qid, "question": question, "options": options, "recommended": a.recommended,
+        fields = {"qid": a.qid, "question": question, "options": options, "recommended": recommended,
                   "source": a.source, "class": a.cls, "timer": a.timer or "-", "due": a.due or "-", **tie}
         try:
             lines = c.write([("asked", "pe", fields)])
@@ -3611,30 +3687,36 @@ def cmd_decide(c: Ctx) -> int:
                 " is his")
         else:
             at = local_hhmm(a.due, tz, today_of(t_now, tz)) if a.due else "the timer"
-            say(f"AUTO      {a.qid} decides itself at {at} if unanswered (recommended: {options[a.recommended]})")
+            say(f"AUTO      {a.qid} decides itself at {at} if unanswered (recommended: {options[recommended]})")
+        if not tie.get("file") and not tie.get("commit") and a.cls != "look":
+            say(f"OPTIONS   {numbered(options, recommended)}")
+        say("ANSWER    " + tcmd(c.team, c.repo, "decide answer", f"--qid {a.qid}", "--choice <the number of his option>",
+                                '--words "<his words, as he typed them>"'))
         if not (tie.get("file") or tie.get("commit")) and names_contract_file(question):
             say(f"NOTE      a yes to {a.qid} approves no edit of the contract file: for one, ask with --class owner "
                 "--unit <id> --file <path>")
         emit(lines, c.dry, c.home, c.folder)
         if re.search(dict((w, rx) for _c, w, rx in OWNER_ONLY)["a session off the roster"], question):
             say("END       end your reply with the next line as it stands; write nothing after it")
-            say(f"{question} " + " ".join(f"{i}. {o}" + (" (recommended)" if i - 1 == a.recommended else "")
-                                          for i, o in enumerate(options, 1)))
+            say(f"{question} {numbered(options, recommended)}")
         return EXIT_OK
     q = qs.get(a.qid)
     if q is None:
         say(f"FAIL  input  no question {a.qid}")
         return EXIT_INPUT
     if a.action == "answer":
-        if not 0 <= a.choice < len(q["options"]) or not (a.words or "").strip():
-            say("FAIL  input  answer needs --choice <index> and --words (the owner's words, verbatim)")
+        if not 0 <= choice < len(q["options"]):
+            say(f"FAIL  input  --choice {a.choice} is no option: they are numbered from 1: {numbered(q['options'])}")
+            return EXIT_INPUT
+        if not (a.words or "").strip():
+            say("FAIL  input  answer needs --words (the owner's words, verbatim)")
             return EXIT_INPUT
         if not q["open"]:
             say(f"ALREADY   {a.qid} was decided at {local_hhmm(q['decided']['ts'], q['decided']['tz'])}")
             return EXIT_OK
         # R-C190c M-1, R-C190d: his words, as the hook saw him type them after the question was recorded
         words = quoted(a.words)
-        if a.choice == 0 and yes_only(q) and not is_yes(words):
+        if choice == 0 and yes_only(q) and not is_yes(words):
             say(f'REFUSED {a.qid}: "{words}" is not a yes; ask him to answer yes or no')
             return EXIT_REFUSED
         turn, ident, why = find_turn(c, q["seq"], words, [a.qid])
@@ -3645,12 +3727,12 @@ def cmd_decide(c: Ctx) -> int:
                 say(f"WHY       the hooks are off ({off}), so no turn he types is recorded: the step stays his")
             return EXIT_REFUSED
         try:
-            lines = c.write([("decided", "owner", {"qid": a.qid, "choice": a.choice, "words": a.words,
+            lines = c.write([("decided", "owner", {"qid": a.qid, "choice": choice, "words": a.words,
                                                    "turn": str(turn.get("ts", "-")), "turn_id": ident})])
         except Busy as exc:
             say(f"BUSY  {exc}")
             return EXIT_BUSY
-        say(f"DECIDED   by the owner: {a.qid} -> {q['options'][a.choice]}")
+        say(f"DECIDED   by the owner: {a.qid} -> {q['options'][choice]}")
         if q.get("timer", "-") != "-":
             say(f"DO NOW    CronDelete {q['timer']} (the timer)")
         emit(lines, c.dry, c.home, c.folder)
@@ -3703,7 +3785,7 @@ def cmd_handover(c: Ctx) -> int:
         if q["open"]:
             say(f"OPEN      {q['qid']}" + (" never decided for the owner" if never_decided(q) else
                                           f" decides itself at {q.get('due', '-')}"))
-    say(f"CHECK-IN  CronCreate cron \"*/10 * * * *\" recurring, prompt: {checkin_prompt(init['team'], init['repo_path'])}")
+    say(f"CHECK-IN  {checkin_job(init['team'], init['repo_path'])}")
     say("NEXT      1. ListAgents roll call  2. roster seen for each  3. the owner's yes for confirm_again rows")
     if not a.resume:
         return EXIT_OK
@@ -3743,6 +3825,11 @@ def cmd_stop(c: Ctx) -> int:
     a = c.args
     if not c.need_state():
         return EXIT_INPUT
+    if a.reason == "closeout" and unreviewed(c.st):
+        say(f"REFUSED closeout: {unreviewed(c.st)} reported commits and no :review of them reported done "
+            "(utilities/prompt-engineer.md §7); if the owner wants it closed without one: --reason owner")
+        say(f"NEXT      {review_line(c, c.st)}")
+        return EXIT_REFUSED
     t_now, tz = now()
     names = [f"{r['name']} [{r.get('ref')}]" for r in c.st["roster"].values() if r.get("state") == "confirmed"]
     stopfile = "present" if stop_files(c.home, c.folder) else "absent"
@@ -3950,12 +4037,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--qid", required=True)
     s.add_argument("--question", default="")
     s.add_argument("--options", default="")
-    s.add_argument("--recommended", type=int, default=0)
+    s.add_argument("--recommended", type=int, default=1)     # the option's number as printed, from 1
     s.add_argument("--source", default="plan")
     s.add_argument("--class", dest="cls", default="")     # required on ask, checked there
     s.add_argument("--timer", default="")
     s.add_argument("--due", default="")
-    s.add_argument("--choice", type=int, default=-1)
+    s.add_argument("--choice", type=int, default=0)          # the same; 0: none given
     s.add_argument("--words", default="")
     s.add_argument("--unit", default="")                  # 1.9.0: what the owner's yes covers (R-C190c M-2)
     s.add_argument("--file", default="")

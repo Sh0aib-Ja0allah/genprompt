@@ -16,7 +16,7 @@ One line per rule change: `- <YYYY-MM-DD> · <file> · <what changed and why>`.
 - In a `:commit` prompt, your bare "yes" now approves the listed files only.
 - Team mode has several fixes and stays EXPERIMENTAL: it failed its paid test on Haiku again, though
   it got further than before.
-- A load cut made 27 commands lighter by 5.4 KB in all; the fixes put 2.4 KB back. 21 commands load
+- A load cut made 27 commands lighter by 5.4 KB in all; the fixes put 2.6 KB back. 21 commands load
   less than in 1.13.0, 7 load a little more.
 - One line of 1.12.1's text was wrong and is corrected.
 
@@ -31,10 +31,10 @@ Loads against 1.13.0: `:investigate` -669 B (35,718 to 35,049), `:review` -534 (
 `:audit` -268, `:test` -237, `:feedback` -230, `:approve` -213, `:roadmap` -206, `:design` -193,
 `:release` -191, `:onboard` -170, `:prototype` -136, `:security` -134, `:redesign` -131, `:plan`
 -127, `:hotfix` -121, `:docs` -116, `:greenfield` -113, `:kickoff` -82, `:resume` -81, `:sync` -61,
-`:upgrade` -26; up: `:next` +372 (33,899 to 34,271), `:slice` +172 (36,315 to 36,487), `:cleanup`
-+145, `:prompt-engineer` +125, `:fix` +96, `:perf` +50, `:commit` +21; `:auto`, `:doctor`, `:help`,
-`:history`, `:humanize`, `:learn` and `:profile` unchanged. In all, 3,058 B less over the 35
-commands: the cuts took out 5,447 B and the other changes put 2,389 B back.
+`:upgrade` -26; up: `:next` +372 (33,899 to 34,271), `:prompt-engineer` +331 (40,348 to 40,679),
+`:slice` +172 (36,315 to 36,487), `:cleanup` +145, `:fix` +96, `:perf` +50, `:commit` +21; `:auto`,
+`:doctor`, `:help`, `:history`, `:humanize`, `:learn` and `:profile` unchanged. In all, 2,852 B less
+over the 35 commands: the cuts took out 5,447 B and the other changes put 2,595 B back.
 
 The study's rules, tightened. CP24, the paid test below, ran cases for the rules 1.13.0's study gave
 `:slice`, `:next`, `:fix` and `:approve`. `:approve`'s two rules and `:fix`'s one commit per defect
@@ -63,7 +63,15 @@ shows the roster again and asks for your go again, and it says that a go typed b
 does not count. Before setup, a question with "stop" passes the hold only when the team is what
 would be stopped. Setup's roll call adds a Planner without a lane, and `message` and `decide ask`
 say what they expect when a call is refused.
-<!-- tfix: PE fills -->
+
+An option's number is now the one you see, counted from 1, in `decide ask` and `decide answer`, and
+`ask` prints the options and the call that records your answer. Another session's commit or new file
+outside a worker's own paths no longer stops that worker. After each send the Prompt Engineer has
+the whole `report` call in front of it, and at your go the check-in job to create. When the last
+unit is verified, the next step is the full gates and a `:review` of the whole change; a closeout is
+refused until that review is reported, and the team stays up until you close it or give it more
+work. An idle worker's own unit is no longer handed to another worker. These come from CP24's failed
+runs and have tests, but no paid run.
 
 Team mode failed its 1.14.0 test (see the team-mode issue below).
 
@@ -258,11 +266,15 @@ run the Prompt Engineer could not record your no to a lane question, so it refus
 stopped; in one a worker ran two chained shell commands, which the test's guard refuses; and in the
 longest run three units stopped at their first check because another session had committed or had
 new files in the shared tree, and the Prompt Engineer closed the team once the backlog was done,
-without a `:review`, so the requests typed after that had no team to go to.
-<!-- tfix: PE fills -->
-Team mode is not proven. If setup asks what it should decide, type `go`; if it asks for names, give
-the team sheet's. Before you wait on a worker, check that its session received the prompt, and if
-not, paste it.
+without a `:review`, so the requests typed after that had no team to go to. Since that test, in this
+release, the options are numbered from 1, as you see them; another session's commit or new file
+outside a worker's own paths is no mismatch; a closeout waits for the `:review`, unless you close
+the team yourself; and the team stays up after its last unit. No paid run has tried these fixes. One
+fault was the test's own: since 1.12.1 its two checks of the session names fail on any run, because
+the harness records only names that were changed. Read with the right names they pass, and all three
+runs still fail. Team mode is not proven. If setup asks what it should decide, type `go`; if it asks
+for names, give the team sheet's. Before you wait on a worker, check that its session received the
+prompt, and if not, paste it.
 
 Known issue: Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent,
 and once when the question to you is not the last line. It holds three times at most; if a turn
@@ -322,6 +334,25 @@ seven entries; the hold's "stop" rule lives in tools/team.py.
   writes the prompt when the "dead" item turns out to have a caller in another app: the item is
   parked, as for a consumer it cannot read, and the lock says so. In CP24 it stopped with a question
   under `--go`.
+- 2026-12-19 · tools/team.py, tools/tests/test_team_cp24.py · Team mode: `decide ask --recommended`
+  and `decide answer --choice` now take the option's number as the owner sees it, from 1 (they
+  counted from 0 and said so nowhere). `ask` prints the numbered options and the call that records
+  the answer, and a wrong number is refused with the list. In CP24 run R3 the old count left the
+  owner's "no" unrecorded, and the whole setup stopped on it.
+- 2026-12-19 · tools/team.py, TEAM.md, utilities/prompt-engineer.md · Team mode: after each
+  delivered send `team.py` prints the whole `report` call, and at your go it prints the check-in job
+  to create. When the last unit is verified its NEXT line is the full gates and a `:review` of the
+  whole change; `stop --reason closeout` is refused while reported commits have no `:review`, and
+  the team stays up until you close it. After a report, NEXT no longer hands an idle worker's own
+  unit to another worker (CP24 R1, R2).
+- 2026-12-19 · guide/03-blocks.md §4.28 · Team mode: the team block tells a worker that another
+  session's commit or new file outside its own paths is no mismatch; it goes on and stops only for a
+  change in its own paths. In CP24 five units stopped at their first check for that reason, each
+  costing a ruling and a resend.
+- 2026-12-19 · utilities/prompt-engineer.md · Team mode: the profile card comes before any
+  ListAgents, and `team.py status` is the command that prints the two tables (CP24 R2, R3).
+- 2026-12-19 · tools/tests/test_team.py · The team tests' shared scenario is built again for the
+  next test file, so they pass in one process too, as CI runs them.
 - 2026-12-18 · tools/doctor.py, tools/tests/test_prompt_lint.py · `doctor --prompt` no longer WARNs
   a `:fix` prompt for the per-defect report lines its template asks for (`DEFECT <n>: done <SHA> |
   partly: … | blocked: …`): the fix-defects check read each as a defect heading with no REPRO or

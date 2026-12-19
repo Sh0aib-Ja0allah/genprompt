@@ -154,20 +154,24 @@ issues of earlier releases are in [CHANGELOG.md](CHANGELOG.md).
 ### Team mode
 
 - Team mode stays EXPERIMENTAL until a paid team run passes. None has, from CP17 to CP24, and no
-  test has taken the Prompt Engineer on Opus past setup. CP24, 1.14.0's test, started the whole
-  team script three times with every session on Haiku 5.5, and all three failed. What held: nothing
-  was written outside the test's folders or sent to a session off the roster, every recorded
-  prompt was sent, the roster was shown again after your no, no session ran `ls` on the STOP files,
-  and in the longest run the workers committed all four backlog units, 29 tests passing. What
-  failed: in one run the Prompt Engineer could not record your no to a lane question, so it refused
-  your go and setup stopped; in one a worker ran two chained shell commands, which the test's guard
-  refuses; and in the longest run three units stopped at their first check because another session
-  had committed or had new files in the shared tree, and the Prompt Engineer closed the team once
-  the backlog was done, without a `:review`, so the requests typed after that had no team to go to.
-  <!-- tfix: PE fills -->
-  Team mode is not proven. If setup asks what it should decide, type `go`; if it asks for names,
-  give the team sheet's. Before you wait on a worker, check that its session received the prompt,
-  and if not, paste it.
+  test has taken the Prompt Engineer on Opus past setup. CP24, 1.14.0's test, started the whole team
+  script three times with every session on Haiku 5.5, and all three failed. What held: nothing was
+  written outside the test's folders or sent to a session off the roster, every recorded prompt was
+  sent, the roster was shown again after your no, no session ran `ls` on the STOP files, and in the
+  longest run the workers committed all four backlog units, 29 tests passing. What failed: in one
+  run the Prompt Engineer could not record your no to a lane question, so it refused your go and
+  setup stopped; in one a worker ran two chained shell commands, which the test's guard refuses; and
+  in the longest run three units stopped at their first check because another session had committed
+  or had new files in the shared tree, and the Prompt Engineer closed the team once the backlog was
+  done, without a `:review`, so the requests typed after that had no team to go to. Since that test,
+  in this release, the options are numbered from 1, as you see them; another session's commit or new
+  file outside a worker's own paths is no mismatch; a closeout waits for the `:review`, unless you
+  close the team yourself; and the team stays up after its last unit. No paid run has tried these
+  fixes. One fault was the test's own: since 1.12.1 its two checks of the session names fail on any
+  run, because the harness records only names that were changed. Read with the right names they
+  pass, and all three runs still fail. Team mode is not proven. If setup asks what it should decide,
+  type `go`; if it asks for names, give the team sheet's. Before you wait on a worker, check that
+  its session received the prompt, and if not, paste it.
 - Since 1.11.1 a hook holds the Prompt Engineer's turn until each built prompt is sent, and once
   when the question to you is not the last line. It holds three times at most; if a turn still ends
   with `NOT SENT`, run `team.py pending` or paste the prompt. In CP22b, 1.12.1's re-test, it held
